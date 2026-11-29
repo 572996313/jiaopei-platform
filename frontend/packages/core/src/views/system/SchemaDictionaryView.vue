@@ -233,7 +233,7 @@ async function load() {
   try {
     dictionary.value = await fetchSchemaDictionary()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '数据字典加载失败'
+    error.value = err instanceof Error ? err.message : '表结构字典加载失败'
   } finally {
     loading.value = false
   }
