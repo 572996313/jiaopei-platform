@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
@@ -54,6 +55,24 @@ public class StudentServiceImpl implements StudentService {
         "status", StudentEntity::getStatus,
         "enrolledAt", StudentEntity::getEnrolledAt,
         "remark", StudentEntity::getRemark);
+
+    /** 分页可配置条件：列白名单在服务端，客户端只能收窄；机构/校区不进白名单，范围仍由强制段决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<StudentEntity>>
+        STUDENT_CONDITIONS = Map.of(
+            "studentNo", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getStudentNo, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "studentName", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getStudentName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "gender", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getGender, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "guardianName", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getGuardianName, QueryConditionSupport.ValueType.STRING, "contains"),
+            "guardianPhone", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getGuardianPhone, QueryConditionSupport.ValueType.STRING, "contains"),
+            "enrolledAt", QueryConditionSupport.FieldSpec.column(
+                StudentEntity::getEnrolledAt, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
 
     private final StudentMapper studentMapper;
     private final InstitutionMapper institutionMapper;
@@ -129,6 +148,8 @@ public class StudentServiceImpl implements StudentService {
             wrapper.eq(StudentEntity::getInstitutionId, resolvedInstitutionId);
         }
         EducationCampusScopeSupport.applyStudentVisible(wrapper);
+        // 强制机构/校区范围应用完才追加客户端条件：conditions 只能收窄，不能放宽可见范围
+        QueryConditionSupport.apply(wrapper, query.getConditions(), STUDENT_CONDITIONS);
         String keyword = normalize(query.getKeyword());
         if (keyword != null && !keyword.isBlank()) {
             wrapper.and(w -> w

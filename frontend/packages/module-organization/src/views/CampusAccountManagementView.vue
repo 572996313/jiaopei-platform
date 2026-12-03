@@ -6,10 +6,10 @@
 
     <!-- 这一页只管"哪些账号默认落在哪个校区"：校区本身与学期在「校区与学期」 -->
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="lookupLoading" @click="refreshAll" />
-      <el-button @click="goCampus">校区与学期</el-button>
       <span class="education-context-text">
-        当前校区：{{ campusId ? scopeStore.campusName(campusId) : scopeStore.allCampusesLabel }}；偏好按校区成组维护，改完对方下次进工作台生效。
+        当前校区：{{ campusId ? scopeStore.campusName(campusId) : scopeStore.allCampusesLabel }}
       </span>
     </div>
 
@@ -40,7 +40,6 @@
             设为本校区默认
           </el-button>
         </template>
-        <span class="education-context-text">候选账号只列本机构前 100 个，人多用关键字缩小范围。</span>
       </div>
 
       <TableFillBox v-slot="{ height }">
@@ -73,8 +72,9 @@
           </el-table-column>
         </el-table>
       </TableFillBox>
-
     </article>
+
+    <PageHelpDialog v-model="helpVisible" title="校区默认账号说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -83,8 +83,8 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { fetchSystemUserPage, type SystemUserSummary } from '@cornerstone/core/api/system'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
@@ -96,9 +96,21 @@ import {
 } from '@cornerstone/module-organization/api/organization'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 
-const router = useRouter()
 const auth = useAuthStore()
 const institutionStore = useInstitutionStore()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '偏好什么时候生效',
+    text: '偏好按校区成组维护，改完对方下次进工作台生效。',
+  },
+  {
+    title: '候选账号',
+    text: '候选账号只列本机构前 100 个，人多时用关键字缩小范围。',
+  },
+]
 /** 校区范围与教室、节次模板页共用同一份，切页时停在同一个校区 */
 const scopeStore = useEducationScopeStore()
 const { campusId } = storeToRefs(scopeStore)
@@ -209,11 +221,6 @@ function assignDefaultCampus() {
 
 function clearDefaultCampus(row: CampusAccountPreference) {
   void savePreference(row.userId, null, '默认校区已取消')
-}
-
-function goCampus() {
-  // 共用的校区范围不用带参数：新页落地读的就是同一个 store
-  router.push('/campus')
 }
 
 async function initializePage() {

@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.module.education.domain.entity.ScheduleLessonEntity;
 import com.cornerstone.module.education.domain.entity.SchedulePlanEntity;
 import com.cornerstone.module.education.domain.entity.ScheduleTeacherRelEntity;
@@ -73,6 +74,22 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         "status", SchedulePlanEntity::getStatus,
         "createdAt", SchedulePlanEntity::getCreatedAt);
 
+    /** 分页可配置条件：机构/校区不注册；生效区间的跨列语义仍走具名参数 activeFrom/activeTo */
+    private static final Map<String, QueryConditionSupport.FieldSpec<SchedulePlanEntity>>
+        PLAN_CONDITIONS = Map.of(
+            "classId", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getClassId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "termId", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getTermId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "classroomId", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getClassroomId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "startDate", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getStartDate, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"),
+            "endDate", QueryConditionSupport.FieldSpec.column(
+                SchedulePlanEntity::getEndDate, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
+
     private final SchedulePlanMapper planMapper;
     private final TeachingClassMapper classMapper;
     private final TeacherMapper teacherMapper;
@@ -126,6 +143,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         if (query.getActiveTo() != null) {
             wrapper.le(SchedulePlanEntity::getStartDate, query.getActiveTo());
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), PLAN_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, PLAN_SORTABLE, SchedulePlanEntity::getId)) {
             wrapper.orderByDesc(SchedulePlanEntity::getCreatedAt);
         }

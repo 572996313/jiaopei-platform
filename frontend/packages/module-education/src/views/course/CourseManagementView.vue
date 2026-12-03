@@ -58,21 +58,21 @@
         <el-button v-if="canManage" type="primary" @click="openCourseDialog('create')"
           >新增课程</el-button
         >
+        <el-button @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="lookupLoading" @click="refreshAll" />
-        <el-button @click="goClassTypes">班型档案</el-button>
-        <div class="education-context-text">
-          课程是班级主档与排课的前置档案；分类只列常用列，备注等其余字段在编辑弹窗里看。
-        </div>
       </div>
       <!-- 统一筛选栏:关键字 + 查询/重置一行,点按钮才重查 -->
       <FilterBar :loading="tableLoading" @query="searchCourses" @reset="resetCourseFilters">
-        <el-input
-          v-model="courseKeyword"
-          placeholder="编码/名称/学科"
-          clearable
-          class="panel-search-input"
-          @keyup.enter="searchCourses"
-        />
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">关键字</span>
+          <el-input
+            v-model="courseKeyword"
+            placeholder="编码/名称/学科"
+            clearable
+            class="panel-search-input"
+            @keyup.enter="searchCourses"
+          />
+        </span>
       </FilterBar>
       <TableFillBox v-slot="{ height }">
         <el-table
@@ -255,6 +255,8 @@
         }}</el-button>
       </template>
     </el-dialog>
+
+    <PageHelpDialog v-model="helpVisible" title="课程档案说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -262,9 +264,9 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
@@ -288,11 +290,23 @@ import {
   type CourseRecord,
 } from '@cornerstone/module-education/api/education'
 
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const dictStore = useDictStore()
 const auth = useAuthStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '课程与分类',
+    text: '课程是班级主档与排课的前置档案；课程分类是课程的从属档案，跟着课程同屏维护。',
+  },
+  {
+    title: '列表与编辑',
+    text: '列表只列常用列，备注等其余字段在编辑弹窗里看；关键字可检索编码、名称或学科。',
+  },
+]
 
 // 写操作与后端 @RequiresPermission("education:catalog:write") 同一口径
 const canManage = computed(() => auth.hasPermission('education:catalog:write'))
@@ -657,10 +671,6 @@ async function refreshAll() {
   } finally {
     lookupLoading.value = false
   }
-}
-
-function goClassTypes() {
-  void router.push('/class-types')
 }
 
 watch(institutionId, async () => {

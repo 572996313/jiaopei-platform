@@ -6,11 +6,8 @@
 
     <!-- 本页只留机构级两张档案：账号默认校区在「校区默认账号」，教室在「教室管理」，节次在「时段模板」 -->
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="lookupLoading" @click="refreshAll" />
-      <el-button @click="goCampusAccounts">校区默认账号</el-button>
-      <span class="education-context-text">
-        校区决定教室与时间段的归属；学期是排课的周期维度，班级可以不挂学期。
-      </span>
     </div>
 
     <div class="campus-grid">
@@ -267,6 +264,8 @@
         }}</el-button>
       </template>
     </el-dialog>
+
+    <PageHelpDialog v-model="helpVisible" title="校区与学期说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -274,9 +273,9 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import {
   createCampus,
   createTerm,
@@ -297,7 +296,6 @@ import CodeInput from '@cornerstone/core/components/CodeInput.vue'
 import { toMessage } from '@cornerstone/core/utils/error'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const dictStore = useDictStore()
 const scopeStore = useEducationScopeStore()
@@ -309,6 +307,19 @@ const terms = ref<TermSummary[]>([])
 
 const pageError = ref('')
 const lookupLoading = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '校区与学期的关系',
+    text: '校区决定教室与时间段的归属；学期是排课的周期维度，班级可以不挂学期。',
+  },
+  {
+    title: '周边档案在哪',
+    text: '账号默认校区在「校区默认账号」，教室在「教室管理」，节次在「时段模板」。',
+  },
+]
 
 const campusDialogVisible = ref(false)
 const termDialogVisible = ref(false)
@@ -667,11 +678,6 @@ async function confirmDeleteTerm(row: TermSummary) {
   } catch (error) {
     ElMessage.error(toMessage(error, '删除学期失败'))
   }
-}
-
-function goCampusAccounts() {
-  // 两张页共用同一个校区范围 store，跳过去落地就在同一个校区，不用带参数
-  router.push('/campus-accounts')
 }
 
 async function refreshAll() {

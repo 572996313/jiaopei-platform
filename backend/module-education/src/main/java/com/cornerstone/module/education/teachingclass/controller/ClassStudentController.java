@@ -44,7 +44,10 @@ public class ClassStudentController {
         ));
     }
 
-    @Operation(summary = "分页获取班级学员关系", description = "按机构/校区/班级/学员/状态筛选,分页返回,已回带班级与学员名称")
+    @Operation(summary = "分页获取班级学员关系",
+        description = "按机构/校区/班级/学员/状态筛选,分页返回,已回带班级与学员名称。"
+            + "另支持 conditions(JSON 数组字符串)按白名单追加条件:classId/studentId 用 eq,"
+            + "status/channel 用 eq、in,joinedAt/leftAt 用 gte、lte(YYYY-MM-DD),studentName 用 contains")
     @GetMapping("/page")
     public ApiResponse<PageResult<ClassStudentView>> page(@Valid @ParameterObject ClassStudentPageQuery query) {
         return ApiResponse.success("班级学员分页列表已加载", classStudentService.pageClassStudents(query));

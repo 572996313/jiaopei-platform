@@ -12,25 +12,28 @@
         @click="openStudentDialog('create')"
         >新增学员</el-button
       >
-      <el-button v-permission="'education:profile:write'" :icon="Upload" @click="importVisible = true"
+      <el-button
+        v-permission="'education:profile:write'"
+        :icon="Upload"
+        @click="importVisible = true"
         >导入学员</el-button
       >
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="tableLoading" @click="refreshAll" />
-      <el-button @click="goClassRoster">分班与名册</el-button>
-      <span class="education-context-text">
-        删除学员会连带影响在班记录，请先确认该学员已无在读班级。
-      </span>
     </div>
 
     <!-- 统一筛选栏:点「查询」才按关键字重查,不再选中即触发 -->
     <FilterBar :loading="tableLoading" @query="searchStudents" @reset="resetStudentFilters">
-      <el-input
-        v-model="keyword"
-        placeholder="学号/姓名"
-        clearable
-        class="panel-search-input"
-        @keyup.enter="searchStudents"
-      />
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">关键字</span>
+        <el-input
+          v-model="keyword"
+          placeholder="学号/姓名"
+          clearable
+          class="panel-search-input"
+          @keyup.enter="searchStudents"
+        />
+      </span>
     </FilterBar>
 
     <article class="panel-card education-panel student-panel">
@@ -240,6 +243,8 @@
       created-hint="学号留空的行已按编号规则生成"
       @imported="refreshAll"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="学员档案说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -250,6 +255,7 @@ import { Refresh, Upload } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
@@ -280,6 +286,23 @@ const router = useRouter()
 const institutionStore = useInstitutionStore()
 const dictStore = useDictStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '档案与入班分开',
+    text: '本页只管学员本身。报名即入班，进班与报名渠道都在「分班与名册」维护。',
+  },
+  {
+    title: '删除的影响',
+    text: '删除学员会连带影响在班记录，请先确认该学员已无在读班级。',
+  },
+  {
+    title: '行上动线',
+    text: '「联系人」维护家长电话，「考勤」看这个孩子的出勤汇总，「在班」跳到名册看报过哪些班。',
+  },
+]
 
 const pagedStudents = ref<StudentSummary[]>([])
 const page = ref(1)
@@ -500,10 +523,6 @@ function openAttendanceDrawer(row: StudentSummary) {
 function goStudentRoster(row: StudentSummary) {
   rememberStudentOptions([{ id: row.id, studentNo: row.studentNo, studentName: row.studentName }])
   router.push({ path: '/class-roster', query: { studentId: String(row.id) } })
-}
-
-function goClassRoster() {
-  router.push({ path: '/class-roster' })
 }
 
 async function loadStudents() {

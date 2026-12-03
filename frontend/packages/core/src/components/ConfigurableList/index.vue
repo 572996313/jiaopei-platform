@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { requestGet } from '@cornerstone/core/api/request'
 import type { PageResult } from '@cornerstone/core/api/common'
 import type { ListConfigSummary } from '@cornerstone/core/api/system'
@@ -13,6 +14,7 @@ import { useAuthStore } from '@cornerstone/core/stores/auth'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import { toMessage } from '@cornerstone/core/utils/error'
+import { buildConditions } from '@cornerstone/core/utils/queryConditions'
 import {
   ConfigurableCell,
   collectDictTypes,
@@ -40,10 +42,15 @@ const props = withDefaults(
     actionsWidth?: number
     /** 空态文案(表格无数据时展示),缺省 '暂无数据' */
     emptyText?: string
-    /** 面板级说明(如 page_json.description):与主操作按钮同一行靠右显示,不再单独占一行 */
+    /** 面板级说明(如 page_json.description):收进「帮助」弹窗,不再常驻按钮行 */
     note?: string
+    /**
+     * 是否把非 eq 的查询字段并入 conditions JSON。默认关闭:
+     * 只有后端接口接入了 QueryConditionSupport 才能打开,否则条件会被静默忽略(配了不生效)。
+     */
+    queryConditions?: boolean
   }>(),
-  { actionsWidth: 0, emptyText: '暂无数据', note: '' }
+  { actionsWidth: 0, emptyText: '暂无数据', note: '', queryConditions: false }
 )
 
 const emit = defineEmits<{
@@ -57,12 +64,16 @@ const auth = useAuthStore()
 
 const config = ref<ListPageConfig | null>(null)
 const configError = ref('')
+
+/** 帮助弹窗:把 page_json.description 这类常驻说明收进去 */
+const helpVisible = ref(false)
+const helpSections = computed(() => (props.note ? [{ title: '页面说明', text: props.note }] : []))
 const loading = ref(false)
 const rows = ref<Record<string, any>[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
-const queryModel = reactive<Record<string, string>>({})
+const queryModel = reactive<Record<string, string | string[]>>({})
 const tableRef = ref<{ clearSort: () => void } | null>(null)
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
 const sort = useTableSort({
@@ -105,7 +116,9 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
 function initQueryModel(pageConfig: ListPageConfig) {
   Object.keys(queryModel).forEach((key) => delete queryModel[key])
   for (const field of pageConfig.queryFields ?? []) {
-    queryModel[field.field] = field.defaultValue ?? ''
+    // in 走多选，模型必须是数组；宿主未打开 queryConditions 时按原样平铺，模型仍是字符串
+    queryModel[field.field] =
+      props.queryConditions && field.operator === 'in' ? [] : (field.defaultValue ?? '')
   }
 }
 
@@ -145,10 +158,29 @@ function buildQueryParams(): Record<string, unknown> {
     pageSize: pageSize.value,
     ...sort.sortParams(),
   }
+  // 非 eq 字段只能走 conditions；宿主未打开开关时忽略其 operator，按 eq 平铺（向后兼容）
+  const conditionEntries: Parameters<typeof buildConditions>[0] = []
+  const fields = config.value?.queryFields ?? []
   for (const [key, value] of Object.entries(queryModel)) {
-    if (value !== '' && value !== null && value !== undefined) {
-      params[key] = value
+    const field = fields.find((item) => item.field === key)
+    const operator = props.queryConditions ? field?.operator : undefined
+    if (operator && operator !== 'eq') {
+      conditionEntries.push({
+        field: key,
+        op: operator,
+        value: Array.isArray(value) ? undefined : value,
+        values: Array.isArray(value) ? value : undefined,
+      })
+      continue
     }
+    const flat = Array.isArray(value) ? value.join(',') : value
+    if (flat !== '' && flat !== null && flat !== undefined) {
+      params[key] = flat
+    }
+  }
+  const conditions = buildConditions(conditionEntries)
+  if (conditions) {
+    params.conditions = conditions
   }
   return params
 }
@@ -217,6 +249,12 @@ function optionsFor(field: QueryFieldConfig): QueryOption[] {
     return resolveOptionLoader(field.optionsLoader, props.context)
   }
   return []
+}
+
+/** DictSelect 只认 string|null，把查询模型里的字符串取出来（多选分支不经过它） */
+function dictQueryValue(field: string): string {
+  const value = queryModel[field]
+  return typeof value === 'string' ? value : ''
 }
 
 /* ===== 按钮配置化渲染 ===== */
@@ -339,8 +377,8 @@ defineExpose({
     <template v-else-if="config">
       <!--
         主操作按钮:放查询条件上方,条件与表格贴着看(与其余列表页同口径)。
-        说明(note)与按钮同一行靠右,不再单独占一行;没有按钮时这一行只剩刷新与说明。
-        圆形刷新是分隔位:本页动作(新增/编辑/导入)在它左边,会跳走的入口在它右边。
+        页面说明(note)收进「帮助」弹窗,按钮行只留在本页的动作。
+        按钮行的刷新圆圈靠右,帮助入口挨着它在左侧。
       -->
       <div class="table-toolbar configurable-list-toolbar">
         <el-button
@@ -351,8 +389,8 @@ defineExpose({
         >
           {{ action.label }}
         </el-button>
+        <el-button v-if="note" @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="loading" @click="fetchPage" />
-        <div v-if="note" class="education-context-text">{{ note }}</div>
       </div>
 
       <!-- 查询区并入统一筛选栏(FilterBar):控件在左、查询/重置固定右侧,超过 4 个条件收起可展开 -->
@@ -376,6 +414,7 @@ defineExpose({
             v-else-if="field.type === 'select'"
             v-model="queryModel[field.field]"
             class="configurable-list-control"
+            :multiple="queryConditions && field.operator === 'in'"
             :placeholder="field.placeholder || '请选择'"
             clearable
           >
@@ -386,12 +425,35 @@ defineExpose({
               :value="option.value"
             />
           </el-select>
+          <!-- 字典多选走页面内 el-select：共享 DictSelect 只支持单选，不改它的模型以免波及其它页面 -->
+          <el-select
+            v-else-if="field.type === 'dict-select' && queryConditions && field.operator === 'in'"
+            v-model="queryModel[field.field]"
+            class="configurable-list-control"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            :placeholder="field.placeholder || '请选择'"
+            clearable
+          >
+            <el-option
+              v-for="item in dictStore.optionsOf(field.dictType || '')"
+              :key="item.itemValue"
+              :label="item.itemName"
+              :value="item.itemValue"
+            />
+          </el-select>
           <DictSelect
             v-else-if="field.type === 'dict-select'"
-            v-model="queryModel[field.field]"
+            :model-value="dictQueryValue(field.field)"
             class="configurable-list-control"
             :type-code="field.dictType || ''"
             :placeholder="field.placeholder || '请选择'"
+            @update:model-value="
+              (value: string | null | undefined) => {
+                queryModel[field.field] = value ?? ''
+              }
+            "
           />
           <el-date-picker
             v-else-if="field.type === 'date'"
@@ -504,6 +566,8 @@ defineExpose({
         @size-change="onSizeChange"
       />
     </template>
+
+    <PageHelpDialog v-model="helpVisible" title="列表说明" :sections="helpSections" />
   </div>
 </template>
 

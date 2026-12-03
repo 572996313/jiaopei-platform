@@ -1,6 +1,7 @@
 <template>
   <section class="education-page document-lineage">
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="load" />
       <el-input
         v-model="keyword"
@@ -10,9 +11,6 @@
       />
       <el-checkbox v-model="onlyPending">只看待确认</el-checkbox>
       <el-checkbox v-model="onlyRelated">只看有上下游</el-checkbox>
-      <div class="education-context-text">
-        所有表都在这里：模块登记的单据显示业务关系，未登记的表标为「仅表」，数据库外键自动补成「引用」。
-      </div>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -58,7 +56,9 @@
             <span class="lineage-node-name">{{ node.name }}</span>
             <code class="lineage-node-table">{{ node.primaryTable }}</code>
             <el-tag v-if="!node.declared" size="small" type="info" effect="plain">仅表</el-tag>
-            <el-tag v-else-if="isPending(node)" size="small" type="warning" effect="plain">待确认</el-tag>
+            <el-tag v-else-if="isPending(node)" size="small" type="warning" effect="plain"
+              >待确认</el-tag
+            >
           </button>
         </div>
         <div v-if="!groups.length" class="lineage-empty">
@@ -68,7 +68,8 @@
 
       <div class="lineage-detail">
         <div v-if="!selected" class="panel-card lineage-empty-large">
-          当前模块没有登记业务单据。实现模块的 <code>DocumentLineageContributor</code> 后会自动出现。
+          当前模块没有登记业务单据。实现模块的
+          <code>DocumentLineageContributor</code> 后会自动出现。
         </div>
 
         <template v-else>
@@ -223,6 +224,8 @@
         </template>
       </div>
     </div>
+
+    <PageHelpDialog v-model="helpVisible" title="单据血缘说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -236,6 +239,7 @@ import {
   type DocumentLineageEdge,
   type DocumentLineageNode,
 } from '@cornerstone/core/api/system'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 
 const MODULE_LABELS: Record<string, string> = {
   core: '底座',
@@ -253,6 +257,19 @@ interface EdgeHit {
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '所有表都在这里',
+    text: '模块登记过的表显示业务单据关系；未登记的表标为「仅表」，数据库外键自动补成「引用」。',
+  },
+  {
+    title: '两个筛选',
+    text: '「只看待确认」保留还没核对过关系的表；「只看有上下游」隐藏孤立表。',
+  },
+]
 const error = ref('')
 const lineage = ref<DocumentLineage | null>(null)
 // 数据字典/接口链路带 ?table= 过来时直接按表名反查
@@ -277,13 +294,13 @@ function isPending(node: DocumentLineageNode) {
     return true
   }
   return (lineage.value?.edges ?? []).some(
-    (edge) => (edge.from === node.code || edge.to === node.code) && !edge.confirmed,
+    (edge) => (edge.from === node.code || edge.to === node.code) && !edge.confirmed
   )
 }
 
 function hasEdges(node: DocumentLineageNode) {
   return (lineage.value?.edges ?? []).some(
-    (edge) => edge.from === node.code || edge.to === node.code,
+    (edge) => edge.from === node.code || edge.to === node.code
   )
 }
 
@@ -370,7 +387,7 @@ const tableCount = computed(() => {
 })
 
 const standaloneCount = computed(
-  () => (lineage.value?.documents ?? []).filter((node) => !node.declared).length,
+  () => (lineage.value?.documents ?? []).filter((node) => !node.declared).length
 )
 
 const tablesOf = (node: DocumentLineageNode) => [node.primaryTable, ...node.relatedTables]

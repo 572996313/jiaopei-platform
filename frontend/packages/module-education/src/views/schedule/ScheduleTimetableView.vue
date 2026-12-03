@@ -6,15 +6,13 @@
 
     <!-- 主操作行:课表总览负责"看",点空格去排课管理新增,点课程卡可就地执行点名与调停补 -->
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button
         :icon="Refresh"
         circle
         :loading="lookupLoading || rangeLoading"
         @click="refreshAll"
       />
-      <div class="education-context-text">
-        整周、整月、整季的课怎么排都在这一页看；改排课计划与新增课次请前往「排课管理」。
-      </div>
     </div>
 
     <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,学期/班级点「查询」才生效;周期翻页是导航,保持选中即切换 -->
@@ -24,21 +22,27 @@
         @query="applyFilters"
         @reset="resetFilters"
       >
-        <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-          <el-option
-            v-for="item in terms"
-            :key="item.id"
-            :label="item.termName || item.termCode || `学期 #${item.id}`"
-            :value="item.id"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">学期</span>
+          <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
+            <el-option
+              v-for="item in terms"
+              :key="item.id"
+              :label="item.termName || item.termCode || `学期 #${item.id}`"
+              :value="item.id"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">班级</span>
+          <ClassSelect
+            v-model="classId"
+            :institution-id="institutionId"
+            :campus-id="campusId"
+            :term-id="termId"
+            placeholder="筛选班级"
           />
-        </el-select>
-        <ClassSelect
-          v-model="classId"
-          :institution-id="institutionId"
-          :campus-id="campusId"
-          :term-id="termId"
-          placeholder="筛选班级"
-        />
+        </span>
       </FilterBar>
       <div class="page-toolbar-datebar">
         <span class="datebar-label">课表视图</span>
@@ -123,6 +127,8 @@
       @completed="refreshRangeTimetable"
       @relation-jump="jumpToRelatedLesson(attendanceLessonRecord)"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="课表总览说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -145,6 +151,7 @@ import { useEducationScopeStore } from '@cornerstone/module-organization/stores/
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import WeekTimetableGrid from './WeekTimetableGrid.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import ClassSelect from '../components/ClassSelect.vue'
 import AttendanceDialog from '../components/AttendanceDialog.vue'
 import ScheduleLessonFormDialog from './ScheduleLessonFormDialog.vue'
@@ -167,6 +174,23 @@ import { toMessage } from '@cornerstone/core/utils/error'
 const institutionStore = useInstitutionStore()
 const scopeStore = useEducationScopeStore()
 const { campusId, termId } = storeToRefs(scopeStore)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '本页视角',
+    text: '整周、整月、整季的课怎么排都在这一页看；改排课计划与新增课次在「排课管理」。',
+  },
+  {
+    title: '就地操作',
+    text: '点空格可去排课管理新增课次；点课程卡可就地执行点名与调课、停课、补课。',
+  },
+  {
+    title: '范围与周期',
+    text: '校区范围走顶部横幅的校区芯片；学期、班级点「查询」才生效；周期翻页是导航，选中即切换。',
+  },
+]
 /**
  * 校区范围在横幅那颗芯片上选，本页跟着它筛课次。
  * 教师/教室/时段的反查字典在 useLessonFormatters 里按机构全量拉，不跟范围收窄。

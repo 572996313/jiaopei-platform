@@ -41,6 +41,8 @@ export interface QueryRow {
   field: string
   label: string
   type: string
+  /** 查询操作符,缺省 eq;非 eq 会并入 conditions JSON(后端须接入 QueryConditionSupport) */
+  operator?: string
   placeholder?: string
   defaultValue?: string
   dictType?: string
@@ -150,6 +152,18 @@ export const QUERY_TYPE_OPTIONS = [
   { value: 'select', label: 'select(下拉选择)' },
   { value: 'dict-select', label: 'dict-select(字典下拉)' },
   { value: 'date', label: 'date(日期)' },
+]
+
+/** 查询操作符:缺省 eq；in 只能配下拉、contains 只能配输入框、gt/gte/lt/lte 只能配日期(后端同口径校验) */
+export const QUERY_OPERATOR_OPTIONS = [
+  { value: 'eq', label: 'eq(等于,默认)' },
+  { value: 'ne', label: 'ne(不等于)' },
+  { value: 'gt', label: 'gt(大于,仅日期)' },
+  { value: 'gte', label: 'gte(大于等于,仅日期)' },
+  { value: 'lt', label: 'lt(小于,仅日期)' },
+  { value: 'lte', label: 'lte(小于等于,仅日期)' },
+  { value: 'contains', label: 'contains(包含,仅输入框)' },
+  { value: 'in', label: 'in(属于,仅下拉)' },
 ]
 
 export const ACTION_POSITION_OPTIONS = [
@@ -393,6 +407,7 @@ export function parseQuery(json: string): QueryRow[] {
         field: obj.field ? String(obj.field) : '',
         label: obj.label ? String(obj.label) : '',
         type: typeof obj.type === 'string' ? obj.type : 'input',
+        operator: readString(obj, 'operator'),
         placeholder: readString(obj, 'placeholder'),
         defaultValue: readString(obj, 'defaultValue'),
         dictType: readString(obj, 'dictType'),
@@ -415,6 +430,10 @@ export function queryToJson(rows: QueryRow[]): string {
       }
       if (row.type && row.type !== 'input') {
         item.type = row.type
+      }
+      // 缺省 eq 不落盘，旧配置形状保持不变
+      if (row.operator && row.operator !== 'eq') {
+        item.operator = row.operator
       }
       if (row.placeholder && row.placeholder.trim()) {
         item.placeholder = row.placeholder.trim()

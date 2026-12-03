@@ -214,6 +214,8 @@ export interface ClassStudentPageParams extends PageParams {
   classId?: string | null
   studentId?: string | null
   status?: string | null
+  /** 可配置查询条件：JSON 数组字符串（不是数组，否则 Spring 绑不进 String） */
+  conditions?: string
 }
 
 export function fetchClassStudentPage(params: ClassStudentPageParams) {

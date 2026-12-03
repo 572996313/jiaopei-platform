@@ -9,9 +9,6 @@
             新增渠道
           </el-button>
           <el-button :icon="Refresh" circle :loading="loading" @click="load" />
-          <div class="education-context-text">
-            登录页的第三方按钮来自这里；停用的渠道不会出现在登录页。
-          </div>
         </div>
 
         <TableFillBox v-slot="{ height }">
@@ -173,19 +170,35 @@
             </el-form-item>
           </div>
           <el-form-item label="授权地址" prop="authorizeUrl">
-            <el-input v-model="form.authorizeUrl" maxlength="512" placeholder="https://…/oauth2/authorize" />
+            <el-input
+              v-model="form.authorizeUrl"
+              maxlength="512"
+              placeholder="https://…/oauth2/authorize"
+            />
           </el-form-item>
           <div class="provider-form-grid">
             <el-form-item label="令牌地址" prop="tokenUrl">
-              <el-input v-model="form.tokenUrl" maxlength="512" placeholder="https://…/oauth2/token" />
+              <el-input
+                v-model="form.tokenUrl"
+                maxlength="512"
+                placeholder="https://…/oauth2/token"
+              />
             </el-form-item>
             <el-form-item label="用户信息地址" prop="userinfoUrl">
-              <el-input v-model="form.userinfoUrl" maxlength="512" placeholder="https://…/api/user" />
+              <el-input
+                v-model="form.userinfoUrl"
+                maxlength="512"
+                placeholder="https://…/api/user"
+              />
             </el-form-item>
           </div>
           <div class="provider-form-grid">
             <el-form-item label="授权范围(scope)">
-              <el-input v-model="form.scope" maxlength="255" placeholder="如 user，多个用空格分隔" />
+              <el-input
+                v-model="form.scope"
+                maxlength="255"
+                placeholder="如 user，多个用空格分隔"
+              />
             </el-form-item>
             <el-form-item label="令牌认证方式">
               <el-select v-model="form.tokenAuthMethod">
@@ -252,7 +265,8 @@
       <div class="guide-section">
         <h4 class="guide-title">启用 / 停用影响什么?</h4>
         <p class="guide-text">
-          只影响 PC 网页端：停用后登录页不显示该按钮，发起授权和申请绑定都会被拒；已绑定的账号不会被删除，
+          只影响 PC
+          网页端：停用后登录页不显示该按钮，发起授权和申请绑定都会被拒；已绑定的账号不会被删除，
           仍可在「个人信息 → 第三方账号」解绑；也不会踢掉已登录的会话。
         </p>
         <p class="guide-text">

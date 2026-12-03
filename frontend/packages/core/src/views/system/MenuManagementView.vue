@@ -9,11 +9,8 @@
           <el-button v-if="permissions.canManageMenus" type="primary" @click="openCreateMenuDialog"
             >新增菜单</el-button
           >
+          <el-button @click="helpVisible = true">帮助</el-button>
           <el-button :icon="Refresh" circle :loading="menuTreeLoading" @click="loadMenuTree" />
-          <div class="education-context-text">
-            权限码按节点性质分配:页面节点挂进入本页所需的读取码,按钮节点只挂写操作码,目录节点不挂码。
-            在角色管理的「分配菜单」里勾选页面即可读、勾选按钮即可写。
-          </div>
         </div>
 
         <TableFillBox v-slot="{ height }">
@@ -227,6 +224,8 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <PageHelpDialog v-model="helpVisible" title="菜单与权限码说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -234,6 +233,7 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
@@ -274,6 +274,19 @@ const statusLabelMap = useStatusLabelMap()
 const permissionOptions = usePermissionOptionList()
 
 const menuTreeLoading = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '权限码怎么分',
+    text: '权限码按节点性质分配：页面节点挂进入本页所需的读取码，按钮节点只挂写操作码，目录节点不挂码。',
+  },
+  {
+    title: '怎么授权',
+    text: '在角色管理的「分配菜单」里勾选页面即可读、勾选按钮即可写。',
+  },
+]
 const menuSectionError = ref('')
 const menuTree = ref<SystemMenuTreeNode[]>([])
 

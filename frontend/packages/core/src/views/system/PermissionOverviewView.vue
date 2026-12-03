@@ -1,15 +1,19 @@
 <template>
   <section class="education-page permission-overview">
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="loadAll" />
       <el-button @click="openActionCatalog">按钮目录</el-button>
-      <div class="education-context-text">
-        权限码来自后端 @RequiresPermission 注解扫描,这里把它与受控接口、持有角色、菜单节点、列表按钮的关系一次看全。
-        数据实时聚合,页面只读;要改授权去「角色管理-授权页面与按钮」或「菜单管理」。
-      </div>
     </div>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="education-alert" />
+    <el-alert
+      v-if="error"
+      :title="error"
+      type="error"
+      show-icon
+      :closable="false"
+      class="education-alert"
+    />
 
     <template v-else>
       <div class="dashboard-grid education-stat-grid">
@@ -35,20 +39,30 @@
           <div class="stat-value" :class="{ 'stat-value-danger': orphanCards.length > 0 }">
             {{ orphanCards.length }}
           </div>
-          <div class="stat-hint">菜单节点/角色/按钮配置引用了,后端却没有接口使用,属于要清的死码</div>
+          <div class="stat-hint">
+            菜单节点/角色/按钮配置引用了,后端却没有接口使用,属于要清的死码
+          </div>
         </article>
       </div>
 
       <div class="permission-overview-layout">
         <div class="panel-card permission-overview-tree">
-          <el-input v-model="keyword" placeholder="搜索权限码/中文名/接口路径" clearable class="permission-search" />
+          <el-input
+            v-model="keyword"
+            placeholder="搜索权限码/中文名/接口路径"
+            clearable
+            class="permission-search"
+          />
           <div class="permission-filters">
             <button
               v-for="view in treeViews"
               :key="view.key"
               type="button"
               class="permission-filter"
-              :class="{ 'is-active': viewKey === view.key, 'is-empty': view.count === 0 && view.key !== 'menu' }"
+              :class="{
+                'is-active': viewKey === view.key,
+                'is-empty': view.count === 0 && view.key !== 'menu',
+              }"
               @click="switchView(view)"
             >
               {{ view.label }}({{ view.count }})
@@ -68,7 +82,10 @@
             @node-click="handleNodeClick"
           >
             <template #default="{ data }">
-              <span class="tree-row" :class="{ 'is-plain': !data.code, 'is-button': data.nodeKind === 'button' }">
+              <span
+                class="tree-row"
+                :class="{ 'is-plain': !data.code, 'is-button': data.nodeKind === 'button' }"
+              >
                 <span class="tree-name">
                   <span v-if="data.code" class="kind-dot" :class="kindOf(data.code).key" />
                   {{ data.name }}
@@ -95,16 +112,30 @@
                   <button type="button" class="permission-copy" @click="copyCode">复制</button>
                 </span>
                 <el-tag v-if="!selected.registered" type="danger" size="small">未登记</el-tag>
-                <el-tag v-else-if="!selected.menuNodes.length" type="warning" size="small">未挂菜单节点</el-tag>
-                <el-tag v-if="kindOf(selected.code).key !== 'other'" :type="kindOf(selected.code).tagType" size="small">
+                <el-tag v-else-if="!selected.menuNodes.length" type="warning" size="small"
+                  >未挂菜单节点</el-tag
+                >
+                <el-tag
+                  v-if="kindOf(selected.code).key !== 'other'"
+                  :type="kindOf(selected.code).tagType"
+                  size="small"
+                >
                   {{ kindOf(selected.code).text }}
                 </el-tag>
               </div>
               <div class="permission-meta">
-                <span>受控接口 <b>{{ selected.endpoints.length }}</b></span>
-                <span>持有角色 <b>{{ selected.roles.length }}</b></span>
-                <span>挂载节点 <b>{{ selected.menuNodes.length }}</b></span>
-                <span v-if="selected.configButtons.length">列表按钮 <b>{{ selected.configButtons.length }}</b></span>
+                <span
+                  >受控接口 <b>{{ selected.endpoints.length }}</b></span
+                >
+                <span
+                  >持有角色 <b>{{ selected.roles.length }}</b></span
+                >
+                <span
+                  >挂载节点 <b>{{ selected.menuNodes.length }}</b></span
+                >
+                <span v-if="selected.configButtons.length"
+                  >列表按钮 <b>{{ selected.configButtons.length }}</b></span
+                >
               </div>
             </header>
 
@@ -118,8 +149,12 @@
                   <div class="permission-role-name">{{ role.roleName }}</div>
                   <code class="permission-role-code">{{ role.roleCode }}</code>
                   <div class="permission-role-src">
-                    <el-tag v-if="role.fromPreset" size="small" type="primary" effect="plain">预设权限</el-tag>
-                    <el-tag v-if="role.fromMenuNode" size="small" type="success" effect="plain">菜单节点</el-tag>
+                    <el-tag v-if="role.fromPreset" size="small" type="primary" effect="plain"
+                      >预设权限</el-tag
+                    >
+                    <el-tag v-if="role.fromMenuNode" size="small" type="success" effect="plain"
+                      >菜单节点</el-tag
+                    >
                   </div>
                 </div>
               </div>
@@ -145,8 +180,18 @@
                       <span v-if="index" class="permission-node-sep">/</span>{{ step }}
                     </template>
                   </span>
-                  <el-tag :type="node.menuType === 'menu' ? 'success' : 'warning'" size="small" effect="plain">
-                    {{ node.menuType === 'button' ? '按钮' : node.menuType === 'catalog' ? '目录' : '页面' }}
+                  <el-tag
+                    :type="node.menuType === 'menu' ? 'success' : 'warning'"
+                    size="small"
+                    effect="plain"
+                  >
+                    {{
+                      node.menuType === 'button'
+                        ? '按钮'
+                        : node.menuType === 'catalog'
+                          ? '目录'
+                          : '页面'
+                    }}
                   </el-tag>
                   <code v-if="node.path" class="permission-node-route">{{ node.path }}</code>
                 </div>
@@ -163,7 +208,11 @@
                 <small>列表配置中声明该权限码的按钮,按配置显隐</small>
               </h3>
               <div class="permission-buttons">
-                <span v-for="btn in selected.configButtons" :key="`${btn.resourceCode}-${btn.action}`" class="permission-button">
+                <span
+                  v-for="btn in selected.configButtons"
+                  :key="`${btn.resourceCode}-${btn.action}`"
+                  class="permission-button"
+                >
                   {{ btn.resourceName }} · {{ btn.label }}
                   <code>{{ btn.action }}</code>
                   <small>{{ btn.position === 'toolbar' ? '工具栏' : '行内' }}</small>
@@ -190,8 +239,16 @@
                 </button>
               </div>
               <div v-if="visibleEndpoints.length" class="permission-apis">
-                <div v-for="api in visibleEndpoints" :key="`${api.method}:${api.path}`" class="permission-api">
-                  <el-tag class="permission-api-method" :type="methodTagType(api.method)" size="small">
+                <div
+                  v-for="api in visibleEndpoints"
+                  :key="`${api.method}:${api.path}`"
+                  class="permission-api"
+                >
+                  <el-tag
+                    class="permission-api-method"
+                    :type="methodTagType(api.method)"
+                    size="small"
+                  >
                     {{ api.method }}
                   </el-tag>
                   <code class="permission-api-path">{{ api.path }}</code>
@@ -258,7 +315,11 @@
           <p v-if="page.actions.length === 0" class="permission-muted">
             只读页：勾选页面即可进入查看，没有独立操作。
           </p>
-          <div v-for="action in page.actions" :key="action.actionKey" class="permission-catalog-action">
+          <div
+            v-for="action in page.actions"
+            :key="action.actionKey"
+            class="permission-catalog-action"
+          >
             <span class="permission-catalog-label">{{ action.label }}</span>
             <el-tag v-if="action.sensitive" size="small" type="danger" effect="plain">敏感</el-tag>
             <el-tag v-if="action.mode === 'linked'" size="small" effect="plain">同码联动</el-tag>
@@ -273,6 +334,8 @@
         </div>
       </div>
     </el-drawer>
+
+    <PageHelpDialog v-model="helpVisible" title="权限总览说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -291,6 +354,7 @@ import {
   type SystemMenuTreeNode,
 } from '@cornerstone/core/api/system'
 import { permissionLabel } from '@cornerstone/core/constants/permissionLabels'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { toMessage } from './shared'
 
 /** 左侧树的一行:菜单节点原样展示,筛选视图下退化为权限码平铺 */
@@ -310,13 +374,19 @@ interface TreeEventNode {
   collapse: () => void
 }
 
-/** 详情卡片:已登记码与未登记码统一成同一形态渲染 */interface PermissionCard {
+/** 详情卡片:已登记码与未登记码统一成同一形态渲染 */ interface PermissionCard {
   code: string
   registered: boolean
   label: string
   endpoints: PermissionEndpointInfo[]
   roles: PermissionRoleRef[]
-  menuNodes: Array<{ menuId: string; menuName: string; menuType: string; path: string; chain: string[] }>
+  menuNodes: Array<{
+    menuId: string
+    menuName: string
+    menuType: string
+    path: string
+    chain: string[]
+  }>
   configButtons: PermissionOverview['permissions'][number]['configButtons']
   pageCount: number
 }
@@ -328,6 +398,19 @@ const menuTree = ref<SystemMenuTreeNode[]>([])
 const menuTreeFailed = ref(false)
 const loading = ref(false)
 const error = ref('')
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '数据从哪来',
+    text: '权限码来自后端 @RequiresPermission 注解扫描，这里把它与受控接口、持有角色、菜单节点、列表按钮的关系一次看全。',
+  },
+  {
+    title: '只读页',
+    text: '数据实时聚合，页面只读；要改授权去「角色管理-授权页面与按钮」或「菜单管理」。',
+  },
+]
 const keyword = ref('')
 const viewKey = ref('menu')
 const selectedCode = ref('')
@@ -347,7 +430,11 @@ const menuIndex = computed(() => {
   const walk = (nodes: SystemMenuTreeNode[], chain: string[]) => {
     for (const node of nodes) {
       const next = [...chain, node.menuName]
-      index.set(node.menuCode, { menuType: node.menuType || '', path: node.path || '', chain: next })
+      index.set(node.menuCode, {
+        menuType: node.menuType || '',
+        path: node.path || '',
+        chain: next,
+      })
       if (node.children?.length) walk(node.children, next)
     }
   }
@@ -358,7 +445,9 @@ const menuIndex = computed(() => {
 const cards = computed<PermissionCard[]>(() => {
   const data = overview.value
   if (!data) return []
-  const list: PermissionCard[] = data.permissions.map((usage) => toCard(usage.code, true, usage, usage.endpoints))
+  const list: PermissionCard[] = data.permissions.map((usage) =>
+    toCard(usage.code, true, usage, usage.endpoints)
+  )
   for (const orphan of data.unregistered) {
     list.push(toCard(orphan.code, false, orphan, []))
   }
@@ -400,7 +489,9 @@ const totalEndpoints = computed(() =>
   usageCards.value.reduce((sum, card) => sum + card.endpoints.length, 0)
 )
 
-const selected = computed(() => cards.value.find((card) => card.code === selectedCode.value) || null)
+const selected = computed(
+  () => cards.value.find((card) => card.code === selectedCode.value) || null
+)
 
 /** 权限码中文名:登记表优先(一个码可挂多个页面,节点名只说明挂在哪),其次节点名,最后权限码本身 */
 function displayName(code: string, menuNodeName?: string) {
@@ -448,7 +539,7 @@ function toTreeNodes(nodes: SystemMenuTreeNode[]): PermissionTreeNode[] {
     key: `menu:${node.id}`,
     name: node.menuName,
     code: node.permissionCode || undefined,
-    count: node.permissionCode ? countByCode.value.get(node.permissionCode) ?? 0 : null,
+    count: node.permissionCode ? (countByCode.value.get(node.permissionCode) ?? 0) : null,
     nodeKind: node.menuType as 'catalog' | 'menu' | 'button',
     children: node.children?.length ? toTreeNodes(node.children) : undefined,
   }))
@@ -501,7 +592,8 @@ function matchNode(value: string, data: PermissionTreeNode): boolean {
   if (data.name.toLowerCase().includes(text)) return true
   const code = data.code
   if (code) {
-    if (code.toLowerCase().includes(text) || displayName(code).toLowerCase().includes(text)) return true
+    if (code.toLowerCase().includes(text) || displayName(code).toLowerCase().includes(text))
+      return true
     const card = cards.value.find((item) => item.code === code)
     if (card?.endpoints.some((api) => api.path.toLowerCase().includes(text))) return true
   }

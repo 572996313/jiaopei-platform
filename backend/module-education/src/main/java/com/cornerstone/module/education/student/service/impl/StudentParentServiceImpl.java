@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
@@ -41,6 +42,20 @@ public class StudentParentServiceImpl implements StudentParentService {
         "isEmergencyContact", StudentParentEntity::getIsEmergencyContact,
         "status", StudentParentEntity::getStatus,
         "remark", StudentParentEntity::getRemark);
+
+    /** 分页可配置条件：机构不注册，范围仍由 Guard 与可见学员子查询决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<StudentParentEntity>>
+        PARENT_CONDITIONS = Map.of(
+            "studentId", QueryConditionSupport.FieldSpec.column(
+                StudentParentEntity::getStudentId, QueryConditionSupport.ValueType.LONG, "eq"),
+            "parentName", QueryConditionSupport.FieldSpec.column(
+                StudentParentEntity::getParentName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "relationType", QueryConditionSupport.FieldSpec.column(
+                StudentParentEntity::getRelationType, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "parentPhone", QueryConditionSupport.FieldSpec.column(
+                StudentParentEntity::getParentPhone, QueryConditionSupport.ValueType.STRING, "contains"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                StudentParentEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
 
     private final StudentParentMapper studentParentMapper;
     private final StudentMapper studentMapper;
@@ -88,6 +103,7 @@ public class StudentParentServiceImpl implements StudentParentService {
             wrapper.eq(StudentParentEntity::getStudentId, query.getStudentId());
         }
         EducationCampusScopeSupport.applyStudentIdVisible(wrapper, StudentParentEntity::getStudentId);
+        QueryConditionSupport.apply(wrapper, query.getConditions(), PARENT_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, PARENT_SORTABLE, StudentParentEntity::getId)) {
             applyDefaultOrder(wrapper);
         }

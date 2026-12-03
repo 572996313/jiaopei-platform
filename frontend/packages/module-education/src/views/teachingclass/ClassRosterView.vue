@@ -4,7 +4,7 @@
       <el-alert :title="pageError" type="error" show-icon :closable="false" />
     </article>
 
-    <!-- 名册只管"班里有哪些人"：班级怎么搭的去「班级档案」页维护 -->
+    <!-- 名册只管"班里有哪些人"：口径说明收进「帮助」，不在工具栏常驻 -->
     <div class="table-toolbar">
       <el-button v-permission="'education:class:write'" type="primary" @click="openDialog"
         >新增入班</el-button
@@ -12,26 +12,71 @@
       <el-button v-permission="'education:class:write'" :icon="Upload" @click="importVisible = true"
         >批量分班</el-button
       >
+      <!-- 留在本页的动作放刷新圆圈左侧；会跳走的入口才放右侧 -->
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <el-button @click="goClassProfile">班级档案</el-button>
-      <span class="education-context-text">
-        新增入班即报名，可记录来源渠道；移除只断班级与学员的关系，不动学员档案；点行上「联系人」在右侧维护家长电话。
-      </span>
     </div>
 
-    <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,本页只按它筛名册;班级/学员都不再自动触发,点「查询」才重拉 -->
+    <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,本页只按它筛名册;控件都不自动触发,点「查询」才重拉 -->
     <FilterBar :loading="tableLoading" @query="applyFilters" @reset="resetFilters">
-      <ClassSelect
-        v-model="classId"
-        :institution-id="institutionId"
-        :campus-id="campusId"
-        placeholder="筛选班级"
-      />
-      <StudentSelect
-        v-model="studentId"
-        :institution-id="institutionId"
-        placeholder="搜索学员（姓名/学号）"
-      />
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">班级</span>
+        <ClassSelect
+          v-model="classId"
+          :institution-id="institutionId"
+          :campus-id="campusId"
+          placeholder="全部班级"
+        />
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">学员</span>
+        <StudentSelect
+          v-model="studentId"
+          :institution-id="institutionId"
+          placeholder="姓名或学号"
+        />
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">姓名模糊</span>
+        <el-input
+          v-model="studentNameKeyword"
+          class="roster-filter-control"
+          placeholder="输入姓名片段"
+          clearable
+          @keyup.enter="applyFilters"
+        />
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">来源渠道</span>
+        <el-select
+          v-model="channelFilter"
+          class="roster-filter-control"
+          placeholder="全部渠道"
+          multiple
+          collapse-tags
+          collapse-tags-tooltip
+          clearable
+        >
+          <el-option
+            v-for="item in channelOptions"
+            :key="item.itemValue"
+            :label="item.itemName"
+            :value="item.itemValue"
+          />
+        </el-select>
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">入班日期</span>
+        <el-date-picker
+          v-model="joinedAtRange"
+          class="roster-filter-control"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+        />
+      </span>
     </FilterBar>
 
     <article class="panel-card education-panel roster-panel">
@@ -152,7 +197,11 @@
           </el-select>
         </el-form-item>
         <el-form-item label="来源渠道">
-          <DictSelect v-model="form.channel" type-code="enrollment_channel" placeholder="选择报名渠道（选填）" />
+          <DictSelect
+            v-model="form.channel"
+            type-code="enrollment_channel"
+            placeholder="选择报名渠道（选填）"
+          />
         </el-form-item>
         <el-form-item label="入班日期">
           <el-date-picker
@@ -206,6 +255,9 @@
       created-hint="已在班的关系会跳过"
       @imported="refreshAll"
     />
+
+    <!-- 口径说明只在第一次上手时需要，收进帮助，不在工具栏每天占一行 -->
+    <PageHelpDialog v-model="helpVisible" title="分班与名册说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -215,14 +267,16 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh, Upload } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { toMessage } from '@cornerstone/core/utils/error'
+import { buildConditions } from '@cornerstone/core/utils/queryConditions'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import { useEducationScope } from '@cornerstone/module-education/composables/useEducationScope'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
@@ -253,7 +307,6 @@ import {
 } from '@cornerstone/module-education/api/education'
 
 const route = useRoute()
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const dictStore = useDictStore()
 const scopeStore = useEducationScopeStore()
@@ -266,6 +319,14 @@ const classTypes = ref<ClassTypeRecord[]>([])
 const classId = ref<string | null>(null)
 const studentId = ref<string | null>(null)
 const contactStudentId = ref<string | null>(null)
+
+/** 可配置条件的草稿：点「查询」才组装成 conditions 传给接口 */
+const studentNameKeyword = ref('')
+const channelFilter = ref<string[]>([])
+const joinedAtRange = ref<[string, string] | null>(null)
+
+/** 渠道多选直接取字典，不把共享 DictSelect 的 string|null 模型改成多选 */
+const channelOptions = computed(() => dictStore.optionsOf('enrollment_channel'))
 
 const records = ref<ClassStudentViewRecord[]>([])
 const rosterPage = ref(1)
@@ -288,6 +349,31 @@ const tableLoading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const parentDrawerVisible = ref(false)
+const helpVisible = ref(false)
+
+/** 帮助口径：解释「入班即报名」「移除不断档案」这类用熟就不需要的说明 */
+const helpSections = [
+  {
+    title: '入班即报名',
+    text: '在名册页新增入班就等于给学员报名：会生成一条班级与学员的关系记录，可同时记录来源渠道（取自报名渠道字典）。',
+  },
+  {
+    title: '移除与学员档案',
+    text: '移除只断开班级与学员的关系，不会删除学员档案，学员仍可在「学员管理」里查到，也可以再入到别的班。',
+  },
+  {
+    title: '维护家长联系人',
+    text: '点行上的「联系人」，在右侧抽屉里维护该学员的家长联系电话，不占用名册页的表格空间。',
+  },
+  {
+    title: '批量分班',
+    items: [
+      '一行 = 一个学员加入一个班，学员与班级都必须先存在（学员先用「学员管理」的「导入学员」建好）。',
+      '已在班的学员会跳过，不算错误；重传整份文件不会整批失败。',
+      '来源渠道填字典启用条目的中文名，入班日期留空按今天。',
+    ],
+  },
+]
 /** 批量分班：预览表列与后端 cells 键一一对应 */
 const importVisible = ref(false)
 const classStudentImportColumns: ImportColumn[] = [
@@ -467,6 +553,12 @@ async function loadRosterPage() {
       campusId: campusId.value,
       classId: classId.value,
       studentId: studentId.value,
+      conditions: buildConditions([
+        { field: 'studentName', op: 'contains', value: studentNameKeyword.value },
+        { field: 'channel', op: 'in', values: channelFilter.value },
+        { field: 'joinedAt', op: 'gte', value: joinedAtRange.value?.[0] },
+        { field: 'joinedAt', op: 'lte', value: joinedAtRange.value?.[1] },
+      ]),
       page: rosterPage.value,
       pageSize: rosterPageSize.value,
       ...rosterSort.sortParams(),
@@ -498,10 +590,13 @@ async function applyFilters() {
   await loadRecords()
 }
 
-/** 重置 = 清空班级/学员筛选并重查（校区是全站范围，不由本页重置） */
+/** 重置 = 清空本页所有筛选并重查（校区是全站范围，不由本页重置） */
 async function resetFilters() {
   classId.value = null
   studentId.value = null
+  studentNameKeyword.value = ''
+  channelFilter.value = []
+  joinedAtRange.value = null
   contactStudentId.value = null
   parentDrawerVisible.value = false
   await applyFilters()
@@ -594,11 +689,6 @@ async function refreshAll() {
   }
 }
 
-function goClassProfile() {
-  // 跳转把当前班级带过去，档案页落地就停在同一个班
-  router.push({ path: '/classes', query: classId.value ? { classId: String(classId.value) } : {} })
-}
-
 /** 档案页跳过来时带 ?classId= / ?studentId=，缓存中的页签不会重新挂载，所以要盯着路由参数 */
 function applyRouteFilters() {
   const nextClassId = route.query.classId ? String(route.query.classId) : null
@@ -627,6 +717,9 @@ watch(
     // 校区范围由横幅芯片在新机构上重新 initScope，本页只清自己选的筛选
     classId.value = null
     studentId.value = null
+    studentNameKeyword.value = ''
+    channelFilter.value = []
+    joinedAtRange.value = null
     contactStudentId.value = null
     parentDrawerVisible.value = false
     await refreshLookups()
@@ -657,5 +750,10 @@ onMounted(async () => {
   gap: 4px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+/* 与 FilterBar 内其它控件同宽，日期区间由全局 .el-date-editor--daterange 规则放宽 */
+.roster-filter-control {
+  width: 200px;
 }
 </style>

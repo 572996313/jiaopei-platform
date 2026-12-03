@@ -25,6 +25,23 @@
       </template>
     </el-table-column>
 
+    <el-table-column prop="operator" label="操作符 operator" width="190">
+      <template #default="{ row }">
+        <el-select
+          :model-value="row.operator || 'eq'"
+          size="small"
+          @update:model-value="(value: string) => (row.operator = value)"
+        >
+          <el-option
+            v-for="opt in QUERY_OPERATOR_OPTIONS"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
+      </template>
+    </el-table-column>
+
     <el-table-column prop="placeholder" label="占位提示" min-width="140">
       <template #default="{ row }">
         <el-input v-model="row.placeholder" size="small" placeholder="框内灰色提示" />
@@ -89,6 +106,8 @@
     <template #tip>
       <span class="block-tip">
         field 必须是后端分页接口支持的查询参数,否则填了不生效。
+        操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)只在后端接口
+        接入了可配置条件后才会生效,配置前请先确认接口支持。
         业务数据源先在「数据源配置」里配好编码,再在下拉里直接输入该编码。
         <a
           href="https://element-plus.org/zh-CN/component/select.html"
@@ -104,7 +123,12 @@
 <script setup lang="ts">
 import KeyValueEditor from './KeyValueEditor.vue'
 import TableEditorShell from './TableEditorShell.vue'
-import { OPTIONS_LOADER_OPTIONS, QUERY_TYPE_OPTIONS, type QueryRow } from './types'
+import {
+  OPTIONS_LOADER_OPTIONS,
+  QUERY_OPERATOR_OPTIONS,
+  QUERY_TYPE_OPTIONS,
+  type QueryRow,
+} from './types'
 
 const modelValue = defineModel<QueryRow[]>({ required: true })
 
@@ -113,6 +137,7 @@ function createRow(): QueryRow {
     field: '',
     label: '',
     type: 'input',
+    operator: 'eq',
     options: [],
   }
 }

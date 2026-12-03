@@ -20,58 +20,76 @@
       </div>
 
       <FilterBar :loading="loading" @query="search" @reset="resetFilters">
-        <el-select
-          v-model="filters.typeCode"
-          placeholder="事件类型"
-          clearable
-          filterable
-          style="width: 190px"
-        >
-          <el-option
-            v-for="item in typeOptions"
-            :key="item.typeCode"
-            :label="item.typeName"
-            :value="item.typeCode"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">事件类型</span>
+          <el-select
+            v-model="filters.typeCode"
+            placeholder="全部类型"
+            clearable
+            filterable
+            style="width: 190px"
+          >
+            <el-option
+              v-for="item in typeOptions"
+              :key="item.typeCode"
+              :label="item.typeName"
+              :value="item.typeCode"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">分类</span>
+          <DictSelect
+            v-model="filters.category"
+            type-code="message_category"
+            placeholder="全部分类"
+            clearable
+            style="width: 130px"
           />
-        </el-select>
-        <DictSelect
-          v-model="filters.category"
-          type-code="message_category"
-          placeholder="分类"
-          clearable
-          style="width: 130px"
-        />
-        <el-select v-model="filters.status" placeholder="状态" clearable style="width: 160px">
-          <el-option
-            v-for="item in MESSAGE_STATUS_FILTER_OPTIONS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">状态</span>
+          <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 160px">
+            <el-option
+              v-for="item in MESSAGE_STATUS_FILTER_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">级别</span>
+          <el-select v-model="filters.level" placeholder="全部级别" clearable style="width: 110px">
+            <el-option
+              v-for="item in MESSAGE_LEVEL_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">发生时间</span>
+          <el-date-picker
+            v-model="filters.dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="发生起"
+            end-placeholder="发生止"
+            style="width: 250px"
           />
-        </el-select>
-        <el-select v-model="filters.level" placeholder="级别" clearable style="width: 110px">
-          <el-option
-            v-for="item in MESSAGE_LEVEL_OPTIONS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">关键字</span>
+          <el-input
+            v-model="filters.keyword"
+            placeholder="标题/正文关键字"
+            clearable
+            style="width: 210px"
+            @keyup.enter="search"
           />
-        </el-select>
-        <el-date-picker
-          v-model="filters.dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          start-placeholder="发生起"
-          end-placeholder="发生止"
-          style="width: 250px"
-        />
-        <el-input
-          v-model="filters.keyword"
-          placeholder="标题/正文关键字"
-          clearable
-          style="width: 210px"
-          @keyup.enter="search"
-        />
+        </span>
         <el-checkbox v-model="filters.unreadOnly" @change="search">只看未读</el-checkbox>
       </FilterBar>
 

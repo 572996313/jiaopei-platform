@@ -76,7 +76,8 @@ const collapsible = computed(() => props.collapseAt > 0 && itemCount.value > pro
 .filter-bar {
   display: flex;
   align-items: flex-start;
-  flex-wrap: nowrap;
+  /* 窄屏时整条工具栏换行:右侧按钮整体落到下一行,而不是被左侧控件挤到溢出去 */
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -86,8 +87,10 @@ const collapsible = computed(() => props.collapseAt > 0 && itemCount.value > pro
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
+  /* 基准宽取 0:换行判断只看尾部按钮要不要独占一行,不被筛选控件的固有宽度误触发 */
+  flex: 1 1 0;
+  /* 但不许压到控件宽度以下:压过了控件会溢出到尾部按钮上,整条工具栏换行更清楚 */
+  min-width: min-content;
 }
 
 /* 收起态:只显示第一行,展开后恢复自然高度 */
@@ -96,12 +99,14 @@ const collapsible = computed(() => props.collapseAt > 0 && itemCount.value > pro
   overflow: hidden;
 }
 
+/* 尾部按钮宽度固定,不许被左侧筛选控件挤窄:一旦允许收缩,按钮会被压到内容宽以下,
+   在 main 上撑出横向滚动条(控件多的页面尤其明显)。放不下时整条工具栏换行,
+   尾部按钮整体落到下一行,按钮本身永远保持完整。 */
 .filter-bar-tail {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   margin-left: auto;
 }
 

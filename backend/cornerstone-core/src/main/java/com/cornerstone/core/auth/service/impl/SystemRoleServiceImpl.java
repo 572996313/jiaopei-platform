@@ -15,6 +15,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,16 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         "roleName", RoleEntity::getRoleName,
         "status", RoleEntity::getStatus,
         "remark", RoleEntity::getRemark);
+
+    /** 分页可配置条件 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<RoleEntity>>
+        ROLE_CONDITIONS = Map.of(
+            "roleCode", QueryConditionSupport.FieldSpec.column(
+                RoleEntity::getRoleCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "roleName", QueryConditionSupport.FieldSpec.column(
+                RoleEntity::getRoleName, QueryConditionSupport.ValueType.STRING, "contains"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                RoleEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
 
     private final RoleMapper roleMapper;
     private final AuthApplicationService authApplicationService;
@@ -63,6 +74,7 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         if (status != null && !status.isBlank()) {
             wrapper.eq(RoleEntity::getStatus, status);
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), ROLE_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, ROLE_SORTABLE, RoleEntity::getId)) {
             wrapper.orderByAsc(RoleEntity::getRoleCode);
         }

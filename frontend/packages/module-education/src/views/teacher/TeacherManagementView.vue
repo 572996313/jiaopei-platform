@@ -44,13 +44,16 @@
 
     <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,本页只按它筛档案;关键字不再自动触发,点「查询」才重查 -->
     <FilterBar :loading="tableLoading" @query="searchTeachers" @reset="resetTeacherFilters">
-      <el-input
-        v-model="teacherKeyword"
-        placeholder="编码/姓名/手机号"
-        clearable
-        class="toolbar-search-input"
-        @keyup.enter="searchTeachers"
-      />
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">关键字</span>
+        <el-input
+          v-model="teacherKeyword"
+          placeholder="编码/姓名/手机号"
+          clearable
+          class="toolbar-search-input"
+          @keyup.enter="searchTeachers"
+        />
+      </span>
     </FilterBar>
 
     <div v-show="statsVisible" class="dashboard-grid education-stat-grid">

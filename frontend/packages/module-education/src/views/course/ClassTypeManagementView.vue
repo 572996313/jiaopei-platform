@@ -7,11 +7,8 @@
     <!-- 这一页只管班型本身：课程与课程分类在「课程档案」，用班型的地方是「班级档案」 -->
     <div class="table-toolbar">
       <el-button v-if="canManage" type="primary" @click="openDialog('create')">新增班型</el-button>
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="loadClassTypes" />
-      <el-button @click="goCourses">课程档案</el-button>
-      <span class="education-context-text">
-        班型在「班级档案」建班时选择；人数上限走班级自己的容量字段，改班型不会回写已建班级。
-      </span>
     </div>
 
     <article class="panel-card education-panel">
@@ -59,7 +56,6 @@
           </el-table-column>
         </el-table>
       </TableFillBox>
-
     </article>
 
     <el-dialog
@@ -116,6 +112,8 @@
         }}</el-button>
       </template>
     </el-dialog>
+
+    <PageHelpDialog v-model="helpVisible" title="班型档案说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -123,9 +121,9 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
@@ -141,11 +139,23 @@ import {
   type ClassTypeRecord,
 } from '@cornerstone/module-education/api/education'
 
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const dictStore = useDictStore()
 const auth = useAuthStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '班型的用途',
+    text: '班型在「班级档案」建班时选择，用于区分大班、小班、一对一等等。',
+  },
+  {
+    title: '与班级容量无关',
+    text: '人数上限走班级自己的容量字段，改班型不会回写已建班级，也不会改变已有班级的容量。',
+  },
+]
 
 // 与课程、课程分类共用同一个写码（后端 @RequiresPermission("education:catalog:write")）
 const canManage = computed(() => auth.hasPermission('education:catalog:write'))
@@ -327,10 +337,6 @@ async function confirmDelete(row: ClassTypeRecord) {
   } catch (error) {
     ElMessage.error(toMessage(error, '删除班型失败'))
   }
-}
-
-function goCourses() {
-  void router.push('/courses')
 }
 
 watch(institutionId, () => {

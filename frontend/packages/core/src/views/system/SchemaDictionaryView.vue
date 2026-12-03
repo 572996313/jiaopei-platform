@@ -1,6 +1,7 @@
 <template>
   <section class="education-page schema-dictionary">
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="load" />
       <el-input
         v-model="keyword"
@@ -8,9 +9,6 @@
         clearable
         class="schema-search"
       />
-      <div class="education-context-text">
-        这里看表结构与字段含义；枚举值维护在「字典管理」，不在这里。结构只读，加字段/改类型一律走 Flyway（找开发）。
-      </div>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -28,7 +26,10 @@
       </article>
       <article class="stat-card">
         <div class="stat-label">缺中文注释</div>
-        <div class="stat-value" :class="{ 'stat-value-danger': (dictionary?.missingCommentCount ?? 0) > 0 }">
+        <div
+          class="stat-value"
+          :class="{ 'stat-value-danger': (dictionary?.missingCommentCount ?? 0) > 0 }"
+        >
           {{ dictionary?.missingCommentCount ?? 0 }}
         </div>
         <div class="stat-hint">按约定应为 0，非 0 即违规</div>
@@ -57,7 +58,9 @@
           >
             <span class="schema-table-name">{{ table.tableName }}</span>
             <span class="schema-table-comment">{{ table.tableComment || '（无表注释）' }}</span>
-            <span v-if="!table.maintenance" class="schema-table-flag" title="没有登记维护入口">无入口</span>
+            <span v-if="!table.maintenance" class="schema-table-flag" title="没有登记维护入口"
+              >无入口</span
+            >
           </button>
         </div>
         <div v-if="!groups.length" class="schema-empty">没有匹配的表，换个关键词试试</div>
@@ -79,16 +82,26 @@
                 </el-tag>
                 <el-tag v-else size="small" type="info" effect="plain">无登记入口</el-tag>
               </div>
-              <div class="schema-comment">{{ selected.tableComment || '（这张表没有中文注释，属违规）' }}</div>
+              <div class="schema-comment">
+                {{ selected.tableComment || '（这张表没有中文注释，属违规）' }}
+              </div>
               <div class="schema-meta">
-                <span>字段 <b>{{ selected.columns.length }}</b></span>
-                <span v-if="selected.entityClass">实体 <code>{{ selected.entityClass }}</code></span>
+                <span
+                  >字段 <b>{{ selected.columns.length }}</b></span
+                >
+                <span v-if="selected.entityClass"
+                  >实体 <code>{{ selected.entityClass }}</code></span
+                >
                 <span v-else>无对应实体（视图或遗留表）</span>
               </div>
             </div>
             <div class="schema-entry">
-              <el-button size="small" plain @click="viewEndpoints(selected.tableName)">看接口</el-button>
-              <el-button size="small" plain @click="viewLineage(selected.tableName)">看链路</el-button>
+              <el-button size="small" plain @click="viewEndpoints(selected.tableName)"
+                >看接口</el-button
+              >
+              <el-button size="small" plain @click="viewLineage(selected.tableName)"
+                >看链路</el-button
+              >
               <template v-if="selected.maintenance">
                 <el-button
                   v-if="selected.maintenance.path"
@@ -105,11 +118,25 @@
           </article>
 
           <article class="panel-card schema-columns">
-            <el-table :data="selected.columns" border height="100%" row-key="columnName" size="small">
-              <el-table-column prop="columnName" label="字段名" width="190" fixed="left" show-overflow-tooltip>
+            <el-table
+              :data="selected.columns"
+              border
+              height="100%"
+              row-key="columnName"
+              size="small"
+            >
+              <el-table-column
+                prop="columnName"
+                label="字段名"
+                width="190"
+                fixed="left"
+                show-overflow-tooltip
+              >
                 <template #default="{ row }">
                   <span class="schema-field-name">{{ row.columnName }}</span>
-                  <el-tag v-if="row.primaryKey" size="small" type="warning" effect="plain">PK</el-tag>
+                  <el-tag v-if="row.primaryKey" size="small" type="warning" effect="plain"
+                    >PK</el-tag
+                  >
                 </template>
               </el-table-column>
               <el-table-column label="中文说明" min-width="260" show-overflow-tooltip>
@@ -131,7 +158,12 @@
               <el-table-column label="可空" width="70" align="center">
                 <template #default="{ row }">{{ row.nullable ? '是' : '否' }}</template>
               </el-table-column>
-              <el-table-column prop="defaultValue" label="默认值" width="110" show-overflow-tooltip />
+              <el-table-column
+                prop="defaultValue"
+                label="默认值"
+                width="110"
+                show-overflow-tooltip
+              />
               <el-table-column label="Java 字段" width="170" show-overflow-tooltip>
                 <template #default="{ row }">
                   <code v-if="row.javaField">{{ row.javaField }}</code>
@@ -151,6 +183,8 @@
         </template>
       </div>
     </div>
+
+    <PageHelpDialog v-model="helpVisible" title="数据库字典说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -160,6 +194,7 @@ import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { fetchSchemaDictionary, type SchemaTable } from '@cornerstone/core/api/system'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 
 const MODULE_LABELS: Record<string, string> = {
   core: '底座',
@@ -173,6 +208,19 @@ const router = useRouter()
 const loading = ref(false)
 const error = ref('')
 const keyword = ref('')
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '这里看什么',
+    text: '这里看表结构与字段含义；枚举值维护在「字典管理」，不在这里。',
+  },
+  {
+    title: '结构只读',
+    text: '表结构只读，加字段、改类型一律走 Flyway 迁移（找开发）。',
+  },
+]
 const dictionary = ref<Awaited<ReturnType<typeof fetchSchemaDictionary>> | null>(null)
 const selectedName = ref('')
 

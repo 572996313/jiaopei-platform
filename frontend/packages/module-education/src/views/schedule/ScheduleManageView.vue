@@ -15,32 +15,44 @@
         :loading="lookupLoading || lessonsLoading"
         @click="refreshLessons"
       />
-      <el-button @click="goTimetable">查看课表</el-button>
+      <el-button @click="helpVisible = true">帮助</el-button>
+      <el-button
+        :icon="Refresh"
+        circle
+        :loading="lookupLoading || lessonsLoading"
+        @click="refreshLessons"
+      />
       <div class="education-context-text">
         校区：{{ scopeStore.campusName(campusId) }}，班级：{{ formatClass(classId) }}，日期：{{
           lessonDate || '全部'
-        }}。点名、结课、停课、补课等执行操作请前往「课表与点名」。
+        }}
       </div>
     </div>
 
     <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,学期/班级点「查询」才生效;排课日期是看哪一天的导航,保持选中即切换 -->
     <div class="page-toolbar">
       <FilterBar :loading="lessonsLoading" @query="applyFilters" @reset="resetFilters">
-        <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-          <el-option
-            v-for="item in terms"
-            :key="item.id"
-            :label="item.termName || item.termCode || `学期 #${item.id}`"
-            :value="item.id"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">学期</span>
+          <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
+            <el-option
+              v-for="item in terms"
+              :key="item.id"
+              :label="item.termName || item.termCode || `学期 #${item.id}`"
+              :value="item.id"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">班级</span>
+          <ClassSelect
+            v-model="classId"
+            :institution-id="institutionId"
+            :campus-id="campusId"
+            :term-id="termId"
+            placeholder="筛选班级"
           />
-        </el-select>
-        <ClassSelect
-          v-model="classId"
-          :institution-id="institutionId"
-          :campus-id="campusId"
-          :term-id="termId"
-          placeholder="筛选班级"
-        />
+        </span>
       </FilterBar>
       <div class="page-toolbar-datebar">
         <span class="datebar-label">排课日期</span>
@@ -249,6 +261,8 @@
       :format-campus="formatCampus"
       @saved="handleRuleSaved"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="排课管理说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -284,6 +298,7 @@ import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import ScheduleLessonFormDialog from './ScheduleLessonFormDialog.vue'
 import SchedulePlanWizardDialog from './SchedulePlanWizardDialog.vue'
@@ -314,6 +329,23 @@ const { termId } = storeToRefs(scopeStore)
 const { institutions, institutionId, campuses, campusId, terms, loadScope } = useEducationScope()
 const route = useRoute()
 const router = useRouter()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '本页管什么',
+    text: '本页维护排课计划与课次；点名、结课、停课、补课等执行操作在「课表与点名」。',
+  },
+  {
+    title: '范围与日期',
+    text: '校区范围走顶部横幅的校区芯片；学期、班级点「查询」才生效；排课日期是「看哪一天」的导航，选中即切换。',
+  },
+  {
+    title: '周期计划与规则',
+    text: '「周期计划」和「排课规则」是自动生成课次的来源，手工新增的课次会与自动排课一起列出。',
+  },
+]
 
 /** 写操作按钮按排课维护码收口（菜单按钮节点 112「排课维护」），后端仍用 @RequiresPermission 硬拦 */
 const canManage = computed(() => auth.hasPermission('education:schedule:write'))
@@ -641,16 +673,6 @@ function openRuleEditor(rule: ScheduleRuleRecord | null) {
 function handleRuleSaved(message: string) {
   ElMessage.success(message)
   ruleListRef.value?.reload()
-}
-
-function goTimetable() {
-  router.push({
-    path: '/schedule',
-    query: {
-      ...(lessonDate.value ? { date: lessonDate.value } : {}),
-      ...(classId.value ? { classId: classId.value } : {}),
-    },
-  })
 }
 
 async function removeLesson(lesson: ScheduleLessonRecord) {

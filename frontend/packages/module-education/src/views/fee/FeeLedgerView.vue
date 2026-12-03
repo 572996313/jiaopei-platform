@@ -9,28 +9,35 @@
       <el-button v-if="canWrite" @click="openLedgerDialog('create')">新增台账</el-button>
       <el-button :loading="exportingMatrix" @click="exportMatrix">导出收费出勤表</el-button>
       <el-button :loading="exportingDetail" @click="exportDetail">导出明细</el-button>
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <span class="education-context-text">
-        结余 = 实收 − 合计发生，即可退金额；未收费为负表示预收。收费出勤表需先选学期与班级，导出 3 个 sheet：家长情况 / 收费内容 / 出勤明细。
-      </span>
     </div>
 
     <FilterBar :loading="tableLoading" @query="reloadFirstPage" @reset="resetFilters">
-      <el-select v-model="termId" placeholder="学期" clearable filterable style="width: 180px">
-        <el-option
-          v-for="term in terms"
-          :key="term.id"
-          :label="term.termName || term.termCode || `学期 #${term.id}`"
-          :value="String(term.id)"
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">学期</span>
+        <el-select v-model="termId" placeholder="学期" clearable filterable style="width: 180px">
+          <el-option
+            v-for="term in terms"
+            :key="term.id"
+            :label="term.termName || term.termCode || `学期 #${term.id}`"
+            :value="String(term.id)"
+          />
+        </el-select>
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">班级</span>
+        <ClassSelect v-model="classId" :institution-id="institutionId" placeholder="筛选班级" />
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">关键字</span>
+        <el-input
+          v-model="keyword"
+          placeholder="学号 / 姓名 / 班级名"
+          clearable
+          @keyup.enter="reloadFirstPage"
         />
-      </el-select>
-      <ClassSelect v-model="classId" :institution-id="institutionId" placeholder="筛选班级" />
-      <el-input
-        v-model="keyword"
-        placeholder="学号 / 姓名 / 班级名"
-        clearable
-        @keyup.enter="reloadFirstPage"
-      />
+      </span>
     </FilterBar>
 
     <article class="panel-card education-panel">
@@ -42,10 +49,18 @@
           highlight-current-row
           v-loading="tableLoading"
           :height="height"
-          :empty-text="tableLoading ? '' : '当前筛选范围下没有收费台账，点击「生成台账」按在班名册批量建账。'"
+          :empty-text="
+            tableLoading ? '' : '当前筛选范围下没有收费台账，点击「生成台账」按在班名册批量建账。'
+          "
         >
           <el-table-column prop="studentNo" label="学号" width="130" fixed="left" />
-          <el-table-column prop="studentName" label="姓名" width="110" fixed="left" show-overflow-tooltip />
+          <el-table-column
+            prop="studentName"
+            label="姓名"
+            width="110"
+            fixed="left"
+            show-overflow-tooltip
+          />
           <el-table-column prop="className" label="班级" min-width="150" show-overflow-tooltip />
           <el-table-column prop="termName" label="学期" width="140" show-overflow-tooltip />
           <el-table-column label="应收" width="132" align="right">
@@ -80,7 +95,9 @@
           <el-table-column v-if="canWrite" label="操作" width="250" fixed="right">
             <template #default="{ row }">
               <div class="table-actions">
-                <el-button link type="primary" @click="openLedgerDialog('edit', row)">编辑</el-button>
+                <el-button link type="primary" @click="openLedgerDialog('edit', row)"
+                  >编辑</el-button
+                >
                 <el-button link type="primary" @click="openPayment(row)">收款</el-button>
                 <el-button link type="primary" @click="openMonthly(row)">逐月/出勤</el-button>
                 <el-button link type="danger" @click="confirmDelete(row)">删除</el-button>
@@ -173,6 +190,8 @@
       :ledger="activeLedger"
       @changed="refreshAfterChange"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="收费台账说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -182,6 +201,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
@@ -208,6 +228,19 @@ import {
 } from '@cornerstone/module-education/api/fee'
 
 const institutionStore = useInstitutionStore()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '金额口径',
+    text: '结余 = 实收 − 合计发生，即可退金额；未收费为负表示预收。',
+  },
+  {
+    title: '导出收费出勤表',
+    text: '需先选学期与班级，导出 3 个 sheet：家长情况 / 收费内容 / 出勤明细。',
+  },
+]
 const auth = useAuthStore()
 const { institutionId, campusId, terms, loadScope } = useEducationScope()
 const canWrite = computed(() => auth.hasPermission('education:fee:write'))

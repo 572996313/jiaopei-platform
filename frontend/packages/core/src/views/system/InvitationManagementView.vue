@@ -15,21 +15,30 @@
 
       <!-- 本表查询条件:统一筛选栏形态,查询/重置固定右侧,点按钮才触发 -->
       <FilterBar :loading="loading" @query="reload(1)" @reset="resetFilters">
-        <el-input
-          v-model="query.keyword"
-          placeholder="凭证码 / 备注"
-          clearable
-          style="width: 220px"
-          @keyup.enter="reload(1)"
-        />
-        <el-select v-model="query.kind" placeholder="类型" clearable style="width: 140px">
-          <el-option label="邀请码" value="INVITE" />
-          <el-option label="激活码" value="ACTIVATE" />
-        </el-select>
-        <el-select v-model="query.status" placeholder="状态" clearable style="width: 140px">
-          <el-option label="启用" value="active" />
-          <el-option label="停用" value="disabled" />
-        </el-select>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">关键字</span>
+          <el-input
+            v-model="query.keyword"
+            placeholder="凭证码 / 备注"
+            clearable
+            style="width: 220px"
+            @keyup.enter="reload(1)"
+          />
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">类型</span>
+          <el-select v-model="query.kind" placeholder="全部类型" clearable style="width: 140px">
+            <el-option label="邀请码" value="INVITE" />
+            <el-option label="激活码" value="ACTIVATE" />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">状态</span>
+          <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">
+            <el-option label="启用" value="active" />
+            <el-option label="停用" value="disabled" />
+          </el-select>
+        </span>
       </FilterBar>
 
       <TableFillBox v-slot="{ height }">

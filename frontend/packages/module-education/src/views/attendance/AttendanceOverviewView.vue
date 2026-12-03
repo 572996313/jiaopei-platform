@@ -7,37 +7,42 @@
     <!-- 主操作行:按钮一律靠左、口径说明靠右;校区范围在横幅那颗芯片上选 -->
     <div class="table-toolbar">
       <el-button @click="jumpToToday">回到今天</el-button>
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <div class="education-context-text">
-        看各班、各学员在日/月/季三种粒度下点没点名、点出了什么结果；点名与结课的日常操作在
-        「课表与点名」，日档展开班级行也能直接补点。
-      </div>
     </div>
 
     <!-- 统一筛选栏:学期/班级/学员点「查询」才生效;日期前后翻页是导航,保持选中即切换 -->
     <div class="page-toolbar">
       <FilterBar :loading="loading" @query="applyFilters" @reset="resetFilters">
-        <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-          <el-option
-            v-for="item in terms"
-            :key="item.id"
-            :label="item.termName || item.termCode || `学期 #${item.id}`"
-            :value="item.id"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">学期</span>
+          <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
+            <el-option
+              v-for="item in terms"
+              :key="item.id"
+              :label="item.termName || item.termCode || `学期 #${item.id}`"
+              :value="item.id"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">班级</span>
+          <ClassSelect
+            v-model="classId"
+            :institution-id="institutionId"
+            :campus-id="campusId"
+            :term-id="termId"
+            placeholder="筛选班级"
           />
-        </el-select>
-        <ClassSelect
-          v-model="classId"
-          :institution-id="institutionId"
-          :campus-id="campusId"
-          :term-id="termId"
-          placeholder="筛选班级"
-        />
-        <StudentSelect
-          v-if="period !== 'day' && groupMode === 'student'"
-          v-model="summaryStudentId"
-          :institution-id="institutionId"
-          placeholder="只看某个学员"
-        />
+        </span>
+        <span v-if="period !== 'day' && groupMode === 'student'" class="filter-bar-group">
+          <span class="filter-bar-group-label">学员</span>
+          <StudentSelect
+            v-model="summaryStudentId"
+            :institution-id="institutionId"
+            placeholder="只看某个学员"
+          />
+        </span>
       </FilterBar>
       <div class="page-toolbar-datebar">
         <span class="datebar-label">点名周期</span>
@@ -119,7 +124,9 @@
             <div class="lesson-expand">
               <div v-for="lesson in row.lessons" :key="lesson.id" class="lesson-expand-item">
                 <div class="lesson-expand-main">
-                  <strong>{{ compactTimeRange(lesson.startTime, lesson.endTime) || '待定时段' }}</strong>
+                  <strong>{{
+                    compactTimeRange(lesson.startTime, lesson.endTime) || '待定时段'
+                  }}</strong>
                   <span class="lesson-expand-title">{{ lesson.lessonTitle || '未设主题' }}</span>
                   <el-tag size="small" :type="lessonStatusTagType(lesson.lessonStatus)">
                     {{ lessonStatusLabel(lesson.lessonStatus) }}
@@ -132,7 +139,9 @@
                   <span class="lesson-expand-counts">{{ lessonCountText(lesson) }}</span>
                 </div>
                 <div v-if="canMark && isAttendanceAllowedStatus(lesson.lessonStatus)">
-                  <el-button link type="success" @click="openAttendanceDialog(lesson)">点名</el-button>
+                  <el-button link type="success" @click="openAttendanceDialog(lesson)"
+                    >点名</el-button
+                  >
                 </div>
               </div>
             </div>
@@ -168,7 +177,6 @@
           </template>
         </el-table-column>
       </el-table>
-
     </article>
 
     <!-- 月/季档:服务端聚合,展开班级行是按月小计;要看单节课切回日档 -->
@@ -176,9 +184,11 @@
       <div class="education-table-head">
         <div class="panel-title">{{ groupMode === 'class' ? '班级汇总' : '学员汇总' }}</div>
         <div class="education-context-text">
-          区间：{{ summaryRange.dateFrom }} 至 {{ summaryRange.dateTo }}（{{ periodLabel }}）；分组：{{
-            groupMode === 'class' ? '按班级' : '按学员'
-          }}；班级：{{ formatClass(classId) }}；范围：{{ formatCampus(campusId) }}
+          区间：{{ summaryRange.dateFrom }} 至 {{ summaryRange.dateTo }}（{{
+            periodLabel
+          }}）；分组：{{ groupMode === 'class' ? '按班级' : '按学员' }}；班级：{{
+            formatClass(classId)
+          }}；范围：{{ formatCampus(campusId) }}
         </div>
       </div>
 
@@ -258,7 +268,6 @@
           </template>
         </el-table-column>
       </el-table>
-
     </article>
 
     <AttendanceDialog
@@ -268,6 +277,8 @@
       @saved="refreshAll"
       @completed="refreshAll"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="点名总览说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -292,6 +303,7 @@ import { ensureClassLabels } from '@cornerstone/module-education/composables/cla
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import ClassSelect from '../components/ClassSelect.vue'
 import StudentSelect from '../components/StudentSelect.vue'
 import AttendanceDialog from '../components/AttendanceDialog.vue'
@@ -333,6 +345,23 @@ type SummaryGroupMode = 'class' | 'student'
 const institutionStore = useInstitutionStore()
 const scopeStore = useEducationScopeStore()
 const { campusId, termId } = storeToRefs(scopeStore)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '本页看什么',
+    text: '看各班、各学员在日/月/季三种粒度下点没点名、点出了什么结果。',
+  },
+  {
+    title: '点名与结课去哪做',
+    text: '点名与结课的日常操作在「课表与点名」；日档展开班级行也能直接补点。',
+  },
+  {
+    title: '范围与周期',
+    text: '校区范围走顶部横幅的校区芯片；学期、班级、学员点「查询」才生效；日期前后翻页是导航，选中即切换。',
+  },
+]
 /**
  * 校区范围在横幅那颗芯片上选，本页跟着它筛课次。
  * 教师/教室/时段的反查字典在 useLessonFormatters 里按机构全量拉，不跟范围收窄。
@@ -396,7 +425,9 @@ function lessonMarkText(lesson: ScheduleLessonRecord) {
   return '未点名'
 }
 
-function lessonMarkTagType(lesson: ScheduleLessonRecord): 'success' | 'warning' | 'danger' | 'info' {
+function lessonMarkTagType(
+  lesson: ScheduleLessonRecord
+): 'success' | 'warning' | 'danger' | 'info' {
   const item = progressFor(lesson)
   if (!item) {
     return 'info'
@@ -516,7 +547,8 @@ const classRows = computed<ClassAttendanceRow[]>(() => {
       lateTotal: totals.late,
       leaveTotal: totals.leave,
       absentTotal: totals.absent,
-      attendanceRate: totals.expected === 0 ? null : Math.round((totals.present / totals.expected) * 100),
+      attendanceRate:
+        totals.expected === 0 ? null : Math.round((totals.present / totals.expected) * 100),
       markTagType: mark.type,
       markText: mark.text,
     })
@@ -578,11 +610,19 @@ function rowMarkText(row: AttendanceSummaryRow) {
   return markTagOf(row.expectedCount, row.fullyMarkedLessons, row.lessonCount).text
 }
 
-function monthMarkTagType(month: { expectedCount: number; fullyMarkedLessons: number; lessonCount: number }) {
+function monthMarkTagType(month: {
+  expectedCount: number
+  fullyMarkedLessons: number
+  lessonCount: number
+}) {
   return markTagOf(month.expectedCount, month.fullyMarkedLessons, month.lessonCount).type
 }
 
-function monthMarkText(month: { expectedCount: number; fullyMarkedLessons: number; lessonCount: number }) {
+function monthMarkText(month: {
+  expectedCount: number
+  fullyMarkedLessons: number
+  lessonCount: number
+}) {
   return markTagOf(month.expectedCount, month.fullyMarkedLessons, month.lessonCount).text
 }
 

@@ -2,11 +2,9 @@
   <section class="education-page">
     <article class="panel-card education-panel">
       <div class="table-toolbar">
+        <el-button @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="loading" @click="load" />
         <el-button :icon="Delete" :loading="cleaning" @click="cleanup">清理孤儿文件</el-button>
-        <span class="education-context-text">
-          业务数据只保存文件ID；未绑定业务且超过保留时长的文件会被定时清理。
-        </span>
       </div>
 
       <FilterBar :loading="loading" @query="handleSearch" @reset="handleReset">
@@ -132,6 +130,8 @@
         />
       </div>
     </article>
+
+    <PageHelpDialog v-model="helpVisible" title="文件管理说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -140,6 +140,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Document, Refresh } from '@element-plus/icons-vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import FileImage from '@cornerstone/core/components/FileImage.vue'
 import { cleanupOrphanFiles, deleteFile, pageFiles, saveFile } from '@cornerstone/core/api/file'
@@ -149,6 +150,19 @@ import { formatFileSize, isImageFile } from '@cornerstone/core/utils/file'
 
 const loading = ref(false)
 const cleaning = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '文件与业务数据',
+    text: '业务数据只保存文件 ID，文件本身在文件服务里。',
+  },
+  {
+    title: '孤儿文件清理',
+    text: '未绑定业务且超过保留时长的文件会被定时清理；「清理孤儿文件」可手动触发一次。',
+  },
+]
 const records = ref<FileListView[]>([])
 const total = ref(0)
 const page = ref(1)

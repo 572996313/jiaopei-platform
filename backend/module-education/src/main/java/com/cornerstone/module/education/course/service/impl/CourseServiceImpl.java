@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
@@ -34,6 +35,20 @@ public class CourseServiceImpl implements CourseService {
         "subjectName", CourseEntity::getSubjectName,
         "teachingMethod", CourseEntity::getTeachingMethod,
         "status", CourseEntity::getStatus);
+
+    /** 分页可配置条件：机构不注册为条件字段，范围仍由具名参数决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<CourseEntity>>
+        COURSE_CONDITIONS = Map.of(
+            "courseCode", QueryConditionSupport.FieldSpec.column(
+                CourseEntity::getCourseCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "courseName", QueryConditionSupport.FieldSpec.column(
+                CourseEntity::getCourseName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "subjectName", QueryConditionSupport.FieldSpec.column(
+                CourseEntity::getSubjectName, QueryConditionSupport.ValueType.STRING, "contains"),
+            "categoryId", QueryConditionSupport.FieldSpec.column(
+                CourseEntity::getCategoryId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                CourseEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
 
     private final CourseMapper courseMapper;
     private final CourseCategoryMapper courseCategoryMapper;
@@ -86,6 +101,7 @@ public class CourseServiceImpl implements CourseService {
         if (status != null && !status.isBlank()) {
             wrapper.eq(CourseEntity::getStatus, status);
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), COURSE_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, COURSE_SORTABLE, CourseEntity::getId)) {
             applyDefaultOrder(wrapper);
         }

@@ -28,6 +28,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.security.SecureRandom;
@@ -60,6 +61,20 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         "expiresAt", AuthInvitationEntity::getExpiresAt,
         "remark", AuthInvitationEntity::getRemark,
         "createdAt", AuthInvitationEntity::getCreatedAt);
+
+    /** 分页可配置条件：机构不注册，范围仍由具名参数决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<AuthInvitationEntity>>
+        INVITATION_CONDITIONS = Map.of(
+            "code", QueryConditionSupport.FieldSpec.column(
+                AuthInvitationEntity::getCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "kind", QueryConditionSupport.FieldSpec.column(
+                AuthInvitationEntity::getKind, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                AuthInvitationEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "maxUses", QueryConditionSupport.FieldSpec.column(
+                AuthInvitationEntity::getMaxUses, QueryConditionSupport.ValueType.LONG, "eq", "gte", "lte"),
+            "remark", QueryConditionSupport.FieldSpec.column(
+                AuthInvitationEntity::getRemark, QueryConditionSupport.ValueType.STRING, "contains"));
     /** 去掉了易混字符(0/O/1/I)的大写字母数字表 */
     private static final char[] CODE_ALPHABET =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
@@ -157,6 +172,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         if (query.getInstitutionId() != null) {
             wrapper.eq(AuthInvitationEntity::getInstitutionId, query.getInstitutionId());
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), INVITATION_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, INVITATION_SORTABLE, AuthInvitationEntity::getId)) {
             wrapper.orderByDesc(AuthInvitationEntity::getCreatedAt);
         }

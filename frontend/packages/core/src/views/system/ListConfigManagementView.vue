@@ -14,7 +14,6 @@
             >新增配置</el-button
           >
           <el-button :icon="Refresh" circle :loading="listConfigLoading" @click="loadListConfigs" />
-          <div class="education-context-text">配置改完保存即生效,不需要发版。</div>
         </div>
 
         <TableFillBox v-slot="{ height }">
@@ -282,6 +281,7 @@
                 <code>common_status</code>),再在标签颜色里给值配颜色。
               </li>
               <li>不确定怎么做时,先点「新增配置 → 从现有配置复制」,复制一条改,最省事。</li>
+              <li>配置改完保存即生效,不需要发版。</li>
             </ul>
           </div>
         </el-tab-pane>

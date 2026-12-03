@@ -7,6 +7,7 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
 import com.cornerstone.core.system.dto.SystemConfigCreateRequest;
 import com.cornerstone.core.system.dto.SystemConfigPageQuery;
@@ -32,6 +33,18 @@ public class SystemConfigServiceImpl implements SystemConfigService {
         "configGroup", SystemConfigEntity::getConfigGroup,
         "sortOrder", SystemConfigEntity::getSortOrder,
         "status", SystemConfigEntity::getStatus);
+
+    /** 分页可配置条件 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<SystemConfigEntity>>
+        CONFIG_CONDITIONS = Map.of(
+            "configKey", QueryConditionSupport.FieldSpec.column(
+                SystemConfigEntity::getConfigKey, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "displayName", QueryConditionSupport.FieldSpec.column(
+                SystemConfigEntity::getDisplayName, QueryConditionSupport.ValueType.STRING, "contains"),
+            "configGroup", QueryConditionSupport.FieldSpec.column(
+                SystemConfigEntity::getConfigGroup, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                SystemConfigEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
 
     private final SystemConfigMapper systemConfigMapper;
 
@@ -64,6 +77,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
         if (status != null && !status.isBlank()) {
             wrapper.eq(SystemConfigEntity::getStatus, status.trim());
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), CONFIG_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, CONFIG_SORTABLE, SystemConfigEntity::getId)) {
             wrapper.orderByAsc(SystemConfigEntity::getSortOrder)
                 .orderByAsc(SystemConfigEntity::getConfigKey);

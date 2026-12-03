@@ -10,8 +10,8 @@
       <el-button v-if="canWrite && selectedTemplate" @click="confirmDeleteTemplate"
         >删除模板</el-button
       >
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <el-button @click="goTimeSlotList">节次明细</el-button>
     </div>
 
     <!-- 这颗下拉不是筛选条件,是"选要编辑的那一个模板",选中即把参数与节次载入下方编辑器,
@@ -41,9 +41,7 @@
         </el-select>
       </span>
       <span class="education-context-text">
-        当前范围：{{
-          campusId ? educationScope.campusName(campusId) : '全部校区'
-        }}；模板按校区分开维护，范围在顶部横幅的校区芯片上改。
+        当前范围：{{ campusId ? educationScope.campusName(campusId) : '全部校区' }}
       </span>
     </div>
 
@@ -143,15 +141,17 @@
         <el-button type="primary" :loading="creating" @click="submitCreate">创建并编辑</el-button>
       </template>
     </el-dialog>
+
+    <PageHelpDialog v-model="helpVisible" title="时段模板说明" :sections="helpSections" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { storeToRefs } from 'pinia'
 import {
   applyTimeSlotTemplate,
@@ -179,13 +179,25 @@ import {
   type SectionRow,
 } from './components/time-slot-utils'
 
-const router = useRouter()
 const auth = useAuthStore()
 const institutionStore = useInstitutionStore()
 const educationScope = useEducationScopeStore()
 
 const institutionId = computed(() => institutionStore.currentInstitutionId)
 const canWrite = computed(() => auth.hasPermission('organization:write'))
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '模板与校区',
+    text: '模板按校区分开维护，当前范围走顶部横幅的校区芯片；本页下方的下拉是「选要编辑的模板」，选中即载入，不是筛选条件。',
+  },
+  {
+    title: '节次明细',
+    text: '模板内的具体节次在「节次明细」页维护，两页共用同一个校区范围。',
+  },
+]
 
 const loading = ref(false)
 const saving = ref(false)
@@ -215,11 +227,6 @@ const selectedTemplate = computed(
 
 function campusText(id?: string | null) {
   return id ? educationScope.campusName(id) : '机构级'
-}
-
-/** 节次明细是另一张页面,跳过去即可——两页共用 educationScope 那份范围 */
-function goTimeSlotList() {
-  router.push('/time-slot-list')
 }
 
 /** 当前所选模板已保存的节次条数（按星期拆开计数），删除/清空确认与网格说明都用它 */
@@ -381,9 +388,7 @@ const createForm = reactive({ templateName: '', campusId: '' as string | null, r
 
 /** 必填校验统一交给 el-form：标签红星 + 输入框红边 + 框下行内提示，不靠顶部一条总文案 */
 const createRules: FormRules = {
-  templateName: [
-    { required: true, whitespace: true, message: '请填写模板名称', trigger: 'blur' },
-  ],
+  templateName: [{ required: true, whitespace: true, message: '请填写模板名称', trigger: 'blur' }],
 }
 
 function openCreateDialog() {

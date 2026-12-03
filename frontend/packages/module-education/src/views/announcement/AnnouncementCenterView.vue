@@ -21,41 +21,53 @@
 
       <!-- 统一筛选栏:状态/类型/对象/关键字 + 查询/重置一行,点按钮才重查 -->
       <FilterBar :loading="loading" @query="search" @reset="resetFilters">
-        <el-select v-model="filters.status" placeholder="状态" clearable style="width: 140px">
-          <el-option
-            v-for="item in ANNOUNCEMENT_STATUS_OPTIONS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">状态</span>
+          <el-select v-model="filters.status" placeholder="状态" clearable style="width: 140px">
+            <el-option
+              v-for="item in ANNOUNCEMENT_STATUS_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">类型</span>
+          <DictSelect
+            v-model="filters.typeCode"
+            type-code="announcement_type"
+            placeholder="公告类型"
+            clearable
+            style="width: 180px"
           />
-        </el-select>
-        <DictSelect
-          v-model="filters.typeCode"
-          type-code="announcement_type"
-          placeholder="公告类型"
-          clearable
-          style="width: 180px"
-        />
-        <el-select
-          v-model="filters.audienceCode"
-          placeholder="接收对象"
-          clearable
-          style="width: 150px"
-        >
-          <el-option
-            v-for="item in AUDIENCE_OPTIONS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">接收对象</span>
+          <el-select
+            v-model="filters.audienceCode"
+            placeholder="接收对象"
+            clearable
+            style="width: 150px"
+          >
+            <el-option
+              v-for="item in AUDIENCE_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">关键字</span>
+          <el-input
+            v-model="filters.keyword"
+            placeholder="标题关键字"
+            clearable
+            style="width: 220px"
+            @keyup.enter="search"
           />
-        </el-select>
-        <el-input
-          v-model="filters.keyword"
-          placeholder="标题关键字"
-          clearable
-          style="width: 220px"
-          @keyup.enter="search"
-        />
+        </span>
       </FilterBar>
 
       <TableFillBox v-slot="{ height }">

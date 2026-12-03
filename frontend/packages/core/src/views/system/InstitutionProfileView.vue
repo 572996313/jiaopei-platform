@@ -9,13 +9,13 @@
           @click="submitInstitutionProfile"
           >保存机构资料</el-button
         >
+        <el-button @click="helpVisible = true">帮助</el-button>
         <el-button
           :icon="Refresh"
           circle
           :loading="institutionLoading"
           @click="loadCurrentInstitutionProfile"
         />
-        <div class="education-context-text">机构 ID 与机构编码只读,不提供多机构切换。</div>
       </div>
 
       <el-alert
@@ -132,6 +132,8 @@
         </el-form>
       </div>
     </article>
+
+    <PageHelpDialog v-model="helpVisible" title="机构资料说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -140,6 +142,7 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { fetchCurrentInstitution, updateCurrentInstitution } from '@cornerstone/core/api/system'
 import type { CurrentInstitutionProfile } from '@cornerstone/core/api/system'
@@ -155,6 +158,15 @@ import {
 
 const auth = useAuthStore()
 const permissions = useSystemPermissions()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '只读字段',
+    text: '机构 ID 与机构编码只读，本页不提供多机构切换；当前登录账号属于哪个机构，就维护哪个机构。',
+  },
+]
 
 const statusOptions = useStatusOptions()
 const statusLabelMap = useStatusLabelMap()

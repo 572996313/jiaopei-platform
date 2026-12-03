@@ -25,6 +25,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.LinkedHashSet;
@@ -56,6 +57,18 @@ public class SystemUserServiceImpl implements SystemUserService {
         "passwordResetRequired", UserAccountEntity::getPasswordResetRequired,
         "lastLoginAt", UserAccountEntity::getLastLoginAt,
         "remark", UserAccountEntity::getRemark);
+
+    /** 分页可配置条件：机构不注册，范围仍由具名参数与权限决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<UserAccountEntity>>
+        USER_CONDITIONS = Map.of(
+            "username", QueryConditionSupport.FieldSpec.column(
+                UserAccountEntity::getUsername, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "displayName", QueryConditionSupport.FieldSpec.column(
+                UserAccountEntity::getDisplayName, QueryConditionSupport.ValueType.STRING, "contains"),
+            "phone", QueryConditionSupport.FieldSpec.column(
+                UserAccountEntity::getPhone, QueryConditionSupport.ValueType.STRING, "contains"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                UserAccountEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
 
     private final UserAccountMapper userAccountMapper;
     private final RoleMapper roleMapper;
@@ -104,6 +117,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         if (query.getInstitutionId() != null) {
             wrapper.eq(UserAccountEntity::getInstitutionId, query.getInstitutionId());
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), USER_CONDITIONS);
         if (!PageSortSupport.apply(wrapper, query, USER_SORTABLE, UserAccountEntity::getId)) {
             wrapper.orderByAsc(UserAccountEntity::getUsername);
         }

@@ -1,6 +1,7 @@
 <template>
   <section class="education-page endpoint-chain">
     <div class="table-toolbar">
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="load" />
       <el-input
         v-model="keyword"
@@ -8,9 +9,6 @@
         clearable
         class="chain-search"
       />
-      <div class="education-context-text">
-        这里看一个按钮背后会经过哪些代码与数据表；链路是代码里的声明依赖，不等于某一次请求的实际读写。
-      </div>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -53,10 +51,14 @@
             :class="{ 'is-active': selectedKey === endpointKey(endpoint) }"
             @click="selectedKey = endpointKey(endpoint)"
           >
-            <span class="chain-method" :data-method="endpoint.method">{{ primaryMethod(endpoint.method) }}</span>
+            <span class="chain-method" :data-method="endpoint.method">{{
+              primaryMethod(endpoint.method)
+            }}</span>
             <span class="chain-path">{{ endpoint.path }}</span>
             <span class="chain-summary">{{ endpoint.summary || '（未写说明）' }}</span>
-            <span v-if="endpoint.permissionCode" class="chain-perm">{{ endpoint.permissionCode }}</span>
+            <span v-if="endpoint.permissionCode" class="chain-perm">{{
+              endpoint.permissionCode
+            }}</span>
           </button>
         </div>
         <div v-if="!groups.length" class="chain-empty">
@@ -80,10 +82,14 @@
               <el-tag v-else size="small" type="info" effect="plain">无权限码</el-tag>
             </div>
             <div class="chain-endpoint-line">
-              <span class="chain-method" :data-method="selected.method">{{ primaryMethod(selected.method) }}</span>
+              <span class="chain-method" :data-method="selected.method">{{
+                primaryMethod(selected.method)
+              }}</span>
               <code>{{ selected.path }}</code>
             </div>
-            <div v-if="selected.description" class="chain-description">{{ selected.description }}</div>
+            <div v-if="selected.description" class="chain-description">
+              {{ selected.description }}
+            </div>
             <div class="chain-meta">
               控制器 <code>{{ selected.controllerClass }}#{{ selected.controllerMethod }}</code>
             </div>
@@ -134,12 +140,18 @@
                 <div class="chain-step-body">
                   <div class="chain-step-label">服务（{{ selected.services.length }}）</div>
                   <div v-if="selected.services.length" class="chain-service-list">
-                    <div v-for="service in selected.services" :key="service.className" class="chain-service">
+                    <div
+                      v-for="service in selected.services"
+                      :key="service.className"
+                      class="chain-service"
+                    >
                       <code>{{ service.className }}</code>
                       <span v-if="service.interfaceName !== service.className" class="chain-muted">
                         声明为 {{ service.interfaceName }}
                       </span>
-                      <el-tag size="small" effect="plain">{{ moduleLabel(service.moduleKey) }}</el-tag>
+                      <el-tag size="small" effect="plain">{{
+                        moduleLabel(service.moduleKey)
+                      }}</el-tag>
                     </div>
                   </div>
                   <div v-else class="chain-muted">控制器没有注入以 Service 结尾的依赖</div>
@@ -149,11 +161,19 @@
               <div class="chain-step">
                 <span class="chain-step-no">4</span>
                 <div class="chain-step-body">
-                  <div class="chain-step-label">可能涉及的数据表（{{ selected.tables.length }}）</div>
+                  <div class="chain-step-label">
+                    可能涉及的数据表（{{ selected.tables.length }}）
+                  </div>
                   <div v-if="selected.tables.length" class="chain-table-list">
-                    <div v-for="table in selected.tables" :key="table.tableName" class="chain-table">
+                    <div
+                      v-for="table in selected.tables"
+                      :key="table.tableName"
+                      class="chain-table"
+                    >
                       <code class="chain-table-name">{{ table.tableName }}</code>
-                      <span class="chain-table-comment">{{ table.tableComment || '（无表注释）' }}</span>
+                      <span class="chain-table-comment">{{
+                        table.tableComment || '（无表注释）'
+                      }}</span>
                       <span class="chain-muted">{{ table.mapperClass }}</span>
                     </div>
                   </div>
@@ -167,6 +187,8 @@
         </template>
       </div>
     </div>
+
+    <PageHelpDialog v-model="helpVisible" title="接口链路说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -175,6 +197,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { fetchEndpointChains, type EndpointChainEndpoint } from '@cornerstone/core/api/system'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 
 const MODULE_LABELS: Record<string, string> = {
   core: '底座',
@@ -186,6 +209,15 @@ const MODULE_ORDER = ['core', 'organization', 'education', 'other']
 
 const route = useRoute()
 const loading = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '链路是什么',
+    text: '这里看一个按钮背后会经过哪些代码与数据表；链路是代码里的声明依赖，不等于某一次请求的实际读写。',
+  },
+]
 const error = ref('')
 // 数据字典点「看接口」会带 ?table=xxx 过来，直接按表名反查
 const keyword = ref(typeof route.query.table === 'string' ? route.query.table : '')
@@ -217,7 +249,11 @@ const filteredEndpoints = computed<EndpointChainEndpoint[]>(() => {
       endpoint.controllerClass,
       endpoint.controllerMethod,
       ...endpoint.services.flatMap((service) => [service.interfaceName, service.className]),
-      ...endpoint.tables.flatMap((table) => [table.tableName, table.tableComment, table.mapperClass]),
+      ...endpoint.tables.flatMap((table) => [
+        table.tableName,
+        table.tableComment,
+        table.mapperClass,
+      ]),
       ...endpoint.actions.flatMap((action) => [action.label, action.description, action.actionKey]),
     ]
       .filter(Boolean)

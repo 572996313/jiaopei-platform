@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
 import com.cornerstone.module.education.domain.entity.ScheduleLessonEntity;
 import com.cornerstone.module.education.domain.entity.ScheduleTeacherRelEntity;
@@ -64,6 +65,23 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         "lessonStatus", ScheduleLessonEntity::getLessonStatus,
         "changeType", ScheduleLessonEntity::getChangeType,
         "remark", ScheduleLessonEntity::getRemark);
+
+    /** 分页可配置条件：机构/校区不注册，范围仍由 Guard 与具名参数决定 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<ScheduleLessonEntity>>
+        LESSON_CONDITIONS = Map.of(
+            "classId", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getClassId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "planId", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getPlanId, QueryConditionSupport.ValueType.LONG, "eq"),
+            "timeSlotId", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getTimeSlotId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+            "lessonDate", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getLessonDate, QueryConditionSupport.ValueType.LOCAL_DATE,
+                "eq", "gte", "lte"),
+            "lessonStatus", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getLessonStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "changeType", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getChangeType, QueryConditionSupport.ValueType.STRING, "eq", "in"));
     private static final String MAKEUP = "makeup";
     private static final String COMPLETED = "completed";
     private static final String CANCELLED_MAKEUP = "cancelled_makeup";
@@ -129,6 +147,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     public PageResult<ScheduleLessonView> pageLessons(ScheduleLessonPageQuery query) {
         LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<>();
         applyScopeFilters(wrapper, query);
+        QueryConditionSupport.apply(wrapper, query.getConditions(), LESSON_CONDITIONS);
         applyOrder(wrapper, query);
         Page<ScheduleLessonEntity> page = lessonMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);

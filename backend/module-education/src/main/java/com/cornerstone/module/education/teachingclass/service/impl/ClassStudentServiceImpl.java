@@ -7,6 +7,9 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport.FieldSpec;
+import com.cornerstone.core.common.model.QueryConditionSupport.ValueType;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -22,6 +25,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassStudentServic
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,6 +45,19 @@ public class ClassStudentServiceImpl implements ClassStudentService {
         "joinedAt", ClassStudentEntity::getJoinedAt,
         "leftAt", ClassStudentEntity::getLeftAt,
         "remark", ClassStudentEntity::getRemark);
+
+    /**
+     * 名册页可配置查询字段白名单：客户端只能收窄，不能新增列。
+     * 机构/校区不进白名单——那是强制范围，由 Service 前置收窄，客户端无权指定。
+     * studentName 不在关系表上，走参数化子查询（见 {@link #studentNameSpec}）。
+     */
+    private static final Map<String, FieldSpec<ClassStudentEntity>> CLASS_STUDENT_CONDITIONS = Map.of(
+        "classId", FieldSpec.column(ClassStudentEntity::getClassId, ValueType.LONG, "eq"),
+        "studentId", FieldSpec.column(ClassStudentEntity::getStudentId, ValueType.LONG, "eq"),
+        "status", FieldSpec.column(ClassStudentEntity::getStatus, ValueType.STRING, "eq", "in"),
+        "channel", FieldSpec.column(ClassStudentEntity::getChannel, ValueType.STRING, "eq", "in"),
+        "joinedAt", FieldSpec.column(ClassStudentEntity::getJoinedAt, ValueType.LOCAL_DATE, "gte", "lte"),
+        "leftAt", FieldSpec.column(ClassStudentEntity::getLeftAt, ValueType.LOCAL_DATE, "gte", "lte"));
 
     private final ClassStudentMapper classStudentMapper;
     private final TeachingClassMapper teachingClassMapper;
@@ -103,12 +120,48 @@ public class ClassStudentServiceImpl implements ClassStudentService {
         }
         // 客户端 campusId 只是额外筛选；受限角色即使不传也要按可访问班级收窄
         EducationCampusScopeSupport.applyClassVisible(wrapper, ClassStudentEntity::getClassId);
+        // 强制范围应用完才追加客户端条件：conditions 只能收窄，不能放宽可见范围
+        QueryConditionSupport.apply(wrapper, query.getConditions(),
+            conditionSpecs(resolvedInstitutionId));
         if (!PageSortSupport.apply(wrapper, query, CLASS_STUDENT_SORTABLE, ClassStudentEntity::getId)) {
             wrapper.orderByAsc(ClassStudentEntity::getClassId).orderByAsc(ClassStudentEntity::getStudentId);
         }
         Page<ClassStudentEntity> page = classStudentMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));
+    }
+
+    /**
+     * 组装可查字段白名单：基础字段直接复用静态表，
+     * 学员姓名是联表条件，需要带上已解析的机构范围一起收窄子查询。
+     */
+    private Map<String, FieldSpec<ClassStudentEntity>> conditionSpecs(Long institutionId) {
+        Map<String, FieldSpec<ClassStudentEntity>> specs = new HashMap<>(CLASS_STUDENT_CONDITIONS);
+        specs.put("studentName", FieldSpec.custom(ValueType.STRING,
+            (wrapper, condition) -> wrapper.apply(studentNameSubquery(institutionId),
+                studentNameSubqueryArgs(institutionId, condition.value())),
+            "contains"));
+        return specs;
+    }
+
+    /**
+     * 学员姓名子查询：姓名在 jp_student 上，不落关系表。
+     * 用参数化子查询而不是「先查 ID 再 in」，避免学员多时结果被截断而静默缺失；
+     * 子查询显式带 deleted = 0（逻辑删除不作用于手写 SQL）与机构范围。
+     */
+    private String studentNameSubquery(Long institutionId) {
+        return institutionId == null
+            ? "student_id IN (SELECT id FROM jp_student WHERE deleted = 0 AND student_name LIKE {0})"
+            : "student_id IN (SELECT id FROM jp_student WHERE deleted = 0 AND institution_id = {0}"
+                + " AND student_name LIKE {1})";
+    }
+
+    /** 子查询绑定参数：手写 LIKE 片段要自己包 %…%，与 wrapper.like 的口径不同 */
+    private Object[] studentNameSubqueryArgs(Long institutionId, String keyword) {
+        String pattern = "%" + QueryConditionSupport.escapeLike(keyword) + "%";
+        return institutionId == null
+            ? new Object[] {pattern}
+            : new Object[] {institutionId, pattern};
     }
 
     /** 批量回带班级与学员名称,前端分页列表无需再全量加载班级/学员做名称回显 */

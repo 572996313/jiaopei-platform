@@ -39,6 +39,10 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 查询控件类型:输入框(默认)/下拉/字典下拉/日期 */
     private static final Set<String> QUERY_FIELD_TYPES = Set.of("input", "select", "dict-select", "date");
 
+    /** 查询操作符:与后端 QueryConditionSupport / 消息事件条件同一套词表 */
+    private static final Set<String> QUERY_OPERATORS =
+        Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in");
+
     /** 按钮位置:表格上方工具栏 / 行内操作列 */
     private static final Set<String> ACTION_POSITIONS = Set.of("toolbar", "row");
 
@@ -241,6 +245,47 @@ public class ListConfigServiceImpl implements ListConfigService {
         }
         if ("dict-select".equals(type)) {
             requireText(field, "dictType", where);
+        }
+        validateQueryOperator(field, type, where);
+    }
+
+    /**
+     * 校验查询操作符，并做控件类型组合校验：配置只能决定「怎么比」，
+     * 字段本身是否可查仍由后端接口白名单决定（配了不支持的字段运行时会 400）。
+     */
+    private void validateQueryOperator(Map<String, Object> field, String type, String where) {
+        String operator = optionalText(field, "operator");
+        if (operator == null) {
+            // 缺省 eq，旧配置语义不变
+            return;
+        }
+        if (!QUERY_OPERATORS.contains(operator)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 operator 不支持：" + operator + ",可选值 eq、ne、gt、gte、lt、lte、contains、in");
+        }
+        String controlType = type == null ? "input" : type;
+        switch (operator) {
+            case "in" -> {
+                if (!"select".equals(controlType) && !"dict-select".equals(controlType)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 operator=in 只能配在 select/dict-select 控件上");
+                }
+            }
+            case "contains" -> {
+                if (!"input".equals(controlType)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 operator=contains 只能配在 input 控件上");
+                }
+            }
+            case "gt", "gte", "lt", "lte" -> {
+                if (!"date".equals(controlType)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 operator=" + operator + " 只能配在 date 控件上");
+                }
+            }
+            default -> {
+                // eq/ne 不限制控件类型
+            }
         }
     }
 

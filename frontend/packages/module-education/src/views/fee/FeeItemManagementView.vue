@@ -12,10 +12,8 @@
         @click="openDialog('create')"
         >新增收费项目</el-button
       >
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <span class="education-context-text">
-        排序号决定导出矩阵块内的项目行序；停用后生成台账不再自动建这一行，已建台账不受影响。
-      </span>
     </div>
 
     <article class="panel-card education-panel">
@@ -125,6 +123,8 @@
       :campuses="campuses"
       :terms="terms"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="收费项目说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -134,6 +134,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
@@ -151,6 +152,19 @@ import {
 import FeePriceDialog from './FeePriceDialog.vue'
 
 const institutionStore = useInstitutionStore()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '排序号',
+    text: '排序号决定导出矩阵块内的项目行序。',
+  },
+  {
+    title: '停用影响',
+    text: '停用后生成台账不再自动建这一行，已建台账不受影响。',
+  },
+]
 const auth = useAuthStore()
 const { institutionId, campuses, terms, loadScope } = useEducationScope()
 

@@ -107,6 +107,12 @@ export interface CrudActionExtras {
 export interface CrudPageOptions {
   /** 资源显示名,用于默认 toast 文案与占位符 */
   resourceName?: string
+  /**
+   * 是否启用可配置查询条件(query_json 的 operator)。默认关闭:
+   * 只有该资源的后端分页接口接入了 QueryConditionSupport 才可打开,
+   * 否则非 eq 条件会被后端忽略,表现为「配了不生效」。
+   */
+  queryConditions?: boolean
   /** 打开弹窗后、表单渲染前,宿主重置表单与联动缓存(create: row=null;edit: row=选中行) */
   onOpenReset?: (mode: FormMode, row: Record<string, any> | null) => void | Promise<void>
   /** 提交前自检(如“至少勾选一个权限码”),返回非空字符串则中止并展示 */

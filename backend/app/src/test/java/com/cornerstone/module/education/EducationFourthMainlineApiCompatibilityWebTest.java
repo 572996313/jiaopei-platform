@@ -1,5 +1,6 @@
 package com.cornerstone.module.education;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -36,6 +37,7 @@ import com.cornerstone.module.education.schedule.dto.ScheduleLessonView;
 import com.cornerstone.module.education.schedule.service.ScheduleLessonService;
 import com.cornerstone.module.education.teachingclass.controller.ClassStudentController;
 import com.cornerstone.module.education.teachingclass.dto.ClassStudentCreateRequest;
+import com.cornerstone.module.education.teachingclass.dto.ClassStudentPageQuery;
 import com.cornerstone.module.education.teachingclass.service.ClassStudentService;
 import com.cornerstone.support.WebMvcSecurityTestConfig;
 import java.time.LocalDate;
@@ -43,6 +45,7 @@ import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -112,6 +115,28 @@ class EducationFourthMainlineApiCompatibilityWebTest {
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());
         verify(attendanceService).listAttendances(null, 20L, 10L, LocalDate.of(2026, 6, 8));
+    }
+
+    @Test
+    void classStudentPageAcceptsConditionsAsSingleJsonString() throws Exception {
+        given(classStudentService.pageClassStudents(any())).willReturn(
+            new com.cornerstone.core.common.api.PageResult<>(List.of(), 0, 1, 20));
+        String conditions = """
+            [{"field":"studentName","op":"contains","value":"张"},
+             {"field":"channel","op":"in","values":["referral","walk_in"]}]
+            """;
+
+        mockMvc.perform(get("/api/education/class-students/page")
+                .param("page", "1")
+                .param("pageSize", "20")
+                .param("conditions", conditions)
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk());
+
+        // conditions 必须是单个字符串参数：传数组会被 axios 拆成 conditions[0][field] 而绑不进来
+        ArgumentCaptor<ClassStudentPageQuery> captor = ArgumentCaptor.forClass(ClassStudentPageQuery.class);
+        verify(classStudentService).pageClassStudents(captor.capture());
+        assertEquals(conditions, captor.getValue().getConditions());
     }
 
     @Test

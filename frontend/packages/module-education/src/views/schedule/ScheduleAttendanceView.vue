@@ -19,30 +19,33 @@
         :loading="lookupLoading || dayLoading"
         @click="refreshAll"
       />
-      <el-button type="primary" @click="goToScheduling">去排课管理</el-button>
-      <div class="education-context-text">
-        本页只做点名、结课、停课、补课；改排课计划与新增课次请前往「排课管理」，整周整月的课表看「课表总览」。
-      </div>
+      <el-button @click="helpVisible = true">帮助</el-button>
     </div>
 
     <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,学期/班级点「查询」才生效;日期前后翻页是导航,保持选中即切换 -->
     <div class="page-toolbar">
       <FilterBar :loading="lookupLoading || dayLoading" @query="applyFilters" @reset="resetFilters">
-        <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-          <el-option
-            v-for="item in terms"
-            :key="item.id"
-            :label="item.termName || item.termCode || `学期 #${item.id}`"
-            :value="item.id"
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">学期</span>
+          <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
+            <el-option
+              v-for="item in terms"
+              :key="item.id"
+              :label="item.termName || item.termCode || `学期 #${item.id}`"
+              :value="item.id"
+            />
+          </el-select>
+        </span>
+        <span class="filter-bar-group">
+          <span class="filter-bar-group-label">班级</span>
+          <ClassSelect
+            v-model="classId"
+            :institution-id="institutionId"
+            :campus-id="campusId"
+            :term-id="termId"
+            placeholder="筛选班级"
           />
-        </el-select>
-        <ClassSelect
-          v-model="classId"
-          :institution-id="institutionId"
-          :campus-id="campusId"
-          :term-id="termId"
-          placeholder="筛选班级"
-        />
+        </span>
       </FilterBar>
       <div class="page-toolbar-datebar">
         <span class="datebar-label">日课表</span>
@@ -391,7 +394,6 @@
           </template>
         </el-table-column>
       </el-table>
-
     </article>
 
     <ScheduleLessonFormDialog
@@ -422,6 +424,8 @@
       @completed="refreshAll"
       @relation-jump="jumpToRelatedLesson(attendanceLessonRecord)"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="课表与点名说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -431,7 +435,7 @@ import { TABLE_STACK_MAX_HEIGHT } from '@cornerstone/core/utils/table-view'
 import { ArrowDown, ArrowLeft, ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   fetchDayTimetable,
   fetchLessonAttendanceProgress,
@@ -447,6 +451,7 @@ import { useLessonRelations } from '@cornerstone/module-education/composables/us
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import ClassSelect from '../components/ClassSelect.vue'
 import AttendanceDialog from '../components/AttendanceDialog.vue'
 import ScheduleLessonFormDialog from './ScheduleLessonFormDialog.vue'
@@ -478,7 +483,19 @@ const { campusId, termId } = storeToRefs(scopeStore)
  */
 const { institutions, institutionId, campuses, terms, loadScope } = useEducationScope()
 const route = useRoute()
-const router = useRouter()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '本页管什么',
+    text: '本页只做点名、结课、停课、补课；改排课计划与新增课次在「排课管理」，整周整月的课表在「课表总览」。',
+  },
+  {
+    title: '范围与日期',
+    text: '校区范围走顶部横幅的校区芯片；学期、班级点「查询」才生效；日期前后翻页是「看哪一天」的导航，选中即切换。',
+  },
+]
 
 const formatters = useLessonFormatters()
 const { teachers, classrooms, timeSlots, loadSupportingOptions } = formatters
@@ -810,10 +827,6 @@ async function shiftDay(delta: number) {
 async function goDayToday() {
   lessonDate.value = todayValue()
   await refreshDayAndMakeup()
-}
-
-function goToScheduling() {
-  router.push('/scheduling')
 }
 
 function handleReminderClick(lessonId: string) {

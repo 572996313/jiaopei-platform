@@ -14,7 +14,6 @@
             >新增数据源</el-button
           >
           <el-button :icon="Refresh" circle :loading="dataSourceLoading" @click="loadDataSources" />
-          <div class="education-context-text">页面下拉选项的接口与字段映射在此维护。</div>
         </div>
 
         <TableFillBox v-slot="{ height }">

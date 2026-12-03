@@ -4,6 +4,8 @@
  * 业务模块的渲染器经 registerListRenderer 登记,底座按名字回退查表。
  */
 
+import type { Operator } from '@cornerstone/core/utils/queryConditions'
+
 export type ListColumnType = 'text' | 'datetime' | 'dict' | 'boolean' | 'tags' | 'map'
 
 export interface ListColumnConfig {
@@ -81,6 +83,11 @@ export interface QueryFieldConfig {
   label: string
   /** 控件类型,缺省 input */
   type?: ListQueryFieldType
+  /**
+   * 查询操作符,缺省 eq。非 eq 时不走同名平铺参数,而是并入 conditions JSON,
+   * 且只有宿主打开 ConfigurableList 的 queryConditions 才生效(后端须接入 QueryConditionSupport)。
+   */
+  operator?: Operator
   /** type=dict-select 时的字典类型编码 */
   dictType?: string
   placeholder?: string

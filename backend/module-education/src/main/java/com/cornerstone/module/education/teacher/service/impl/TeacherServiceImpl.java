@@ -10,6 +10,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -60,6 +61,24 @@ public class TeacherServiceImpl implements TeacherService {
         "status", TeacherEntity::getStatus,
         "hiredAt", TeacherEntity::getHiredAt,
         "remark", TeacherEntity::getRemark);
+
+    /** 分页可配置条件：机构/校区不注册，范围仍由 Guard 与具名参数决定；导出共用同一套条件 */
+    private static final Map<String, QueryConditionSupport.FieldSpec<TeacherEntity>>
+        TEACHER_CONDITIONS = Map.of(
+            "teacherCode", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getTeacherCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "teacherName", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getTeacherName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
+            "phone", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getPhone, QueryConditionSupport.ValueType.STRING, "contains"),
+            "gender", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getGender, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "employmentType", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getEmploymentType, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "status", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+            "hiredAt", QueryConditionSupport.FieldSpec.column(
+                TeacherEntity::getHiredAt, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
 
     private final TeacherMapper teacherMapper;
     private final InstitutionMapper institutionMapper;
@@ -177,6 +196,7 @@ public class TeacherServiceImpl implements TeacherService {
         if (status != null && !status.isBlank()) {
             wrapper.eq(TeacherEntity::getStatus, status);
         }
+        QueryConditionSupport.apply(wrapper, query.getConditions(), TEACHER_CONDITIONS);
         return wrapper;
     }
 

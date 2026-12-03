@@ -26,6 +26,14 @@ public class PageQuery {
             allowableValues = {"asc", "desc"})
     private String sortOrder;
 
+    /**
+     * 可配置查询条件,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
+     * 每项形如 {"field":"channel","op":"in","values":["referral"]},op 取值
+     * eq/ne/gt/gte/lt/lte/contains/in;字段与操作符由各接口白名单决定,未声明条件规格的接口忽略本参数。
+     */
+    @Schema(description = "可配置查询条件(JSON 数组字符串),仅声明了条件规格的接口支持")
+    private String conditions;
+
     public Integer getPage() {
         return page;
     }
@@ -56,5 +64,13 @@ public class PageQuery {
 
     public void setSortOrder(String sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public String getConditions() {
+        return conditions;
+    }
+
+    public void setConditions(String conditions) {
+        this.conditions = conditions;
     }
 }

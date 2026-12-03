@@ -8,7 +8,6 @@
     <div class="table-toolbar">
       <el-button type="primary" @click="openTimeSlotDialog('create')">新增节次</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-      <el-button @click="goTemplates">时段模板</el-button>
       <div class="education-context-text">
         {{
           campusId
@@ -20,15 +19,18 @@
 
     <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,本页只按它取数;来源只筛已加载的这批,不发请求 -->
     <FilterBar :loading="loading" @query="loadTimeSlots" @reset="resetAndLoad">
-      <el-select v-model="sourceFilter" placeholder="筛选来源" clearable filterable>
-        <el-option v-if="hasManualSlots" label="手工新增" value="manual" />
-        <el-option
-          v-for="item in sourceOptions"
-          :key="item.id"
-          :label="item.label"
-          :value="item.id"
-        />
-      </el-select>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">来源</span>
+        <el-select v-model="sourceFilter" placeholder="全部来源" clearable filterable>
+          <el-option v-if="hasManualSlots" label="手工新增" value="manual" />
+          <el-option
+            v-for="item in sourceOptions"
+            :key="item.id"
+            :label="item.label"
+            :value="item.id"
+          />
+        </el-select>
+      </span>
     </FilterBar>
 
     <article class="panel-card education-panel">
@@ -97,15 +99,12 @@
               <el-button link type="primary" @click="openTimeSlotDialog('edit', row)"
                 >编辑</el-button
               >
-              <el-button link @click="openRefsDialog(row)"
-                >查看引用</el-button
-              >
+              <el-button link @click="openRefsDialog(row)">查看引用</el-button>
               <el-button link type="danger" @click="confirmDeleteTimeSlot(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
       </TableFillBox>
-
     </article>
 
     <el-dialog
@@ -275,7 +274,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -303,7 +301,6 @@ import {
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { WEEKDAY_OPTIONS } from './components/time-slot-utils'
 
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const scopeStore = useEducationScopeStore()
 const dictStore = useDictStore()
@@ -370,10 +367,6 @@ function weekdayLabel(value?: number | null) {
 
 function slotTypeLabel(value?: string | null) {
   return dictStore.displayLabel('slot_type', value)
-}
-
-function goTemplates() {
-  router.push('/time-slots')
 }
 
 /** 只重拉节次（换校区、保存后）:按当前校区取本校区 + 机构通用；模板名一并刷新，新建的模板当天就能在来源列认出来 */

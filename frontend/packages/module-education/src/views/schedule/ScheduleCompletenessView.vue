@@ -9,11 +9,8 @@
       <el-button v-if="canManage" type="primary" @click="autoFillVisible = true"
         >一键补排</el-button
       >
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="reportLoading" @click="loadReport" />
-      <el-button @click="goScheduling">回到排课管理</el-button>
-      <span class="education-context-text">
-        「一键补排」按这里的缺口生成课次：只补还没上的节，教师和教室沿用该班启用中的计划。
-      </span>
       <NoteHint label="统计口径" :width="520">
         分母来源按行区分：班级主档填了「每周应上节数」的，应排=<b>每周应上节数 × 周数</b
         >（行内标「按课时目标」）；
@@ -32,21 +29,27 @@
     </div>
 
     <FilterBar :loading="reportLoading" @query="applyFilters" @reset="resetFilters">
-      <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-        <el-option
-          v-for="item in terms"
-          :key="item.id"
-          :label="item.termName || item.termCode || `学期 #${item.id}`"
-          :value="item.id"
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">学期</span>
+        <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
+          <el-option
+            v-for="item in terms"
+            :key="item.id"
+            :label="item.termName || item.termCode || `学期 #${item.id}`"
+            :value="item.id"
+          />
+        </el-select>
+      </span>
+      <span class="filter-bar-group">
+        <span class="filter-bar-group-label">班级</span>
+        <ClassSelect
+          v-model="classId"
+          :institution-id="institutionId"
+          :campus-id="campusId"
+          :term-id="termId"
+          placeholder="筛选班级"
         />
-      </el-select>
-      <ClassSelect
-        v-model="classId"
-        :institution-id="institutionId"
-        :campus-id="campusId"
-        :term-id="termId"
-        placeholder="筛选班级"
-      />
+      </span>
       <span class="filter-bar-group">
         <span class="filter-bar-group-label">统计区间</span>
         <el-date-picker
@@ -156,7 +159,6 @@
           </el-table-column>
         </el-table>
       </TableFillBox>
-
     </article>
 
     <el-dialog v-model="gapDetailVisible" :title="gapDetailTitle" width="620px">
@@ -194,6 +196,8 @@
       :initial-term-id="termId"
       @changed="loadReport"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="排课完成度说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -215,13 +219,12 @@ import { useEducationScopeStore } from '@cornerstone/module-organization/stores/
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import NoteHint from '@cornerstone/core/components/NoteHint.vue'
 import ScheduleAutoFillDialog from './ScheduleAutoFillDialog.vue'
 import ClassSelect from '../components/ClassSelect.vue'
-import {
-  weekdayLabel,
-} from '@cornerstone/module-education/utils/schedule'
+import { weekdayLabel } from '@cornerstone/module-education/utils/schedule'
 import { toMessage } from '@cornerstone/core/utils/error'
 
 const institutionStore = useInstitutionStore()
@@ -231,6 +234,19 @@ const { termId } = storeToRefs(scopeStore)
 /** 校区范围在横幅那颗芯片上选：null=全部校区，铺矩阵时不按校区收窄 */
 const { campuses, campusId, terms, institutionId, loadScope } = useEducationScope()
 const router = useRouter()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '一键补排',
+    text: '「一键补排」按这里的缺口生成课次：只补还没上的节，教师和教室沿用该班启用中的计划。',
+  },
+  {
+    title: '统计口径',
+    text: '分母来源、缺口如何比对、已上课与已完成为何不同，见工具栏右侧「统计口径」问号，按行标签先分清口径再比数。',
+  },
+]
 
 /** 「去补排」是写流程入口，按排课维护码收口；报表本身登录即可读取 */
 const canManage = computed(() => auth.hasPermission('education:schedule:write'))
@@ -353,10 +369,6 @@ function goMakeup(gap: ScheduleCompletenessGap) {
       timeSlotId: String(gap.timeSlotId),
     },
   })
-}
-
-function goScheduling() {
-  router.push('/scheduling')
 }
 
 async function loadReport() {

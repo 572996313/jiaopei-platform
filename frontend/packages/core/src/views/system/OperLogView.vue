@@ -4,7 +4,7 @@
       <!-- 统一筛选栏:说明在右,筛选控件 + 展开 + 查询/重置一行,点按钮才触发查询(原「刷新」与「查询」同义,已合并) -->
       <FilterBar :loading="loading" @query="handleSearch" @reset="handleReset">
         <template #extra>
-          <div class="education-context-text">手机号、身份证、银行卡等敏感信息已脱敏展示。</div>
+          <el-button link type="primary" @click="helpVisible = true">帮助</el-button>
         </template>
         <span class="filter-bar-group">
           <span class="filter-bar-group-label">操作人</span>
@@ -185,7 +185,9 @@
         }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ detail.username || '-' }}</el-descriptions-item>
         <el-descriptions-item label="端口">{{ portalLabel(detail.portal) }}</el-descriptions-item>
-        <el-descriptions-item label="登录渠道">{{ detail.loginProvider || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="登录渠道">{{
+          detail.loginProvider || '-'
+        }}</el-descriptions-item>
         <el-descriptions-item label="请求方法">{{ detail.method || '-' }}</el-descriptions-item>
         <el-descriptions-item label="请求路径">{{ detail.path || '-' }}</el-descriptions-item>
         <el-descriptions-item label="客户端IP">{{ detail.clientIp || '-' }}</el-descriptions-item>
@@ -209,12 +211,15 @@
         </el-descriptions-item>
       </el-descriptions>
     </el-drawer>
+
+    <PageHelpDialog v-model="helpVisible" title="操作日志说明" :sections="helpSections" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import { onMounted, reactive, ref } from 'vue'
@@ -223,6 +228,15 @@ import { fetchOperLogs } from '@cornerstone/core/api/system'
 import { toMessage } from './shared'
 
 const loading = ref(false)
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '敏感信息脱敏',
+    text: '手机号、身份证、银行卡等敏感信息已脱敏展示，日志中不保留可还原的明文。',
+  },
+]
 const records = ref<OperLogSummary[]>([])
 const total = ref(0)
 const page = ref(1)

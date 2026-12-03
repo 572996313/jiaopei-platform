@@ -21,11 +21,8 @@
           ><ArrowDown
         /></el-icon>
       </el-button>
+      <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="lookupLoading" @click="refreshAll" />
-      <el-button @click="goRoster">分班与名册</el-button>
-      <span class="education-context-text">
-        入班、退班和家长联系人在「分班与名册」；设为主讲会把原主讲降级为普通教师。
-      </span>
     </div>
 
     <!-- 班级是"要维护哪一个班"的上游选择器,不是筛行条件:选中即载入,
@@ -637,6 +634,8 @@
       created-hint="班级编码留空的行已按编号规则生成"
       @imported="refreshAll"
     />
+
+    <PageHelpDialog v-model="helpVisible" title="班级档案说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -644,10 +643,11 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { ArrowDown, Refresh, Upload } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   createClassTeacher,
   createTeachingClass,
@@ -710,12 +710,28 @@ interface NoticeItem {
 }
 
 const route = useRoute()
-const router = useRouter()
 const institutionStore = useInstitutionStore()
 const scopeStore = useEducationScopeStore()
 const dictStore = useDictStore()
 const { campusId, prefillCampusId } = storeToRefs(scopeStore)
 const { institutionId, campuses, terms, loadScope } = useEducationScope()
+
+/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+const helpVisible = ref(false)
+const helpSections = [
+  {
+    title: '档案与执行分开',
+    text: '本页只管「这个班是怎么搭的」——班型、课程、容量、任课教师；入班、退班和家长联系人都在「分班与名册」。',
+  },
+  {
+    title: '主讲教师',
+    text: '设为主讲会把原主讲降级为普通教师，每个班同时只有一位主讲。',
+  },
+  {
+    title: '班级选择器',
+    text: '上方班级下拉是「当前要维护哪个班」的上游选择，选中即载入，不是筛选条件；改校区范围走顶部横幅的校区芯片。',
+  },
+]
 const teachers = ref<TeacherSummary[]>([])
 const courses = ref<CourseRecord[]>([])
 const classTypes = ref<ClassTypeRecord[]>([])
@@ -1573,14 +1589,6 @@ async function removeClassTeacher(row: ClassTeacherRecord) {
 async function refreshAll() {
   await refreshScopeData()
   await loadRecords()
-}
-
-function goRoster() {
-  // 跳转把当前班级带过去，名册页落地就停在同一个班
-  router.push({
-    path: '/class-roster',
-    query: classId.value ? { classId: String(classId.value) } : {},
-  })
 }
 
 /** 名册页跳回来时带 ?classId=，缓存中的页签不会重新挂载，所以要盯着路由参数 */
