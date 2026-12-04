@@ -14,6 +14,12 @@ public interface SystemMenuService {
 
     List<MenuView> listMenus();
 
+    /**
+     * 列表配置页的菜单目录：仅后台端(portal=admin)的目录与页面节点，不含按钮。
+     * 与 {@link #tree()} 不同，它由列表配置权限读取，供「按菜单归类列表配置」使用。
+     */
+    List<MenuView> listConfigMenuOptions();
+
     MenuView createMenu(MenuCreateRequest request);
 
     MenuView updateMenu(Long id, MenuUpdateRequest request);

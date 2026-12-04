@@ -98,10 +98,15 @@ export interface FormConfigState {
   fields: FormFieldRow[]
 }
 
-/** 页面壳配置(pageJson):只有说明与空态两键——页头 h1 取菜单名,标题与计数已由界面承担,不再可配 */
+/** 页面壳配置(pageJson):说明、空态与分页模式——页头 h1 取菜单名,标题与计数已由界面承担,不再可配 */
 export interface PageShellState {
   description: string
   emptyText: string
+  /**
+   * 是否分页取数,缺省 true。
+   * false = 全量模式:接口直接返回数组(如 /education/class-types),本地排序并隐藏分页器。
+   */
+  paged: boolean
 }
 
 /** 弹窗壳配置(dialogJson) */
@@ -704,6 +709,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
   const fallback = {
     description: '',
     emptyText: '暂无数据',
+    paged: true,
   }
   if (!json || !json.trim()) {
     return { ...fallback }
@@ -716,6 +722,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     return {
       description: readString(parsed, 'description') ?? '',
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
+      paged: readBool(parsed, 'paged') ?? true,
     }
   } catch {
     return { ...fallback }
@@ -729,6 +736,10 @@ export function pageShellToJson(state: PageShellState): string | null {
   }
   if (state.emptyText && state.emptyText !== '暂无数据') {
     item.emptyText = state.emptyText.trim()
+  }
+  // 只有显式关闭分页才写键:缺省分页保持旧配置原样、不增生 JSON
+  if (state.paged === false) {
+    item.paged = false
   }
   return Object.keys(item).length === 0 ? null : JSON.stringify(item)
 }
@@ -812,6 +823,7 @@ export function createBlankFormState(): ListConfigFormState {
     page: {
       description: '',
       emptyText: '暂无数据',
+      paged: true,
     },
     dialog: {
       width: '640px',

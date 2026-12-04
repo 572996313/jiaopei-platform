@@ -17,6 +17,9 @@ public record ListConfigCreateRequest(
     @NotBlank(message = "资源名称不能为空") @Size(max = 64, message = "资源名称长度不能超过64个字符")
     @Schema(description = "资源名称,如 用户管理") String resourceName,
 
+    @Size(max = 64, message = "关联菜单编码长度不能超过64个字符")
+    @Schema(description = "关联菜单编码,对应 sys_menu.menu_code;为空表示不归类到任何菜单") String menuCode,
+
     @NotBlank(message = "接口路径不能为空") @Size(max = 128, message = "接口路径长度不能超过128个字符")
     @Schema(description = "分页查询接口路径,如 /system/users/page") String endpoint,
 

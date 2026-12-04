@@ -1,11 +1,15 @@
 import type { RouteRecordRaw } from 'vue-router'
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, h } from 'vue'
+import { ElTag } from 'element-plus'
 import {
   onInstitutionReset,
   registerBannerChips,
+  registerListRenderer,
   registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
+import { timeSlotTemplateLabelOf } from '@cornerstone/module-organization/composables/timeSlotLabels'
+import { WEEKDAY_OPTIONS } from '@cornerstone/module-organization/views/components/time-slot-utils'
 
 /**
  * 组织主数据模块入口：对外只暴露路由清单，其余（页面/API/store）由包内相对路径引用。
@@ -50,6 +54,128 @@ export const organizationRoutes: RouteRecordRaw[] = [
 registerPermissionLabels([
   { code: 'organization:write', label: '组织维护', group: '组织档案' },
 ])
+
+/**
+ * 教室列表的单元格渲染器：行里只有校区 id，名称从全站范围 store 取；
+ * 状态按空闲/占用/维护出标签（与改造前手写页的标签口径一致）。
+ */
+registerListRenderer({
+  name: 'classroomCampus',
+  label: 'classroomCampus(教室所属校区名)',
+  render: (row) => {
+    const campusId = row.campusId ? String(row.campusId) : ''
+    if (!campusId) {
+      return h('span', '未分配校区')
+    }
+    const scopeStore = useEducationScopeStore()
+    return h('span', scopeStore.campusName(campusId) || campusId)
+  },
+})
+
+registerListRenderer({
+  name: 'classroomStatus',
+  label: 'classroomStatus(教室状态标签)',
+  render: (row) => {
+    const map: Record<string, { label: string; type: 'info' | 'warning' }> = {
+      idle: { label: '空闲', type: 'info' },
+      occupied: { label: '占用', type: 'info' },
+      maintenance: { label: '维护', type: 'warning' },
+    }
+    const item = map[String(row.status ?? '')]
+    return h(ElTag, { type: item?.type ?? 'info', size: 'small' }, () =>
+      item?.label ?? (row.status ? String(row.status) : '-')
+    )
+  },
+})
+
+/** 校区状态：规划中/启用中/暂停中/已关闭，只有「启用中」用成功色，其余中性 */
+registerListRenderer({
+  name: 'campusStatus',
+  label: 'campusStatus(校区状态标签)',
+  render: (row) => {
+    const value = String(row.status ?? '')
+    const label =
+      value === 'active'
+        ? '启用中'
+        : value === 'suspended'
+          ? '暂停中'
+          : value === 'closed'
+            ? '已关闭'
+            : '规划中'
+    const type: 'success' | 'warning' | 'info' =
+      value === 'active' ? 'success' : value === 'suspended' ? 'warning' : 'info'
+    return h(ElTag, { type, size: 'small' }, () => label)
+  },
+})
+
+/** 学期状态：启用/草稿/归档，只有「启用」用成功色 */
+registerListRenderer({
+  name: 'termStatus',
+  label: 'termStatus(学期状态标签)',
+  render: (row) => {
+    const value = String(row.status ?? '')
+    const label = value === 'active' ? '启用' : value === 'archived' ? '归档' : '草稿'
+    return h(ElTag, { type: value === 'active' ? 'success' : 'info', size: 'small' }, () => label)
+  },
+})
+
+/** 学期起止日期：两个字段合成一列，与改造前手写页的「开始 至 结束」口径一致 */
+registerListRenderer({
+  name: 'termDateRange',
+  label: 'termDateRange(学期起止日期)',
+  render: (row) =>
+    h('span', `${row.startDate || '-'} 至 ${row.endDate || '-'}`),
+})
+
+/** 节次来源：模板生成的显示模板名，手工录入的显示「手工新增」 */
+registerListRenderer({
+  name: 'timeSlotSource',
+  label: 'timeSlotSource(节次来源模板名)',
+  render: (row) =>
+    h('span', row.templateId ? timeSlotTemplateLabelOf(String(row.templateId)) : '手工新增'),
+})
+
+/** 节次星期：1..7 映射周一..周日 */
+registerListRenderer({
+  name: 'timeSlotWeekday',
+  label: 'timeSlotWeekday(节次星期)',
+  render: (row) => {
+    const weekday = Number(row.weekday)
+    const label = WEEKDAY_OPTIONS.find((item) => item.value === weekday)?.label || '-'
+    return h('span', label)
+  },
+})
+
+/** 节次适用校区：有 campusId 取全站范围 store 的名称，空表示机构通用 */
+registerListRenderer({
+  name: 'timeSlotCampus',
+  label: 'timeSlotCampus(节次适用校区)',
+  render: (row) => {
+    if (!row.campusId) {
+      return h('span', '机构通用')
+    }
+    const scopeStore = useEducationScopeStore()
+    const campusId = String(row.campusId)
+    return h('span', scopeStore.campusName(campusId) || campusId)
+  },
+})
+
+/** 节次起止时间：两个时间字段合成一列 */
+registerListRenderer({
+  name: 'timeSlotRange',
+  label: 'timeSlotRange(节次起止时间)',
+  render: (row) => h('span', `${row.startTime || '-'} - ${row.endTime || '-'}`),
+})
+
+/** 节次状态：启用/停用 */
+registerListRenderer({
+  name: 'timeSlotStatus',
+  label: 'timeSlotStatus(节次状态标签)',
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
+})
 
 /**
  * 本模块的侧边栏入口：**不需要在这里登记**。

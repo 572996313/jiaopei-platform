@@ -7,7 +7,9 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
+import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.service.ListConfigService;
+import com.cornerstone.core.system.service.SystemMenuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,9 +29,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ListConfigController {
 
     private final ListConfigService listConfigService;
+    private final SystemMenuService systemMenuService;
 
-    public ListConfigController(ListConfigService listConfigService) {
+    public ListConfigController(ListConfigService listConfigService, SystemMenuService systemMenuService) {
         this.listConfigService = listConfigService;
+        this.systemMenuService = systemMenuService;
+    }
+
+    @GetMapping("/menu-options")
+    @RequiresPermission("system:list-config:manage")
+    @Operation(summary = "获取列表配置可归类的菜单结构",
+        description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;供列表配置页按菜单归类使用")
+    public ApiResponse<List<MenuView>> menuOptions() {
+        return ApiResponse.success("菜单结构已加载", systemMenuService.listConfigMenuOptions());
     }
 
     @Operation(summary = "按资源编码取启用的列表配置", description = "供通用列表组件消费,仅需登录,不要求配置管理权限")

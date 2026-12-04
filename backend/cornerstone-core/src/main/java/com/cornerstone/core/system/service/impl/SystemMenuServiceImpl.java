@@ -41,6 +41,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private static final String PLATFORM_ADMIN_MENU_PERMISSION = "system:menu:manage";
     private static final String PLATFORM_ROOT_MENU_CODE = "system";
     private static final String PORTAL_ADMIN = "admin";
+    private static final String TYPE_CATALOG = "catalog";
     private static final String TYPE_MENU = "menu";
 
     private final SystemMenuMapper menuMapper;
@@ -77,6 +78,16 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         return listMenuEntities().stream()
             .map(menu -> toView(menu, List.of()))
             .toList();
+    }
+
+    @Override
+    public List<MenuView> listConfigMenuOptions() {
+        // 按端隔离:学生端/家长端的页面不承载后台列表,不进列表配置的归类树
+        List<SystemMenuEntity> menus = listMenuEntities().stream()
+            .filter(menu -> PORTAL_ADMIN.equals(menu.getPortal()))
+            .filter(menu -> TYPE_CATALOG.equals(menu.getMenuType()) || TYPE_MENU.equals(menu.getMenuType()))
+            .toList();
+        return buildTree(menus);
     }
 
     @Override

@@ -4,9 +4,15 @@
     <div class="block-card">
       <div class="block-card-head">
         <span class="block-card-title">页面显示(页面壳)</span>
-        <span class="block-card-sub">说明与空态文案(页面标题取菜单名,不在此配置)</span>
+        <span class="block-card-sub">说明、空态文案与分页模式(页面标题取菜单名,不在此配置)</span>
       </div>
       <div class="form-grid">
+        <el-form-item label="分页模式 paged" class="full-span toggle-item">
+          <el-switch v-model="page.paged" />
+          <span class="field-hint"
+            >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器</span
+          >
+        </el-form-item>
         <el-form-item label="标题下方说明 description" class="full-span">
           <el-input v-model="page.description" placeholder="只写「怎么生效」这类说明(选填)" />
         </el-form-item>

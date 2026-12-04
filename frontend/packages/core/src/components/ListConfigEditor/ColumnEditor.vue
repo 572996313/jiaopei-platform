@@ -1,19 +1,19 @@
 <template>
   <TableEditorShell v-model="modelValue" :create-row="createRow" class="te-col-editor">
     <!-- 主列:字段名 / 标题 / 渲染类型 / 宽度 —— 一行一条,上下对齐方便对比 -->
-    <el-table-column prop="prop" label="数据字段名 prop" min-width="140">
+    <el-table-column prop="prop" label="数据字段名 prop" width="150">
       <template #default="{ row }">
         <el-input v-model="row.prop" size="small" placeholder="如 username" />
       </template>
     </el-table-column>
 
-    <el-table-column prop="label" label="列标题 label" min-width="120">
+    <el-table-column prop="label" label="列标题 label" width="130">
       <template #default="{ row }">
         <el-input v-model="row.label" size="small" placeholder="如 账号" />
       </template>
     </el-table-column>
 
-    <el-table-column prop="type" label="渲染类型 type" width="170">
+    <el-table-column prop="type" label="渲染类型 type" width="150">
       <template #default="{ row }">
         <el-select v-model="row.type" size="small" filterable>
           <el-option
@@ -26,7 +26,7 @@
       </template>
     </el-table-column>
 
-    <el-table-column prop="width" label="宽度 width" width="110">
+    <el-table-column prop="width" label="宽度 width" width="100">
       <template #default="{ row }">
         <el-input-number
           v-model="row.width"
@@ -38,7 +38,7 @@
       </template>
     </el-table-column>
 
-    <el-table-column prop="minWidth" label="最小宽" width="100">
+    <el-table-column prop="minWidth" label="最小宽" width="90">
       <template #default="{ row }">
         <el-input-number
           v-model="row.minWidth"
@@ -50,7 +50,7 @@
       </template>
     </el-table-column>
 
-    <el-table-column prop="fixed" label="固定列" width="130">
+    <el-table-column prop="fixed" label="固定列" width="110">
       <template #default="{ row }">
         <el-select v-model="row.fixed" size="small" placeholder="不固定">
           <el-option
@@ -63,7 +63,7 @@
       </template>
     </el-table-column>
 
-    <el-table-column prop="align" label="对齐" width="120">
+    <el-table-column prop="align" label="对齐" width="100">
       <template #default="{ row }">
         <el-select v-model="row.align" size="small" placeholder="left(默认)">
           <el-option
@@ -137,6 +137,21 @@
       </div>
     </template>
 
+    <template #footer-actions>
+      <el-button
+        size="small"
+        :disabled="!endpoint.trim()"
+        :title="
+          endpoint.trim()
+            ? '请求这个接口取一条样本，与当前列做比对'
+            : '请先在页面上方填写分页接口路径'
+        "
+        @click="probeVisible = true"
+      >
+        从接口取样本比对
+      </el-button>
+    </template>
+
     <template #tip>
       <span class="block-tip">
         prop 必须与后端返回的字段名一致;label 是表头中文。「对齐」只管数据格(表头全站居中):
@@ -147,12 +162,21 @@
       </span>
     </template>
   </TableEditorShell>
+
+  <ColumnProbeDialog
+    v-model="probeVisible"
+    :columns="modelValue"
+    :endpoint="endpoint"
+    :paged="paged"
+    @add="handleProbeAdd"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 import TableEditorShell from './TableEditorShell.vue'
+import ColumnProbeDialog from './ColumnProbeDialog.vue'
 import {
   COLUMN_ALIGN_OPTIONS,
   COLUMN_FIXED_OPTIONS,
@@ -162,6 +186,29 @@ import {
 } from './types'
 
 const modelValue = defineModel<ColumnRow[]>({ required: true })
+
+/** 接口探针需要的上下文：当前配置的分页接口与取数模式（来自编辑弹窗的基本信息 / 页面配置） */
+withDefaults(defineProps<{ endpoint?: string; paged?: boolean }>(), {
+  endpoint: '',
+  paged: true,
+})
+
+const probeVisible = ref(false)
+
+/** 探针补列：按 prop 去重，序号顺序就是追加顺序 */
+function handleProbeAdd(rows: ColumnRow[]) {
+  const existing = new Set(
+    modelValue.value.map((row) => row.prop?.trim()).filter((prop): prop is string => Boolean(prop))
+  )
+  for (const row of rows) {
+    const prop = row.prop?.trim()
+    if (!prop || existing.has(prop)) {
+      continue
+    }
+    existing.add(prop)
+    modelValue.value.push(row)
+  }
+}
 
 /** 底座内置渲染器 + 已装配业务模块经 registerListRenderer 登记的渲染器;未装配的模块不出现在候选里 */
 const rendererOptions = computed(() => rendererChoices())

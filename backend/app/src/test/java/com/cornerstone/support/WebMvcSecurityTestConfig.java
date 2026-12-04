@@ -166,6 +166,11 @@ public class WebMvcSecurityTestConfig {
             }
 
             @Override
+            public List<MenuView> listConfigMenuOptions() {
+                return List.of();
+            }
+
+            @Override
             public MenuView createMenu(MenuCreateRequest request) {
                 return null;
             }

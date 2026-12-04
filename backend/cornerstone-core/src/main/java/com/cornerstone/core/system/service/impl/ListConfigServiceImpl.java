@@ -6,11 +6,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
+import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.ListConfigService;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +29,9 @@ import org.springframework.util.StringUtils;
 public class ListConfigServiceImpl implements ListConfigService {
 
     private static final String ACTIVE = "active";
+
+    /** 可关联的菜单节点类型:只有页面节点(menu)能挂列表配置,目录与按钮不承载列表 */
+    private static final String MENU_TYPE_PAGE = "menu";
 
     /** 列渲染类型:文本(默认)/日期时间/字典/布尔/标签数组/静态值映射 */
     private static final Set<String> COLUMN_TYPES = Set.of("text", "datetime", "dict", "boolean", "tags", "map");
@@ -79,10 +84,13 @@ public class ListConfigServiceImpl implements ListConfigService {
     private static final Set<String> FORM_MODES = Set.of("create", "edit");
 
     private final ListConfigMapper listConfigMapper;
+    private final SystemMenuMapper systemMenuMapper;
     private final ObjectMapper objectMapper;
 
-    public ListConfigServiceImpl(ListConfigMapper listConfigMapper, ObjectMapper objectMapper) {
+    public ListConfigServiceImpl(ListConfigMapper listConfigMapper, SystemMenuMapper systemMenuMapper,
+                                 ObjectMapper objectMapper) {
         this.listConfigMapper = listConfigMapper;
+        this.systemMenuMapper = systemMenuMapper;
         this.objectMapper = objectMapper;
     }
 
@@ -115,10 +123,13 @@ public class ListConfigServiceImpl implements ListConfigService {
         validatePageShell(request.pageJson());
         validateDialogShell(request.dialogJson());
         assertUniqueResourceCode(request.resourceCode());
+        String menuCode = normalizeMenuCode(request.menuCode());
+        validateMenuCode(menuCode);
 
         ListConfigEntity entity = new ListConfigEntity();
         entity.setResourceCode(request.resourceCode());
         entity.setResourceName(request.resourceName());
+        entity.setMenuCode(menuCode);
         entity.setEndpoint(request.endpoint());
         entity.setPageSize(request.pageSize());
         entity.setColumnsJson(request.columnsJson());
@@ -148,8 +159,14 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateForm(request.formJson());
         validatePageShell(request.pageJson());
         validateDialogShell(request.dialogJson());
+        String menuCode = normalizeMenuCode(request.menuCode());
+        // 菜单没变就不复查存在性:菜单被删后,其余字段仍应能保存(界面会提示该菜单已不存在)
+        if (!java.util.Objects.equals(menuCode, entity.getMenuCode())) {
+            validateMenuCode(menuCode);
+        }
 
         entity.setResourceName(request.resourceName());
+        entity.setMenuCode(menuCode);
         entity.setEndpoint(request.endpoint());
         entity.setPageSize(request.pageSize());
         entity.setColumnsJson(request.columnsJson());
@@ -189,6 +206,30 @@ public class ListConfigServiceImpl implements ListConfigService {
             .eq(ListConfigEntity::getResourceCode, resourceCode));
         if (count != null && count > 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "列表配置编码已存在：" + resourceCode);
+        }
+    }
+
+    /** 空串按未关联处理：页面只传一个菜单编码或 null,不把空串写进库 */
+    private String normalizeMenuCode(String menuCode) {
+        if (menuCode == null || menuCode.isBlank()) {
+            return null;
+        }
+        return menuCode.trim();
+    }
+
+    /**
+     * 菜单编码必须对应一个页面节点(menu)。目录/按钮不承载列表,挂上去树里也落不到页面;
+     * 只校验存在性,不加外键——菜单被删时配置仍保留,界面按"未挂菜单"归类。
+     */
+    private void validateMenuCode(String menuCode) {
+        if (menuCode == null) {
+            return;
+        }
+        Long count = systemMenuMapper.selectCount(new LambdaQueryWrapper<SystemMenuEntity>()
+            .eq(SystemMenuEntity::getMenuCode, menuCode)
+            .eq(SystemMenuEntity::getMenuType, MENU_TYPE_PAGE));
+        if (count == null || count == 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "关联菜单不存在或不是页面节点：" + menuCode);
         }
     }
 
@@ -504,6 +545,7 @@ public class ListConfigServiceImpl implements ListConfigService {
             entity.getId(),
             entity.getResourceCode(),
             entity.getResourceName(),
+            entity.getMenuCode(),
             entity.getEndpoint(),
             entity.getPageSize(),
             entity.getColumnsJson(),

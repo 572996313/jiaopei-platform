@@ -21,6 +21,9 @@ public class ListConfigEntity extends BaseEntity {
     @Schema(description = "资源名称,如 用户管理", requiredMode = Schema.RequiredMode.REQUIRED)
     private String resourceName;
 
+    @Schema(description = "关联菜单编码(对应 sys_menu.menu_code,一个菜单可关联多条配置);为空表示未挂到任何菜单")
+    private String menuCode;
+
     @Schema(description = "分页查询接口路径,如 /system/users/page", requiredMode = Schema.RequiredMode.REQUIRED)
     private String endpoint;
 

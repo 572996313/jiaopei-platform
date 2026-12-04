@@ -1,6 +1,11 @@
 <template>
-  <section class="education-page">
-    <article class="panel-card education-panel">
+  <!--
+    bare=true:不套页面壳(education-page + panel-card),两层包裹退化成 display:contents,
+    列表直接成为宿主卡片的 flex 子项。供宿主把两张同类列表并排放进自己的卡片里
+    (如校区与学期),避免卡片里再套一层留白。
+  -->
+  <section :class="bare ? 'configurable-crud-bare' : 'education-page'">
+    <article :class="bare ? 'configurable-crud-bare' : 'panel-card education-panel'">
       <!--
         配置化列表服务的是"一屏一张表"的页面,页头 h1 已经取了菜单名,这里不再重复标题,
         也不显示条数(分页数由分页器承担,不分页的表体量小)。
@@ -90,7 +95,14 @@ const props = defineProps<{
   onFieldChange?: Record<string, (form: Record<string, any>, field: FormFieldConfig) => void>
   /** 资源 CRUD 实现画像:api / payload 组装 / 内置动作(含 extraActions 覆盖) */
   crud?: CrudPageOptions
+  /**
+   * 裸模式:不套页面壳(education-page + panel-card),两层包裹退化成 display:contents,
+   * 列表与弹窗直接成为宿主卡片的子项。用于把两张同类列表并排放进宿主自己的卡片(如校区与学期)。
+   */
+  bare?: boolean
 }>()
+
+const bare = computed(() => props.bare === true)
 
 const listConfigStore = useListConfigStore()
 const slots = useSlots()
@@ -289,6 +301,21 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         )
     }
   }
+  // 宿主级工具栏显隐:内置处理器由引擎兜底生成,宿主拿不到,只能在这里统一套一层。
+  // 只对工具栏按钮生效(行内按钮的显隐仍走 handler.visible(row)),且不覆盖宿主自定义的 toolbarVisible。
+  const gate = props.crud?.toolbarVisible
+  if (gate) {
+    for (const action of actions) {
+      if (action.position !== 'toolbar') {
+        continue
+      }
+      const handler = result[action.action]
+      if (!handler || handler.toolbarVisible) {
+        continue
+      }
+      result[action.action] = { ...handler, toolbarVisible: () => gate(action.action) }
+    }
+  }
   return result
 })
 
@@ -308,3 +335,14 @@ onMounted(() => {
 
 defineExpose({ reload, resetAndReload, getQueryParams, formRef })
 </script>
+
+<style scoped>
+/*
+ * 裸模式:两层包裹退化成 display:contents,自身不产生盒子,
+ * 列表与弹窗直接成为宿主卡片(flex 列)的子项。不引入任何内边距/边框,
+ * 否则会在宿主卡片里再套一层留白(校区与学期两张卡并排时尤其明显)。
+ */
+.configurable-crud-bare {
+  display: contents;
+}
+</style>

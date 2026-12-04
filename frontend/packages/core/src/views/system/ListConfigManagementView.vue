@@ -1,109 +1,198 @@
 <template>
-  <section class="education-page">
-    <article class="panel-card education-panel">
-      <article v-if="listConfigSectionError" class="education-empty">
-        {{ listConfigSectionError }}
-      </article>
-      <template v-else>
-        <div class="table-toolbar">
-          <el-button @click="guideDialogVisible = true">使用教程</el-button>
-          <el-button
-            v-if="permissions.canManageListConfigs"
-            type="primary"
-            @click="openCreateListConfigDialog"
-            >新增配置</el-button
+  <section class="education-page list-config-page">
+    <div class="list-config-layout">
+      <!-- 左树：按后台菜单结构归类。绿色=该菜单页面已接入可配置列表，灰色=未接入 -->
+      <aside class="panel-card list-config-tree-panel">
+        <div class="list-config-tree-head">
+          <span class="panel-title">菜单结构</span>
+          <el-tag v-if="!menuCatalogLoading" size="small" type="info" effect="plain"
+            >{{ menuPageCount }} 个页面</el-tag
           >
-          <el-button :icon="Refresh" circle :loading="listConfigLoading" @click="loadListConfigs" />
         </div>
-
-        <TableFillBox v-slot="{ height }">
-          <el-table
-            :data="listConfigRecords"
-            border
-            row-key="id"
-            highlight-current-row
-            v-loading="listConfigLoading"
-            :height="height"
+        <el-input
+          v-model="menuFilterText"
+          class="list-config-menu-search"
+          placeholder="搜索菜单名称"
+          clearable
+        />
+        <div class="list-config-legend">
+          <span><i class="legend-dot is-configured" />已配置</span>
+          <span><i class="legend-dot is-unconfigured" />未配置</span>
+        </div>
+        <div class="list-config-tree-scroll">
+          <el-tree
+            ref="menuTreeRef"
+            class="list-config-tree"
+            :data="menuTreeData"
+            node-key="key"
+            :props="{ label: 'name', children: 'children' }"
+            :filter-node-method="filterMenuNode"
+            :default-expanded-keys="expandedMenuKeys"
+            highlight-current
+            :expand-on-click-node="false"
+            @node-click="handleMenuNodeClick"
           >
-            <el-table-column
-              prop="resourceCode"
-              label="资源编码"
-              min-width="150"
-              show-overflow-tooltip
-              fixed="left"
-              sortable
-            />
-            <el-table-column
-              prop="resourceName"
-              label="资源名称"
-              min-width="120"
-              show-overflow-tooltip
-              sortable
-            />
-            <el-table-column
-              prop="endpoint"
-              label="分页接口"
-              min-width="190"
-              show-overflow-tooltip
-              sortable
-            />
-            <el-table-column label="关联数据源" min-width="220">
-              <template #default="{ row }">
-                <template v-if="referencedLoaders(row).length">
-                  <el-tooltip
-                    v-for="code in referencedLoaders(row)"
-                    :key="code"
-                    :content="dataSourceEndpointHint(code)"
-                    placement="top"
-                  >
-                    <el-tag size="small" class="source-ref-tag" :type="sourceRefTagType(code)">
-                      {{ code }}
-                    </el-tag>
-                  </el-tooltip>
-                </template>
-                <span v-else class="education-context-text">-</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="pageSize" label="每页条数" width="90" align="right" sortable />
-            <el-table-column label="状态" width="100" prop="status" sortable>
-              <template #default="{ row }">
-                <el-tag :type="statusTagType(row.status)">{{
-                  statusLabel(row.status, statusLabelMap)
-                }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column
-              prop="remark"
-              label="备注"
-              min-width="150"
-              show-overflow-tooltip
-              sortable
-            />
-            <el-table-column
-              v-if="permissions.canManageListConfigs"
-              label="操作"
-              width="150"
-              fixed="right"
+            <template #default="{ data }">
+              <span
+                class="menu-tree-row"
+                :class="{
+                  'is-synthetic': data.synthetic,
+                  'is-empty-page': data.nodeType === 'menu' && data.configCount === 0,
+                }"
+              >
+                <span class="menu-tree-name">{{ data.name }}</span>
+                <el-tag
+                  v-if="data.nodeType === 'menu'"
+                  size="small"
+                  :type="data.configCount > 0 ? 'success' : 'info'"
+                  effect="plain"
+                  >{{ data.configCount > 0 ? `已配置 ${data.configCount}` : '未配置' }}</el-tag
+                >
+                <span v-else class="menu-tree-count">{{ data.configCount || '' }}</span>
+              </span>
+            </template>
+          </el-tree>
+          <div v-if="menuCatalogFailed" class="list-config-tree-empty">
+            菜单结构加载失败，暂只能查看全部配置
+          </div>
+        </div>
+      </aside>
+
+      <article class="panel-card education-panel list-config-main">
+        <article v-if="listConfigSectionError" class="education-empty">
+          {{ listConfigSectionError }}
+        </article>
+        <template v-else>
+          <div class="list-config-scope-bar">
+            <span class="list-config-scope-title">{{ selectedScopeTitle }}</span>
+            <span class="education-context-text"
+              >{{ scopedListConfigs.length }} 条配置{{ selectedScopeHint }}</span
             >
-              <template #default="{ row }">
-                <div class="system-operation-group">
-                  <el-button text type="primary" @click="openEditListConfigDialog(row)"
-                    >编辑</el-button
+          </div>
+          <div class="table-toolbar">
+            <el-button @click="guideDialogVisible = true">使用教程</el-button>
+            <el-button
+              v-if="permissions.canManageListConfigs"
+              type="primary"
+              @click="openCreateListConfigDialog()"
+              >新增配置</el-button
+            >
+            <el-button
+              :icon="Refresh"
+              circle
+              :loading="listConfigLoading"
+              @click="loadListConfigs"
+            />
+          </div>
+
+          <TableFillBox v-if="scopedListConfigs.length" v-slot="{ height }">
+            <el-table
+              :data="scopedListConfigs"
+              border
+              row-key="id"
+              highlight-current-row
+              v-loading="listConfigLoading"
+              :height="height"
+            >
+              <el-table-column
+                prop="resourceCode"
+                label="资源编码"
+                min-width="150"
+                show-overflow-tooltip
+                fixed="left"
+                sortable
+              />
+              <el-table-column
+                prop="resourceName"
+                label="资源名称"
+                min-width="120"
+                show-overflow-tooltip
+                sortable
+              />
+              <el-table-column label="所属菜单" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span v-if="menuNameOf(row.menuCode)">{{ menuNameOf(row.menuCode) }}</span>
+                  <el-tag v-else-if="row.menuCode" size="small" type="warning" effect="plain"
+                    >菜单已删除</el-tag
                   >
-                  <el-button
-                    text
-                    type="danger"
-                    :disabled="seedListConfigIds.has(row.id)"
-                    @click="handleDeleteListConfig(row)"
-                    >删除</el-button
-                  >
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
-        </TableFillBox>
-      </template>
-    </article>
+                  <span v-else class="education-context-text">未挂菜单</span>
+                </template>
+              </el-table-column>
+              <el-table-column
+                prop="endpoint"
+                label="分页接口"
+                min-width="190"
+                show-overflow-tooltip
+                sortable
+              />
+              <el-table-column label="关联数据源" min-width="220">
+                <template #default="{ row }">
+                  <template v-if="referencedLoaders(row).length">
+                    <el-tooltip
+                      v-for="code in referencedLoaders(row)"
+                      :key="code"
+                      :content="dataSourceEndpointHint(code)"
+                      placement="top"
+                    >
+                      <el-tag size="small" class="source-ref-tag" :type="sourceRefTagType(code)">
+                        {{ code }}
+                      </el-tag>
+                    </el-tooltip>
+                  </template>
+                  <span v-else class="education-context-text">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="pageSize" label="每页条数" width="90" align="right" sortable />
+              <el-table-column label="状态" width="100" prop="status" sortable>
+                <template #default="{ row }">
+                  <el-tag :type="statusTagType(row.status)">{{
+                    statusLabel(row.status, statusLabelMap)
+                  }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                prop="remark"
+                label="备注"
+                min-width="150"
+                show-overflow-tooltip
+                sortable
+              />
+              <el-table-column
+                v-if="permissions.canManageListConfigs"
+                label="操作"
+                width="150"
+                fixed="right"
+              >
+                <template #default="{ row }">
+                  <div class="system-operation-group">
+                    <el-button text type="primary" @click="openEditListConfigDialog(row)"
+                      >编辑</el-button
+                    >
+                    <el-button
+                      text
+                      type="danger"
+                      :disabled="seedListConfigIds.has(row.id)"
+                      @click="handleDeleteListConfig(row)"
+                      >删除</el-button
+                    >
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </TableFillBox>
+          <div v-else class="list-config-scope-empty">
+            <el-empty :description="emptyScopeText" :image-size="80">
+              <el-button
+                v-if="permissions.canManageListConfigs && selectedPageMenuCode"
+                type="primary"
+                @click="openCreateListConfigDialog(selectedPageMenuCode || undefined)"
+                >为该菜单新增配置</el-button
+              >
+            </el-empty>
+          </div>
+        </template>
+      </article>
+    </div>
 
     <el-dialog
       v-model="listConfigDialogVisible"
@@ -169,6 +258,20 @@
               placeholder="如 用户管理"
             />
           </el-form-item>
+          <el-form-item label="所属菜单" class="meta-item meta-menu">
+            <el-tree-select
+              v-model="listConfigForm.menuCode"
+              :data="menuSelectTreeData"
+              node-key="value"
+              :props="{ label: 'label', children: 'children', disabled: 'disabled' }"
+              clearable
+              filterable
+              default-expand-all
+              :render-after-expand="false"
+              placeholder="选择对应的菜单页面"
+              style="width: 220px"
+            />
+          </el-form-item>
           <el-form-item label="分页接口路径" prop="endpoint" class="meta-item meta-endpoint">
             <el-input
               v-model="listConfigForm.endpoint"
@@ -200,7 +303,11 @@
             <div class="editor-block-desc tab-pane-desc">
               列表显示哪几列。表格里一行代表一列,可增删、排序、复制。
             </div>
-            <ColumnEditor v-model="formState.columns" />
+            <ColumnEditor
+              v-model="formState.columns"
+              :endpoint="listConfigForm.endpoint"
+              :paged="formState.page.paged"
+            />
           </el-tab-pane>
 
           <el-tab-pane label="查询条件" name="query">
@@ -261,6 +368,11 @@
               「列表配置」把页面的 <b>表格列</b>、<b>查询条件</b>、<b>按钮</b>、<b>新增/编辑弹窗</b>
               收敛成一条配置。 改完保存立即生效,不用改代码、不用重新发版。系统设置里的「用户管理 /
               角色管理 / 系统参数」就是用它搭的(内置配置)。
+            </p>
+            <p class="guide-text">
+              左侧按后台菜单归类：绿色「已配置」表示该菜单页面已接入可配置列表；灰色「未配置」
+              表示还没接入（可能是手写页面，也可能只是尚未配置）。「未挂菜单的配置」收纳还没关联
+              菜单的配置，不会因为归类而丢失。
             </p>
           </div>
           <div v-for="step in guideSteps" :key="step.title" class="guide-section">
@@ -406,16 +518,17 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import {
   createListConfig,
   deleteListConfig,
+  fetchListConfigMenuOptions,
   fetchListConfigs,
   updateListConfig,
 } from '@cornerstone/core/api/system'
-import type { ListConfigSummary } from '@cornerstone/core/api/system'
+import type { ListConfigSummary, SystemMenuTreeNode } from '@cornerstone/core/api/system'
 import ColumnEditor from '@cornerstone/core/components/ListConfigEditor/ColumnEditor.vue'
 import QueryEditor from '@cornerstone/core/components/ListConfigEditor/QueryEditor.vue'
 import ActionEditor from '@cornerstone/core/components/ListConfigEditor/ActionEditor.vue'
@@ -469,6 +582,277 @@ const selectedListConfig = ref<ListConfigSummary | null>(null)
 // V20 种子的三条内置配置(id 1-3)支撑系统设置三个列表页,后端禁删,前端同步禁用删除按钮
 const seedListConfigIds = new Set(['1', '2', '3'])
 
+/* ---------------- 菜单归类 ---------------- */
+
+/**
+ * 左树节点。key 用 menu:<menuCode> 与 @@all/@@unlinked 前缀，
+ * 不用 menuCode 直接当 key：同一个菜单下可能挂多条配置，但节点只需一个键。
+ */
+interface ListConfigMenuNode {
+  key: string
+  name: string
+  menuCode?: string
+  nodeType?: 'catalog' | 'menu'
+  configCount: number
+  synthetic?: boolean
+  children?: ListConfigMenuNode[]
+}
+
+const menuCatalog = ref<SystemMenuTreeNode[]>([])
+const menuCatalogLoading = ref(false)
+const menuCatalogFailed = ref(false)
+const menuFilterText = ref('')
+const selectedMenuCode = ref('@@all')
+const menuTreeRef = ref<{
+  filter: (value: string) => void
+  setCurrentKey?: (key: string) => void
+} | null>(null)
+
+/** 菜单编码 → 该菜单下配置条数（只统计挂了菜单的配置） */
+const configCountByMenuCode = computed(() => {
+  const counts = new Map<string, number>()
+  for (const row of listConfigRecords.value) {
+    const code = row.menuCode?.trim()
+    if (code) {
+      counts.set(code, (counts.get(code) ?? 0) + 1)
+    }
+  }
+  return counts
+})
+
+/** 菜单编码 → 菜单名，列表「所属菜单」列与左树共用 */
+const menuLabelByCode = computed(() => {
+  const labels = new Map<string, string>()
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      labels.set(node.menuCode, node.menuName)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return labels
+})
+
+/** 后台页面节点总数：左树头部徽标 */
+const menuPageCount = computed(() => {
+  let count = 0
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.menuType === 'menu') {
+        count += 1
+      }
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return count
+})
+
+/**
+ * 默认展开的节点键。菜单目录是异步加载的，default-expand-all 只在初始挂载时生效，
+ * 数据晚到就只剩折叠状态；用响应式的 default-expanded-keys 才能在加载后自动展开。
+ */
+const expandedMenuKeys = computed(() => {
+  const keys: string[] = []
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      keys.push(`menu:${node.menuCode}`)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return keys
+})
+
+/** 未挂菜单（或挂到已删除菜单）的配置：单独成一类，保证任何配置都不会在树里消失 */
+const unlinkedConfigs = computed(() =>
+  listConfigRecords.value.filter((row) => {
+    const code = row.menuCode?.trim()
+    return !code || !menuLabelByCode.value.has(code)
+  })
+)
+
+/** 目录节点选择时展开到其下所有页面：返回 menuCode → 后代页面编码 */
+const descendantCodesByMenu = computed(() => {
+  const map = new Map<string, string[]>()
+  const walk = (node: SystemMenuTreeNode): string[] => {
+    const codes: string[] = []
+    if (node.menuType === 'menu') {
+      codes.push(node.menuCode)
+    }
+    for (const child of node.children ?? []) {
+      codes.push(...walk(child))
+    }
+    map.set(node.menuCode, codes)
+    return codes
+  }
+  for (const node of menuCatalog.value) {
+    walk(node)
+  }
+  return map
+})
+
+const menuTreeData = computed<ListConfigMenuNode[]>(() => {
+  const build = (nodes: SystemMenuTreeNode[]): ListConfigMenuNode[] =>
+    nodes.map((node) => {
+      const children = node.children?.length ? build(node.children) : undefined
+      const own =
+        node.menuType === 'menu' ? (configCountByMenuCode.value.get(node.menuCode) ?? 0) : 0
+      const childCount = children?.reduce((sum, child) => sum + child.configCount, 0) ?? 0
+      return {
+        key: `menu:${node.menuCode}`,
+        name: node.menuName,
+        menuCode: node.menuCode,
+        nodeType: node.menuType === 'menu' ? 'menu' : 'catalog',
+        configCount: own + childCount,
+        children,
+      }
+    })
+  return [
+    {
+      key: '@@all',
+      name: '全部列表配置',
+      configCount: listConfigRecords.value.length,
+      synthetic: true,
+    },
+    ...build(menuCatalog.value),
+    {
+      key: '@@unlinked',
+      name: '未挂菜单的配置',
+      configCount: unlinkedConfigs.value.length,
+      synthetic: true,
+    },
+  ]
+})
+
+/** 编辑弹窗「所属菜单」下拉：只有页面节点可选，目录置灰但仍可展开定位 */
+const menuSelectTreeData = computed(() => {
+  const build = (nodes: SystemMenuTreeNode[]): Array<Record<string, unknown>> =>
+    nodes.map((node) => ({
+      value: node.menuCode,
+      label: node.menuName,
+      disabled: node.menuType !== 'menu',
+      children: node.children?.length ? build(node.children) : undefined,
+    }))
+  return build(menuCatalog.value)
+})
+
+const selectedMenuNode = computed<ListConfigMenuNode | null>(() => {
+  const find = (nodes: ListConfigMenuNode[]): ListConfigMenuNode | null => {
+    for (const node of nodes) {
+      if (node.key === selectedMenuCode.value) {
+        return node
+      }
+      const hit = node.children ? find(node.children) : null
+      if (hit) {
+        return hit
+      }
+    }
+    return null
+  }
+  return find(menuTreeData.value)
+})
+
+/** 「为该菜单新增配置」只在选中单个页面节点时出现（目录/全部/未挂菜单没有唯一归属） */
+const selectedPageMenuCode = computed(() =>
+  selectedMenuNode.value?.nodeType === 'menu' ? (selectedMenuNode.value.menuCode ?? null) : null
+)
+
+const scopedListConfigs = computed(() => {
+  const key = selectedMenuCode.value
+  if (key === '@@all') {
+    return listConfigRecords.value
+  }
+  if (key === '@@unlinked') {
+    return unlinkedConfigs.value
+  }
+  const menuCode = selectedMenuNode.value?.menuCode
+  const codes = menuCode ? descendantCodesByMenu.value.get(menuCode) : undefined
+  if (!codes?.length) {
+    return []
+  }
+  const matched = new Set(codes)
+  return listConfigRecords.value.filter((row) => {
+    const code = row.menuCode?.trim()
+    return code ? matched.has(code) : false
+  })
+})
+
+const selectedScopeTitle = computed(() => {
+  if (selectedMenuCode.value === '@@all') {
+    return '全部列表配置'
+  }
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '未挂菜单的配置'
+  }
+  return selectedMenuNode.value?.name ?? '列表配置'
+})
+
+const selectedScopeHint = computed(() => {
+  if (selectedMenuCode.value === '@@all') {
+    return '，按菜单查看请点左侧节点'
+  }
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '，这些配置还没关联到菜单页面'
+  }
+  if (selectedMenuNode.value?.nodeType === 'menu' && selectedMenuNode.value.configCount === 0) {
+    return '，该菜单页面尚未接入可配置列表'
+  }
+  return ''
+})
+
+const emptyScopeText = computed(() => {
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '没有未挂菜单的配置'
+  }
+  if (selectedMenuNode.value?.nodeType === 'catalog') {
+    return '该目录下暂无列表配置'
+  }
+  if (selectedMenuNode.value?.nodeType === 'menu') {
+    return '该菜单页面还没有列表配置（可能是手写页面，或尚未接入）'
+  }
+  return '暂无列表配置'
+})
+
+function menuNameOf(menuCode?: string | null) {
+  if (!menuCode) {
+    return ''
+  }
+  return menuLabelByCode.value.get(menuCode.trim()) ?? ''
+}
+
+function filterMenuNode(value: string, data: ListConfigMenuNode) {
+  // 合成节点（全部/未挂菜单）始终保留，避免筛选后看不到全局入口
+  return !value || Boolean(data.synthetic) || data.name.includes(value)
+}
+
+function handleMenuNodeClick(data: ListConfigMenuNode) {
+  selectedMenuCode.value = data.key
+}
+
+watch(menuFilterText, (value) => menuTreeRef.value?.filter(value))
+
+async function loadMenuCatalog() {
+  menuCatalogLoading.value = true
+  menuCatalogFailed.value = false
+  try {
+    menuCatalog.value = await fetchListConfigMenuOptions()
+    await nextTick()
+    menuTreeRef.value?.setCurrentKey?.(selectedMenuCode.value)
+  } catch {
+    menuCatalog.value = []
+    menuCatalogFailed.value = true
+  } finally {
+    menuCatalogLoading.value = false
+  }
+}
+
 /** 当前激活的编辑分区:columns/query/actions/form/shell/json */
 const activeEditTab = ref<'columns' | 'query' | 'actions' | 'form' | 'shell' | 'json'>('columns')
 /** 可视化状态(表单模式的工作副本;JSON 模式是权威数据) */
@@ -486,6 +870,7 @@ const jsonText = reactive({
 const listConfigForm = reactive({
   resourceCode: '',
   resourceName: '',
+  menuCode: '',
   endpoint: '',
   pageSize: 20,
   status: 'active',
@@ -719,6 +1104,11 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         values: '如 配置改完保存即生效',
       },
       { field: 'emptyText', meaning: '表格空数据文案', values: '暂无数据' },
+      {
+        field: 'paged',
+        meaning: '是否分页取数;填 false 走全量数组接口(本地排序、不显示分页器)',
+        values: 'true / false(缺省 true)',
+      },
     ],
   },
   {
@@ -965,12 +1355,16 @@ function loadFormStateFromKeys(
   formState.value.dialog = parseDialogShell(dialogJson)
 }
 
-function openCreateListConfigDialog() {
+/**
+ * @param presetMenuCode 从左侧页面节点进来时带上该菜单；工具栏进来则沿用当前选中的页面节点
+ */
+function openCreateListConfigDialog(presetMenuCode?: string) {
   listConfigDialogMode.value = 'create'
   selectedListConfig.value = null
   copySourceCode.value = ''
   listConfigForm.resourceCode = ''
   listConfigForm.resourceName = ''
+  listConfigForm.menuCode = presetMenuCode ?? selectedPageMenuCode.value ?? ''
   listConfigForm.endpoint = ''
   listConfigForm.pageSize = 20
   listConfigForm.status = 'active'
@@ -990,6 +1384,7 @@ function openEditListConfigDialog(row: ListConfigSummary) {
   selectedListConfig.value = row
   listConfigForm.resourceCode = row.resourceCode
   listConfigForm.resourceName = row.resourceName
+  listConfigForm.menuCode = row.menuCode ?? ''
   listConfigForm.endpoint = row.endpoint
   listConfigForm.pageSize = row.pageSize ?? 20
   listConfigForm.status = row.status || 'active'
@@ -1084,6 +1479,7 @@ async function submitListConfig() {
   try {
     const savePayload = {
       resourceName: listConfigForm.resourceName.trim(),
+      menuCode: trimToUndefined(listConfigForm.menuCode) ?? null,
       endpoint: listConfigForm.endpoint.trim(),
       pageSize: listConfigForm.pageSize,
       columnsJson: payload.columnsJson,
@@ -1137,7 +1533,7 @@ async function handleDeleteListConfig(row: ListConfigSummary) {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([ensureStatusDictLoaded(), loadListConfigs()])
+  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuCatalog(), loadListConfigs()])
 })
 </script>
 
@@ -1208,6 +1604,10 @@ onMounted(async () => {
 }
 
 .meta-code {
+  width: 220px;
+}
+
+.meta-menu {
   width: 220px;
 }
 
@@ -1298,5 +1698,145 @@ onMounted(async () => {
   padding: 1px 5px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* ---------------- 左树 + 右侧列表 ---------------- */
+
+/* 与权限总览同款：左树固定宽、右侧吃掉剩余高度，表格滚动交给 TableFillBox */
+.list-config-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  /* basis 必须写 0，写 auto 会按内容长高，左右两栏就永远不滚 */
+  flex: 1 1 0;
+  min-height: 320px;
+}
+
+.list-config-tree-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
+}
+
+.list-config-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.list-config-menu-search {
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.list-config-legend {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.legend-dot.is-configured {
+  background: var(--el-color-success);
+}
+
+.legend-dot.is-unconfigured {
+  background: var(--el-text-color-disabled);
+}
+
+.list-config-tree-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.list-config-tree {
+  background: transparent;
+}
+
+.menu-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-right: 6px;
+  font-size: 13px;
+}
+
+.menu-tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-tree-row.is-empty-page .menu-tree-name {
+  color: var(--el-text-color-secondary);
+}
+
+.menu-tree-row.is-synthetic {
+  font-weight: 600;
+}
+
+.menu-tree-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.list-config-tree-empty {
+  padding: 16px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.list-config-main {
+  min-width: 0;
+}
+
+.list-config-scope-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.list-config-scope-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.list-config-scope-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 1280px) {
+  .list-config-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
 }
 </style>

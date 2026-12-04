@@ -629,6 +629,8 @@ export interface ListConfigSummary {
   id: string
   resourceCode: string
   resourceName: string
+  /** 关联菜单编码(对应 sys_menu.menu_code);为空表示未挂到任何菜单 */
+  menuCode?: string | null
   endpoint: string
   pageSize: number
   columnsJson: string
@@ -645,6 +647,8 @@ export interface ListConfigSummary {
 
 export interface ListConfigSavePayload {
   resourceName: string
+  /** 关联菜单编码;传 null 表示不归类到任何菜单 */
+  menuCode?: string | null
   endpoint: string
   pageSize: number
   columnsJson: string
@@ -675,6 +679,17 @@ export function fetchListConfigByCode(resourceCode: string) {
 export function fetchListConfigs() {
   return requestGet<ListConfigSummary[]>('/system/list-configs').then((items) =>
     items.map(normalizeListConfig)
+  )
+}
+
+/**
+ * 列表配置页的菜单目录(后台端目录+页面,不含按钮)。
+ * 走列表配置自己的读接口,不要求 system:menu:manage——菜单管理接口的权限更宽,
+ * 只有配置权限的角色也要能按菜单归类配置。
+ */
+export function fetchListConfigMenuOptions() {
+  return requestGet<SystemMenuTreeNode[]>('/system/list-configs/menu-options').then((items) =>
+    items.map(normalizeMenu)
   )
 }
 

@@ -82,6 +82,13 @@ export interface ActionHandler {
    * 比 disabled 更贴近原页面口径——不可用的动作不出现,而不是灰着占位。
    */
   visible?: (row?: Record<string, any>) => boolean
+  /**
+   * 工具栏按钮显隐:返回 false 时该工具栏按钮不渲染(缺省 true)。
+   * 与行级 visible 分开是因为两者语义不同:行级谓词读的是行状态,工具栏按钮没有行,
+   * 若共用 visible 会让 `visible: (row) => row?.status === 'draft'` 这类行谓词把工具栏按钮全藏掉。
+   * 显隐只放代码侧(宿主 ActionHandler),不放配置:列表配置编辑器保存时会丢掉未识别的键。
+   */
+  toolbarVisible?: () => boolean
   disabled?: (row?: Record<string, any>) => boolean
   /** 按钮禁用时的悬浮说明(说明"为什么不能点");不返回文字则不显示 */
   disabledTip?: (row?: Record<string, any>) => string
@@ -137,10 +144,35 @@ export interface ListPageConfig {
   /** 分页查询接口路径(相对 /api),如 /system/users/page */
   endpoint: string
   pageSize?: number
+  /**
+   * 是否分页取数,缺省 true。
+   * false = 全量模式:接口直接返回数组,不带 page/pageSize/sortField,表头排序改本地比较,不渲染分页器。
+   * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应。
+   */
+  paged: boolean
   columns: ListColumnConfig[]
   queryFields?: QueryFieldConfig[]
   /** 按钮配置;未配置(空)时组件回退 #actions 插槽模式 */
   actions?: ListActionConfig[]
+}
+
+/**
+ * 解析 page_json 的分页开关:缺省 true(分页)。
+ * 只有显式配成 false 才走全量模式——配置里写错类型/JSON 非法都退回分页,不改变现有页面行为。
+ */
+export function parseListPaged(pageJson: string | null | undefined): boolean {
+  if (!pageJson || !pageJson.trim()) {
+    return true
+  }
+  try {
+    const parsed: unknown = JSON.parse(pageJson)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return (parsed as { paged?: unknown }).paged !== false
+    }
+  } catch {
+    // page_json 非法:按分页处理,配置管理页会提示修正
+  }
+  return true
 }
 
 /** 弹窗表单控件类型(与后端 ListConfigServiceImpl.FORM_FIELD_TYPES 对齐) */

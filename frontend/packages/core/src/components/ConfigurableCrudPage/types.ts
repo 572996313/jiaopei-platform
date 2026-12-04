@@ -16,6 +16,7 @@ import type {
   ListColumnConfig,
   QueryFieldConfig,
 } from '../ConfigurableList/types'
+import { parseListPaged } from '../ConfigurableList/types'
 
 /** 页面壳配置(存 page_json):空态等描述性文案(页头 h1 已取菜单名,卡片不再渲染标题/计数) */
 export interface PageShellConfig {
@@ -23,6 +24,11 @@ export interface PageShellConfig {
   description?: string
   /** 表格空态文案,缺省 '暂无数据' */
   emptyText?: string
+  /**
+   * 是否分页取数,缺省 true。
+   * false = 全量模式:接口直接返回数组,前端本地排序、隐藏分页器(班型/教室这类小档案)。
+   */
+  paged?: boolean
 }
 
 /** 弹窗壳配置(存 dialog_json):宽度 / 标题 / 按钮文案 / 提交后行为 */
@@ -145,6 +151,14 @@ export interface CrudPageOptions {
   toggleStatusApi?: (row: Record<string, any>) => Promise<unknown>
   /** 业务强相关动作(assign-roles / reset-password / assign-menus 等),完全宿主实现 */
   extraActions?: Record<string, ActionHandler>
+  /**
+   * 内置工具栏按钮的显隐钩子:动作名 → 是否显示。
+   * 内置 create/edit/delete 的处理器由引擎兜底生成,宿主拿不到;给同名动作塞 extraActions
+   * 又会整体替换内置处理器(拿不到 openCreate),所以工具栏显隐单独走这里。
+   * 返回 false 的动作在工具栏不渲染;未列出的动作按显示处理。
+   * 例:新增校区按角色校区范围显隐 → toolbarVisible: (action) => action !== 'campus-create' || !campusRestricted
+   */
+  toolbarVisible?: (action: string) => boolean
   /** 内置 delete/toggle-status 的定制(确认文案/禁用条件/成功文案) */
   actionExtras?: CrudActionExtras
   /**
@@ -161,6 +175,7 @@ export interface CrudPageOptions {
 export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
   description: '',
   emptyText: '暂无数据',
+  paged: true,
 }
 
 export const DEFAULT_DIALOG: Required<DialogShellConfig> = {
@@ -205,6 +220,7 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
   return {
     description: page.description || '',
     emptyText: page.emptyText || DEFAULT_PAGE_SHELL.emptyText,
+    paged: parseListPaged(raw),
   }
 }
 

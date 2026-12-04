@@ -186,6 +186,25 @@ registerListRenderer({
     ),
 })
 
+/**
+ * 班型档案列表的单元格渲染器：人数区间是两个字段合成一列，状态要按启用/停用出标签。
+ * 班型是教务业务档案，不进底座渲染器表。
+ */
+registerListRenderer({
+  name: 'classTypeStudentRange',
+  label: 'classTypeStudentRange(班型人数区间)',
+  render: (row) => h('span', `${row.minStudents ?? '-'} ~ ${row.maxStudents ?? '-'}`),
+})
+
+registerListRenderer({
+  name: 'classTypeStatus',
+  label: 'classTypeStatus(班型启用状态标签)',
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
+})
+
 /* ===== 公告中心的单元格渲染器 =====
  * 公告列表是「多字段合成一列」的典型：阅读进度要拼 readCount/receiverTotal、
  * 发布与撤回是同一条时间线的两段留痕。这些是公告业务口径，不进底座渲染器表。

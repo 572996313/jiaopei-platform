@@ -29,6 +29,7 @@ import type {
   QueryFieldConfig,
   QueryOption,
 } from './types'
+import { parseListPaged } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -82,6 +83,9 @@ const auth = useAuthStore()
 const config = ref<ListPageConfig | null>(null)
 const configError = ref('')
 
+/** 全量模式:page_json 配 paged=false 时接口直接返回数组,不带分页/排序参数,表头排序走本地比较 */
+const paged = computed(() => config.value?.paged ?? true)
+
 /** 帮助弹窗:把 page_json.description 这类常驻说明收进去 */
 const helpVisible = ref(false)
 const helpSections = computed(() => (props.note ? [{ title: '页面说明', text: props.note }] : []))
@@ -127,6 +131,7 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
     resourceName: summary.resourceName,
     endpoint: summary.endpoint,
     pageSize: summary.pageSize,
+    paged: parseListPaged(summary.pageJson),
     columns: columns as ListColumnConfig[],
     queryFields: Array.isArray(queryFields) ? (queryFields as QueryFieldConfig[]) : [],
     // undefined = 未配置按钮,回退 #actions 插槽;空数组 = 明确无按钮
@@ -190,11 +195,12 @@ async function loadConfig() {
 
 function buildQueryParams(): Record<string, unknown> {
   // 宿主固定参数先铺底:机构/校区这类范围是安全边界,查询字段一律不得覆盖同名键
-  const params: Record<string, unknown> = {
-    ...props.fixedParams,
-    page: page.value,
-    pageSize: pageSize.value,
-    ...sort.sortParams(),
+  const params: Record<string, unknown> = { ...props.fixedParams }
+  // 全量模式不带分页与排序参数:接口是数组响应,不认识这些键;排序由 el-table 本地完成
+  if (paged.value) {
+    params.page = page.value
+    params.pageSize = pageSize.value
+    Object.assign(params, sort.sortParams())
   }
   // 非 eq 字段只能走 conditions；宿主未打开开关时忽略其 operator，按 eq 平铺（向后兼容）
   const conditionEntries: Parameters<typeof buildConditions>[0] = []
@@ -247,15 +253,21 @@ async function fetchPage() {
   const token = ++fetchToken
   loading.value = true
   try {
-    const result = await requestGet<PageResult<Record<string, any>>>(
+    // 全量模式接口直接返回数组,分页模式返回 PageResult;两种响应都在这里归一
+    const result = await requestGet<PageResult<Record<string, any>> | Record<string, any>[]>(
       current.endpoint,
       buildQueryParams()
     )
     if (token !== fetchToken) {
       return
     }
-    rows.value = result.records || []
-    total.value = result.total || 0
+    if (Array.isArray(result)) {
+      rows.value = result
+      total.value = result.length
+    } else {
+      rows.value = result.records || []
+      total.value = result.total || 0
+    }
     emit('loaded', { total: total.value, records: rows.value })
   } catch (error) {
     if (token !== fetchToken) {
@@ -327,8 +339,16 @@ const actionConfigs = computed<ListActionConfig[]>(() => {
   })
 })
 
+/**
+ * 工具栏按钮:权限过滤之后再按 handler.toolbarVisible 过滤。
+ * 不能复用行级 actionVisible(action, undefined)——行谓词(如公告草稿可编辑)读行状态,
+ * 传入 undefined 会把工具栏按钮全部藏掉。工具栏只看自己的 toolbarVisible。
+ */
 const toolbarActions = computed(() =>
-  actionConfigs.value.filter((action) => action.position === 'toolbar')
+  actionConfigs.value.filter(
+    (action) =>
+      action.position === 'toolbar' && (props.actions?.[action.action]?.toolbarVisible?.() ?? true)
+  )
 )
 const rowActions = computed(() => actionConfigs.value.filter((action) => action.position === 'row'))
 
@@ -581,8 +601,8 @@ defineExpose({
           highlight-current-row
           v-loading="loading"
           :height="height"
-          :cell-class-name="sort.cellClass"
-          @sort-change="sort.onSortChange"
+          :cell-class-name="paged ? sort.cellClass : undefined"
+          @sort-change="paged ? sort.onSortChange : undefined"
         >
           <template #empty>
             <el-empty :description="props.emptyText" :image-size="70" />
@@ -596,7 +616,7 @@ defineExpose({
             :min-width="column.minWidth"
             :fixed="column.fixed"
             :align="column.align"
-            :sortable="column.sortable ? 'custom' : false"
+            :sortable="column.sortable ? (paged ? 'custom' : true) : false"
             :show-overflow-tooltip="column.showOverflowTooltip !== false"
           >
             <template #default="{ row }">
@@ -681,6 +701,7 @@ defineExpose({
       </TableFillBox>
 
       <el-pagination
+        v-if="paged"
         v-model:current-page="page"
         v-model:page-size="pageSize"
         class="configurable-list-pagination"
