@@ -1,9 +1,12 @@
 import { defineComponent, h, type PropType, type VNode } from 'vue'
-import { ElTag, ElTooltip } from 'element-plus'
+import { ElButton, ElIcon, ElMessage, ElTag, ElTooltip } from 'element-plus'
+import { Document } from '@element-plus/icons-vue'
+import FileImage from '@cornerstone/core/components/FileImage.vue'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
 import { permissionOptionLabel } from '@cornerstone/core/stores/permissionOptions'
 import { getListRenderer } from '@cornerstone/core/extension/module-extensions'
+import { formatFileSize, isImageFile } from '@cornerstone/core/utils/file'
 import type { ListColumnConfig, QueryOption } from './types'
 
 /**
@@ -33,6 +36,36 @@ function renderTag(type: string, label: string): VNode {
   return h(ElTag, { type: type as ElTagType, size: 'small' }, { default: () => label })
 }
 
+/** 操作日志端口 → 中文名;未知端口原样返回(空值返回空串,由调用方决定兜底文案) */
+export function operLogPortalLabel(value?: string | null): string {
+  const labels: Record<string, string> = {
+    admin: '管理后台',
+    student: '学生端',
+    parent: '家长端',
+  }
+  return value ? (labels[value] ?? value) : ''
+}
+
+/** 操作日志端口 → 标签色;未知端口不给颜色(渲染成纯文本) */
+const OPER_LOG_PORTAL_TAG: Record<string, ElTagType> = {
+  admin: 'primary',
+  student: 'warning',
+  parent: 'success',
+}
+
+/** 操作日志类型 → 中文名;未知类型原样返回,空值显示「-」 */
+export function operLogActionTypeLabel(value?: string | null): string {
+  const labels: Record<string, string> = {
+    CREATE: '新增',
+    UPDATE: '修改',
+    DELETE: '删除',
+    LOGIN: '登录',
+    LOGOUT: '登出',
+    OTHER: '其他',
+  }
+  return value ? (labels[value] ?? value) : '-'
+}
+
 /**
  * 代码侧预置渲染器注册表:配置通过 renderer 名字引用。
  * 用于无法用通用类型描述的自定义单元格(如多字段合成、带 tooltip 的标签组)。
@@ -54,6 +87,126 @@ const customRenderers: Record<string, CustomRenderer> = {
     const needChange = Boolean(row.forceChangePassword || row.passwordResetRequired)
     return renderTag(needChange ? 'warning' : 'success', needChange ? '需强制改密' : '正常')
   },
+  /** 注册凭证码 + 复制按钮(凭证页专用;放底座是因为凭证本身是底座概念) */
+  invitationCode: (row) => {
+    const code = String(row.code ?? '')
+    return h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, [
+      h(
+        'code',
+        {
+          style:
+            'font-family:var(--el-font-family-mono,monospace);font-size:13px;padding:1px 6px;border-radius:4px;background:var(--tint-bg);color:var(--tint-ink)',
+        },
+        code || '-'
+      ),
+      code
+        ? h(
+            ElButton,
+            {
+              text: true,
+              type: 'primary',
+              size: 'small',
+              onClick: () => copyText(code),
+            },
+            () => '复制'
+          )
+        : null,
+    ])
+  },
+  /** 凭证类型:邀请码/激活码标签 */
+  invitationKind: (row) =>
+    row.kind === 'INVITE'
+      ? renderTag('primary', '邀请码')
+      : renderTag('warning', '激活码'),
+  /** 角色 / 目标账号:邀请码看注册后角色,激活码看待激活账号 */
+  invitationTarget: (row) =>
+    h(
+      'span',
+      row.kind === 'INVITE'
+        ? row.roleName || row.roleCode || '-'
+        : row.username || row.userId || '-'
+    ),
+  /** 用量的「已用 / 上限」合成展示,上限为空即不限 */
+  invitationUsage: (row) =>
+    h('span', `${row.usedCount ?? 0} / ${row.maxUses ?? '不限'}`),
+  /** 有效期:空值语义是长期有效,不能按 datetime 渲染成「-」 */
+  invitationExpires: (row) =>
+    h('span', row.expiresAt ? formatDateTime(row.expiresAt) : '长期'),
+  /** 可用性:比原始 status 更贴近使用者视角(已停用/已过期/已用尽/可用) */
+  invitationAvailability: (row) => {
+    const active = row.status === 'active'
+    // 接口给的是 ISO（2026-11-29T23:41:58），先换成 Safari 也能解析的 2026/11/29 23:41:58
+    const expiresText = row.expiresAt
+      ? String(row.expiresAt).replace(/-/g, '/').replace('T', ' ')
+      : ''
+    const expired = Boolean(expiresText && new Date(expiresText) < new Date())
+    const usedUp = row.maxUses != null && Number(row.usedCount ?? 0) >= Number(row.maxUses)
+    if (!active) {
+      return renderTag('info', '已停用')
+    }
+    if (expired) {
+      return renderTag('info', '已过期')
+    }
+    if (usedUp) {
+      return renderTag('info', '已用尽')
+    }
+    return renderTag('success', '可用')
+  },
+  /** 文件缩略图:图片文件取带鉴权的 Blob 预览,其它类型给文档图标(文件管理页专用) */
+  fileThumbnail: (row) =>
+    h(
+      'span',
+      {
+        style:
+          'display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;overflow:hidden;border-radius:4px;background:var(--el-fill-color-light)',
+      },
+      [
+        isImageFile(row.extension, row.contentType)
+          ? h(FileImage, { fileId: row.fileId })
+          : h(
+              ElIcon,
+              { style: 'font-size:20px;color:var(--el-text-color-secondary)' },
+              () => h(Document)
+            ),
+      ]
+    ),
+  /** 文件类型:扩展名标签,没有扩展名显示浅色占位 */
+  fileExtension: (row) =>
+    row.extension
+      ? renderTag('info', String(row.extension))
+      : h('span', { style: 'color:var(--el-text-color-placeholder)' }, '-'),
+  /** 文件大小:统一按 B/KB/MB 折算,不把字节数直接摊给使用者 */
+  fileSize: (row) => h('span', formatFileSize(row.sizeBytes)),
+  /** 业务绑定:空值语义是"未绑定",与页面原来的灰字口径一致 */
+  fileBizType: (row) =>
+    row.bizType
+      ? h('span', String(row.bizType))
+      : h('span', { style: 'color:var(--el-text-color-placeholder)' }, '未绑定'),
+  /** 上传人:接口只给用户 id,按原来的「用户 {id}」展示 */
+  fileUploader: (row) =>
+    h('span', row.uploadedBy ? `用户 ${row.uploadedBy}` : '-'),
+  /** 操作日志-端口:管理后台/学生端/家长端用不同颜色区分,未知端口原样展示 */
+  operLogPortal: (row) => {
+    const value = String(row.portal ?? '')
+    const type = OPER_LOG_PORTAL_TAG[value]
+    return type ? renderTag(type, operLogPortalLabel(value)) : h('span', value || '未知')
+  },
+  /** 操作日志-类型:后端存英文枚举,列表里换成中文 */
+  operLogActionType: (row) => h('span', operLogActionTypeLabel(row.actionType)),
+  /** 操作日志-操作人:空值语义是匿名/未知,与页面原来的「未知」口径一致 */
+  operLogOperator: (row) => h('span', row.username || '未知'),
+  /** 操作日志-成败:成功绿、失败红 */
+  operLogSuccess: (row) => renderTag(row.success ? 'success' : 'danger', row.success ? '成功' : '失败'),
+}
+
+/** 复制到剪贴板:浏览器不支持时提示手动复制,不把失败抛给调用方 */
+async function copyText(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    ElMessage.success('凭证码已复制')
+  } catch {
+    ElMessage.warning('浏览器不支持自动复制,请手动选中复制')
+  }
 }
 
 /**

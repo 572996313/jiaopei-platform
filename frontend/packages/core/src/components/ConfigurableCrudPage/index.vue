@@ -15,7 +15,16 @@
         :empty-text="config?.page.emptyText ?? '暂无数据'"
         :note="config?.page.description ?? ''"
         :query-conditions="crud?.queryConditions ?? false"
-      />
+        :fixed-params="crud?.fixedParams ?? {}"
+        :actions-width="crud?.actionsWidth ?? 0"
+        :row-key="crud?.rowKey ?? 'id'"
+        @loaded="emit('loaded', $event)"
+      >
+        <!-- 转发行内业务扩展组件(如注册凭证页的小程序码按钮),与配置按钮同列 -->
+        <template #row-extra="slotProps">
+          <slot name="row-extra" v-bind="slotProps ?? {}" />
+        </template>
+      </ConfigurableList>
     </article>
 
     <!-- 内置新增/编辑弹窗(由 dialog_json 驱动文案/宽度) -->
@@ -86,6 +95,11 @@ const props = defineProps<{
 const listConfigStore = useListConfigStore()
 const slots = useSlots()
 
+/** 列表每次取数后转发给宿主(如把本页学员记进名称缓存) */
+const emit = defineEmits<{
+  loaded: [payload: { total: number; records: Record<string, any>[] }]
+}>()
+
 const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)
 const formRef = ref<InstanceType<typeof ConfigurableForm> | null>(null)
 const config = ref<CrudPageConfig | null>(null)
@@ -97,6 +111,16 @@ function toMessage(error: unknown, fallback: string): string {
 
 async function reload() {
   await listRef.value?.reload()
+}
+
+/** 回到第一页重查:宿主切换机构等固定范围参数后调用,避免停在第 N 页看着像没数据 */
+async function resetAndReload() {
+  await listRef.value?.resetAndReload()
+}
+
+/** 当前生效的取数参数(固定参数/分页/排序/查询条件),供宿主"按当前筛选导出"等场景使用 */
+function getQueryParams(): Record<string, unknown> {
+  return listRef.value?.getQueryParams() ?? {}
 }
 
 function rowName(row?: Record<string, any>): string {
@@ -206,7 +230,12 @@ async function submit() {
 const resolvedActions = computed<Record<string, ActionHandler>>(() => {
   const result: Record<string, ActionHandler> = {}
   const actions = config.value?.actions ?? []
-  const ctx = { reload, toMessage, resourceName: resourceName.value, formatRowName: rowName }
+  const ctx = {
+    reload,
+    toMessage,
+    resourceName: resourceName.value,
+    formatRowName: props.crud?.formatRowName ?? rowName,
+  }
 
   for (const action of actions) {
     const name = action.action
@@ -277,5 +306,5 @@ onMounted(() => {
   void loadShellConfig()
 })
 
-defineExpose({ reload, formRef })
+defineExpose({ reload, resetAndReload, getQueryParams, formRef })
 </script>

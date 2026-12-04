@@ -40,6 +40,11 @@ const props = withDefaults(
     actions?: Record<string, ActionHandler>
     /** 操作列宽,不传时按行按钮 label 自动估算(仅行按钮存在时) */
     actionsWidth?: number
+    /**
+     * 行唯一键 prop 名,缺省 id。主键不叫 id 的资源(如文件行是 fileId)由宿主显式给,
+     * 否则 el-table 的行身份会退化成下标,刷新/高亮时可能错位。
+     */
+    rowKey?: string
     /** 空态文案(表格无数据时展示),缺省 '暂无数据' */
     emptyText?: string
     /** 面板级说明(如 page_json.description):收进「帮助」弹窗,不再常驻按钮行 */
@@ -49,8 +54,20 @@ const props = withDefaults(
      * 只有后端接口接入了 QueryConditionSupport 才能打开,否则条件会被静默忽略(配了不生效)。
      */
     queryConditions?: boolean
+    /**
+     * 宿主强制附加的分页参数(如当前机构 institutionId)。每页都带上,且查询字段不得覆盖同名键。
+     * 机构/校区这类范围参数不放 query_json:那属于安全边界,不是可配置的查询条件。
+     */
+    fixedParams?: Record<string, unknown>
   }>(),
-  { actionsWidth: 0, emptyText: '暂无数据', note: '', queryConditions: false }
+  {
+    actionsWidth: 0,
+    emptyText: '暂无数据',
+    note: '',
+    rowKey: 'id',
+    queryConditions: false,
+    fixedParams: () => ({}),
+  }
 )
 
 const emit = defineEmits<{
@@ -68,12 +85,16 @@ const configError = ref('')
 /** 帮助弹窗:把 page_json.description 这类常驻说明收进去 */
 const helpVisible = ref(false)
 const helpSections = computed(() => (props.note ? [{ title: '页面说明', text: props.note }] : []))
+/** 帮助标题取资源名(如「文件管理说明」),配置未加载时退回通用文案 */
+const helpTitle = computed(() =>
+  props.note && config.value?.resourceName ? `${config.value.resourceName}说明` : '列表说明'
+)
 const loading = ref(false)
 const rows = ref<Record<string, any>[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
-const queryModel = reactive<Record<string, string | string[]>>({})
+const queryModel = reactive<Record<string, string | string[] | null>>({})
 const tableRef = ref<{ clearSort: () => void } | null>(null)
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
 const sort = useTableSort({
@@ -113,13 +134,28 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
   }
 }
 
+/** 查询字段的前端输入模型键:配了 modelKey 用它,否则用 field(两者都只在前端取值用) */
+function modelKeyOf(field: QueryFieldConfig): string {
+  return field.modelKey || field.field
+}
+
 function initQueryModel(pageConfig: ListPageConfig) {
   Object.keys(queryModel).forEach((key) => delete queryModel[key])
   for (const field of pageConfig.queryFields ?? []) {
+    if (isRangeField(field)) {
+      // 区间控件未选时是空数组；给空串会被 Element Plus 当成非法起始值
+      queryModel[modelKeyOf(field)] = null
+      continue
+    }
     // in 走多选，模型必须是数组；宿主未打开 queryConditions 时按原样平铺，模型仍是字符串
-    queryModel[field.field] =
+    queryModel[modelKeyOf(field)] =
       props.queryConditions && field.operator === 'in' ? [] : (field.defaultValue ?? '')
   }
+}
+
+/** 日期/日期时间区间控件：两个值分别作为 field 与 fieldEnd 发出 */
+function isRangeField(field?: QueryFieldConfig) {
+  return field?.type === 'daterange' || field?.type === 'datetimerange'
 }
 
 async function loadConfig() {
@@ -153,7 +189,9 @@ async function loadConfig() {
 }
 
 function buildQueryParams(): Record<string, unknown> {
+  // 宿主固定参数先铺底:机构/校区这类范围是安全边界,查询字段一律不得覆盖同名键
   const params: Record<string, unknown> = {
+    ...props.fixedParams,
     page: page.value,
     pageSize: pageSize.value,
     ...sort.sortParams(),
@@ -162,11 +200,27 @@ function buildQueryParams(): Record<string, unknown> {
   const conditionEntries: Parameters<typeof buildConditions>[0] = []
   const fields = config.value?.queryFields ?? []
   for (const [key, value] of Object.entries(queryModel)) {
-    const field = fields.find((item) => item.field === key)
+    const field = fields.find((item) => modelKeyOf(item) === key)
+    if (field && key in props.fixedParams) {
+      // 查询字段撞上固定参数名:丢弃,不放宽也不覆盖范围
+      continue
+    }
     const operator = props.queryConditions ? field?.operator : undefined
+    // 区间条件永远走两个平铺参数（后端按已有的开始/结束具名参数接收），不并入 conditions
+    if (isRangeField(field)) {
+      if (field && Array.isArray(value) && value[0] && value[1]) {
+        params[field.field] = value[0]
+        if (field.fieldEnd) {
+          params[field.fieldEnd] = value[1]
+        }
+      }
+      continue
+    }
+    // 发给后端的列名始终是 field,modelKey 只用于前端取值
+    const backendField = field?.field ?? key
     if (operator && operator !== 'eq') {
       conditionEntries.push({
-        field: key,
+        field: backendField,
         op: operator,
         value: Array.isArray(value) ? undefined : value,
         values: Array.isArray(value) ? value : undefined,
@@ -175,7 +229,7 @@ function buildQueryParams(): Record<string, unknown> {
     }
     const flat = Array.isArray(value) ? value.join(',') : value
     if (flat !== '' && flat !== null && flat !== undefined) {
-      params[key] = flat
+      params[backendField] = flat
     }
   }
   const conditions = buildConditions(conditionEntries)
@@ -252,8 +306,8 @@ function optionsFor(field: QueryFieldConfig): QueryOption[] {
 }
 
 /** DictSelect 只认 string|null，把查询模型里的字符串取出来（多选分支不经过它） */
-function dictQueryValue(field: string): string {
-  const value = queryModel[field]
+function dictQueryValue(field: QueryFieldConfig): string {
+  const value = queryModel[modelKeyOf(field)]
   return typeof value === 'string' ? value : ''
 }
 
@@ -278,10 +332,26 @@ const toolbarActions = computed(() =>
 )
 const rowActions = computed(() => actionConfigs.value.filter((action) => action.position === 'row'))
 
+/** 行级显隐:handler.visible 返回 false 时该行不渲染这个按钮(缺省显示) */
+function actionVisible(action: ListActionConfig, row?: Record<string, any>) {
+  const handler = props.actions?.[action.action]
+  return handler?.visible?.(row) ?? true
+}
+
+/** 当前行实际要渲染的行内按钮(权限过滤之后再按行状态过滤) */
+function rowActionsFor(row?: Record<string, any>): ListActionConfig[] {
+  return rowActions.value.filter((action) => actionVisible(action, row))
+}
+
 /** 行内最多直接平铺 3 个按钮,多余的收进「更多」下拉,保证不换行 */
 const MAX_INLINE_ROW_ACTIONS = 3
-const inlineRowActions = computed(() => rowActions.value.slice(0, MAX_INLINE_ROW_ACTIONS))
-const overflowRowActions = computed(() => rowActions.value.slice(MAX_INLINE_ROW_ACTIONS))
+/** 每行按自身可见动作切分:状态不同、可见按钮数也不同(如草稿 4 个、已发布 2 个) */
+function inlineActionsFor(row?: Record<string, any>): ListActionConfig[] {
+  return rowActionsFor(row).slice(0, MAX_INLINE_ROW_ACTIONS)
+}
+function overflowActionsFor(row?: Record<string, any>): ListActionConfig[] {
+  return rowActionsFor(row).slice(MAX_INLINE_ROW_ACTIONS)
+}
 
 /** 配置模式且未显式传宽时,按行按钮文案估算操作列宽(中文约 14px/字 + 内边距余量) */
 const actionColumnWidth = computed(() => {
@@ -291,11 +361,10 @@ const actionColumnWidth = computed(() => {
   if (!hasActionsConfig.value || rowActions.value.length === 0) {
     return undefined
   }
-  const contentWidth = inlineRowActions.value.reduce(
-    (sum, action) => sum + action.label.length * 14 + 40,
-    0
-  )
-  const moreWidth = overflowRowActions.value.length ? '更多'.length * 14 + 56 : 0
+  // 按最宽的一行估算:平铺 3 个 + 可能出现的「更多」
+  const inline = rowActions.value.slice(0, MAX_INLINE_ROW_ACTIONS)
+  const contentWidth = inline.reduce((sum, action) => sum + action.label.length * 14 + 40, 0)
+  const moreWidth = rowActions.value.length > MAX_INLINE_ROW_ACTIONS ? '更多'.length * 14 + 56 : 0
   return Math.round(contentWidth + moreWidth + 24)
 })
 
@@ -329,6 +398,12 @@ function actionDisabled(action: ListActionConfig, row?: Record<string, any>) {
   return handler?.disabled?.(row) ?? false
 }
 
+/** 按钮禁用原因;无原因返回空串,不渲染 tooltip */
+function actionDisabledTip(action: ListActionConfig, row?: Record<string, any>) {
+  const handler = props.actions?.[action.action]
+  return handler?.disabledTip?.(row) ?? ''
+}
+
 function fireAction(action: ListActionConfig, row?: Record<string, any>) {
   const handler = props.actions?.[action.action]
   if (!handler) {
@@ -360,6 +435,19 @@ onMounted(() => {
 defineExpose({
   /** 重新拉取当前页(新增/编辑/删除后由宿主调用) */
   reload: () => fetchPage(),
+  /**
+   * 回到第一页重查(宿主切换机构等固定范围参数时用):只 reload 会停在第 N 页,
+   * 新范围数据不足时表格会空着,看起来像"切换后没数据"。
+   */
+  resetAndReload: () => {
+    page.value = 1
+    return fetchPage()
+  },
+  /**
+   * 当前生效的取数参数(含固定参数、分页、排序与查询条件)。
+   * 宿主做"按当前筛选导出"时读它,避免自己再维护一份筛选状态。
+   */
+  getQueryParams: () => buildQueryParams(),
 })
 </script>
 
@@ -400,11 +488,15 @@ defineExpose({
         @query="search"
         @reset="resetQuery"
       >
-        <span v-for="field in config.queryFields" :key="field.field" class="filter-bar-group">
+        <span
+          v-for="field in config.queryFields"
+          :key="modelKeyOf(field)"
+          class="filter-bar-group"
+        >
           <span class="filter-bar-group-label">{{ field.label }}</span>
           <el-input
             v-if="!field.type || field.type === 'input'"
-            v-model="queryModel[field.field]"
+            v-model="queryModel[modelKeyOf(field)]"
             class="configurable-list-control"
             :placeholder="field.placeholder || `输入${field.label}`"
             clearable
@@ -412,7 +504,7 @@ defineExpose({
           />
           <el-select
             v-else-if="field.type === 'select'"
-            v-model="queryModel[field.field]"
+            v-model="queryModel[modelKeyOf(field)]"
             class="configurable-list-control"
             :multiple="queryConditions && field.operator === 'in'"
             :placeholder="field.placeholder || '请选择'"
@@ -428,7 +520,7 @@ defineExpose({
           <!-- 字典多选走页面内 el-select：共享 DictSelect 只支持单选，不改它的模型以免波及其它页面 -->
           <el-select
             v-else-if="field.type === 'dict-select' && queryConditions && field.operator === 'in'"
-            v-model="queryModel[field.field]"
+            v-model="queryModel[modelKeyOf(field)]"
             class="configurable-list-control"
             multiple
             collapse-tags
@@ -445,19 +537,33 @@ defineExpose({
           </el-select>
           <DictSelect
             v-else-if="field.type === 'dict-select'"
-            :model-value="dictQueryValue(field.field)"
+            :model-value="dictQueryValue(field)"
             class="configurable-list-control"
             :type-code="field.dictType || ''"
             :placeholder="field.placeholder || '请选择'"
             @update:model-value="
               (value: string | null | undefined) => {
-                queryModel[field.field] = value ?? ''
+                queryModel[modelKeyOf(field)] = value ?? ''
               }
             "
           />
+          <!-- 日期/日期时间区间：模型是 [开始, 结束]，分别发 field 与 fieldEnd -->
+          <el-date-picker
+            v-else-if="field.type === 'daterange' || field.type === 'datetimerange'"
+            v-model="queryModel[modelKeyOf(field)]"
+            :type="field.type"
+            :value-format="
+              field.valueFormat ||
+              (field.type === 'daterange' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss')
+            "
+            range-separator="至"
+            :start-placeholder="field.placeholder || (field.type === 'daterange' ? '开始日期' : '开始时间')"
+            :end-placeholder="field.type === 'daterange' ? '结束日期' : '结束时间'"
+            class="configurable-list-control configurable-list-range"
+          />
           <el-date-picker
             v-else-if="field.type === 'date'"
-            v-model="queryModel[field.field]"
+            v-model="queryModel[modelKeyOf(field)]"
             type="date"
             value-format="YYYY-MM-DD"
             class="configurable-list-control"
@@ -471,7 +577,7 @@ defineExpose({
           ref="tableRef"
           :data="rows"
           border
-          row-key="id"
+          :row-key="rowKey"
           highlight-current-row
           v-loading="loading"
           :height="height"
@@ -497,27 +603,41 @@ defineExpose({
               <ConfigurableCell :column="column" :row="row" :context="context" />
             </template>
           </el-table-column>
-          <!-- 配置模式:按 actions 渲染行按钮(超过 3 个收进「更多」);未配置时回退 #actions 插槽 -->
+          <!-- 配置模式:按 actions 渲染行按钮(超过 3 个收进「更多」);未配置时回退 #actions 插槽。
+               宿主还可经 #row-extra 注入业务组件(如底座不认识的端能力按钮),与配置按钮同列渲染 -->
           <el-table-column
-            v-if="rowActions.length > 0"
+            v-if="rowActions.length > 0 || $slots['row-extra']"
             label="操作"
             :width="actionColumnWidth"
             fixed="right"
           >
             <template #default="{ row }">
               <div class="system-operation-group">
-                <el-button
-                  v-for="action in inlineRowActions"
-                  :key="action.action"
-                  text
-                  :type="rowButtonType(action)"
-                  :disabled="actionDisabled(action, row)"
-                  @click="fireAction(action, row)"
-                >
-                  {{ actionLabel(action, row) }}
-                </el-button>
+                <template v-for="action in inlineActionsFor(row)" :key="action.action">
+                  <!-- 禁用且有原因时包一层 span:禁用的按钮不派发鼠标事件,tooltip 挂在外层才看得到 -->
+                  <el-tooltip
+                    v-if="actionDisabled(action, row) && actionDisabledTip(action, row)"
+                    :content="actionDisabledTip(action, row)"
+                    placement="top"
+                  >
+                    <span class="configurable-list-action-tip">
+                      <el-button text :type="rowButtonType(action)" disabled>
+                        {{ actionLabel(action, row) }}
+                      </el-button>
+                    </span>
+                  </el-tooltip>
+                  <el-button
+                    v-else
+                    text
+                    :type="rowButtonType(action)"
+                    :disabled="actionDisabled(action, row)"
+                    @click="fireAction(action, row)"
+                  >
+                    {{ actionLabel(action, row) }}
+                  </el-button>
+                </template>
                 <el-dropdown
-                  v-if="overflowRowActions.length"
+                  v-if="overflowActionsFor(row).length"
                   trigger="click"
                   @command="(name: string) => fireActionByName(name, row)"
                 >
@@ -527,16 +647,21 @@ defineExpose({
                   <template #dropdown>
                     <el-dropdown-menu>
                       <el-dropdown-item
-                        v-for="action in overflowRowActions"
+                        v-for="action in overflowActionsFor(row)"
                         :key="action.action"
                         :command="action.action"
                         :disabled="actionDisabled(action, row)"
+                        :title="
+                          actionDisabled(action, row) ? actionDisabledTip(action, row) : undefined
+                        "
                       >
                         {{ actionLabel(action, row) }}
                       </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
+                <!-- 业务扩展点注入的行内组件(自管按钮/弹窗),排在配置按钮之后 -->
+                <slot name="row-extra" :row="row" />
               </div>
             </template>
           </el-table-column>
@@ -567,7 +692,7 @@ defineExpose({
       />
     </template>
 
-    <PageHelpDialog v-model="helpVisible" title="列表说明" :sections="helpSections" />
+    <PageHelpDialog v-model="helpVisible" :title="helpTitle" :sections="helpSections" />
   </div>
 </template>
 
@@ -590,6 +715,16 @@ defineExpose({
 
 .configurable-list-control {
   width: 200px;
+}
+
+/* 区间控件要放下两个日期 + 分隔符，200px 会把结束值挤没 */
+.configurable-list-range {
+  width: 360px;
+}
+
+/* 禁用按钮的 tooltip 挂在外层 span 上,保持与按钮一致的行内排布 */
+.configurable-list-action-tip {
+  display: inline-flex;
 }
 
 .configurable-list-pagination {

@@ -39,6 +39,8 @@ export interface ColumnRow {
 /** 查询条件(queryJson 每项) */
 export interface QueryRow {
   field: string
+  /** 前端输入模型键,缺省等于 field;同一 field 配多条条件(如日期区间)时必须各给一个 */
+  modelKey?: string
   label: string
   type: string
   /** 查询操作符,缺省 eq;非 eq 会并入 conditions JSON(后端须接入 QueryConditionSupport) */
@@ -46,6 +48,10 @@ export interface QueryRow {
   placeholder?: string
   defaultValue?: string
   dictType?: string
+  /** 区间结束参数名，仅 daterange/datetimerange */
+  fieldEnd?: string
+  /** 日期控件传值格式，仅 date/daterange/datetimerange */
+  valueFormat?: string
   options?: KeyValuePair[]
   optionsLoader?: string
 }
@@ -86,6 +92,8 @@ export interface FormFieldRow {
 /** 弹窗表单整页(formJson) */
 export interface FormConfigState {
   labelWidth?: string
+  /** 标签位置:right(默认)/top/left;单列长表单常用 top */
+  labelPosition?: string
   gridColumns?: number
   fields: FormFieldRow[]
 }
@@ -152,6 +160,8 @@ export const QUERY_TYPE_OPTIONS = [
   { value: 'select', label: 'select(下拉选择)' },
   { value: 'dict-select', label: 'dict-select(字典下拉)' },
   { value: 'date', label: 'date(日期)' },
+  { value: 'daterange', label: 'daterange(日期区间)' },
+  { value: 'datetimerange', label: 'datetimerange(日期时间区间)' },
 ]
 
 /** 查询操作符:缺省 eq；in 只能配下拉、contains 只能配输入框、gt/gte/lt/lte 只能配日期(后端同口径校验) */
@@ -198,14 +208,31 @@ export const FORM_FIELD_TYPE_OPTIONS = [
   { value: 'switch', label: 'switch(开关)' },
   { value: 'checkbox-group', label: 'checkbox-group(多选勾选)' },
   { value: 'radio', label: 'radio(单选)' },
+  { value: 'date', label: 'date(日期选择)' },
   { value: 'permission-groups', label: 'permission-groups(权限树勾选)' },
+  { value: 'custom', label: 'custom(复合控件,由页面插槽提供)' },
 ]
 
-/** 底座自身概念的渲染器(机构、权限、密码态) */
+/** 底座自身概念的渲染器(机构、权限、密码态、文件、注册凭证) */
 const BASE_RENDERER_OPTIONS = [
   { value: 'institutionName', label: 'institutionName(机构名称)' },
   { value: 'permissionTags', label: 'permissionTags(权限标签组)' },
   { value: 'passwordStatus', label: 'passwordStatus(密码状态标签)' },
+  { value: 'invitationCode', label: 'invitationCode(凭证码 + 复制)' },
+  { value: 'invitationKind', label: 'invitationKind(凭证类型标签)' },
+  { value: 'invitationTarget', label: 'invitationTarget(角色 / 目标账号)' },
+  { value: 'invitationUsage', label: 'invitationUsage(用量 已用/上限)' },
+  { value: 'invitationExpires', label: 'invitationExpires(有效期,空=长期)' },
+  { value: 'invitationAvailability', label: 'invitationAvailability(可用性标签)' },
+  { value: 'fileThumbnail', label: 'fileThumbnail(文件缩略图)' },
+  { value: 'fileExtension', label: 'fileExtension(文件扩展名标签)' },
+  { value: 'fileSize', label: 'fileSize(文件大小)' },
+  { value: 'fileBizType', label: 'fileBizType(业务绑定,空=未绑定)' },
+  { value: 'fileUploader', label: 'fileUploader(上传人)' },
+  { value: 'operLogPortal', label: 'operLogPortal(操作日志-端口)' },
+  { value: 'operLogActionType', label: 'operLogActionType(操作日志-类型)' },
+  { value: 'operLogOperator', label: 'operLogOperator(操作日志-操作人)' },
+  { value: 'operLogSuccess', label: 'operLogSuccess(操作日志-成败)' },
 ]
 
 /**
@@ -405,12 +432,15 @@ export function parseQuery(json: string): QueryRow[] {
       const obj = isRecord(item) ? item : {}
       return {
         field: obj.field ? String(obj.field) : '',
+        modelKey: readString(obj, 'modelKey'),
         label: obj.label ? String(obj.label) : '',
         type: typeof obj.type === 'string' ? obj.type : 'input',
         operator: readString(obj, 'operator'),
         placeholder: readString(obj, 'placeholder'),
         defaultValue: readString(obj, 'defaultValue'),
         dictType: readString(obj, 'dictType'),
+        fieldEnd: readString(obj, 'fieldEnd'),
+        valueFormat: readString(obj, 'valueFormat'),
         options: readOptionPairs(obj.options),
         optionsLoader: readString(obj, 'optionsLoader'),
       }
@@ -428,6 +458,10 @@ export function queryToJson(rows: QueryRow[]): string {
         field: row.field.trim(),
         label: row.label.trim(),
       }
+      // modelKey 只在与 field 不同时落盘,未拆分的条件保持旧形状
+      if (row.modelKey && row.modelKey.trim() && row.modelKey.trim() !== row.field.trim()) {
+        item.modelKey = row.modelKey.trim()
+      }
       if (row.type && row.type !== 'input') {
         item.type = row.type
       }
@@ -443,6 +477,12 @@ export function queryToJson(rows: QueryRow[]): string {
       }
       if (row.dictType && row.dictType.trim()) {
         item.dictType = row.dictType.trim()
+      }
+      if (row.fieldEnd && row.fieldEnd.trim()) {
+        item.fieldEnd = row.fieldEnd.trim()
+      }
+      if (row.valueFormat && row.valueFormat.trim()) {
+        item.valueFormat = row.valueFormat.trim()
       }
       const options = optionPairsToJson(row.options)
       if (options) {
@@ -527,6 +567,10 @@ export function parseForm(json: string | null | undefined): FormConfigState {
     if (typeof labelWidth === 'string' || typeof labelWidth === 'number') {
       state.labelWidth = String(labelWidth)
     }
+    const labelPosition = parsed.labelPosition
+    if (labelPosition === 'top' || labelPosition === 'right' || labelPosition === 'left') {
+      state.labelPosition = labelPosition
+    }
     const gridColumns = readNumber(parsed, 'gridColumns')
     if (gridColumns != null) {
       state.gridColumns = gridColumns
@@ -585,6 +629,9 @@ export function formToJson(state: FormConfigState): string | null {
   const form: Record<string, unknown> = {}
   if (state.labelWidth && state.labelWidth.trim()) {
     form.labelWidth = state.labelWidth.trim()
+  }
+  if (state.labelPosition && state.labelPosition.trim() && state.labelPosition !== 'right') {
+    form.labelPosition = state.labelPosition
   }
   if (state.gridColumns != null) {
     form.gridColumns = state.gridColumns

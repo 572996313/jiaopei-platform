@@ -113,6 +113,18 @@ export interface CrudPageOptions {
    * 否则非 eq 条件会被后端忽略,表现为「配了不生效」。
    */
   queryConditions?: boolean
+  /**
+   * 每页固定附加的分页参数(如当前机构 institutionId)。查询字段不得覆盖同名键。
+   * 机构/校区这类范围参数属于安全边界,不放 query_json;宿主切换机构后自行调用 reload。
+   */
+  fixedParams?: Record<string, unknown>
+  /**
+   * 操作列宽。缺省按配置的行按钮文案估算;宿主经 #row-extra 注入额外组件时,
+   * 估算不到那部分宽度,应显式给一个够用的值(如 220)。
+   */
+  actionsWidth?: number
+  /** 行唯一键 prop 名,缺省 id;主键不叫 id 的列表(如文件是 fileId)需显式给 */
+  rowKey?: string
   /** 打开弹窗后、表单渲染前,宿主重置表单与联动缓存(create: row=null;edit: row=选中行) */
   onOpenReset?: (mode: FormMode, row: Record<string, any> | null) => void | Promise<void>
   /** 提交前自检(如“至少勾选一个权限码”),返回非空字符串则中止并展示 */
@@ -135,6 +147,12 @@ export interface CrudPageOptions {
   extraActions?: Record<string, ActionHandler>
   /** 内置 delete/toggle-status 的定制(确认文案/禁用条件/成功文案) */
   actionExtras?: CrudActionExtras
+  /**
+   * 行数据 → 展示名(删除/启停确认框里的「{name}」)。
+   * 缺省按 name/displayName/username/… 猜;资源主展示字段不在猜的名单里时由宿主显式给
+   * (如学员的 studentName),否则确认框只会显示 #id。
+   */
+  formatRowName?: (row?: Record<string, any>) => string
   /** 错误→中文展示,缺省用 Error.message 或 fallback */
   toMessage?: (error: unknown, fallback: string) => string
 }

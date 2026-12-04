@@ -42,6 +42,16 @@
       </template>
     </el-table-column>
 
+    <el-table-column prop="modelKey" label="模型键 modelKey" min-width="140">
+      <template #default="{ row }">
+        <el-input
+          v-model="row.modelKey"
+          size="small"
+          placeholder="留空=同 field；同一字段配多条时必填"
+        />
+      </template>
+    </el-table-column>
+
     <el-table-column prop="placeholder" label="占位提示" min-width="140">
       <template #default="{ row }">
         <el-input v-model="row.placeholder" size="small" placeholder="框内灰色提示" />
@@ -57,6 +67,19 @@
         <template v-if="row.type === 'dict-select'">
           <el-form-item label="字典类型 dictType">
             <el-input v-model="row.dictType" size="small" placeholder="如 common_status" />
+          </el-form-item>
+        </template>
+
+        <template v-if="row.type === 'daterange' || row.type === 'datetimerange'">
+          <el-form-item label="区间结束参数 fieldEnd">
+            <el-input v-model="row.fieldEnd" size="small" placeholder="如 createdTo" />
+          </el-form-item>
+          <el-form-item label="传值格式 valueFormat">
+            <el-input
+              v-model="row.valueFormat"
+              size="small"
+              placeholder="缺省 YYYY-MM-DD / YYYY-MM-DD HH:mm:ss；后端要 ISO 时填 YYYY-MM-DDTHH:mm:ss"
+            />
           </el-form-item>
         </template>
 
@@ -108,6 +131,9 @@
         field 必须是后端分页接口支持的查询参数,否则填了不生效。
         操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)只在后端接口
         接入了可配置条件后才会生效,配置前请先确认接口支持。
+        日期区间用 daterange/datetimerange,在展开行里配 fieldEnd(结束参数名)即可,前后两个值
+        分别作为接口已有的开始/结束具名参数发出;只有确实要对同一字段下两条独立条件时,
+        才用不同的模型键 modelKey,否则两条控件会互相覆盖。
         业务数据源先在「数据源配置」里配好编码,再在下拉里直接输入该编码。
         <a
           href="https://element-plus.org/zh-CN/component/select.html"

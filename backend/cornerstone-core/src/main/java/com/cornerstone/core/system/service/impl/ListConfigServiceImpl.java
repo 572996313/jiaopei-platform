@@ -12,6 +12,7 @@ import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.service.ListConfigService;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,8 +37,16 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 数据单元格对齐(表头不受影响,前端全站固定居中),缺省 left */
     private static final Set<String> COLUMN_ALIGNMENTS = Set.of("left", "center", "right");
 
-    /** 查询控件类型:输入框(默认)/下拉/字典下拉/日期 */
-    private static final Set<String> QUERY_FIELD_TYPES = Set.of("input", "select", "dict-select", "date");
+    /**
+     * 查询控件类型:输入框(默认)/下拉/字典下拉/日期/日期区间/日期时间区间。
+     * 区间类型必须同时给 fieldEnd(结束参数名),两个值分别作为接口已有的开始/结束具名参数发出。
+     */
+    private static final Set<String> QUERY_FIELD_TYPES = Set.of(
+        "input", "select", "dict-select", "date", "daterange", "datetimerange");
+
+    /** 查询控件类型的中文可选值提示(固定顺序,避免 Set 迭代顺序导致报错文案漂移) */
+    private static final String QUERY_FIELD_TYPE_HINT =
+        "input、select、dict-select、date、daterange、datetimerange";
 
     /** 查询操作符:与后端 QueryConditionSupport / 消息事件条件同一套词表 */
     private static final Set<String> QUERY_OPERATORS =
@@ -49,10 +58,22 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 按钮样式,与 Element Plus button type 对齐 */
     private static final Set<String> ACTION_BUTTON_TYPES = Set.of("primary", "default", "text", "danger");
 
-    /** 表单控件类型(与前端 ConfigurableForm 控件枚举对齐) */
+    /**
+     * 表单控件类型(与前端 ConfigurableForm 控件枚举对齐)。
+     * date=日期选择(值格式 YYYY-MM-DD);custom=复合控件,由宿主用 #field-xxx 具名插槽渲染
+     * (如学员学号要带编号规则建议号,普通输入框装不下)。
+     */
     private static final Set<String> FORM_FIELD_TYPES = Set.of(
         "input", "password", "textarea", "number", "select", "dict-select",
-        "switch", "checkbox-group", "radio", "permission-groups");
+        "switch", "checkbox-group", "radio", "permission-groups", "date", "custom");
+
+    /**
+     * 表单控件类型的中文可选值提示。报错文案不用 FORM_FIELD_TYPES 直接拼接:
+     * Set.of 的迭代顺序每次 JVM 启动都不同,拼进报错会让操作员以为是脏数据。
+     */
+    private static final String FORM_FIELD_TYPE_HINT =
+        "input、password、textarea、number、select、dict-select、switch、"
+            + "checkbox-group、radio、permission-groups、date、custom";
 
     /** 表单显示/禁用模式取值 */
     private static final Set<String> FORM_MODES = Set.of("create", "edit");
@@ -192,8 +213,24 @@ public class ListConfigServiceImpl implements ListConfigService {
         }
 
         List<Map<String, Object>> queryFields = parseArray(queryJson, "查询条件配置 queryJson");
+        // 同一个 field 可配多条(如日期区间的 gte + lte),靠 modelKey 区分前端输入模型;
+        // 生效键重复会让两条控件互相覆盖,这里提前拦下。
+        Set<String> modelKeys = new HashSet<>();
         for (int i = 0; i < queryFields.size(); i++) {
-            validateQueryField(queryFields.get(i), "查询条件配置[" + i + "]");
+            Map<String, Object> queryField = queryFields.get(i);
+            String where = "查询条件配置[" + i + "]";
+            validateQueryField(queryField, where);
+            String field = optionalText(queryField, "field");
+            String modelKey = optionalText(queryField, "modelKey");
+            if (modelKey != null && modelKey.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 modelKey 不能为空字符串");
+            }
+            String effectiveKey = modelKey == null ? field : modelKey;
+            if (!modelKeys.add(effectiveKey)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的输入模型键重复：" + effectiveKey
+                        + ",同一 field 配多条条件时须用 modelKey 区分");
+            }
         }
     }
 
@@ -241,10 +278,14 @@ public class ListConfigServiceImpl implements ListConfigService {
         String type = optionalText(field, "type");
         if (type != null && !QUERY_FIELD_TYPES.contains(type)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
-                where + " 的 type 不支持：" + type + ",可选值 " + QUERY_FIELD_TYPES);
+                where + " 的 type 不支持：" + type + ",可选值 " + QUERY_FIELD_TYPE_HINT);
         }
         if ("dict-select".equals(type)) {
             requireText(field, "dictType", where);
+        }
+        if ("daterange".equals(type) || "datetimerange".equals(type)) {
+            // 区间条件发两个具名参数：开始=field，结束=fieldEnd；缺了结束参数就只剩单边筛选
+            requireText(field, "fieldEnd", where);
         }
         validateQueryOperator(field, type, where);
     }
@@ -264,6 +305,14 @@ public class ListConfigServiceImpl implements ListConfigService {
                 where + " 的 operator 不支持：" + operator + ",可选值 eq、ne、gt、gte、lt、lte、contains、in");
         }
         String controlType = type == null ? "input" : type;
+        // 区间控件自身就表达"从…到…"，再配操作符没有意义（引擎也只会按区间发出）
+        if ("daterange".equals(controlType) || "datetimerange".equals(controlType)) {
+            if (!"eq".equals(operator)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的区间控件只支持 operator=eq");
+            }
+            return;
+        }
         switch (operator) {
             case "in" -> {
                 if (!"select".equals(controlType) && !"dict-select".equals(controlType)) {
@@ -377,7 +426,7 @@ public class ListConfigServiceImpl implements ListConfigService {
             String type = optionalText(field, "type");
             if (type == null || !FORM_FIELD_TYPES.contains(type)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    where + " 缺少必填字段 type,可选值 " + FORM_FIELD_TYPES);
+                    where + " 缺少必填字段 type,可选值 " + FORM_FIELD_TYPE_HINT);
             }
             validateModeList(field.get("showOn"), where + " 的 showOn");
             validateModeList(field.get("disabledOn"), where + " 的 disabledOn");

@@ -23,14 +23,13 @@
       :model="model"
       :rules="rules"
       :label-width="formConfig?.labelWidth ?? 'auto'"
+      :label-position="labelPosition"
       class="configurable-form-body"
       @submit.prevent
     >
       <div
         class="configurable-form-grid"
-        :style="
-          gridColumns > 1 ? { gridTemplateColumns: `repeat(${gridColumns}, 1fr)` } : undefined
-        "
+        :style="{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }"
       >
         <el-form-item
           v-for="field in visibleFields"
@@ -69,6 +68,7 @@
             v-model="model[field.field]"
             :min="field.min ?? 0"
             :max="field.max ?? 9999"
+            :placeholder="field.placeholder"
             :disabled="isDisabled(field)"
             controls-position="right"
           />
@@ -138,7 +138,19 @@
             </el-checkbox>
           </el-checkbox-group>
 
-          <!-- 复合渲染器(如 permission-groups):代码侧自定义,走 slot 或内置占位 -->
+          <!-- date:日期选择,值格式 YYYY-MM-DD,与后端 LocalDate 直接对齐 -->
+          <el-date-picker
+            v-else-if="field.type === 'date'"
+            v-model="model[field.field]"
+            type="date"
+            value-format="YYYY-MM-DD"
+            class="configurable-form-control"
+            :placeholder="field.placeholder || `选择${field.label}`"
+            :disabled="isDisabled(field)"
+            @change="handleFieldChange(field, model[field.field])"
+          />
+
+          <!-- 复合渲染器(type=custom 或如 permission-groups):代码侧自定义,走 slot 或内置占位 -->
           <slot
             v-else
             :name="`field-${field.field}`"
@@ -158,6 +170,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { FormInstance, FormItemRule } from 'element-plus'
+import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
@@ -183,14 +196,14 @@ const props = withDefaults(
     onFieldChange?: Record<string, (form: Record<string, any>, field: FormFieldConfig) => void>
     /** 是否禁用整个表单(如提交中) */
     disabled?: boolean
-    /** 栅格列数,缺省 2 */
+    /** 栅格列数;不传(0)时取 form_json 的 gridColumns,再缺省 2 */
     gridColumns?: number
   }>(),
   {
     context: undefined,
     onFieldChange: undefined,
     disabled: false,
-    gridColumns: 2,
+    gridColumns: 0,
   }
 )
 
@@ -218,6 +231,11 @@ const visibleFields = computed<FormFieldConfig[]>(() => {
 })
 
 const gridColumns = computed(() => props.gridColumns || formConfig.value?.gridColumns || 2)
+
+/** 标签位置:form_json 可配,缺省 right(Element Plus 默认);单列长表单用 top */
+const labelPosition = computed<'top' | 'right' | 'left'>(
+  () => formConfig.value?.labelPosition ?? 'right'
+)
 
 /** 由 schema 生成 el-form rules(必填/轻量规则),复杂校验走宿主 submit 前自检 */
 const rules = computed<Record<string, FormItemRule[]>>(() => {
@@ -335,13 +353,22 @@ function parseFormJson(
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`资源「${resourceCode}」的表单配置 form_json 必须是 JSON 对象`)
   }
-  const obj = parsed as { fields?: unknown; labelWidth?: unknown; gridColumns?: unknown }
+  const obj = parsed as {
+    fields?: unknown
+    labelWidth?: unknown
+    labelPosition?: unknown
+    gridColumns?: unknown
+  }
   if (!Array.isArray(obj.fields) || obj.fields.length === 0) {
     throw new Error(`资源「${resourceCode}」的表单配置 form_json 缺少非空的 fields 数组`)
   }
   return {
     resourceCode,
     labelWidth: obj.labelWidth as string | number | undefined,
+    labelPosition:
+      obj.labelPosition === 'top' || obj.labelPosition === 'left' || obj.labelPosition === 'right'
+        ? obj.labelPosition
+        : undefined,
     gridColumns: obj.gridColumns as number | undefined,
     fields: obj.fields as FormFieldConfig[],
   }

@@ -1,10 +1,18 @@
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, h } from 'vue'
+import { ElTag } from 'element-plus'
 import type { RouteRecordRaw } from 'vue-router'
 import {
   registerBannerActions,
   registerInvitationActions,
+  registerListRenderer,
   registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
+import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
+import { courseCategoryLabelOf } from '@cornerstone/module-education/composables/courseLabels'
+import {
+  ANNOUNCEMENT_STATUS_OPTIONS,
+  AUDIENCE_OPTIONS,
+} from '@cornerstone/module-education/api/announcement'
 
 /**
  * 教务模块入口：对外只暴露路由清单。
@@ -131,6 +139,159 @@ registerPermissionLabels([
  * 目录节点必须授给所有在职角色这条没变：漏授权时子页会被当成孤儿提升到根，
  * 于是那一张页面自己变成一个顶层图标，而不是整组消失（见 docs/前端交付说明.md 3.4）。
  */
+
+/**
+ * 教师档案列表的单元格渲染器：校区 id 要回显校区名，账号绑定要按 userId 出标签。
+ * 配置化列表只存字段与渲染器名，名称数据由渲染器自己从范围 store 取。
+ */
+registerListRenderer({
+  name: 'teacherCampus',
+  label: 'teacherCampus(教师所属校区名)',
+  render: (row) => {
+    const campusId = row.campusId ? String(row.campusId) : ''
+    if (!campusId) {
+      return h('span', '未分配校区')
+    }
+    const scopeStore = useEducationScopeStore()
+    return h('span', scopeStore.campusName(campusId) || campusId)
+  },
+})
+
+registerListRenderer({
+  name: 'teacherAccountBound',
+  label: 'teacherAccountBound(教师账号绑定标签)',
+  render: (row) =>
+    h(ElTag, { type: row.userId ? 'success' : 'info', size: 'small' }, () =>
+      row.userId ? '已绑定' : '未绑定'
+    ),
+})
+
+/**
+ * 课程档案列表的单元格渲染器：行里只有分类 id，名称由页面拉分类后记进本机缓存。
+ * 分类是教务业务档案，不进底座渲染器表。
+ */
+registerListRenderer({
+  name: 'courseCategory',
+  label: 'courseCategory(课程所属分类名)',
+  render: (row) => h('span', courseCategoryLabelOf(row.categoryId)),
+})
+
+/** 课程的启用状态：active=启用，其余按停用展示（与改造前手写页的标签口径一致） */
+registerListRenderer({
+  name: 'courseStatus',
+  label: 'courseStatus(课程启用状态标签)',
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
+})
+
+/* ===== 公告中心的单元格渲染器 =====
+ * 公告列表是「多字段合成一列」的典型：阅读进度要拼 readCount/receiverTotal、
+ * 发布与撤回是同一条时间线的两段留痕。这些是公告业务口径，不进底座渲染器表。
+ */
+
+/** 标题列：置顶公告在标题前加红色「置顶」标签（与接收端排前一致） */
+registerListRenderer({
+  name: 'announcementTitle',
+  label: 'announcementTitle(公告标题 + 置顶标签)',
+  render: (row) =>
+    h('span', { style: 'display:inline-flex;align-items:center;gap:6px;min-width:0' }, [
+      row.top ? h(ElTag, { type: 'danger', size: 'small' }, () => '置顶') : null,
+      h(
+        'span',
+        {
+          style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap',
+          title: row.title ? String(row.title) : undefined,
+        },
+        row.title ? String(row.title) : '-'
+      ),
+    ]),
+})
+
+/** 状态列：草稿/已发布/已撤回三档用不同颜色，中文名与后端枚举一一对应 */
+registerListRenderer({
+  name: 'announcementStatus',
+  label: 'announcementStatus(公告状态标签)',
+  render: (row) => {
+    const option = ANNOUNCEMENT_STATUS_OPTIONS.find((item) => item.value === row.status)
+    // 状态选项里的 tag 是普通字符串，el-tag 的 type 收窄成固定枚举，这里按枚举断言
+    const tagType = (option?.tag ?? 'info') as 'info' | 'success' | 'warning' | 'danger'
+    return h(ElTag, { type: tagType, size: 'small' }, () =>
+      option?.label ?? (row.status ? String(row.status) : '—')
+    )
+  },
+})
+
+/** 接收对象列：存的是 teacher/parent/account 快照，按中文名顿号拼接 */
+registerListRenderer({
+  name: 'announcementAudience',
+  label: 'announcementAudience(公告接收对象中文名)',
+  render: (row) => {
+    const values: string[] = Array.isArray(row.audienceCodes) ? row.audienceCodes : []
+    if (!values.length) {
+      return h('span', { style: 'color:var(--text-muted)' }, '未选择')
+    }
+    return h(
+      'span',
+      values
+        .map((value) => AUDIENCE_OPTIONS.find((item) => item.value === value)?.label ?? value)
+        .join('、')
+    )
+  },
+})
+
+/** 范围列：全校区/指定校区数 + 限定班级数 */
+registerListRenderer({
+  name: 'announcementScope',
+  label: 'announcementScope(公告校区与班级范围)',
+  render: (row) => {
+    const parts: string[] = []
+    parts.push(row.campusScope === 'part' ? `${row.campusIds?.length ?? 0} 个校区` : '全校区')
+    if (row.classIds?.length) {
+      parts.push(`${row.classIds.length} 个班级`)
+    }
+    return h('span', parts.join(' · '))
+  },
+})
+
+/** 阅读进度列：草稿没有分母，显示「未发布」；已发布显示 已读/接收总数 */
+registerListRenderer({
+  name: 'announcementReadProgress',
+  label: 'announcementReadProgress(公告已读/接收总数)',
+  render: (row) =>
+    row.status === 'draft'
+      ? h('span', { style: 'color:var(--text-muted)' }, '未发布')
+      : h('span', `${row.readCount ?? 0} / ${row.receiverTotal ?? 0}`),
+})
+
+/** 发布 / 撤回列：同一条时间线的两段留痕，撤回信息用灰字压在发布信息下方 */
+registerListRenderer({
+  name: 'announcementPublishMeta',
+  label: 'announcementPublishMeta(公告发布与撤回留痕)',
+  render: (row) => {
+    const format = (value?: string | null) => (value ? value.replace('T', ' ').slice(0, 16) : '—')
+    const lines: Array<ReturnType<typeof h>> = []
+    if (row.publishedAt) {
+      lines.push(
+        h('div', `${row.publishedByName || '—'} · ${format(row.publishedAt)}`)
+      )
+    }
+    if (row.recalledAt) {
+      lines.push(
+        h(
+          'div',
+          { style: 'color:var(--text-muted)' },
+          `撤回 ${row.recalledByName || '—'} · ${format(row.recalledAt)}`
+        )
+      )
+    }
+    if (!lines.length) {
+      return h('span', { style: 'color:var(--text-muted)' }, '—')
+    }
+    return h('div', lines)
+  },
+})
 
 /**
  * 注册凭证页的行操作：邀请码可生成直达小程序注册页的太阳码。

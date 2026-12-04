@@ -2172,6 +2172,11 @@ body {
   width: 100%;
 }
 
+/* 日期控件自带固定宽度(约 220px),不拉满会和同列输入框参差;配置化查询区仍按统一控件宽 */
+.configurable-form .el-form-item .configurable-form-control.el-date-editor {
+  width: 100%;
+}
+
 .configurable-form-tip {
   font-size: 12px;
   color: var(--text-faint);

@@ -9,6 +9,13 @@
       <el-form-item label="标签宽度" class="form-page-item">
         <el-input v-model="modelValue.labelWidth" size="small" placeholder="如 100px 或 auto" />
       </el-form-item>
+      <el-form-item label="标签位置" class="form-page-item">
+        <el-select v-model="modelValue.labelPosition" size="small" clearable placeholder="默认 right">
+          <el-option value="right" label="right(标签在左,默认)" />
+          <el-option value="top" label="top(标签在上,单列长表单)" />
+          <el-option value="left" label="left(标签在左)" />
+        </el-select>
+      </el-form-item>
     </div>
 
     <!-- 字段表格:一行一个字段 -->

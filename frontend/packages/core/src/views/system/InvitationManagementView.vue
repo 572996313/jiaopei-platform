@@ -1,324 +1,153 @@
 <template>
-  <section class="education-page">
-    <article class="panel-card education-panel">
-      <!-- 页头 h1 已是"注册凭证";邀请码/激活码的差别在"类型"列里,不在表头复述一遍 -->
-      <!-- 主操作按钮:放查询条件上方,条件与表格贴着看 -->
-      <div class="table-toolbar">
-        <el-button v-if="permissions.canManageInvitations" @click="openActivationDialog"
-          >生成激活码</el-button
-        >
-        <el-button v-if="permissions.canManageInvitations" type="primary" @click="openInviteDialog"
-          >创建邀请码</el-button
-        >
-        <el-button :icon="Refresh" circle :loading="loading" @click="reload()" />
+  <!--
+    注册凭证：配置化列表（resource_code=system-invitations）。
+    列 / 筛选 / 按钮来自 sys_list_config；创建邀请码、生成激活码是两套不同 payload 的宿主弹窗，
+    停用是单向动作（不是启停切换），都走 extraActions，不硬塞进通用 create 表单。
+    业务模块登记的行操作（如小程序码）经 #row-extra 注入操作列，配置按钮不受影响。
+  -->
+  <ConfigurableCrudPage ref="invitationCrudPageRef" resource-code="system-invitations" :crud="invitationCrud">
+    <template #row-extra="{ row }">
+      <component
+        v-for="action in contributedInvitationActions(row.kind)"
+        :is="action.component"
+        :key="action.key"
+        :row="row"
+      />
+    </template>
+  </ConfigurableCrudPage>
+
+  <!-- 创建邀请码 -->
+  <el-dialog v-model="inviteDialogVisible" title="创建邀请码" width="520px">
+    <el-alert
+      v-if="inviteFormError"
+      :title="inviteFormError"
+      type="error"
+      show-icon
+      :closable="false"
+      class="education-alert"
+    />
+    <el-form
+      ref="inviteFormRef"
+      :model="inviteForm"
+      :rules="inviteRules"
+      label-position="top"
+      scroll-to-error
+      @submit.prevent
+    >
+      <el-form-item label="机构" prop="institutionId">
+        <el-select v-model="inviteForm.institutionId" filterable placeholder="选择机构">
+          <el-option
+            v-for="item in institutions"
+            :key="item.id"
+            :label="item.orgName || item.id"
+            :value="item.id"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="注册后分配的角色" prop="roleCode">
+        <el-select v-model="inviteForm.roleCode" filterable placeholder="选择角色">
+          <el-option
+            v-for="role in roles"
+            :key="role.id"
+            :label="`${role.roleName}(${role.roleCode})`"
+            :value="role.roleCode"
+          />
+        </el-select>
+      </el-form-item>
+      <div class="invite-form-grid">
+        <el-form-item label="可用次数(留空不限)">
+          <el-input-number
+            v-model="inviteForm.maxUses"
+            :min="1"
+            placeholder="不限"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="有效天数(留空长期)">
+          <el-input-number
+            v-model="inviteForm.validDays"
+            :min="1"
+            placeholder="长期"
+            style="width: 100%"
+          />
+        </el-form-item>
       </div>
+      <el-form-item label="备注">
+        <el-input v-model="inviteForm.remark" maxlength="500" placeholder="如 秋季班家长注册" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="inviteDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="inviteSubmitting" @click="submitInvite">创建</el-button>
+    </template>
+  </el-dialog>
 
-      <!-- 本表查询条件:统一筛选栏形态,查询/重置固定右侧,点按钮才触发 -->
-      <FilterBar :loading="loading" @query="reload(1)" @reset="resetFilters">
-        <span class="filter-bar-group">
-          <span class="filter-bar-group-label">关键字</span>
-          <el-input
-            v-model="query.keyword"
-            placeholder="凭证码 / 备注"
-            clearable
-            style="width: 220px"
-            @keyup.enter="reload(1)"
-          />
-        </span>
-        <span class="filter-bar-group">
-          <span class="filter-bar-group-label">类型</span>
-          <el-select v-model="query.kind" placeholder="全部类型" clearable style="width: 140px">
-            <el-option label="邀请码" value="INVITE" />
-            <el-option label="激活码" value="ACTIVATE" />
-          </el-select>
-        </span>
-        <span class="filter-bar-group">
-          <span class="filter-bar-group-label">状态</span>
-          <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">
-            <el-option label="启用" value="active" />
-            <el-option label="停用" value="disabled" />
-          </el-select>
-        </span>
-      </FilterBar>
-
-      <TableFillBox v-slot="{ height }">
-        <el-table
-          ref="tableRef"
-          :data="records"
-          border
-          row-key="id"
-          highlight-current-row
-          v-loading="loading"
-          :height="height"
-          :cell-class-name="sort.cellClass"
-          @sort-change="sort.onSortChange"
+  <!-- 生成激活码 -->
+  <el-dialog v-model="activationDialogVisible" title="为待激活账号生成激活码" width="520px">
+    <el-alert
+      v-if="activationFormError"
+      :title="activationFormError"
+      type="error"
+      show-icon
+      :closable="false"
+      class="education-alert"
+    />
+    <el-form
+      ref="activationFormRef"
+      :model="activationForm"
+      :rules="activationRules"
+      label-position="top"
+      scroll-to-error
+      @submit.prevent
+    >
+      <el-form-item label="待激活账号" prop="userId">
+        <el-select
+          v-model="activationForm.userId"
+          filterable
+          placeholder="选择状态为待激活的账号"
+          :loading="pendingLoading"
         >
-          <el-table-column
-            prop="code"
-            label="凭证码"
-            min-width="170"
-            fixed="left"
-            sortable="custom"
-          >
-            <template #default="{ row }">
-              <code class="invitation-code">{{ row.code }}</code>
-              <el-button text type="primary" size="small" @click="copyCode(row.code)"
-                >复制</el-button
-              >
-            </template>
-          </el-table-column>
-          <el-table-column prop="kind" label="类型" width="90" sortable="custom">
-            <template #default="{ row }">
-              <el-tag :type="row.kind === 'INVITE' ? 'primary' : 'warning'" size="small">
-                {{ row.kind === 'INVITE' ? '邀请码' : '激活码' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="机构" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.institutionName || row.institutionId }}</template>
-          </el-table-column>
-          <el-table-column label="角色 / 目标账号" min-width="150" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span v-if="row.kind === 'INVITE'">{{ row.roleName || row.roleCode || '-' }}</span>
-              <span v-else>{{ row.username || row.userId || '-' }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="usedCount" label="用量" width="90" align="right" sortable="custom">
-            <template #default="{ row }">
-              {{ row.usedCount }} / {{ row.maxUses ?? '不限' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="expiresAt" label="有效期至" width="170" sortable="custom">
-            <template #default="{ row }">{{
-              row.expiresAt ? formatDateTime(row.expiresAt) : '长期'
-            }}</template>
-          </el-table-column>
-          <el-table-column prop="status" label="状态" width="110" sortable="custom">
-            <template #default="{ row }">
-              <el-tag :type="availabilityTag(row)" size="small">{{
-                availabilityLabel(row)
-              }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column
-            prop="remark"
-            label="备注"
-            min-width="140"
-            show-overflow-tooltip
-            sortable="custom"
+          <el-option
+            v-for="user in pendingUsers"
+            :key="user.id"
+            :label="`${user.displayName}(${user.username})`"
+            :value="user.id"
           />
-          <el-table-column
-            v-if="permissions.canManageInvitations || hasRowActions()"
-            label="操作"
-            :width="permissions.canManageInvitations ? 180 : 120"
-            fixed="right"
-          >
-            <template #default="{ row }">
-              <el-button
-                v-if="permissions.canManageInvitations"
-                text
-                type="danger"
-                :disabled="row.status !== 'active'"
-                @click="handleDisable(row)"
-                >停用</el-button
-              >
-              <!-- 业务模块登记的行操作(如小程序码):组件自取数据、自管弹窗,未装配时列为空 -->
-              <component
-                v-for="action in contributedInvitationActions(row.kind)"
-                :is="action.component"
-                :key="action.key"
-                :row="row"
-              />
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableFillBox>
-
-      <el-pagination
-        class="invitation-pagination"
-        layout="total, prev, pager, next, sizes"
-        :total="total"
-        v-model:current-page="query.page"
-        v-model:page-size="query.pageSize"
-        :page-sizes="[20, 50, 100]"
-        @current-change="reload()"
-        @size-change="reload(1)"
-      />
-    </article>
-
-    <!-- 创建邀请码 -->
-    <el-dialog v-model="inviteDialogVisible" title="创建邀请码" width="520px">
-      <el-alert
-        v-if="inviteFormError"
-        :title="inviteFormError"
-        type="error"
-        show-icon
-        :closable="false"
-        class="education-alert"
-      />
-      <el-form
-        ref="inviteFormRef"
-        :model="inviteForm"
-        :rules="inviteRules"
-        label-position="top"
-        scroll-to-error
-        @submit.prevent
-      >
-        <el-form-item label="机构" prop="institutionId">
-          <el-select v-model="inviteForm.institutionId" filterable placeholder="选择机构">
-            <el-option
-              v-for="item in institutions"
-              :key="item.id"
-              :label="item.orgName || item.id"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="注册后分配的角色" prop="roleCode">
-          <el-select v-model="inviteForm.roleCode" filterable placeholder="选择角色">
-            <el-option
-              v-for="role in roles"
-              :key="role.id"
-              :label="`${role.roleName}(${role.roleCode})`"
-              :value="role.roleCode"
-            />
-          </el-select>
-        </el-form-item>
-        <div class="invite-form-grid">
-          <el-form-item label="可用次数(留空不限)">
-            <el-input-number
-              v-model="inviteForm.maxUses"
-              :min="1"
-              placeholder="不限"
-              style="width: 100%"
-            />
-          </el-form-item>
-          <el-form-item label="有效天数(留空长期)">
-            <el-input-number
-              v-model="inviteForm.validDays"
-              :min="1"
-              placeholder="长期"
-              style="width: 100%"
-            />
-          </el-form-item>
-        </div>
-        <el-form-item label="备注">
-          <el-input v-model="inviteForm.remark" maxlength="500" placeholder="如 秋季班家长注册" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="inviteDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="inviteSubmitting" @click="submitInvite">创建</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 生成激活码 -->
-    <el-dialog v-model="activationDialogVisible" title="为待激活账号生成激活码" width="520px">
-      <el-alert
-        v-if="activationFormError"
-        :title="activationFormError"
-        type="error"
-        show-icon
-        :closable="false"
-        class="education-alert"
-      />
-      <el-form
-        ref="activationFormRef"
-        :model="activationForm"
-        :rules="activationRules"
-        label-position="top"
-        scroll-to-error
-        @submit.prevent
-      >
-        <el-form-item label="待激活账号" prop="userId">
-          <el-select
-            v-model="activationForm.userId"
-            filterable
-            placeholder="选择状态为待激活的账号"
-            :loading="pendingLoading"
-          >
-            <el-option
-              v-for="user in pendingUsers"
-              :key="user.id"
-              :label="`${user.displayName}(${user.username})`"
-              :value="user.id"
-            />
-          </el-select>
-        </el-form-item>
-        <p class="activation-tip">
-          待激活账号在「用户管理」里以状态 pending_activation 创建(如批量导入的家长账号)。
-          同一账号重复申请会返回仍在有效期内的原激活码。
-        </p>
-      </el-form>
-      <template #footer>
-        <el-button @click="activationDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="activationSubmitting" @click="submitActivation">
-          生成激活码
-        </el-button>
-      </template>
-    </el-dialog>
-  </section>
+        </el-select>
+      </el-form-item>
+      <p class="activation-tip">
+        待激活账号在「用户管理」里以状态 pending_activation 创建(如批量导入的家长账号)。
+        同一账号重复申请会返回仍在有效期内的原激活码。
+      </p>
+    </el-form>
+    <template #footer>
+      <el-button @click="activationDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="activationSubmitting" @click="submitActivation">
+        生成激活码
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { nextTick, onMounted, reactive, ref } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
-import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
-import FilterBar from '@cornerstone/core/components/FilterBar.vue'
-import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
-import { formatDateTime } from '@cornerstone/core/components/ConfigurableList/renderers'
+import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import {
   createActivationCode,
   createInvite,
   disableInvitation,
-  fetchInvitationPage,
-  type InvitationSummary,
 } from '@cornerstone/core/api/invitation'
 import { fetchSystemRoles, fetchSystemUserPage } from '@cornerstone/core/api/system'
 import type { SystemRoleSummary, SystemUserSummary } from '@cornerstone/core/api/system'
 import { fetchInstitutions, type InstitutionSummary } from '@cornerstone/core/api/tenant'
 import { contributedInvitationActions } from '@cornerstone/core/extension/module-extensions'
-import { statusTagType, toMessage, trimToUndefined, useSystemPermissions } from './shared'
+import { toMessage } from '@cornerstone/core/utils/error'
+import { trimToUndefined } from '@cornerstone/core/utils/text'
 
-const permissions = useSystemPermissions()
-
-/** 业务模块是否登记了行操作(登记发生在模块入口 import 时);没装业务模块且无管理权限时整列不出现 */
-function hasRowActions() {
-  return (
-    contributedInvitationActions('INVITE').length +
-      contributedInvitationActions('ACTIVATE').length >
-    0
-  )
-}
-
-const loading = ref(false)
-const records = ref<InvitationSummary[]>([])
-const total = ref(0)
-const query = reactive({
-  keyword: '',
-  kind: '',
-  status: '',
-  page: 1,
-  pageSize: 20,
-})
-
-/** 重置只清查询条件并回到第一页,分页大小保留 */
-function resetFilters() {
-  query.keyword = ''
-  query.kind = ''
-  query.status = ''
-  void reload(1)
-}
-
-const tableRef = ref<{ clearSort: () => void } | null>(null)
-const sort = useTableSort({
-  onSorted: () => {
-    void reload(1)
-  },
-  clearTableSort: () => tableRef.value?.clearSort(),
-})
+const invitationCrudPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 
 const institutions = ref<InstitutionSummary[]>([])
 const roles = ref<SystemRoleSummary[]>([])
@@ -352,51 +181,35 @@ const activationRules: FormRules = {
   userId: [{ required: true, message: '请选择待激活账号', trigger: 'change' }],
 }
 
-/** 派生"可用性"展示:凭证是否还能用,比原始 status 更贴近使用者视角 */
-function availabilityLabel(row: InvitationSummary) {
-  if (row.status !== 'active') {
-    return '已停用'
-  }
-  if (row.expiresAt && new Date(row.expiresAt.replace(/-/g, '/')) < new Date()) {
-    return '已过期'
-  }
-  if (row.maxUses != null && row.usedCount >= row.maxUses) {
-    return '已用尽'
-  }
-  return '可用'
+/** 创建/停用后回到第一页重查：新凭证按创建时间倒序，停在原页会看不见 */
+function reloadFromFirstPage() {
+  return invitationCrudPageRef.value?.resetAndReload()
 }
 
-function availabilityTag(row: InvitationSummary) {
-  return availabilityLabel(row) === '可用'
-    ? 'success'
-    : statusTagType(row.status) === 'success'
-      ? 'info'
-      : 'info'
-}
-
-async function reload(page?: number) {
-  if (page) {
-    query.page = page
-  }
-  loading.value = true
-  try {
-    const result = await fetchInvitationPage({
-      keyword: trimToUndefined(query.keyword),
-      kind: trimToUndefined(query.kind),
-      status: trimToUndefined(query.status),
-      page: query.page,
-      pageSize: query.pageSize,
-      ...sort.sortParams(),
-    })
-    records.value = result.records
-    total.value = result.total
-  } catch (error) {
-    records.value = []
-    total.value = 0
-    ElMessage.error(toMessage(error, '注册凭证加载失败'))
-  } finally {
-    loading.value = false
-  }
+const invitationCrud: CrudPageOptions = {
+  resourceName: '注册凭证',
+  queryConditions: false,
+  /** 行展示名是凭证码，不在引擎默认猜的名单里，确认框必须显式给 */
+  formatRowName: (row) => row?.code || (row?.id ? `#${row.id}` : '该凭证'),
+  /** 操作列里除了「停用」还有业务模块注入的小程序码按钮，显式给够宽度 */
+  actionsWidth: 220,
+  extraActions: {
+    'invitation-create-invite': {
+      handler: () => openInviteDialog(),
+    },
+    'invitation-create-activation': {
+      handler: () => openActivationDialog(),
+    },
+    'invitation-disable': {
+      handler: (row) => {
+        if (row) {
+          void handleDisable(row)
+        }
+      },
+      // 停用是单向动作：已停用的凭证不再可点
+      disabled: (row) => row?.status !== 'active',
+    },
+  },
 }
 
 async function loadOptions() {
@@ -466,7 +279,7 @@ async function submitInvite() {
     })
     inviteDialogVisible.value = false
     ElMessage.success(`邀请码已创建:${created.code}`)
-    await reload(1)
+    await reloadFromFirstPage()
   } catch (error) {
     inviteFormError.value = toMessage(error, '创建邀请码失败')
   } finally {
@@ -484,7 +297,7 @@ function openActivationDialog() {
 }
 
 async function submitActivation() {
-  // 校验失败时 el-form 已经在字段上标红并给出提示，这里不再补一条顶部总文案
+  // 校验失败时 el-form 已经在各字段上标红并给出提示，这里不再补一条顶部总文案
   const valid = await activationFormRef.value?.validate().catch(() => false)
   if (valid === false) {
     return
@@ -495,7 +308,7 @@ async function submitActivation() {
     const created = await createActivationCode({ userId: activationForm.userId })
     activationDialogVisible.value = false
     ElMessage.success(`激活码已生成:${created.code}`)
-    await reload(1)
+    await reloadFromFirstPage()
   } catch (error) {
     activationFormError.value = toMessage(error, '生成激活码失败')
   } finally {
@@ -503,7 +316,7 @@ async function submitActivation() {
   }
 }
 
-async function handleDisable(row: InvitationSummary) {
+async function handleDisable(row: Record<string, any>) {
   try {
     await ElMessageBox.confirm(
       `确定停用凭证「${row.code}」吗?停用后持有者将无法再注册或激活。`,
@@ -514,38 +327,20 @@ async function handleDisable(row: InvitationSummary) {
     return
   }
   try {
-    await disableInvitation(row.id)
+    await disableInvitation(String(row.id))
     ElMessage.success('凭证已停用')
-    await reload()
+    await invitationCrudPageRef.value?.reload()
   } catch (error) {
     ElMessage.error(toMessage(error, '停用凭证失败'))
   }
 }
 
-async function copyCode(code: string) {
-  try {
-    await navigator.clipboard.writeText(code)
-    ElMessage.success('凭证码已复制')
-  } catch {
-    ElMessage.warning('浏览器不支持自动复制,请手动选中复制')
-  }
-}
-
 onMounted(async () => {
-  await Promise.allSettled([reload(1), loadOptions()])
+  await loadOptions()
 })
 </script>
 
 <style scoped>
-.invitation-code {
-  font-family: var(--el-font-family-mono, monospace);
-  font-size: 13px;
-  color: var(--tint-ink);
-  background: var(--tint-bg);
-  border-radius: 4px;
-  padding: 1px 6px;
-}
-
 .invite-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -557,10 +352,5 @@ onMounted(async () => {
   font-size: 12px;
   line-height: 1.7;
   color: var(--text-secondary);
-}
-
-.invitation-pagination {
-  margin-top: 12px;
-  justify-content: flex-end;
 }
 </style>

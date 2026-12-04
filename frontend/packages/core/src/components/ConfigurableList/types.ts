@@ -40,7 +40,15 @@ export interface ListColumnConfig {
   renderer?: string
 }
 
-export type ListQueryFieldType = 'input' | 'select' | 'dict-select' | 'date'
+export type ListQueryFieldType =
+  | 'input'
+  | 'select'
+  | 'dict-select'
+  | 'date'
+  /** 日期区间：模型是两个日期字符串，分别作为 field 与 fieldEnd 两个平铺参数发出 */
+  | 'daterange'
+  /** 日期时间区间：同 daterange，传值格式由 valueFormat 决定（如 ISO 的 yyyy-MM-ddTHH:mm:ss） */
+  | 'datetimerange'
 
 /** 按钮位置:表格上方工具栏 / 行内操作列 */
 export type ListActionPosition = 'toolbar' | 'row'
@@ -68,7 +76,15 @@ export interface ListActionConfig {
 export interface ActionHandler {
   handler: (row?: Record<string, any>) => void
   label?: (row?: Record<string, any>) => string
+  /**
+   * 行级显隐:返回 false 时该行不渲染这个按钮(缺省 true)。
+   * 用于「状态不同、可做的动作也不同」的列表(如公告草稿可编辑/发布,已发布只能撤回),
+   * 比 disabled 更贴近原页面口径——不可用的动作不出现,而不是灰着占位。
+   */
+  visible?: (row?: Record<string, any>) => boolean
   disabled?: (row?: Record<string, any>) => boolean
+  /** 按钮禁用时的悬浮说明(说明"为什么不能点");不返回文字则不显示 */
+  disabledTip?: (row?: Record<string, any>) => string
 }
 
 export interface QueryOption {
@@ -79,10 +95,27 @@ export interface QueryOption {
 export interface QueryFieldConfig {
   /** 后端分页接口支持的查询参数名(后端按白名单校验) */
   field: string
+  /**
+   * 前端输入模型键,缺省等于 field。同一个 field 要配多条条件时(如日期区间拆 gte + lte)
+   * 必须显式给不同的 modelKey,否则两条控件会共用一个模型值、互相覆盖。
+   * 只影响前端取值,发给后端的列名始终是 field。
+   */
+  modelKey?: string
   /** 控件标签 */
   label: string
   /** 控件类型,缺省 input */
   type?: ListQueryFieldType
+  /**
+   * 区间结束参数名,仅 daterange / datetimerange 使用。
+   * 开始值仍用 field 发出，结束值用 fieldEnd 发出（两者都是接口已有的具名参数）。
+   */
+  fieldEnd?: string
+  /**
+   * 日期控件的传值格式（Element Plus value-format 语法）。
+   * 缺省：daterange=YYYY-MM-DD，datetimerange=YYYY-MM-DD HH:mm:ss。
+   * 后端要求 ISO 时间时配 YYYY-MM-DDTHH:mm:ss（文件管理的 createdFrom/createdTo）。
+   */
+  valueFormat?: string
   /**
    * 查询操作符,缺省 eq。非 eq 时不走同名平铺参数,而是并入 conditions JSON,
    * 且只有宿主打开 ConfigurableList 的 queryConditions 才生效(后端须接入 QueryConditionSupport)。
@@ -122,6 +155,12 @@ export type FormFieldType =
   | 'checkbox-group'
   | 'radio'
   | 'permission-groups'
+  | 'date'
+  /**
+   * 复合控件:引擎不内置渲染,落到 v-else 的 #field-<name> 具名插槽,由宿主提供控件
+   * (如学员学号要用带编号规则建议号的 CodeInput)。
+   */
+  | 'custom'
 
 /** 表单模式:新增 / 编辑 */
 export type FormMode = 'create' | 'edit'
@@ -166,6 +205,8 @@ export interface FormFieldConfig {
 export interface FormPageConfig {
   resourceCode: string
   labelWidth?: string | number
+  /** 标签位置,缺省 right(与 Element Plus 默认一致);单列长表单常用 top */
+  labelPosition?: 'top' | 'right' | 'left'
   /** 栅格列数,缺省 2 */
   gridColumns?: number
   fields: FormFieldConfig[]
