@@ -27,6 +27,15 @@ public class PageQuery {
     private String sortOrder;
 
     /**
+     * 多列排序,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传),优先于
+     * sortField/sortOrder。每项形如 {"field":"status","order":"asc"},按数组顺序生效;
+     * 最多 5 列,字段与方向仍由各接口的排序白名单校验。
+     * 只有单列时继续用 sortField/sortOrder 即可,兼容未升级的接口。
+     */
+    @Schema(description = "多列排序(JSON 数组字符串),优先于 sortField/sortOrder,最多 5 列")
+    private String sorts;
+
+    /**
      * 可配置查询条件,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
      * 每项形如 {"field":"channel","op":"in","values":["referral"]},op 取值
      * eq/ne/gt/gte/lt/lte/contains/in;字段与操作符由各接口白名单决定
@@ -65,6 +74,14 @@ public class PageQuery {
 
     public void setSortOrder(String sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public String getSorts() {
+        return sorts;
+    }
+
+    public void setSorts(String sorts) {
+        this.sorts = sorts;
     }
 
     public String getConditions() {

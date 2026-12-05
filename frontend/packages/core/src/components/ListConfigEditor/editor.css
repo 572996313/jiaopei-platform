@@ -78,6 +78,29 @@
   line-height: 1.4;
 }
 
+/* ---------- 页面默认排序(ShellEditor,可多行) ---------- */
+
+.sort-editor {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.sort-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 行序号即 ORDER BY 优先级,给个固定窄列,避免上下移后行高跳动 */
+.sort-rank {
+  width: 20px;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
 .block-tip {
   font-size: 13px;
   color: #5c6b82;

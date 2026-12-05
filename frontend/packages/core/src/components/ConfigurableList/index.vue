@@ -25,6 +25,7 @@ import type {
   ActionHandler,
   ListActionConfig,
   ListColumnConfig,
+  ListDefaultSortConfig,
   ListPageConfig,
   QueryFieldConfig,
   QueryOption,
@@ -113,6 +114,11 @@ const sort = useTableSort({
   clearTableSort: () => tableRef.value?.clearSort(),
 })
 
+/** 页面配置的默认排序,可多列,按顺序生效;第一项同时用来画表头箭头 */
+const configuredSorts = ref<ListDefaultSortConfig[]>([])
+/** 是否由用户点了表头:用户排序是单列临时覆盖,清空后回到配置的基准排序 */
+const userSorted = ref(false)
+
 /** 页面配置的默认排序对应的表头箭头;表格在 config 到位后才挂载,挂载即带箭头 */
 const tableDefaultSort = computed(() => {
   const field = sort.sortField.value
@@ -128,19 +134,33 @@ const tableDefaultSort = computed(() => {
 /**
  * 应用 page_json.defaultSort:有配置就作为进页面/重置筛选后的基准排序显式下发,
  * 覆盖后端注解/框架默认序;没配置则清空,交给后端默认序。
+ *
+ * 多列时由 buildQueryParams 发 sorts JSON;表头箭头只能画一列,所以只同步第一项。
  */
 function applyConfiguredSort(pageConfig: ListPageConfig | null = config.value) {
-  const configured = pageConfig?.defaultSort
-  if (configured) {
-    sort.setSort(configured.field, configured.order)
+  const configured = pageConfig?.defaultSort ?? []
+  configuredSorts.value = configured
+  userSorted.value = false
+  const first = configured[0]
+  if (first) {
+    sort.setSort(first.field, first.order)
     // 重置筛选等场景表格已挂载:同步表头箭头;同值的 sort-change 会被 onSortChange 吃掉
-    tableRef.value?.sort?.(
-      configured.field,
-      configured.order === 'desc' ? 'descending' : 'ascending'
-    )
+    tableRef.value?.sort?.(first.field, first.order === 'desc' ? 'descending' : 'ascending')
     return
   }
   sort.resetSort()
+}
+
+/** 排序列整列淡底:配置的多列基准排序在未点表头时都要标出来 */
+function handleCellClass(payload: { column?: { property?: string } }) {
+  if (!paged.value) {
+    return ''
+  }
+  if (userSorted.value) {
+    return sort.cellClass(payload)
+  }
+  const prop = payload.column?.property
+  return prop && configuredSorts.value.some((item) => item.field === prop) ? 'col-sorted' : ''
 }
 
 /**
@@ -149,9 +169,20 @@ function applyConfiguredSort(pageConfig: ListPageConfig | null = config.value) {
  * Vue 编译成 `$event => (三元表达式)`,只把函数返回出去、不调用,表头点了等于没点。
  */
 function handleSortChange(payload: { prop?: string; order?: string | null }) {
-  if (paged.value) {
-    sort.onSortChange(payload)
+  if (!paged.value) {
+    return
   }
+  const nextField = payload.order ? (payload.prop ?? '') : ''
+  const nextOrder = payload.order ? (payload.order === 'descending' ? 'desc' : 'asc') : ''
+  // 应用基准排序时 el-table.sort() 会回抛一次同值事件,此时不能当成用户排序
+  const matchesBaseline =
+    nextField === sort.sortField.value && nextOrder === sort.sortOrder.value
+  if (!payload.order) {
+    userSorted.value = false
+  } else if (!matchesBaseline) {
+    userSorted.value = true
+  }
+  sort.onSortChange(payload)
 }
 
 // 竞态守卫:快速切换查询/翻页时丢弃过期响应
@@ -248,7 +279,18 @@ function buildQueryParams(): Record<string, unknown> {
   if (paged.value) {
     params.page = page.value
     params.pageSize = pageSize.value
-    Object.assign(params, sort.sortParams())
+    // 单列仍用 sortField/sortOrder(兼容存量接口);多列才发 sorts JSON。
+    // 用户点表头时是单列临时覆盖;未点表头时下发页面配置的基准排序。
+    const activeField = sort.sortField.value
+    if (userSorted.value && activeField) {
+      params.sortField = activeField
+      params.sortOrder = sort.sortOrder.value
+    } else if (configuredSorts.value.length === 1) {
+      params.sortField = configuredSorts.value[0].field
+      params.sortOrder = configuredSorts.value[0].order
+    } else if (configuredSorts.value.length > 1) {
+      params.sorts = JSON.stringify(configuredSorts.value)
+    }
   }
   // 宿主打开 queryConditions 后，本次取数的所有筛选项（含 eq）统一并入 conditions JSON：
   // 后端接入注解化查询后只认这一套协议，eq 再走平铺参数会静默失效。
@@ -658,7 +700,7 @@ defineExpose({
           v-loading="loading"
           :height="height"
           :default-sort="tableDefaultSort"
-          :cell-class-name="paged ? sort.cellClass : undefined"
+          :cell-class-name="paged ? handleCellClass : undefined"
           @sort-change="handleSortChange"
         >
           <template #empty>

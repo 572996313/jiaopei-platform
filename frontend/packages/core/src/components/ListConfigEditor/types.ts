@@ -108,12 +108,17 @@ export interface PageShellState {
    */
   paged: boolean
   /**
-   * 页面默认排序字段(列 prop),空=不配,由后端实体注解/框架默认序兜底。
-   * 只允许选 columns 里 sortable=true 的列,后端保存时交叉校验。
+   * 页面默认排序,可多列、按数组顺序生效(第一行是主排序)。空数组=不配,
+   * 由后端实体注解/框架默认序兜底。只允许选 columns 里 sortable=true 的列,
+   * 后端保存时交叉校验;最多 5 列。
    */
-  sortField: string
-  /** 页面默认排序方向;sortField 为空时不落盘 */
-  sortOrder: 'asc' | 'desc'
+  sorts: PageSortRow[]
+}
+
+/** 默认排序的一行:字段(列 prop)+ 方向 */
+export interface PageSortRow {
+  field: string
+  order: 'asc' | 'desc'
 }
 
 /** 弹窗壳配置(dialogJson) */
@@ -717,36 +722,45 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     description: '',
     emptyText: '暂无数据',
     paged: true,
-    sortField: '',
-    sortOrder: 'asc' as const,
+    sorts: [] as PageSortRow[],
   }
   if (!json || !json.trim()) {
-    return { ...fallback }
+    return { ...fallback, sorts: [] }
   }
   try {
     const parsed: unknown = JSON.parse(json)
     if (!isRecord(parsed)) {
-      return { ...fallback }
+      return { ...fallback, sorts: [] }
     }
     const rawSort = parsed.defaultSort
-    const sortField =
-      isRecord(rawSort) && typeof rawSort.field === 'string' ? rawSort.field.trim() : ''
-    // 方向大小写不敏感:手写 "DESC" 不能在编辑器里被静默改成 asc 再回存
-    const sortOrder =
-      isRecord(rawSort) &&
-      typeof rawSort.order === 'string' &&
-      rawSort.order.trim().toLowerCase() === 'desc'
-        ? 'desc'
-        : 'asc'
+    // 旧配置是单个对象,新配置是数组;两种都读进来,保存时统一写成数组
+    const rawItems = Array.isArray(rawSort) ? rawSort : rawSort ? [rawSort] : []
+    const sorts: PageSortRow[] = []
+    const seen = new Set<string>()
+    for (const rawItem of rawItems) {
+      if (!isRecord(rawItem) || typeof rawItem.field !== 'string') {
+        continue
+      }
+      const field = rawItem.field.trim()
+      if (!field || seen.has(field) || sorts.length >= 5) {
+        continue
+      }
+      seen.add(field)
+      // 方向大小写不敏感:手写 "DESC" 不能在编辑器里被静默改成 asc 再回存
+      const order =
+        typeof rawItem.order === 'string' && rawItem.order.trim().toLowerCase() === 'desc'
+          ? 'desc'
+          : 'asc'
+      sorts.push({ field, order })
+    }
     return {
       description: readString(parsed, 'description') ?? '',
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
       paged: readBool(parsed, 'paged') ?? true,
-      sortField,
-      sortOrder,
+      sorts,
     }
   } catch {
-    return { ...fallback }
+    return { ...fallback, sorts: [] }
   }
 }
 
@@ -762,12 +776,16 @@ export function pageShellToJson(state: PageShellState): string | null {
   if (state.paged === false) {
     item.paged = false
   }
-  // 默认排序:字段为空时不落键,旧配置形状保持不变;字段有值才写对象
-  if (state.sortField && state.sortField.trim()) {
-    item.defaultSort = {
-      field: state.sortField.trim(),
-      order: state.sortOrder === 'desc' ? 'desc' : 'asc',
-    }
+  // 默认排序:没有有效行时不落键;有行就写数组(单列也写数组,前端与后端都兼容旧的对象形状)
+  const sorts = (state.sorts ?? [])
+    .filter((row) => row.field && row.field.trim())
+    .slice(0, 5)
+    .map((row) => ({
+      field: row.field.trim(),
+      order: row.order === 'desc' ? 'desc' : 'asc',
+    }))
+  if (sorts.length) {
+    item.defaultSort = sorts
   }
   return Object.keys(item).length === 0 ? null : JSON.stringify(item)
 }
@@ -852,8 +870,7 @@ export function createBlankFormState(): ListConfigFormState {
       description: '',
       emptyText: '暂无数据',
       paged: true,
-      sortField: '',
-      sortOrder: 'asc',
+      sorts: [],
     },
     dialog: {
       width: '640px',

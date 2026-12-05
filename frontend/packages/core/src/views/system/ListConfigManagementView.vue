@@ -301,7 +301,8 @@
         <el-tabs v-model="activeEditTab" class="editor-tabs" @tab-change="onEditTabChange">
           <el-tab-pane label="表格列" name="columns">
             <div class="editor-block-desc tab-pane-desc">
-              列表显示哪几列。表格里一行代表一列,可增删、排序、复制。
+              列表显示哪几列。表格里一行代表一列,可增删、排序、复制;展开某行可开「可点表头排序」,
+              页面默认按哪列排去「页面与弹窗 → 页面显示 → 默认排序」配置。
             </div>
             <ColumnEditor
               v-model="formState.columns"
@@ -941,9 +942,10 @@ const guideSteps = [
     title: '怎么设置进页面先按哪列排?',
     lines: [
       '进「编辑」→「页面与弹窗」→「页面显示」→「默认排序 defaultSort」。',
-      '排序字段只能从「表格列」里已勾选 sortable 的列中选;方向选倒序 desc 或正序 asc。',
+      '点「添加排序列」可配多列,按行顺序生效:第一行是主排序,第二行起是次级排序(如「状态 asc → 创建时间 desc」);最多 5 列。',
+      '排序字段只能从「表格列」里已勾选 sortable 的列中选,同一列不能重复;方向选倒序 desc 或正序 asc。',
       '留空则由后端实体注解/框架默认序兜底(通常创建时间倒序)。',
-      '该字段还必须在后端接口的排序白名单内,否则列表取数会返回 400(报错会列出可选字段)。',
+      '这些字段还必须在后端接口的排序白名单内,否则列表取数会返回 400(报错会列出可选字段)。',
     ],
   },
   {
@@ -1124,8 +1126,9 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       {
         field: 'defaultSort',
-        meaning: '页面默认排序,前端进页面时显式下发,覆盖后端注解默认序',
-        values: '{"field":"createdAt","order":"desc"};field 须是 sortable 列且在后端白名单内',
+        meaning: '页面默认排序,可多列、按数组顺序生效;前端进页面时显式下发,覆盖后端注解默认序',
+        values:
+          '{"field":"createdAt","order":"desc"} 或数组 [{...},{...}](最多 5 列);field 须是 sortable 列且在后端白名单内',
       },
     ],
   },

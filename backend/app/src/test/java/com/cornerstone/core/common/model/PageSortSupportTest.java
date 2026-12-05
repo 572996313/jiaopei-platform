@@ -45,6 +45,12 @@ class PageSortSupportTest {
         return query;
     }
 
+    private PageQuery multiQuery(String sorts) {
+        PageQuery query = new PageQuery();
+        query.setSorts(sorts);
+        return query;
+    }
+
     private String orderBySql() {
         return wrapper.getExpression().getOrderBy().stream()
             .map(segment -> segment.getSqlSegment())
@@ -111,6 +117,107 @@ class PageSortSupportTest {
             .collect(Collectors.joining(","));
         assertTrue(sql.contains("last_login_at DESC"), sql);
         assertTrue(sql.contains("id ASC"), sql);
+    }
+
+    @Test
+    void 多列排序按数组顺序生成并压稳定列() {
+        assertTrue(PageSortSupport.apply(wrapper, multiQuery("""
+            [{"field":"displayName","order":"asc"},{"field":"lastLoginAt","order":"desc"}]
+            """), SORTABLE, UserAccountEntity::getId));
+
+        String sql = orderBySql();
+        assertTrue(sql.indexOf("display_name ASC") >= 0, sql);
+        assertTrue(sql.indexOf("display_name ASC") < sql.indexOf("last_login_at DESC"), sql);
+        assertTrue(sql.indexOf("last_login_at DESC") < sql.indexOf("id ASC"), sql);
+    }
+
+    @Test
+    void 多列排序优先于单列参数() {
+        PageQuery query = multiQuery("[{\"field\":\"displayName\",\"order\":\"asc\"}]");
+        query.setSortField("username");
+        query.setSortOrder("desc");
+
+        assertTrue(PageSortSupport.apply(wrapper, query, SORTABLE, UserAccountEntity::getId));
+
+        String sql = orderBySql();
+        assertTrue(sql.contains("display_name ASC"), sql);
+        assertFalse(sql.contains("username"), sql);
+    }
+
+    @Test
+    void 多列排序拒绝白名单外字段() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(wrapper,
+                multiQuery("[{\"field\":\"username\",\"order\":\"asc\"},{\"field\":\"passwordHash\",\"order\":\"asc\"}]"),
+                SORTABLE, UserAccountEntity::getId));
+
+        assertEquals("不支持的排序字段：passwordHash，可选值：displayName、lastLoginAt、username",
+            exception.getMessage());
+        assertTrue(wrapper.getExpression().getOrderBy().isEmpty());
+    }
+
+    @Test
+    void 多列排序拒绝重复字段() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(wrapper,
+                multiQuery("[{\"field\":\"username\",\"order\":\"asc\"},{\"field\":\"username\",\"order\":\"desc\"}]"),
+                SORTABLE, UserAccountEntity::getId));
+
+        assertEquals("排序字段重复：username", exception.getMessage());
+    }
+
+    @Test
+    void 多列排序拒绝非法方向() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(wrapper,
+                multiQuery("[{\"field\":\"username\",\"order\":\"ascending\"}]"),
+                SORTABLE, UserAccountEntity::getId));
+
+        assertEquals("排序方向只支持 asc 或 desc，当前值：ascending", exception.getMessage());
+    }
+
+    @Test
+    void 多列排序最多五列() {
+        String sorts = """
+            [
+              {"field":"username","order":"asc"},
+              {"field":"displayName","order":"asc"},
+              {"field":"lastLoginAt","order":"asc"},
+              {"field":"username","order":"desc"},
+              {"field":"displayName","order":"desc"},
+              {"field":"lastLoginAt","order":"desc"}
+            ]
+            """;
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(wrapper, multiQuery(sorts), SORTABLE, UserAccountEntity::getId));
+
+        assertEquals("排序最多 5 列，当前 6 列", exception.getMessage());
+    }
+
+    @Test
+    void 多列排序参数必须是JSON数组() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(wrapper, multiQuery("{\"field\":\"username\"}"),
+                SORTABLE, UserAccountEntity::getId));
+
+        assertEquals("排序参数必须是 JSON 数组", exception.getMessage());
+    }
+
+    @Test
+    void 字符串列版多列排序且稳定列不重复() {
+        QueryWrapper<UserAccountEntity> stringWrapper = new QueryWrapper<>();
+        Map<String, String> sortable = Map.of("username", "username", "lastLoginAt", "last_login_at", "id", "id");
+
+        assertTrue(PageSortSupport.apply(stringWrapper,
+            multiQuery("[{\"field\":\"lastLoginAt\",\"order\":\"desc\"},{\"field\":\"id\",\"order\":\"desc\"}]"),
+            sortable, "id"));
+        String sql = stringWrapper.getExpression().getOrderBy().stream()
+            .map(segment -> segment.getSqlSegment())
+            .collect(Collectors.joining(","));
+        assertTrue(sql.contains("last_login_at DESC"), sql);
+        assertTrue(sql.contains("id DESC"), sql);
+        // 稳定列已经在多列排序里，不再追加第二个 id ASC
+        assertEquals(2, stringWrapper.getExpression().getOrderBy().size(), sql);
     }
 
     @Test

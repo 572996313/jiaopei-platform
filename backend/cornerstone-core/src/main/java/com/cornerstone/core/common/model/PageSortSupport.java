@@ -5,22 +5,37 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 分页列表的服务端单列排序支持。
+ * 分页列表的服务端排序支持（单列 sortField/sortOrder，或多列 sorts JSON 数组）。
  *
  * <p>排序字段必须由各接口显式声明白名单（字段名 → 实体 getter），这里只按白名单取列，
- * 任何情况下都不把入参当列名拼进 SQL，因此不存在 order by 注入面。
+ * 任何情况下都不把入参当列名拼进 SQL，因此不存在 order by 注入面。</p>
+ *
+ * <p>单列仍用 `sortField/sortOrder`；多列用 `sorts`（JSON 数组字符串，最多 5 列），
+ * 两者同时出现时以 `sorts` 为准。多列按数组顺序生成 ORDER BY，最后压稳定列。</p>
  */
 public final class PageSortSupport {
 
     private static final String ASC = "asc";
 
     private static final String DESC = "desc";
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** 多列排序上限：超过这个数量的默认排序基本是配置错误，也避免 ORDER BY 过长 */
+    private static final int MAX_SORT_COLUMNS = 5;
 
     private PageSortSupport() {
     }
@@ -36,6 +51,23 @@ public final class PageSortSupport {
                                     PageQuery query,
                                     Map<String, SFunction<T, ?>> sortable,
                                     SFunction<T, ?> stableColumn) {
+        List<SortItem> sorts = parseSorts(query);
+        if (!sorts.isEmpty()) {
+            // 先全部解析完再落 ORDER BY：任何一列不合法都不留下半截排序
+            List<SortColumn<T>> columns = new ArrayList<>(sorts.size());
+            for (SortItem item : sorts) {
+                SFunction<T, ?> column = sortable.get(item.field());
+                if (column == null) {
+                    throw unsupportedField(item.field(), sortable.keySet());
+                }
+                columns.add(new SortColumn<>(column, item.ascending()));
+            }
+            for (SortColumn<T> column : columns) {
+                wrapper.orderBy(true, column.ascending(), column.column());
+            }
+            wrapper.orderBy(true, true, stableColumn);
+            return true;
+        }
         String field = trimToNull(query.getSortField());
         if (field == null) {
             return false;
@@ -57,6 +89,27 @@ public final class PageSortSupport {
                                     PageQuery query,
                                     Map<String, String> sortable,
                                     String stableColumn) {
+        List<SortItem> sorts = parseSorts(query);
+        if (!sorts.isEmpty()) {
+            List<ResolvedColumn> columns = new ArrayList<>(sorts.size());
+            Set<String> appliedColumns = new HashSet<>();
+            for (SortItem item : sorts) {
+                String column = sortable.get(item.field());
+                if (column == null) {
+                    throw unsupportedField(item.field(), sortable.keySet());
+                }
+                columns.add(new ResolvedColumn(column, item.ascending()));
+                appliedColumns.add(column);
+            }
+            for (ResolvedColumn column : columns) {
+                wrapper.orderBy(true, column.ascending(), column.column());
+            }
+            // 稳定列已经在多列排序里时不重复追加;否则补一个 ASC 兜底,保证翻页不重不漏
+            if (stableColumn != null && !appliedColumns.contains(stableColumn)) {
+                wrapper.orderBy(true, true, stableColumn);
+            }
+            return true;
+        }
         String field = trimToNull(query.getSortField());
         if (field == null) {
             return false;
@@ -71,6 +124,67 @@ public final class PageSortSupport {
             wrapper.orderBy(true, true, stableColumn);
         }
         return true;
+    }
+
+    /**
+     * 解析多列排序参数。字段是否存在、是否在白名单内由调用方按各自的列类型解析；
+     * 这里只做结构、数量、重复字段与方向的校验。
+     */
+    private static List<SortItem> parseSorts(PageQuery query) {
+        String json = trimToNull(query.getSorts());
+        if (json == null) {
+            return List.of();
+        }
+        JsonNode array;
+        try {
+            array = MAPPER.readTree(json);
+        } catch (Exception exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "排序参数不是合法的 JSON：" + exception.getMessage());
+        }
+        if (array == null || !array.isArray()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "排序参数必须是 JSON 数组");
+        }
+        if (array.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "排序参数不能为空数组");
+        }
+        if (array.size() > MAX_SORT_COLUMNS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "排序最多 " + MAX_SORT_COLUMNS + " 列，当前 " + array.size() + " 列");
+        }
+        List<SortItem> items = new ArrayList<>(array.size());
+        Set<String> fields = new LinkedHashSet<>();
+        for (JsonNode node : array) {
+            if (node == null || !node.isObject()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "排序参数的每一项必须是对象");
+            }
+            String field = text(node.get("field"));
+            if (field == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "排序项缺少 field");
+            }
+            if (!fields.add(field)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "排序字段重复：" + field);
+            }
+            items.add(new SortItem(field, isAscending(text(node.get("order")))));
+        }
+        return items;
+    }
+
+    private static String text(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String value = node.asText();
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private record SortItem(String field, boolean ascending) {
+    }
+
+    private record SortColumn<T>(SFunction<T, ?> column, boolean ascending) {
+    }
+
+    private record ResolvedColumn(String column, boolean ascending) {
     }
 
     private static BusinessException unsupportedField(String field, Collection<String> options) {

@@ -14,28 +14,31 @@
           >
         </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
-          <el-select
-            v-model="page.sortField"
-            clearable
-            filterable
-            placeholder="不配置=由后端默认序(一般创建时间倒序)"
-            style="width: 300px"
-          >
-            <el-option
-              v-for="column in sortableColumns"
-              :key="column.prop"
-              :label="`${column.label || column.prop}（${column.prop}）`"
-              :value="column.prop"
-            />
-          </el-select>
-          <el-select v-model="page.sortOrder" :disabled="!page.sortField" style="width: 130px">
-            <el-option value="desc" label="倒序 desc" />
-            <el-option value="asc" label="正序 asc" />
-          </el-select>
-          <span class="field-hint">
-            只列出「表格列」里已勾选 sortable 的列,该字段还必须在后端接口的排序白名单内,
-            否则列表取数会返回 400(报错会列出可选字段)。留空则由后端实体注解/框架默认序兜底。
-          </span>
+          <div class="sort-editor">
+            <div v-for="(row, index) in sorts" :key="index" class="sort-row">
+              <span class="sort-rank">{{ index + 1 }}</span>
+              <el-select v-model="row.field" filterable placeholder="选择排序列" style="width: 300px">
+                <el-option
+                  v-for="column in columnOptionsFor(index)"
+                  :key="column.prop"
+                  :label="`${column.label || column.prop}（${column.prop}）`"
+                  :value="column.prop"
+                />
+              </el-select>
+              <el-select v-model="row.order" style="width: 130px">
+                <el-option value="desc" label="倒序 desc" />
+                <el-option value="asc" label="正序 asc" />
+              </el-select>
+              <el-button text :disabled="index === 0" @click="moveSort(index, -1)">上移</el-button>
+              <el-button text @click="removeSort(index)">删除</el-button>
+            </div>
+            <el-button :disabled="!hasAvailableColumn" @click="addSort">添加排序列</el-button>
+            <span class="field-hint">
+              按行顺序生效:第一行是主排序,后面是次级排序(如「状态 asc → 创建时间 desc」);最多
+              5 列。只列出「表格列」里已勾选 sortable 且未被其他行占用的列,这些字段还必须在后端
+              接口的排序白名单内,否则取数返回 400(报错会列出可选字段)。留空则走后端实体注解/框架默认序。
+            </span>
+          </div>
         </el-form-item>
         <el-form-item label="标题下方说明 description" class="full-span">
           <el-input v-model="page.description" placeholder="只写「怎么生效」这类说明(选填)" />
@@ -87,7 +90,7 @@
 import { computed } from 'vue'
 import type { ColumnRow, DialogShellState, PageShellState } from './types'
 
-defineModel<PageShellState>('page', { required: true })
+const page = defineModel<PageShellState>('page', { required: true })
 defineModel<DialogShellState>('dialog', { required: true })
 
 const props = defineProps<{
@@ -98,6 +101,58 @@ const props = defineProps<{
 const sortableColumns = computed(() =>
   (props.columns ?? []).filter((column) => column.sortable === true && column.prop.trim())
 )
+
+/** 默认排序行(最多 5 列,按顺序生效) */
+const sorts = computed(() => page.value.sorts ?? [])
+
+/** 同一列不能重复选:当前行可选 = 可排序列 - 其它行已占用的列 */
+function columnOptionsFor(index: number) {
+  const used = new Set(
+    sorts.value
+      .filter((_, rowIndex) => rowIndex !== index)
+      .map((row) => row.field)
+      .filter(Boolean)
+  )
+  return sortableColumns.value.filter((column) => !used.has(column.prop))
+}
+
+const hasAvailableColumn = computed(() => {
+  if (sorts.value.length >= 5) {
+    return false
+  }
+  const used = new Set(sorts.value.map((row) => row.field))
+  return sortableColumns.value.some((column) => !used.has(column.prop))
+})
+
+function addSort() {
+  if (!page.value.sorts) {
+    page.value.sorts = []
+  }
+  const used = new Set(page.value.sorts.map((row) => row.field))
+  const next = sortableColumns.value.find((column) => !used.has(column.prop))
+  if (!next) {
+    return
+  }
+  page.value.sorts.push({ field: next.prop, order: 'desc' })
+}
+
+function removeSort(index: number) {
+  page.value.sorts?.splice(index, 1)
+}
+
+/** 上移/下移:行顺序就是 ORDER BY 顺序,第一行是主排序 */
+function moveSort(index: number, delta: number) {
+  const list = page.value.sorts
+  if (!list) {
+    return
+  }
+  const target = index + delta
+  if (target < 0 || target >= list.length) {
+    return
+  }
+  const [row] = list.splice(index, 1)
+  list.splice(target, 0, row)
+}
 </script>
 
 <style scoped src="./editor.css"></style>

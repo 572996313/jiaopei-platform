@@ -14,6 +14,7 @@ import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.ListConfigService;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,9 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /** 数据单元格对齐(表头不受影响,前端全站固定居中),缺省 left */
     private static final Set<String> COLUMN_ALIGNMENTS = Set.of("left", "center", "right");
+
+    /** 页面默认排序最多几列:与后端 PageSortSupport 的多列上限保持一致 */
+    private static final int MAX_PAGE_SORT_COLUMNS = 5;
 
     /**
      * 查询控件类型:输入框(默认)/下拉/字典下拉/日期/日期区间/日期时间区间。
@@ -484,10 +488,12 @@ public class ListConfigServiceImpl implements ListConfigService {
      * 校验页面壳配置 page_json：整体必须是合法的 JSON 对象。
      * 字段未配置/配置为空(null/空白)表示未配置壳,前端回退默认壳,不校验。
      *
-     * <p>其中 {@code defaultSort} 是页面默认排序，保存时就做结构校验并与列配置交叉校验：
-     * 只能选 {@code columns_json} 里 {@code sortable=true} 的列。这样配置不能凭空造出排序列，
-     * 前端表头的排序箭头也一定落在真实可点的列上；该列是否在接口排序白名单内仍由运行时
-     * {@code PageSortSupport} 校验（配错时取数返回中文 400，报错会列出可选字段）。</p>
+     * <p>其中 {@code defaultSort} 是页面默认排序，支持单个对象（旧）与数组（新，可多列）：
+     * 保存时就做结构校验并与列配置交叉校验，每一项都只能选 {@code columns_json} 里
+     * {@code sortable=true} 的列，且同一字段不能重复（重复会让后一行覆盖前一行）。
+     * 这样配置不能凭空造出排序列，前端表头的排序箭头也一定落在真实可点的列上；
+     * 该列是否在接口排序白名单内仍由运行时 {@code PageSortSupport} 校验
+     * （配错时取数返回中文 400，报错会列出可选字段）。</p>
      */
     private void validatePageShell(String pageJson, String columnsJson) {
         if (pageJson == null || pageJson.isBlank()) {
@@ -498,26 +504,33 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (rawSort == null) {
             return;
         }
-        if (!(rawSort instanceof Map<?, ?> sortMap)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "页面壳配置 pageJson 的 defaultSort 必须是 JSON 对象,如 {\"field\":\"createdAt\",\"order\":\"desc\"}");
-        }
-        Object rawField = sortMap.get("field");
-        if (!(rawField instanceof String field) || field.isBlank()) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "页面壳配置 pageJson 的 defaultSort.field 不能为空");
-        }
-        Object rawOrder = sortMap.get("order");
-        if (rawOrder != null) {
-            if (!(rawOrder instanceof String order) || order.isBlank()) {
+        List<Map<?, ?>> sortItems = new ArrayList<>();
+        if (rawSort instanceof Map<?, ?> single) {
+            sortItems.add(single);
+        } else if (rawSort instanceof List<?> list) {
+            if (list.isEmpty()) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "页面壳配置 pageJson 的 defaultSort.order 不能为空字符串");
+                    "页面壳配置 pageJson 的 defaultSort 不能是空数组,不配排序请删掉该键");
             }
-            if (!"asc".equalsIgnoreCase(order) && !"desc".equalsIgnoreCase(order)) {
+            if (list.size() > MAX_PAGE_SORT_COLUMNS) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "页面壳配置 pageJson 的 defaultSort.order 只支持 asc 或 desc,当前值：" + order);
+                    "页面壳配置 pageJson 的 defaultSort 最多 " + MAX_PAGE_SORT_COLUMNS
+                        + " 列,当前 " + list.size() + " 列");
             }
+            for (int i = 0; i < list.size(); i++) {
+                Object item = list.get(i);
+                if (!(item instanceof Map<?, ?> map)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "页面壳配置 pageJson 的 defaultSort[" + i + "] 必须是 JSON 对象");
+                }
+                sortItems.add(map);
+            }
+        } else {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 defaultSort 必须是 JSON 对象或数组,"
+                    + "如 {\"field\":\"createdAt\",\"order\":\"desc\"}");
         }
+
         List<String> sortableProps = parseArray(columnsJson, "列配置 columnsJson").stream()
             .filter(column -> Boolean.TRUE.equals(column.get("sortable")))
             .map(column -> column.get("prop"))
@@ -525,14 +538,39 @@ public class ListConfigServiceImpl implements ListConfigService {
             .map(String.class::cast)
             .filter(prop -> !prop.isBlank())
             .toList();
-        if (!sortableProps.contains(field.trim())) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "页面壳配置 pageJson 的 defaultSort.field 必须是列配置里 sortable=true 的列："
-                    + field.trim() + ",可选值："
-                    + (sortableProps.isEmpty()
-                        ? "无(请先在表格列里开启 sortable)"
-                        : String.join("、", sortableProps))
-                    + ";该字段还必须在后端接口的排序白名单内,否则列表取数仍会返回 400");
+        Set<String> fields = new HashSet<>();
+        for (int i = 0; i < sortItems.size(); i++) {
+            Map<?, ?> item = sortItems.get(i);
+            String where = sortItems.size() > 1
+                ? "页面壳配置 pageJson 的 defaultSort[" + i + "]"
+                : "页面壳配置 pageJson 的 defaultSort";
+            Object rawField = item.get("field");
+            if (!(rawField instanceof String field) || field.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, where + ".field 不能为空");
+            }
+            String trimmed = field.trim();
+            if (!fields.add(trimmed)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "页面壳配置 pageJson 的 defaultSort 排序字段重复：" + trimmed);
+            }
+            Object rawOrder = item.get("order");
+            if (rawOrder != null) {
+                if (!(rawOrder instanceof String order) || order.isBlank()) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST, where + ".order 不能为空字符串");
+                }
+                if (!"asc".equalsIgnoreCase(order) && !"desc".equalsIgnoreCase(order)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + ".order 只支持 asc 或 desc,当前值：" + order);
+                }
+            }
+            if (!sortableProps.contains(trimmed)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + ".field 必须是列配置里 sortable=true 的列：" + trimmed + ",可选值："
+                        + (sortableProps.isEmpty()
+                            ? "无(请先在表格列里开启 sortable)"
+                            : String.join("、", sortableProps))
+                        + ";该字段还必须在后端接口的排序白名单内,否则列表取数仍会返回 400");
+            }
         }
     }
 

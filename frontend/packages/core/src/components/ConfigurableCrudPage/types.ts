@@ -31,10 +31,11 @@ export interface PageShellConfig {
    */
   paged?: boolean
   /**
-   * 页面默认排序(读 page_json.defaultSort)。前端显式下发 sortField/sortOrder,
-   * 优先级高于后端实体注解的默认序;空表示由后端默认序兜底。
+   * 页面默认排序(读 page_json.defaultSort),可多列、按数组顺序生效。
+   * 前端显式下发(single 用 sortField/sortOrder,多列用 sorts),优先级高于后端实体注解的默认序;
+   * 空表示由后端默认序兜底。
    */
-  defaultSort?: ListDefaultSortConfig | null
+  defaultSort?: ListDefaultSortConfig[] | null
 }
 
 /** 弹窗壳配置(存 dialog_json):宽度 / 标题 / 按钮文案 / 提交后行为 */

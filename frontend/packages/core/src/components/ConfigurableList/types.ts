@@ -141,7 +141,7 @@ export interface QueryFieldConfig {
 /** 排序方向:与分页接口的 sortOrder 取值一致 */
 export type ListSortOrder = 'asc' | 'desc'
 
-/** 页面默认排序:存 page_json.defaultSort,前端显式下发,优先级高于后端注解默认序 */
+/** 页面默认排序的一项:存 page_json.defaultSort,前端显式下发,优先级高于后端注解默认序 */
 export interface ListDefaultSortConfig {
   /** 排序列的列 prop(必须是后端接口排序白名单内的字段) */
   field: string
@@ -161,8 +161,11 @@ export interface ListPageConfig {
    * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应。
    */
   paged: boolean
-  /** 页面默认排序(读 page_json.defaultSort);空表示交给后端注解/框架默认序 */
-  defaultSort?: ListDefaultSortConfig | null
+  /**
+   * 页面默认排序(读 page_json.defaultSort),按数组顺序生效,第一项是主排序。
+   * 空表示交给后端注解/框架默认序。
+   */
+  defaultSort?: ListDefaultSortConfig[] | null
   columns: ListColumnConfig[]
   queryFields?: QueryFieldConfig[]
   /** 按钮配置;未配置(空)时组件回退 #actions 插槽模式 */
@@ -189,15 +192,17 @@ export function parseListPaged(pageJson: string | null | undefined): boolean {
 }
 
 /**
- * 解析 page_json 的页面默认排序({@code {"defaultSort":{"field":"createdAt","order":"desc"}}})。
+ * 解析 page_json 的页面默认排序。两种形状都认,便于旧配置平滑升级:
+ *  - 单个对象 {@code {"defaultSort":{"field":"createdAt","order":"desc"}}}(旧)
+ *  - 数组 {@code {"defaultSort":[{"field":"status","order":"asc"},{"field":"createdAt","order":"desc"}]}(新)
  *
- * 结构非法/缺字段一律返回 null,由后端注解默认序兜底;order 缺省 asc,与
- * PageSortSupport「有 sortField、无 sortOrder 时按 asc」的语义一致。
+ * 结构非法的项直接丢弃,全无效返回 null,由后端注解默认序兜底;order 缺省 asc,
+ * 与 PageSortSupport「有 sortField、无 sortOrder 时按 asc」的语义一致。
  * 这里不校验字段是否真的可排序——最终由后端白名单决定,配错时取数返回中文 400。
  */
 export function parseDefaultSort(
   pageJson: string | null | undefined
-): ListDefaultSortConfig | null {
+): ListDefaultSortConfig[] | null {
   if (!pageJson || !pageJson.trim()) {
     return null
   }
@@ -207,19 +212,27 @@ export function parseDefaultSort(
       return null
     }
     const rawSort = (parsed as { defaultSort?: unknown }).defaultSort
-    if (!rawSort || typeof rawSort !== 'object' || Array.isArray(rawSort)) {
-      return null
+    const rawItems = Array.isArray(rawSort) ? rawSort : rawSort ? [rawSort] : []
+    const sorts: ListDefaultSortConfig[] = []
+    const seen = new Set<string>()
+    for (const rawItem of rawItems) {
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+        continue
+      }
+      const raw = rawItem as { field?: unknown; order?: unknown }
+      const field = typeof raw.field === 'string' ? raw.field.trim() : ''
+      if (!field || seen.has(field)) {
+        continue
+      }
+      seen.add(field)
+      // 方向大小写不敏感,与后端 PageSortSupport 一致;手写 "DESC" 不能静默变成 asc
+      sorts.push({
+        field,
+        order:
+          typeof raw.order === 'string' && raw.order.trim().toLowerCase() === 'desc' ? 'desc' : 'asc',
+      })
     }
-    const raw = rawSort as { field?: unknown; order?: unknown }
-    const field = typeof raw.field === 'string' ? raw.field.trim() : ''
-    if (!field) {
-      return null
-    }
-    // 方向大小写不敏感,与后端 PageSortSupport 一致;手写 "DESC" 不能静默变成 asc
-    return {
-      field,
-      order: typeof raw.order === 'string' && raw.order.trim().toLowerCase() === 'desc' ? 'desc' : 'asc',
-    }
+    return sorts.length ? sorts : null
   } catch {
     // page_json 非法:不配默认排序,配置管理页会提示修正
     return null
