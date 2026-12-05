@@ -98,7 +98,7 @@ export interface FormConfigState {
   fields: FormFieldRow[]
 }
 
-/** 页面壳配置(pageJson):说明、空态与分页模式——页头 h1 取菜单名,标题与计数已由界面承担,不再可配 */
+/** 页面壳配置(pageJson):说明、空态、分页模式与默认排序——页头 h1 取菜单名,标题与计数已由界面承担,不再可配 */
 export interface PageShellState {
   description: string
   emptyText: string
@@ -107,6 +107,13 @@ export interface PageShellState {
    * false = 全量模式:接口直接返回数组(如 /education/class-types),本地排序并隐藏分页器。
    */
   paged: boolean
+  /**
+   * 页面默认排序字段(列 prop),空=不配,由后端实体注解/框架默认序兜底。
+   * 只允许选 columns 里 sortable=true 的列,后端保存时交叉校验。
+   */
+  sortField: string
+  /** 页面默认排序方向;sortField 为空时不落盘 */
+  sortOrder: 'asc' | 'desc'
 }
 
 /** 弹窗壳配置(dialogJson) */
@@ -710,6 +717,8 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     description: '',
     emptyText: '暂无数据',
     paged: true,
+    sortField: '',
+    sortOrder: 'asc' as const,
   }
   if (!json || !json.trim()) {
     return { ...fallback }
@@ -719,10 +728,22 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     if (!isRecord(parsed)) {
       return { ...fallback }
     }
+    const rawSort = parsed.defaultSort
+    const sortField =
+      isRecord(rawSort) && typeof rawSort.field === 'string' ? rawSort.field.trim() : ''
+    // 方向大小写不敏感:手写 "DESC" 不能在编辑器里被静默改成 asc 再回存
+    const sortOrder =
+      isRecord(rawSort) &&
+      typeof rawSort.order === 'string' &&
+      rawSort.order.trim().toLowerCase() === 'desc'
+        ? 'desc'
+        : 'asc'
     return {
       description: readString(parsed, 'description') ?? '',
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
       paged: readBool(parsed, 'paged') ?? true,
+      sortField,
+      sortOrder,
     }
   } catch {
     return { ...fallback }
@@ -740,6 +761,13 @@ export function pageShellToJson(state: PageShellState): string | null {
   // 只有显式关闭分页才写键:缺省分页保持旧配置原样、不增生 JSON
   if (state.paged === false) {
     item.paged = false
+  }
+  // 默认排序:字段为空时不落键,旧配置形状保持不变;字段有值才写对象
+  if (state.sortField && state.sortField.trim()) {
+    item.defaultSort = {
+      field: state.sortField.trim(),
+      order: state.sortOrder === 'desc' ? 'desc' : 'asc',
+    }
   }
   return Object.keys(item).length === 0 ? null : JSON.stringify(item)
 }
@@ -824,6 +852,8 @@ export function createBlankFormState(): ListConfigFormState {
       description: '',
       emptyText: '暂无数据',
       paged: true,
+      sortField: '',
+      sortOrder: 'asc',
     },
     dialog: {
       width: '640px',

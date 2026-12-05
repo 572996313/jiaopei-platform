@@ -1,10 +1,12 @@
 package com.cornerstone.core.common.model;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.TreeSet;
 
@@ -40,13 +42,40 @@ public final class PageSortSupport {
         }
         SFunction<T, ?> column = sortable.get(field);
         if (column == null) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "不支持的排序字段：" + field + "，可选值：" + String.join("、", new TreeSet<>(sortable.keySet())));
+            throw unsupportedField(field, sortable.keySet());
         }
         boolean ascending = isAscending(query.getSortOrder());
         wrapper.orderBy(true, ascending, column);
         wrapper.orderBy(true, true, stableColumn);
         return true;
+    }
+
+    /**
+     * 字符串列名版：供注解驱动的 {@link QueryDefinition} 使用，列名来自实体注解而非入参。
+     */
+    public static <T> boolean apply(QueryWrapper<T> wrapper,
+                                    PageQuery query,
+                                    Map<String, String> sortable,
+                                    String stableColumn) {
+        String field = trimToNull(query.getSortField());
+        if (field == null) {
+            return false;
+        }
+        String column = sortable.get(field);
+        if (column == null) {
+            throw unsupportedField(field, sortable.keySet());
+        }
+        boolean ascending = isAscending(query.getSortOrder());
+        wrapper.orderBy(true, ascending, column);
+        if (stableColumn != null) {
+            wrapper.orderBy(true, true, stableColumn);
+        }
+        return true;
+    }
+
+    private static BusinessException unsupportedField(String field, Collection<String> options) {
+        return new BusinessException(ResultCode.BAD_REQUEST,
+            "不支持的排序字段：" + field + "，可选值：" + String.join("、", new TreeSet<>(options)));
     }
 
     private static boolean isAscending(String sortOrder) {

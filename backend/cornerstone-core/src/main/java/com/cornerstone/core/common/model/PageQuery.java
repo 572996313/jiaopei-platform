@@ -29,9 +29,10 @@ public class PageQuery {
     /**
      * 可配置查询条件,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
      * 每项形如 {"field":"channel","op":"in","values":["referral"]},op 取值
-     * eq/ne/gt/gte/lt/lte/contains/in;字段与操作符由各接口白名单决定,未声明条件规格的接口忽略本参数。
+     * eq/ne/gt/gte/lt/lte/contains/in;字段与操作符由各接口白名单决定
+     * (服务端 FieldSpec 或实体 {@code @QueryField} 注解),未声明条件规格的接口忽略本参数。
      */
-    @Schema(description = "可配置查询条件(JSON 数组字符串),仅声明了条件规格的接口支持")
+    @Schema(description = "可配置查询条件(JSON 数组字符串),仅声明了条件规格或实体注解的接口支持")
     private String conditions;
 
     public Integer getPage() {

@@ -4,7 +4,7 @@
     <div class="block-card">
       <div class="block-card-head">
         <span class="block-card-title">页面显示(页面壳)</span>
-        <span class="block-card-sub">说明、空态文案与分页模式(页面标题取菜单名,不在此配置)</span>
+        <span class="block-card-sub">说明、空态文案、分页模式与默认排序(页面标题取菜单名,不在此配置)</span>
       </div>
       <div class="form-grid">
         <el-form-item label="分页模式 paged" class="full-span toggle-item">
@@ -12,6 +12,30 @@
           <span class="field-hint"
             >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器</span
           >
+        </el-form-item>
+        <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
+          <el-select
+            v-model="page.sortField"
+            clearable
+            filterable
+            placeholder="不配置=由后端默认序(一般创建时间倒序)"
+            style="width: 300px"
+          >
+            <el-option
+              v-for="column in sortableColumns"
+              :key="column.prop"
+              :label="`${column.label || column.prop}（${column.prop}）`"
+              :value="column.prop"
+            />
+          </el-select>
+          <el-select v-model="page.sortOrder" :disabled="!page.sortField" style="width: 130px">
+            <el-option value="desc" label="倒序 desc" />
+            <el-option value="asc" label="正序 asc" />
+          </el-select>
+          <span class="field-hint">
+            只列出「表格列」里已勾选 sortable 的列,该字段还必须在后端接口的排序白名单内,
+            否则列表取数会返回 400(报错会列出可选字段)。留空则由后端实体注解/框架默认序兜底。
+          </span>
         </el-form-item>
         <el-form-item label="标题下方说明 description" class="full-span">
           <el-input v-model="page.description" placeholder="只写「怎么生效」这类说明(选填)" />
@@ -60,10 +84,20 @@
 </template>
 
 <script setup lang="ts">
-import type { DialogShellState, PageShellState } from './types'
+import { computed } from 'vue'
+import type { ColumnRow, DialogShellState, PageShellState } from './types'
 
 defineModel<PageShellState>('page', { required: true })
 defineModel<DialogShellState>('dialog', { required: true })
+
+const props = defineProps<{
+  /** 当前正在编辑的表格列:默认排序只能从已开 sortable 的列里选 */
+  columns?: ColumnRow[]
+}>()
+
+const sortableColumns = computed(() =>
+  (props.columns ?? []).filter((column) => column.sortable === true && column.prop.trim())
+)
 </script>
 
 <style scoped src="./editor.css"></style>

@@ -27,6 +27,8 @@
 |---|---|---|---|---|
 | description | string | 否 | 空 | 表格上方一行说明,只写「怎么生效」这一类 |
 | emptyText | string | 否 | 暂无数据 | 表格空态文案 |
+| paged | boolean | 否 | true | 是否分页取数;`false`=全量数组接口,前端本地排序并隐藏分页器 |
+| defaultSort | object | 否 | 无 | 页面默认排序 `{"field":"createdAt","order":"desc"}`。`field` 必须同时是 `columns_json` 里 `sortable=true` 的列(保存时交叉校验)和后端接口排序白名单内的字段;`order` 取 `asc`/`desc`,缺省 `asc`。前端进页面时显式下发 `sortField/sortOrder`,优先级高于后端实体 `@QueryField(defaultSort=...)` 与框架默认序 |
 
 页面主标题不在此配置:页头 `h1` 取的就是菜单节点名(`sys_menu.menuName`),卡片再写一遍属于重复展示。
 条数同样不配:分页表由分页器总数承担,不分页的表都是刻意选定的小体量表(见 AGENTS.md 分页边界)。
@@ -38,7 +40,8 @@
 ```json
 {
   "description": "维护全局键值参数(token 有效期、密码强度策略等)",
-  "emptyText": "暂无数据"
+  "emptyText": "暂无数据",
+  "defaultSort": { "field": "createdAt", "order": "desc" }
 }
 ```
 

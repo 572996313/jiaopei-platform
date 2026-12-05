@@ -333,9 +333,13 @@
 
           <el-tab-pane label="页面与弹窗" name="shell">
             <div class="editor-block-desc tab-pane-desc">
-              页面标题、计数、弹窗按钮文案等,留空走默认。
+              说明、空态、分页模式、默认排序与弹窗按钮文案,留空走默认。
             </div>
-            <ShellEditor v-model:page="formState.page" v-model:dialog="formState.dialog" />
+            <ShellEditor
+              v-model:page="formState.page"
+              v-model:dialog="formState.dialog"
+              :columns="formState.columns"
+            />
           </el-tab-pane>
 
           <el-tab-pane label="JSON 编辑" name="json">
@@ -934,6 +938,15 @@ const guideSteps = [
     ],
   },
   {
+    title: '怎么设置进页面先按哪列排?',
+    lines: [
+      '进「编辑」→「页面与弹窗」→「页面显示」→「默认排序 defaultSort」。',
+      '排序字段只能从「表格列」里已勾选 sortable 的列中选;方向选倒序 desc 或正序 asc。',
+      '留空则由后端实体注解/框架默认序兜底(通常创建时间倒序)。',
+      '该字段还必须在后端接口的排序白名单内,否则列表取数会返回 400(报错会列出可选字段)。',
+    ],
+  },
+  {
     title: '怎么给「新增/编辑」弹窗加一个输入框?',
     lines: [
       '进「编辑」→「弹窗表单」区块 → 如果还没有点「添加字段」。',
@@ -1108,6 +1121,11 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         field: 'paged',
         meaning: '是否分页取数;填 false 走全量数组接口(本地排序、不显示分页器)',
         values: 'true / false(缺省 true)',
+      },
+      {
+        field: 'defaultSort',
+        meaning: '页面默认排序,前端进页面时显式下发,覆盖后端注解默认序',
+        values: '{"field":"createdAt","order":"desc"};field 须是 sortable 列且在后端白名单内',
       },
     ],
   },

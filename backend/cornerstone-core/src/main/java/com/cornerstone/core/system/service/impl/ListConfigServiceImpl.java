@@ -120,7 +120,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         validatePayload(request.columnsJson(), request.queryJson());
         validateActions(request.actionsJson());
         validateForm(request.formJson());
-        validatePageShell(request.pageJson());
+        validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
         assertUniqueResourceCode(request.resourceCode());
         String menuCode = normalizeMenuCode(request.menuCode());
@@ -157,7 +157,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         validatePayload(request.columnsJson(), request.queryJson());
         validateActions(request.actionsJson());
         validateForm(request.formJson());
-        validatePageShell(request.pageJson());
+        validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
         String menuCode = normalizeMenuCode(request.menuCode());
         // 菜单没变就不复查存在性:菜单被删后,其余字段仍应能保存(界面会提示该菜单已不存在)
@@ -324,10 +324,8 @@ public class ListConfigServiceImpl implements ListConfigService {
         if ("dict-select".equals(type)) {
             requireText(field, "dictType", where);
         }
-        if ("daterange".equals(type) || "datetimerange".equals(type)) {
-            // 区间条件发两个具名参数：开始=field，结束=fieldEnd；缺了结束参数就只剩单边筛选
-            requireText(field, "fieldEnd", where);
-        }
+        // 区间控件：conditions 模式只用 field（拆 gte/lte 两条），
+        // fieldEnd 仅旧平铺模式需要，因此不再强制；旧配置保留 fieldEnd 仍然生效。
         validateQueryOperator(field, type, where);
     }
 
@@ -483,15 +481,59 @@ public class ListConfigServiceImpl implements ListConfigService {
     }
 
     /**
-     * 校验页面壳配置 page_json:整体必须是合法的 JSON 对象。
+     * 校验页面壳配置 page_json：整体必须是合法的 JSON 对象。
      * 字段未配置/配置为空(null/空白)表示未配置壳,前端回退默认壳,不校验。
-     * 字段级取值不强校验(避免与前端解析器的容错语义冲突),仅要求结构合法。
+     *
+     * <p>其中 {@code defaultSort} 是页面默认排序，保存时就做结构校验并与列配置交叉校验：
+     * 只能选 {@code columns_json} 里 {@code sortable=true} 的列。这样配置不能凭空造出排序列，
+     * 前端表头的排序箭头也一定落在真实可点的列上；该列是否在接口排序白名单内仍由运行时
+     * {@code PageSortSupport} 校验（配错时取数返回中文 400，报错会列出可选字段）。</p>
      */
-    private void validatePageShell(String pageJson) {
+    private void validatePageShell(String pageJson, String columnsJson) {
         if (pageJson == null || pageJson.isBlank()) {
             return;
         }
-        parseObject(pageJson, "页面壳配置 pageJson");
+        Map<String, Object> page = parseObject(pageJson, "页面壳配置 pageJson");
+        Object rawSort = page.get("defaultSort");
+        if (rawSort == null) {
+            return;
+        }
+        if (!(rawSort instanceof Map<?, ?> sortMap)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 defaultSort 必须是 JSON 对象,如 {\"field\":\"createdAt\",\"order\":\"desc\"}");
+        }
+        Object rawField = sortMap.get("field");
+        if (!(rawField instanceof String field) || field.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 defaultSort.field 不能为空");
+        }
+        Object rawOrder = sortMap.get("order");
+        if (rawOrder != null) {
+            if (!(rawOrder instanceof String order) || order.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "页面壳配置 pageJson 的 defaultSort.order 不能为空字符串");
+            }
+            if (!"asc".equalsIgnoreCase(order) && !"desc".equalsIgnoreCase(order)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "页面壳配置 pageJson 的 defaultSort.order 只支持 asc 或 desc,当前值：" + order);
+            }
+        }
+        List<String> sortableProps = parseArray(columnsJson, "列配置 columnsJson").stream()
+            .filter(column -> Boolean.TRUE.equals(column.get("sortable")))
+            .map(column -> column.get("prop"))
+            .filter(String.class::isInstance)
+            .map(String.class::cast)
+            .filter(prop -> !prop.isBlank())
+            .toList();
+        if (!sortableProps.contains(field.trim())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 defaultSort.field 必须是列配置里 sortable=true 的列："
+                    + field.trim() + ",可选值："
+                    + (sortableProps.isEmpty()
+                        ? "无(请先在表格列里开启 sortable)"
+                        : String.join("、", sortableProps))
+                    + ";该字段还必须在后端接口的排序白名单内,否则列表取数仍会返回 400");
+        }
     }
 
     /**

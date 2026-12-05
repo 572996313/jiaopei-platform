@@ -29,7 +29,7 @@ import type {
   QueryFieldConfig,
   QueryOption,
 } from './types'
-import { parseListPaged } from './types'
+import { parseDefaultSort, parseListPaged } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -51,8 +51,9 @@ const props = withDefaults(
     /** 面板级说明(如 page_json.description):收进「帮助」弹窗,不再常驻按钮行 */
     note?: string
     /**
-     * 是否把非 eq 的查询字段并入 conditions JSON。默认关闭:
-     * 只有后端接口接入了 QueryConditionSupport 才能打开,否则条件会被静默忽略(配了不生效)。
+     * 是否把本次取数的所有筛选项（含 eq）并入 conditions JSON；区间控件拆成 gte/lte 两条。
+     * 默认关闭：只有后端接口接入了 QueryConditionSupport 或实体 @QueryField 注解才能打开，
+     * 否则条件会被静默忽略（配了不生效）。关闭时保持原有平铺参数行为。
      */
     queryConditions?: boolean
     /**
@@ -99,7 +100,10 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const queryModel = reactive<Record<string, string | string[] | null>>({})
-const tableRef = ref<{ clearSort: () => void } | null>(null)
+const tableRef = ref<{
+  clearSort: () => void
+  sort?: (prop: string, order: 'ascending' | 'descending') => void
+} | null>(null)
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
 const sort = useTableSort({
   onSorted: () => {
@@ -108,6 +112,36 @@ const sort = useTableSort({
   },
   clearTableSort: () => tableRef.value?.clearSort(),
 })
+
+/** 页面配置的默认排序对应的表头箭头;表格在 config 到位后才挂载,挂载即带箭头 */
+const tableDefaultSort = computed(() => {
+  const field = sort.sortField.value
+  if (!field) {
+    return undefined
+  }
+  return {
+    prop: field,
+    order: sort.sortOrder.value === 'desc' ? 'descending' : 'ascending',
+  }
+})
+
+/**
+ * 应用 page_json.defaultSort:有配置就作为进页面/重置筛选后的基准排序显式下发,
+ * 覆盖后端注解/框架默认序;没配置则清空,交给后端默认序。
+ */
+function applyConfiguredSort(pageConfig: ListPageConfig | null = config.value) {
+  const configured = pageConfig?.defaultSort
+  if (configured) {
+    sort.setSort(configured.field, configured.order)
+    // 重置筛选等场景表格已挂载:同步表头箭头;同值的 sort-change 会被 onSortChange 吃掉
+    tableRef.value?.sort?.(
+      configured.field,
+      configured.order === 'desc' ? 'descending' : 'ascending'
+    )
+    return
+  }
+  sort.resetSort()
+}
 
 /**
  * 表头排序事件:全量模式是 el-table 本地排序,不接服务端排序;分页模式才转发给 useTableSort。
@@ -143,6 +177,9 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
     endpoint: summary.endpoint,
     pageSize: summary.pageSize,
     paged: parseListPaged(summary.pageJson),
+    // 页面默认排序只认 page_json.defaultSort;配了就在进页面时显式下发,
+    // 优先级高于后端实体注解的默认序(前端维护的以前端为主)。
+    defaultSort: parseDefaultSort(summary.pageJson),
     columns: columns as ListColumnConfig[],
     queryFields: Array.isArray(queryFields) ? (queryFields as QueryFieldConfig[]) : [],
     // undefined = 未配置按钮,回退 #actions 插槽;空数组 = 明确无按钮
@@ -185,7 +222,7 @@ async function loadConfig() {
     config.value = parsed
     pageSize.value = parsed.pageSize && parsed.pageSize > 0 ? parsed.pageSize : 20
     page.value = 1
-    sort.resetSort()
+    applyConfiguredSort(parsed)
     initQueryModel(parsed)
     const dictTypes = collectDictTypes(parsed)
     if (dictTypes.length) {
@@ -213,7 +250,10 @@ function buildQueryParams(): Record<string, unknown> {
     params.pageSize = pageSize.value
     Object.assign(params, sort.sortParams())
   }
-  // 非 eq 字段只能走 conditions；宿主未打开开关时忽略其 operator，按 eq 平铺（向后兼容）
+  // 宿主打开 queryConditions 后，本次取数的所有筛选项（含 eq）统一并入 conditions JSON：
+  // 后端接入注解化查询后只认这一套协议，eq 再走平铺参数会静默失效。
+  // 未打开的页面保持原有平铺参数行为，向后兼容。
+  const useConditions = props.queryConditions
   const conditionEntries: Parameters<typeof buildConditions>[0] = []
   const fields = config.value?.queryFields ?? []
   for (const [key, value] of Object.entries(queryModel)) {
@@ -222,23 +262,27 @@ function buildQueryParams(): Record<string, unknown> {
       // 查询字段撞上固定参数名:丢弃,不放宽也不覆盖范围
       continue
     }
-    const operator = props.queryConditions ? field?.operator : undefined
-    // 区间条件永远走两个平铺参数（后端按已有的开始/结束具名参数接收），不并入 conditions
+    // 区间条件：conditions 模式下拆成同一字段的 gte/lte 两条；旧模式下仍用 field/fieldEnd 平铺
     if (isRangeField(field)) {
       if (field && Array.isArray(value) && value[0] && value[1]) {
-        params[field.field] = value[0]
-        if (field.fieldEnd) {
-          params[field.fieldEnd] = value[1]
+        if (useConditions) {
+          conditionEntries.push({ field: field.field, op: 'gte', value: String(value[0]) })
+          conditionEntries.push({ field: field.field, op: 'lte', value: String(value[1]) })
+        } else {
+          params[field.field] = value[0]
+          if (field.fieldEnd) {
+            params[field.fieldEnd] = value[1]
+          }
         }
       }
       continue
     }
     // 发给后端的列名始终是 field,modelKey 只用于前端取值
     const backendField = field?.field ?? key
-    if (operator && operator !== 'eq') {
+    if (useConditions) {
       conditionEntries.push({
         field: backendField,
-        op: operator,
+        op: field?.operator ?? 'eq',
         value: Array.isArray(value) ? undefined : value,
         values: Array.isArray(value) ? value : undefined,
       })
@@ -304,7 +348,8 @@ function resetQuery() {
     return
   }
   initQueryModel(config.value)
-  sort.resetSort()
+  // 重置回到页面的基准排序(配置里有 defaultSort 就用它,否则清空走后端默认序)
+  applyConfiguredSort(config.value)
   page.value = 1
   void fetchPage()
 }
@@ -612,6 +657,7 @@ defineExpose({
           highlight-current-row
           v-loading="loading"
           :height="height"
+          :default-sort="tableDefaultSort"
           :cell-class-name="paged ? sort.cellClass : undefined"
           @sort-change="handleSortChange"
         >

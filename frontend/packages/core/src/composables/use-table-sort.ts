@@ -57,6 +57,16 @@ export function useTableSort(options: {
   }
 
   /**
+   * 设置排序状态(用于列表配置的页面默认排序、重置筛选后恢复默认序)。
+   * 只改状态、不发请求;表头箭头由视图调用 el-table.sort() 同步,
+   * 由此触发的 sort-change 因字段/方向与当前状态相同会被 onSortChange 直接吃掉。
+   */
+  function setSort(field: string, order: string) {
+    sortField.value = field
+    sortOrder.value = order === 'desc' ? 'desc' : 'asc'
+  }
+
+  /**
    * 排序列整列淡底。表头居中和数字右对齐本来就让标题与内容错开,角标箭头离文字又有距离,
    * 只靠那 10px 的箭头说不出「这一列在排」,所以整列给一层淡底把三者串起来。
    * 优先级由 styles/index.css 的顺序保证:悬停 > 选中行 > 排序列淡底。
@@ -71,6 +81,7 @@ export function useTableSort(options: {
     sortParams,
     onSortChange,
     resetSort,
+    setSort,
     cellClass,
   }
 }

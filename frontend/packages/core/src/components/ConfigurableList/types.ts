@@ -45,7 +45,7 @@ export type ListQueryFieldType =
   | 'select'
   | 'dict-select'
   | 'date'
-  /** 日期区间：模型是两个日期字符串，分别作为 field 与 fieldEnd 两个平铺参数发出 */
+  /** 日期区间：模型是两个日期字符串；conditions 模式下拆成 gte/lte 两条，否则用 field/fieldEnd 平铺发出 */
   | 'daterange'
   /** 日期时间区间：同 daterange，传值格式由 valueFormat 决定（如 ISO 的 yyyy-MM-ddTHH:mm:ss） */
   | 'datetimerange'
@@ -113,8 +113,8 @@ export interface QueryFieldConfig {
   /** 控件类型,缺省 input */
   type?: ListQueryFieldType
   /**
-   * 区间结束参数名,仅 daterange / datetimerange 使用。
-   * 开始值仍用 field 发出，结束值用 fieldEnd 发出（两者都是接口已有的具名参数）。
+   * 区间结束参数名,仅 daterange / datetimerange 使用，且仅平铺模式生效。
+   * conditions 模式下开始/结束都落在 field 上（gte + lte），不使用 fieldEnd。
    */
   fieldEnd?: string
   /**
@@ -138,6 +138,17 @@ export interface QueryFieldConfig {
   optionsLoader?: string
 }
 
+/** 排序方向:与分页接口的 sortOrder 取值一致 */
+export type ListSortOrder = 'asc' | 'desc'
+
+/** 页面默认排序:存 page_json.defaultSort,前端显式下发,优先级高于后端注解默认序 */
+export interface ListDefaultSortConfig {
+  /** 排序列的列 prop(必须是后端接口排序白名单内的字段) */
+  field: string
+  /** 排序方向,缺省 asc(与 PageSortSupport 缺省一致) */
+  order: ListSortOrder
+}
+
 export interface ListPageConfig {
   resourceCode: string
   resourceName?: string
@@ -150,6 +161,8 @@ export interface ListPageConfig {
    * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应。
    */
   paged: boolean
+  /** 页面默认排序(读 page_json.defaultSort);空表示交给后端注解/框架默认序 */
+  defaultSort?: ListDefaultSortConfig | null
   columns: ListColumnConfig[]
   queryFields?: QueryFieldConfig[]
   /** 按钮配置;未配置(空)时组件回退 #actions 插槽模式 */
@@ -173,6 +186,44 @@ export function parseListPaged(pageJson: string | null | undefined): boolean {
     // page_json 非法:按分页处理,配置管理页会提示修正
   }
   return true
+}
+
+/**
+ * 解析 page_json 的页面默认排序({@code {"defaultSort":{"field":"createdAt","order":"desc"}}})。
+ *
+ * 结构非法/缺字段一律返回 null,由后端注解默认序兜底;order 缺省 asc,与
+ * PageSortSupport「有 sortField、无 sortOrder 时按 asc」的语义一致。
+ * 这里不校验字段是否真的可排序——最终由后端白名单决定,配错时取数返回中文 400。
+ */
+export function parseDefaultSort(
+  pageJson: string | null | undefined
+): ListDefaultSortConfig | null {
+  if (!pageJson || !pageJson.trim()) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(pageJson)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const rawSort = (parsed as { defaultSort?: unknown }).defaultSort
+    if (!rawSort || typeof rawSort !== 'object' || Array.isArray(rawSort)) {
+      return null
+    }
+    const raw = rawSort as { field?: unknown; order?: unknown }
+    const field = typeof raw.field === 'string' ? raw.field.trim() : ''
+    if (!field) {
+      return null
+    }
+    // 方向大小写不敏感,与后端 PageSortSupport 一致;手写 "DESC" 不能静默变成 asc
+    return {
+      field,
+      order: typeof raw.order === 'string' && raw.order.trim().toLowerCase() === 'desc' ? 'desc' : 'asc',
+    }
+  } catch {
+    // page_json 非法:不配默认排序,配置管理页会提示修正
+    return null
+  }
 }
 
 /** 弹窗表单控件类型(与后端 ListConfigServiceImpl.FORM_FIELD_TYPES 对齐) */

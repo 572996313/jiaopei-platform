@@ -131,9 +131,9 @@
         field 必须是后端分页接口支持的查询参数,否则填了不生效。
         操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)只在后端接口
         接入了可配置条件后才会生效,配置前请先确认接口支持。
-        日期区间用 daterange/datetimerange,在展开行里配 fieldEnd(结束参数名)即可,前后两个值
-        分别作为接口已有的开始/结束具名参数发出;只有确实要对同一字段下两条独立条件时,
-        才用不同的模型键 modelKey,否则两条控件会互相覆盖。
+        日期区间用 daterange/datetimerange：打开 queryConditions 的页面把区间拆成同一 field 的
+        gte/lte 两条条件，不需要 fieldEnd；未打开的页面仍用 field/fieldEnd 两个平铺参数。
+        只有确实要对同一字段下两条独立条件时,才用不同的模型键 modelKey,否则两条控件会互相覆盖。
         业务数据源先在「数据源配置」里配好编码,再在下拉里直接输入该编码。
         <a
           href="https://element-plus.org/zh-CN/component/select.html"

@@ -65,12 +65,14 @@
         v-model="page"
         type="textarea"
         :rows="8"
-        placeholder='{"description":"维护全局键值参数","emptyText":"暂无数据"}'
+        placeholder='{"description":"维护全局键值参数","emptyText":"暂无数据","defaultSort":{"field":"createdAt","order":"desc"}}'
       />
       <div class="education-context-text">
-        可选,描述该资源页面的说明与空态文案,保存后立即生效;空表示未配置,页面走默认。
+        可选,描述该资源页面的说明、空态、分页模式与默认排序,保存后立即生效;空表示未配置,页面走默认。
         均为可选字段:description(标题下方说明,只写「怎么生效」这一类)、
-        emptyText(表格空态文案)。页面标题取菜单名、条数由分页器承担,都不在此配置。
+        emptyText(表格空态文案)、paged(布尔,false=全量数组接口)、
+        defaultSort({field,order},field 必须是 columns 里 sortable=true 的列且在后端排序白名单内,
+        否则取数返回 400)。页面标题取菜单名、条数由分页器承担,都不在此配置。
       </div>
     </el-form-item>
     <el-form-item label="弹窗壳配置 dialogJson">

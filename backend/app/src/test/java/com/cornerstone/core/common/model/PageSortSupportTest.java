@@ -2,6 +2,7 @@ package com.cornerstone.core.common.model;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
@@ -97,5 +98,29 @@ class PageSortSupportTest {
             () -> PageSortSupport.apply(wrapper, query("username", "ascending"), SORTABLE, UserAccountEntity::getId));
 
         assertEquals("排序方向只支持 asc 或 desc，当前值：ascending", exception.getMessage());
+    }
+
+    @Test
+    void 字符串列版按白名单排序并压稳定列() {
+        QueryWrapper<UserAccountEntity> stringWrapper = new QueryWrapper<>();
+        Map<String, String> sortable = Map.of("username", "username", "lastLoginAt", "last_login_at");
+
+        assertTrue(PageSortSupport.apply(stringWrapper, query("lastLoginAt", "desc"), sortable, "id"));
+        String sql = stringWrapper.getExpression().getOrderBy().stream()
+            .map(segment -> segment.getSqlSegment())
+            .collect(Collectors.joining(","));
+        assertTrue(sql.contains("last_login_at DESC"), sql);
+        assertTrue(sql.contains("id ASC"), sql);
+    }
+
+    @Test
+    void 字符串列版白名单外字段报错文案与Lambda版一致() {
+        QueryWrapper<UserAccountEntity> stringWrapper = new QueryWrapper<>();
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.apply(stringWrapper, query("passwordHash", "asc"),
+                Map.of("username", "username"), "id"));
+
+        assertEquals("不支持的排序字段：passwordHash，可选值：username", exception.getMessage());
+        assertTrue(stringWrapper.getExpression().getOrderBy().isEmpty());
     }
 }

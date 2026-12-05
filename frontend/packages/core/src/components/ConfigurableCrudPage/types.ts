@@ -14,9 +14,10 @@ import type {
   FormPageConfig,
   ListActionConfig,
   ListColumnConfig,
+  ListDefaultSortConfig,
   QueryFieldConfig,
 } from '../ConfigurableList/types'
-import { parseListPaged } from '../ConfigurableList/types'
+import { parseDefaultSort, parseListPaged } from '../ConfigurableList/types'
 
 /** 页面壳配置(存 page_json):空态等描述性文案(页头 h1 已取菜单名,卡片不再渲染标题/计数) */
 export interface PageShellConfig {
@@ -29,6 +30,11 @@ export interface PageShellConfig {
    * false = 全量模式:接口直接返回数组,前端本地排序、隐藏分页器(班型/教室这类小档案)。
    */
   paged?: boolean
+  /**
+   * 页面默认排序(读 page_json.defaultSort)。前端显式下发 sortField/sortOrder,
+   * 优先级高于后端实体注解的默认序;空表示由后端默认序兜底。
+   */
+  defaultSort?: ListDefaultSortConfig | null
 }
 
 /** 弹窗壳配置(存 dialog_json):宽度 / 标题 / 按钮文案 / 提交后行为 */
@@ -115,8 +121,9 @@ export interface CrudPageOptions {
   resourceName?: string
   /**
    * 是否启用可配置查询条件(query_json 的 operator)。默认关闭:
-   * 只有该资源的后端分页接口接入了 QueryConditionSupport 才可打开,
-   * 否则非 eq 条件会被后端忽略,表现为「配了不生效」。
+   * 打开后本次取数的所有筛选项(含 eq)统一走 conditions 协议,区间控件拆成 gte/lte 两条;
+   * 只有该资源的后端分页接口接入了 QueryConditionSupport 或实体 @QueryField 注解才可打开,
+   * 否则条件会被后端忽略,表现为「配了不生效」。
    */
   queryConditions?: boolean
   /**
@@ -176,6 +183,7 @@ export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
   description: '',
   emptyText: '暂无数据',
   paged: true,
+  defaultSort: null,
 }
 
 export const DEFAULT_DIALOG: Required<DialogShellConfig> = {
@@ -221,6 +229,7 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
     description: page.description || '',
     emptyText: page.emptyText || DEFAULT_PAGE_SHELL.emptyText,
     paged: parseListPaged(raw),
+    defaultSort: parseDefaultSort(raw),
   }
 }
 

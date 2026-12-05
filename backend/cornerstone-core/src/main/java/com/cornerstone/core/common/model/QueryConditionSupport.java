@@ -1,12 +1,16 @@
 package com.cornerstone.core.common.model;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +49,10 @@ public final class QueryConditionSupport {
     private static final Set<String> ALL_OPERATORS =
         Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in");
 
+    /** 前端时间控件传的是 yyyy-MM-dd HH:mm:ss（带空格），ISO 的 T 分隔也接受 */
+    private static final DateTimeFormatter DATE_TIME_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     private QueryConditionSupport() {
     }
 
@@ -52,33 +60,49 @@ public final class QueryConditionSupport {
     public enum ValueType {
         STRING,
         LONG,
-        LOCAL_DATE
+        LOCAL_DATE,
+        LOCAL_DATE_TIME,
+        BOOLEAN,
+        BIG_DECIMAL,
+        /**
+         * 仅用于 {@code @QueryField} 的缺省值：由实体字段的 Java 类型推断，
+         * 执行器本身不接受该值（推断发生在 {@link QueryDefinition} 构建阶段）。
+         */
+        AUTO
     }
 
     /**
      * 单个可查字段的规格。
      *
-     * @param column    同表列；联表/子查询条件传 null，由 custom 实现
-     * @param operators 该字段允许的操作符
-     * @param valueType 值类型
-     * @param custom    自定义条件（联表、子查询），非 null 时忽略 column 与内置操作符实现
+     * @param column     同表列（LambdaQueryWrapper 用）；字符串列查询传 null
+     * @param columnName 同表列名（QueryWrapper 用）；Lambda 查询传 null
+     * @param operators  该字段允许的操作符
+     * @param valueType  值类型
+     * @param custom     自定义条件（联表、子查询），仅 Lambda 查询支持；非 null 时忽略 column 与内置操作符实现
      */
     public record FieldSpec<T>(SFunction<T, ?> column,
+                               String columnName,
                                Set<String> operators,
                                ValueType valueType,
                                BiConsumer<LambdaQueryWrapper<T>, Condition> custom) {
 
-        /** 同表列字段 */
+        /** 同表列字段（Lambda 版） */
         public static <T> FieldSpec<T> column(SFunction<T, ?> column, ValueType valueType,
                                               String... operators) {
-            return new FieldSpec<>(column, Set.of(operators), valueType, null);
+            return new FieldSpec<>(column, null, Set.of(operators), valueType, null);
+        }
+
+        /** 同表列字段（字符串列名版，供注解驱动的 QueryDefinition 使用） */
+        public static <T> FieldSpec<T> column(String columnName, ValueType valueType,
+                                              String... operators) {
+            return new FieldSpec<>(null, columnName, Set.of(operators), valueType, null);
         }
 
         /** 联表/子查询字段：SQL 片段写死在服务端，值用 {0}/{1} 绑定 */
         public static <T> FieldSpec<T> custom(ValueType valueType,
                                               BiConsumer<LambdaQueryWrapper<T>, Condition> custom,
                                               String... operators) {
-            return new FieldSpec<>(null, Set.of(operators), valueType, custom);
+            return new FieldSpec<>(null, null, Set.of(operators), valueType, custom);
         }
     }
 
@@ -90,15 +114,52 @@ public final class QueryConditionSupport {
     }
 
     /**
-     * 按白名单把 conditions 追加到查询条件上。
+     * 按白名单把 conditions 追加到查询条件上（Lambda 版，支持联表/子查询 custom 条件）。
      *
      * @param conditionsJson 客户端传入的 JSON 字符串，null/空白表示无条件
      * @param specs          本接口声明的可查字段，键为前端字段名
      */
     public static <T> void apply(LambdaQueryWrapper<T> wrapper, String conditionsJson,
                                  Map<String, FieldSpec<T>> specs) {
+        for (Condition condition : parse(conditionsJson, specs)) {
+            FieldSpec<T> spec = specs.get(condition.field());
+            if (spec.custom() != null) {
+                spec.custom().accept(wrapper, condition);
+                continue;
+            }
+            applyBuiltIn(wrapper, spec.column(), condition, spec.valueType());
+        }
+    }
+
+    /**
+     * 按白名单把 conditions 追加到查询条件上（字符串列名版，供注解驱动的
+     * {@link QueryDefinition} 使用）。列名来自实体注解，客户端无法指定；
+     * 联表/子查询的 custom 条件只支持 Lambda 版，这里遇到即视为服务端编程错误。
+     */
+    public static <T> void apply(QueryWrapper<T> wrapper, String conditionsJson,
+                                 Map<String, FieldSpec<T>> specs) {
+        for (Condition condition : parse(conditionsJson, specs)) {
+            FieldSpec<T> spec = specs.get(condition.field());
+            if (spec.custom() != null || spec.columnName() == null) {
+                throw new IllegalStateException("字符串列查询不接受 custom 条件：" + condition.field());
+            }
+            applyBuiltIn(wrapper, spec.columnName(), condition, spec.valueType());
+        }
+    }
+
+    /** 操作符是否在全局词表内：供注解在启动期校验拼写，避免到请求时才 400 */
+    public static boolean supportsOperator(String operator) {
+        return operator != null && ALL_OPERATORS.contains(operator.toLowerCase(Locale.ROOT));
+    }
+
+    /** LIKE 转义：反斜杠、百分号、下划线按字面量匹配，避免用户输入被当成通配符 */
+    public static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    private static <T> List<Condition> parse(String conditionsJson, Map<String, FieldSpec<T>> specs) {
         if (conditionsJson == null || conditionsJson.isBlank()) {
-            return;
+            return List.of();
         }
         if (conditionsJson.length() > MAX_JSON_LENGTH) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
@@ -109,14 +170,11 @@ public final class QueryConditionSupport {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "查询条件最多 " + MAX_CONDITIONS + " 条");
         }
+        List<Condition> conditions = new ArrayList<>(array.size());
         for (JsonNode node : array) {
-            applyOne(wrapper, node, specs);
+            conditions.add(parseOne(node, specs));
         }
-    }
-
-    /** LIKE 转义：反斜杠、百分号、下划线按字面量匹配，避免用户输入被当成通配符 */
-    public static String escapeLike(String value) {
-        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return conditions;
     }
 
     private static JsonNode parseArray(String json) {
@@ -133,8 +191,7 @@ public final class QueryConditionSupport {
         }
     }
 
-    private static <T> void applyOne(LambdaQueryWrapper<T> wrapper, JsonNode node,
-                                     Map<String, FieldSpec<T>> specs) {
+    private static <T> Condition parseOne(JsonNode node, Map<String, FieldSpec<T>> specs) {
         if (node == null || !node.isObject()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "查询条件的每一项必须是对象");
         }
@@ -157,13 +214,7 @@ public final class QueryConditionSupport {
                 "字段 " + field + " 不支持查询方式：" + op + "，可用："
                     + String.join("、", new TreeSet<>(spec.operators())));
         }
-
-        Condition condition = buildCondition(field, op, node, spec.valueType());
-        if (spec.custom() != null) {
-            spec.custom().accept(wrapper, condition);
-            return;
-        }
-        applyBuiltIn(wrapper, spec.column(), condition, spec.valueType());
+        return buildCondition(field, op, node, spec.valueType());
     }
 
     private static Condition buildCondition(String field, String op, JsonNode node, ValueType valueType) {
@@ -183,12 +234,7 @@ public final class QueryConditionSupport {
             for (JsonNode item : valuesNode) {
                 String value = requireValue(field, text(item));
                 checkLength(field, value);
-                if (valueType == ValueType.LONG) {
-                    parseLong(field, value);
-                } else if (valueType == ValueType.LOCAL_DATE) {
-                    // in 的日期值也要在这里先解析：留到绑定阶段会抛未包装的 DateTimeParseException（500）
-                    parseDate(field, value);
-                }
+                validateTyped(field, value, valueType);
                 values.add(value);
             }
             return new Condition(field, op, null, List.copyOf(values));
@@ -200,12 +246,24 @@ public final class QueryConditionSupport {
         }
         String value = requireValue(field, text(node.get("value")));
         checkLength(field, value);
-        if (valueType == ValueType.LONG) {
-            parseLong(field, value);
-        } else if (valueType == ValueType.LOCAL_DATE) {
-            parseDate(field, value);
-        }
+        validateTyped(field, value, valueType);
         return new Condition(field, op, value, null);
+    }
+
+    /**
+     * 单值按字段声明的值类型预校验：不能等到绑定阶段才抛未包装的解析异常（500）。
+     */
+    private static void validateTyped(String field, String value, ValueType valueType) {
+        switch (valueType) {
+            case LONG -> parseLong(field, value);
+            case LOCAL_DATE -> parseDate(field, value);
+            case LOCAL_DATE_TIME -> parseDateTime(field, value);
+            case BOOLEAN -> parseBoolean(field, value);
+            case BIG_DECIMAL -> parseDecimal(field, value);
+            case STRING -> {
+            }
+            case AUTO -> throw new IllegalStateException("查询字段 " + field + " 的值类型未推断");
+        }
     }
 
     private static <T> void applyBuiltIn(LambdaQueryWrapper<T> wrapper, SFunction<T, ?> column,
@@ -213,11 +271,7 @@ public final class QueryConditionSupport {
         String op = condition.op();
         if ("in".equals(op)) {
             // in 的取值已按值类型校验过，按列类型绑定后交给 MyBatis-Plus
-            wrapper.in(column, switch (valueType) {
-                case LONG -> condition.values().stream().map(Long::valueOf).toList();
-                case LOCAL_DATE -> condition.values().stream().map(LocalDate::parse).toList();
-                case STRING -> condition.values();
-            });
+            wrapper.in(column, typedValues(condition.values(), valueType));
             return;
         }
         Object value = typedValue(condition.value(), valueType);
@@ -234,16 +288,52 @@ public final class QueryConditionSupport {
         }
     }
 
+    private static <T> void applyBuiltIn(QueryWrapper<T> wrapper, String column,
+                                         Condition condition, ValueType valueType) {
+        String op = condition.op();
+        if ("in".equals(op)) {
+            wrapper.in(column, typedValues(condition.values(), valueType));
+            return;
+        }
+        Object value = typedValue(condition.value(), valueType);
+        switch (op) {
+            case "eq" -> wrapper.eq(column, value);
+            case "ne" -> wrapper.ne(column, value);
+            case "gt" -> wrapper.gt(column, value);
+            case "gte" -> wrapper.ge(column, value);
+            case "lt" -> wrapper.lt(column, value);
+            case "lte" -> wrapper.le(column, value);
+            case "contains" -> wrapper.like(column, escapeLike(condition.value()));
+            default -> throw new BusinessException(ResultCode.BAD_REQUEST, "不支持的查询方式：" + op);
+        }
+    }
+
+    private static List<?> typedValues(List<String> values, ValueType valueType) {
+        return switch (valueType) {
+            case LONG -> values.stream().map(Long::valueOf).toList();
+            case LOCAL_DATE -> values.stream().map(LocalDate::parse).toList();
+            case LOCAL_DATE_TIME -> values.stream().map(value -> parseDateTime("", value)).toList();
+            case BOOLEAN -> values.stream().map(value -> parseBoolean("", value)).toList();
+            case BIG_DECIMAL -> values.stream().map(value -> new BigDecimal(value)).toList();
+            case STRING -> values;
+            case AUTO -> throw new IllegalStateException("查询条件的值类型未推断");
+        };
+    }
+
     /**
-     * 单值按字段声明的值类型转换：日期列要传 LocalDate，数字列要传 Long，
+     * 单值按字段声明的值类型转换：日期列要传 LocalDate/LocalDateTime，数字列要传 Long/BigDecimal，
      * 否则 JDBC 驱动按字符串比较会得出错误结果（日期尤其明显）。
-     * 解析失败在 buildCondition 阶段已拦截，这里不会抛异常。
+     * 解析失败在 buildCondition 阶段已拦截，这里不会抛业务异常。
      */
     private static Object typedValue(String value, ValueType valueType) {
         return switch (valueType) {
             case LONG -> Long.valueOf(value);
             case LOCAL_DATE -> LocalDate.parse(value);
+            case LOCAL_DATE_TIME -> parseDateTime("", value);
+            case BOOLEAN -> parseBoolean("", value);
+            case BIG_DECIMAL -> new BigDecimal(value);
             case STRING -> value;
+            case AUTO -> throw new IllegalStateException("查询条件的值类型未推断");
         };
     }
 
@@ -276,6 +366,41 @@ public final class QueryConditionSupport {
         } catch (DateTimeParseException exception) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "字段 " + field + " 的查询值必须是日期(YYYY-MM-DD)：" + value);
+        }
+    }
+
+    private static LocalDateTime parseDateTime(String field, String value) {
+        try {
+            // 前端时间控件用空格分隔（yyyy-MM-dd HH:mm:ss），ISO 用 T 分隔，两种都收
+            return LocalDateTime.parse(value.replace(' ', 'T'));
+        } catch (DateTimeParseException ignored) {
+            try {
+                return LocalDateTime.parse(value, DATE_TIME_FORMATTER);
+            } catch (DateTimeParseException exception) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "字段 " + field + " 的查询值必须是日期时间(YYYY-MM-DD HH:mm:ss)：" + value);
+            }
+        }
+    }
+
+    /** 布尔值只接受 true/false，不做 Boolean.parseBoolean 那种"非 true 即 false"的宽容转换 */
+    private static Boolean parseBoolean(String field, String value) {
+        if ("true".equalsIgnoreCase(value)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return Boolean.FALSE;
+        }
+        throw new BusinessException(ResultCode.BAD_REQUEST,
+            "字段 " + field + " 的查询值必须是布尔值(true/false)：" + value);
+    }
+
+    private static BigDecimal parseDecimal(String field, String value) {
+        try {
+            return new BigDecimal(value);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "字段 " + field + " 的查询值必须是数字：" + value);
         }
     }
 

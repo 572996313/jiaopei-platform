@@ -29,7 +29,11 @@ public class OperLogController {
         this.operLogQueryService = operLogQueryService;
     }
 
-    @Operation(summary = "操作日志分页查询", description = "按操作人/操作类型/端口/操作名/时间范围/成败筛选,按操作时间倒序")
+    @Operation(summary = "操作日志分页查询",
+        description = "筛选走 conditions(JSON 数组字符串)，可查字段与操作符："
+            + "username/operation/path/clientIp(eq、contains)、actionType/portal(eq、in)、"
+            + "loginProvider/method/success(eq)、durationMs(gte、lte)、createdAt(gte、lte，格式 yyyy-MM-dd HH:mm:ss)；"
+            + "排序走 sortField/sortOrder，默认按 createdAt 倒序")
     @GetMapping
     @RequiresPermission("system:operlog:read")
     public ApiResponse<PageResult<OperLogView>> page(@Validated @ParameterObject OperLogPageQuery query) {

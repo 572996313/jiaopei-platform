@@ -3,8 +3,8 @@
     操作日志：配置化列表（resource_code=system-operlogs）。
     列 / 筛选 / 按钮来自 sys_list_config；日志只读，没有新增/编辑/删除，
     行上「详情」打开右侧抽屉（traceId、User-Agent、请求参数、异常信息这些长字段不进表格）。
-    时间范围由 query_json 的 datetimerange 发出 beginTime / endTime 两个平铺参数，
-    格式必须是后端能解析的 yyyy-MM-dd HH:mm:ss。
+    筛选统一走 conditions（queryConditions=true）：时间区间拆成 createdAt 的 gte/lte 两条，
+    不再发送 beginTime / endTime 平铺参数。
   -->
   <ConfigurableCrudPage resource-code="system-operlogs" :crud="operLogCrud" />
 
@@ -65,6 +65,8 @@ const detail = ref<OperLogSummary | null>(null)
 
 const operLogCrud: CrudPageOptions = {
   resourceName: '操作日志',
+  // 后端由 OperLogEntity 注解驱动查询能力，筛选（含 eq）统一走 conditions 协议
+  queryConditions: true,
   extraActions: {
     'operlog-detail': {
       handler: (row) => {
