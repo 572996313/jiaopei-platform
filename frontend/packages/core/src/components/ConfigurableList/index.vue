@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, type MessageHandler } from 'element-plus'
 import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
@@ -126,6 +127,8 @@ const tableRef = ref<{
 } | null>(null)
 /** 当前勾选行;翻页/查询/刷新时清空,避免删到当前不在屏上的记录 */
 const selectedRows = ref<Record<string, any>[]>([])
+/** Shift 连选的锚点(上一次点中行的 row-key);清空勾选/换页后失效 */
+let selectionAnchorKey: unknown = null
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
 const sort = useTableSort({
   onSorted: () => {
@@ -438,40 +441,179 @@ function handleSelectionChange(selection: Record<string, any>[]) {
 const ROW_CLICK_IGNORE_SELECTOR =
   'input, textarea, select, label, button, a, .el-checkbox, .el-radio, .el-switch, .el-dropdown, .el-link, .system-operation-group, [role="button"]'
 
-/** 当前行是否已勾选:行身份按 row-key 比较,不依赖对象引用 */
+/** 行身份键值:勾选、撤销、连选都按 row-key 比较,不依赖对象引用 */
+function rowKeyOf(row: Record<string, any>) {
+  return row?.[props.rowKey]
+}
+
+/** 当前行是否已勾选 */
 function isRowSelected(row: Record<string, any>) {
-  const key = props.rowKey
-  return selectedRows.value.some((item) => item?.[key] === row?.[key])
+  return selectedRows.value.some((item) => rowKeyOf(item) === rowKeyOf(row))
 }
 
 /**
- * 点击整行即勾选/取消勾选:勾选框只有 44px 宽,客户反馈太难瞄准。
- * 只在本表开了多选时生效;点勾选列本身、操作列与行内控件都交回原控件,避免一次点击翻转两下。
+ * 数据格点击 = 只选这一行(替换现有勾选):单行编辑/启停/删除不用再瞄准复选框。
+ * 原来选了多行被替换掉时给一次撤销,防止点歪后要重新勾一遍。
+ * 再点已唯一选中的这一行保持不动,取消勾选走复选框或「清空」。
+ */
+function selectOnly(row: Record<string, any>) {
+  const previous = selectedRows.value.slice()
+  if (previous.length === 1 && isRowSelected(row)) {
+    selectionAnchorKey = rowKeyOf(row)
+    return
+  }
+  clearSelection()
+  tableRef.value?.toggleRowSelection?.(row, true)
+  selectionAnchorKey = rowKeyOf(row)
+  if (previous.length > 1) {
+    showReplaceUndo(previous)
+  }
+}
+
+/** 撤销"只选这一行":恢复替换前的勾选(只恢复仍在当前页且仍可勾选的行) */
+function restoreSelection(snapshot: Record<string, any>[]) {
+  const available = snapshot
+    .map((old) => rows.value.find((row) => rowKeyOf(row) === rowKeyOf(old)))
+    .filter((row): row is Record<string, any> => Boolean(row))
+    .filter((row) => !props.rowSelectable || props.rowSelectable(row))
+  if (!available.length) {
+    ElMessage.info('原勾选的记录已不在当前页')
+    return
+  }
+  clearSelection()
+  for (const row of available) {
+    tableRef.value?.toggleRowSelection?.(row, true)
+  }
+}
+
+/** 多选被单击替换时给一条可撤销的提示(只关本条,不波及页面其它提示) */
+function showReplaceUndo(previous: Record<string, any>[]) {
+  let instance: MessageHandler | null = null
+  const undo = () => {
+    instance?.close()
+    restoreSelection(previous)
+  }
+  instance = ElMessage({
+    duration: 6000,
+    showClose: true,
+    message: h('span', { style: 'display:inline-flex;align-items:center;gap:8px' }, [
+      h('span', `已只选中这一行，原 ${previous.length} 行勾选已取消`),
+      h(
+        'a',
+        {
+          role: 'button',
+          tabindex: 0,
+          style: 'color:var(--el-color-primary);cursor:pointer',
+          onClick: undo,
+          onKeydown: (event: KeyboardEvent) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              undo()
+            }
+          },
+        },
+        '撤销'
+      ),
+    ]),
+  })
+}
+
+/**
+ * Shift 连选:从锚点到当前行「整段替换」勾选(不是追加),区间内不可勾选的行跳过。
+ * 两端行必须可勾选:不可勾的行点过来时已在调用方被挡下。
+ */
+function selectRangeTo(row: Record<string, any>) {
+  const start = rows.value.findIndex((item) => rowKeyOf(item) === selectionAnchorKey)
+  const end = rows.value.findIndex((item) => rowKeyOf(item) === rowKeyOf(row))
+  if (start < 0 || end < 0) {
+    selectOnly(row)
+    return
+  }
+  const [from, to] = start <= end ? [start, end] : [end, start]
+  clearSelection()
+  for (const item of rows.value.slice(from, to + 1)) {
+    if (!props.rowSelectable || props.rowSelectable(item)) {
+      tableRef.value?.toggleRowSelection?.(item, true)
+    }
+  }
+  // 锚点保持不动,连续 Shift 点击可以继续扩/缩选同一段
+  selectionAnchorKey = rowKeyOf(rows.value[start])
+}
+
+/**
+ * 从单元格反查当前页的行对象。
+ * 前提:当前表没有展开行与树形数据,tbody 的 tr 下标与 rows 一一对应;
+ * 以后若给本组件加展开列/树表,这个映射要改用表格自身的行查找。
+ */
+function rowFromCell(cell: Element) {
+  const tr = cell.closest('tr')
+  const index = tr ? [...(tr.parentElement?.children ?? [])].indexOf(tr) : -1
+  return index >= 0 ? rows.value[index] : undefined
+}
+
+/**
+ * 勾选列的复选框在 Element Plus 内部会 stopPropagation,行点击收不到,
+ * 所以在根节点捕获阶段补两件事:普通点击记连选锚点,Shift 点击直接走连选。
+ */
+function handleSelectionCheckboxCapture(event: MouseEvent) {
+  if (!selectable.value || event.detail > 1) {
+    return
+  }
+  const target = event.target as HTMLElement | null
+  if (!target?.closest?.('.el-checkbox')) {
+    return
+  }
+  const cell = target.closest('td')
+  if (!cell?.classList.contains('el-table-column--selection')) {
+    return
+  }
+  const row = rowFromCell(cell)
+  if (!row || (props.rowSelectable && !props.rowSelectable(row))) {
+    return
+  }
+  if (!event.shiftKey) {
+    selectionAnchorKey = rowKeyOf(row)
+    return
+  }
+  // 连选会整段替换勾选,复选框自身的本次增删要拦掉,否则会少/多一行
+  event.preventDefault()
+  event.stopPropagation()
+  selectRangeTo(row)
+}
+
+/**
+ * 数据格点击 = 只选这一行(替换现有勾选);Shift = 从锚点连选。
+ * 复选框的增删由 el-checkbox 自己处理(见 handleSelectionCheckboxCapture),
+ * 行内按钮/下拉/复制/操作列一律不参与勾选。
  */
 function handleRowClick(
   row: Record<string, any>,
-  column: { type?: string } | undefined,
+  _column: { type?: string } | undefined,
   event: MouseEvent
 ) {
   if (!selectable.value) {
     return
   }
+  // 拖选单元格文本(mouseup 后补发 click)是想复制,不能顺手改掉勾选
+  if (window.getSelection()?.toString()) {
+    return
+  }
   const target = event.target as HTMLElement | null
-  // 点复选框交给 el-checkbox 自己处理(它已按 selectable 拦截),点勾选列空白处则补一次选中
-  if (column?.type === 'selection' && target?.closest?.('input, .el-checkbox')) {
-    return
-  }
-  // 双击的第二次 click 不再翻转,否则连点两下等于没选
-  if (event.detail > 1) {
-    return
-  }
   if (target?.closest?.(ROW_CLICK_IGNORE_SELECTOR)) {
     return
   }
   if (props.rowSelectable && !props.rowSelectable(row)) {
     return
   }
-  tableRef.value?.toggleRowSelection?.(row, !isRowSelected(row))
+  // 双击的第二次 click 不再处理,避免双击文本时连选两次
+  if (event.detail > 1) {
+    return
+  }
+  if (event.shiftKey) {
+    selectRangeTo(row)
+    return
+  }
+  selectOnly(row)
 }
 
 /** 不可勾选的行不给手型光标,免得点了没反应像坏了 */
@@ -482,9 +624,10 @@ function rowClassName({ row }: { row: Record<string, any> }) {
   return props.rowSelectable(row) ? '' : 'configurable-list-row-static'
 }
 
-/** 清空勾选:翻页/查询/刷新与批量操作完成后调用 */
+/** 清空勾选:翻页/查询/刷新、点「清空」与批量操作完成后调用 */
 function clearSelection() {
   selectedRows.value = []
+  selectionAnchorKey = null
   tableRef.value?.clearSelection?.()
 }
 
@@ -741,7 +884,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="configurable-list">
+  <!-- 捕获阶段接管勾选列复选框:EP 在复选框上 stopPropagation,行点击拿不到 Shift 连选 -->
+  <div class="configurable-list" @click.capture="handleSelectionCheckboxCapture">
     <el-alert
       v-if="configError"
       :title="configError"
@@ -813,6 +957,14 @@ defineExpose({
             {{ action.label }}
           </el-button>
         </template>
+        <!-- 勾选状态回显:靠右显示当前批量作用范围,并提供一键清空 -->
+        <span
+          v-if="selectedRows.length"
+          class="education-context-text configurable-list-selection"
+        >
+          已选 {{ selectedRows.length }} 行
+          <el-link type="primary" :underline="false" @click="clearSelection">清空</el-link>
+        </span>
         <el-button v-if="note" @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="loading" @click="fetchPage" />
       </div>
@@ -1082,6 +1234,15 @@ defineExpose({
 /* 开了多选后整行可点:给手型光标;禁选行保持默认,避免点了没反应像坏了 */
 .configurable-list-selectable :deep(.el-table__row) {
   cursor: pointer;
+}
+
+/* 勾选状态回显:靠右,与工具栏按钮同行;「清空」只清勾选,不重新取数 */
+.configurable-list-selection {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .configurable-list-selectable :deep(.el-table__row.configurable-list-row-static) {
