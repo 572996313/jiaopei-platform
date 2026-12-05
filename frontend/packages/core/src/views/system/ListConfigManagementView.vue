@@ -933,7 +933,8 @@ const guideSteps = [
     lines: [
       '进「编辑」→「按钮」区块 → 点「添加按钮」。',
       '「动作名 action」填页面已注册的动作名(如 user-create);「按钮文案 label」填显示文字。',
-      '「位置 position」选 toolbar(表格上方)或 row(行内)。',
+      '「位置 position」选 toolbar(表格上方)或 row(行内);行内按钮占宽度,业务动作才放行内。',
+      '编辑/删除/启停建议放 toolbar:编辑需恰好勾选 1 行;启停渲染成「启用/停用」下拉;删除走批量通道。',
       '「权限码 permission」选要授权的权限(如 system:user:manage),不选则所有人可见。',
       'action 写错会不渲染;不确定动作名时,看同页面已有按钮是怎么填的。',
     ],
@@ -1056,7 +1057,11 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         values: '如 user-create、role-delete (写错不渲染)',
       },
       { field: 'label', meaning: '按钮显示文字', values: '如 新增用户、删除' },
-      { field: 'position', meaning: '按钮位置', values: 'toolbar(表格上方) / row(行内)' },
+      {
+        field: 'position',
+        meaning: '按钮位置(toolbar 的编辑/删除/启停作用于勾选行)',
+        values: 'toolbar(表格上方) / row(行内)',
+      },
       { field: 'buttonType', meaning: '按钮样式', values: 'primary / default / text / danger' },
       {
         field: 'permission',

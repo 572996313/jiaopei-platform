@@ -114,13 +114,26 @@ export interface CrudActionExtras {
   }
   toggleStatus?: {
     disabled?: (row?: Record<string, any>) => boolean
+    /** 状态字段名,缺省 status */
+    statusField?: string
+    /** 启用值,缺省 active */
+    activeValue?: string
+    /** 停用值,缺省 disabled */
+    inactiveValue?: string
+    /** 行内确认文案;缺省「确定{启用/停用}「{name}」吗?」 */
     confirmMessage?: (row?: Record<string, any>) => string
+    /** 工具栏批量确认文案;word 为「启用」或「停用」 */
+    batchConfirmMessage?: (rows: Record<string, any>[], word: string) => string
     successMessage?: (row?: Record<string, any>) => string
   }
   batchDelete?: {
     confirmTitle?: string
     /** 确认正文;缺省自动写「确定删除选中的 N 条…吗?」并附前 3 个名称 */
     confirmMessage?: (rows: Record<string, any>[]) => string
+    /** 返回 true 表示该行不可删除:会从批次中剔除,绝不发给后端 */
+    disabled?: (row: Record<string, any>) => boolean
+    /** 被剔除行的原因短语,如「系统内置参数」 */
+    skippedLabel?: string
   }
 }
 
@@ -173,8 +186,12 @@ export interface CrudPageOptions {
    * 行内删除完全手写、没有 deleteApi 的页面要开多选时须提供它。
    */
   batchDeleteApi?: (rows: Record<string, any>[]) => Promise<unknown>
-  /** 启停接口调用(内置 toggle-status 动作使用) */
-  toggleStatusApi?: (row: Record<string, any>) => Promise<unknown>
+  /**
+   * 启停接口调用(内置 toggle-status 动作使用)。
+   * 工具栏下拉会传 targetStatus(启用=activeValue、停用=inactiveValue),
+   * 宿主应优先使用它;行内点击不传,宿主按当前状态翻转。
+   */
+  toggleStatusApi?: (row: Record<string, any>, targetStatus?: string) => Promise<unknown>
   /** 业务强相关动作(assign-roles / reset-password / assign-menus 等),完全宿主实现 */
   extraActions?: Record<string, ActionHandler>
   /**
@@ -187,6 +204,13 @@ export interface CrudPageOptions {
   toolbarVisible?: (action: string) => boolean
   /** 内置 delete/toggle-status 的定制(确认文案/禁用条件/成功文案) */
   actionExtras?: CrudActionExtras
+  /**
+   * 勾选框可用谓词,优先级最高。返回 false 的行不渲染勾选框,因此也不会被
+   * 工具栏编辑/删除/启停选中。缺省从仍留在行内的 delete 动作推导(visible && !disabled);
+   * 没有行内 delete 时全部可选。自定义动作的可用规则(如仅草稿可删、已绑定文件不可删)
+   * 只有这里才能表达清楚,宿主应显式给。
+   */
+  rowSelectable?: (row: Record<string, any>) => boolean
   /**
    * 行数据 → 展示名(删除/启停确认框里的「{name}」)。
    * 缺省按 name/displayName/username/… 猜;资源主展示字段不在猜的名单里时由宿主显式给

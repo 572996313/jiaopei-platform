@@ -16,8 +16,9 @@
         <el-form-item label="可多选 selectable" class="full-span toggle-item">
           <el-switch v-model="page.selectable" />
           <span class="field-hint"
-            >开启后表格左侧出现勾选框;再在「按钮」里给工具栏加一个 actionType=batch-delete 的动作,
-            即可一次删除选中行。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
+            >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行
+            (编辑需恰好 1 行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「按钮」里
+            加一个 actionType=batch-delete 的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">

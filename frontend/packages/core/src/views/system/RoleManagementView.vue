@@ -171,11 +171,12 @@ const roleCrud: CrudPageOptions = {
   },
   createApi: (payload) => createSystemRole(payload),
   updateApi: (id, payload) => updateSystemRole(id, payload),
-  toggleStatusApi: (row) =>
+  // 工具栏下拉会明确给「启用/停用」目标;行内点击不传,按当前状态翻转
+  toggleStatusApi: (row, targetStatus) =>
     updateSystemRole(row.id, {
       roleName: row.roleName,
       permissionCodes: row.permissionCodes,
-      status: row.status === 'active' ? 'disabled' : 'active',
+      status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
       remark: row.remark || undefined,
     }),
   extraActions: {

@@ -12,6 +12,7 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import { runSelectedRows } from '@cornerstone/core/components/ConfigurableCrudPage/actions'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import { cleanupOrphanFiles, deleteFile, saveFile } from '@cornerstone/core/api/file'
 import type { FileListView } from '@cornerstone/core/api/file'
@@ -24,6 +25,8 @@ const fileCrud: CrudPageOptions = {
   rowKey: 'fileId',
   /** 行展示名是文件名，不在引擎默认猜的名单里，确认框必须显式给 */
   formatRowName: (row) => row?.fileName || (row?.fileId ? `文件 #${row.fileId}` : '该文件'),
+  /** 已绑定业务数据的文件不可删除，因此也不给勾选(避免混进批量删除) */
+  rowSelectable: (row) => !row?.bizId,
   extraActions: {
     'file-cleanup': {
       handler: () => {
@@ -38,15 +41,17 @@ const fileCrud: CrudPageOptions = {
       },
     },
     'file-delete': {
-      handler: (row) => {
-        if (row) {
-          void remove(row as FileListView)
-        }
+      // 工具栏:处理勾选行;行内:只处理当前行。确认与逐条调用统一在 removeRows 里做
+      handler: (row, rows) => {
+        const target = row ? [row] : (rows ?? [])
+        void removeRows(target as FileListView[])
       },
       // 已绑定业务数据的文件不能直接删：与原页面禁用按钮 + tooltip 的口径一致
       disabled: (row) => Boolean(row?.bizId),
       disabledTip: (row) =>
         row?.bizId ? '文件已被业务数据引用，请在业务处解除绑定后再删除' : '',
+      toolbarDisabled: (rows) => rows.length === 0,
+      toolbarDisabledTip: () => '请先勾选要删除的文件',
     },
   },
 }
@@ -61,23 +66,26 @@ async function download(row: FileListView) {
   }
 }
 
-async function remove(row: FileListView) {
-  try {
-    await ElMessageBox.confirm(`删除后不可恢复，确定删除「${row.fileName}」吗？`, '删除文件', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-  try {
-    await deleteFile(row.fileId)
-    ElMessage.success('文件已删除')
-    await fileCrudPageRef.value?.reload()
-  } catch (error) {
-    ElMessage.error(error instanceof Error && error.message ? error.message : '删除文件失败')
-  }
+async function removeRows(rows: FileListView[]) {
+  await runSelectedRows(
+    {
+      reload: () => fileCrudPageRef.value?.reload(),
+      toMessage: (error, fallback) =>
+        error instanceof Error && error.message ? error.message : fallback,
+      resourceName: '文件',
+      formatRowName: (row) => row?.fileName || '该文件',
+    },
+    {
+      rows,
+      // 双保险:rowSelectable 已把这些行挡在勾选之外,行内/异常数据仍在此过滤
+      eligible: (row) => !row?.bizId,
+      skippedLabel: '已绑定业务数据',
+      actionWord: '删除',
+      confirmTitle: '删除文件',
+      run: (row) => deleteFile(String(row.fileId)),
+      clearSelection: () => fileCrudPageRef.value?.clearSelection(),
+    }
+  )
 }
 
 async function cleanup() {

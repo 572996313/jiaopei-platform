@@ -121,6 +121,7 @@ const queryModel = reactive<Record<string, string | string[] | null>>({})
 const tableRef = ref<{
   clearSort: () => void
   clearSelection?: () => void
+  toggleRowSelection?: (row: Record<string, any>, selected?: boolean) => void
   sort?: (prop: string, order: 'ascending' | 'descending') => void
 } | null>(null)
 /** 当前勾选行;翻页/查询/刷新时清空,避免删到当前不在屏上的记录 */
@@ -430,6 +431,57 @@ function handleSelectionChange(selection: Record<string, any>[]) {
   selectedRows.value = selection
 }
 
+/**
+ * 整行点击要忽略的元素:行内按钮/下拉/复制等有自身语义,
+ * 操作列(含业务注入的 row-extra)整体不参与勾选,避免点「更多」也把行选上。
+ */
+const ROW_CLICK_IGNORE_SELECTOR =
+  'input, textarea, select, label, button, a, .el-checkbox, .el-radio, .el-switch, .el-dropdown, .el-link, .system-operation-group, [role="button"]'
+
+/** 当前行是否已勾选:行身份按 row-key 比较,不依赖对象引用 */
+function isRowSelected(row: Record<string, any>) {
+  const key = props.rowKey
+  return selectedRows.value.some((item) => item?.[key] === row?.[key])
+}
+
+/**
+ * 点击整行即勾选/取消勾选:勾选框只有 44px 宽,客户反馈太难瞄准。
+ * 只在本表开了多选时生效;点勾选列本身、操作列与行内控件都交回原控件,避免一次点击翻转两下。
+ */
+function handleRowClick(
+  row: Record<string, any>,
+  column: { type?: string } | undefined,
+  event: MouseEvent
+) {
+  if (!selectable.value) {
+    return
+  }
+  const target = event.target as HTMLElement | null
+  // 点复选框交给 el-checkbox 自己处理(它已按 selectable 拦截),点勾选列空白处则补一次选中
+  if (column?.type === 'selection' && target?.closest?.('input, .el-checkbox')) {
+    return
+  }
+  // 双击的第二次 click 不再翻转,否则连点两下等于没选
+  if (event.detail > 1) {
+    return
+  }
+  if (target?.closest?.(ROW_CLICK_IGNORE_SELECTOR)) {
+    return
+  }
+  if (props.rowSelectable && !props.rowSelectable(row)) {
+    return
+  }
+  tableRef.value?.toggleRowSelection?.(row, !isRowSelected(row))
+}
+
+/** 不可勾选的行不给手型光标,免得点了没反应像坏了 */
+function rowClassName({ row }: { row: Record<string, any> }) {
+  if (!selectable.value || !props.rowSelectable) {
+    return ''
+  }
+  return props.rowSelectable(row) ? '' : 'configurable-list-row-static'
+}
+
 /** 清空勾选:翻页/查询/刷新与批量操作完成后调用 */
 function clearSelection() {
   selectedRows.value = []
@@ -621,13 +673,29 @@ function actionDisabledTip(action: ListActionConfig, row?: Record<string, any>) 
   return handler?.disabledTip?.(row) ?? ''
 }
 
-function fireAction(action: ListActionConfig, row?: Record<string, any>) {
+/** 工具栏置灰:在渲染期读取 selectedRows,勾选变化会自然触发重渲染 */
+function toolbarDisabledOf(action: ListActionConfig) {
+  return props.actions?.[action.action]?.toolbarDisabled?.(selectedRows.value) ?? false
+}
+
+/** 工具栏禁用原因;无原因返回空串,不渲染 tooltip */
+function toolbarDisabledTipOf(action: ListActionConfig) {
+  return props.actions?.[action.action]?.toolbarDisabledTip?.(selectedRows.value) ?? ''
+}
+
+/** 工具栏下拉项;非空的按钮渲染成「启用/停用」这类下拉 */
+function toolbarMenuItemsOf(action: ListActionConfig) {
+  return props.actions?.[action.action]?.toolbarMenu?.() ?? []
+}
+
+function fireAction(action: ListActionConfig, row?: Record<string, any>, command?: string) {
   const handler = props.actions?.[action.action]
   if (!handler) {
     console.warn(`[ConfigurableList] 按钮动作 "${action.action}" 未在宿主 actions 注册表中找到`)
     return
   }
-  handler.handler(row)
+  // 工具栏没有行:把当前勾选行作为第二参传下去;行内点击仍传 row
+  handler.handler(row, row ? undefined : selectedRows.value, command)
 }
 
 /** 「更多」下拉 command 分发:按动作名找回配置再触发 */
@@ -690,14 +758,61 @@ defineExpose({
         按钮行的刷新圆圈靠右,帮助入口挨着它在左侧。
       -->
       <div class="table-toolbar configurable-list-toolbar">
-        <el-button
-          v-for="action in toolbarActions"
-          :key="action.action"
-          :type="toolbarButtonType(action)"
-          @click="fireAction(action)"
-        >
-          {{ action.label }}
-        </el-button>
+        <template v-for="action in toolbarActions" :key="action.action">
+          <!-- 下拉支:启停用。el-dropdown 自身也要 disabled,否则置灰后仍能展开 -->
+          <el-dropdown
+            v-if="toolbarMenuItemsOf(action).length"
+            trigger="click"
+            :disabled="toolbarDisabledOf(action)"
+            @command="(key: string) => fireAction(action, undefined, key)"
+          >
+            <el-tooltip
+              v-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+              :content="toolbarDisabledTipOf(action)"
+              placement="top"
+            >
+              <span class="configurable-list-action-tip">
+                <el-button :type="toolbarButtonType(action)" disabled>
+                  {{ action.label }}
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+              </span>
+            </el-tooltip>
+            <el-button v-else :type="toolbarButtonType(action)">
+              {{ action.label }}
+              <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-for="item in toolbarMenuItemsOf(action)"
+                  :key="item.key"
+                  :command="item.key"
+                >
+                  {{ item.label }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <!-- 普通按钮:禁用且有原因时包一层 span,禁用的按钮不派发鼠标事件,tooltip 挂外层才看得到 -->
+          <el-tooltip
+            v-else-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+            :content="toolbarDisabledTipOf(action)"
+            placement="top"
+          >
+            <span class="configurable-list-action-tip">
+              <el-button :type="toolbarButtonType(action)" disabled>{{ action.label }}</el-button>
+            </span>
+          </el-tooltip>
+          <el-button
+            v-else
+            :type="toolbarButtonType(action)"
+            :disabled="toolbarDisabledOf(action)"
+            @click="fireAction(action)"
+          >
+            {{ action.label }}
+          </el-button>
+        </template>
         <el-button v-if="note" @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="loading" @click="fetchPage" />
       </div>
@@ -800,6 +915,8 @@ defineExpose({
           border
           :row-key="rowKey"
           highlight-current-row
+          :class="{ 'configurable-list-selectable': selectable }"
+          :row-class-name="rowClassName"
           v-loading="loading"
           :height="height"
           :default-sort="tableDefaultSort"
@@ -808,6 +925,7 @@ defineExpose({
           :summary-method="summaryMethod"
           @sort-change="handleSortChange"
           @selection-change="handleSelectionChange"
+          @row-click="handleRowClick"
         >
           <template #empty>
             <el-empty :description="props.emptyText" :image-size="70" />
@@ -959,6 +1077,15 @@ defineExpose({
 /* 禁用按钮的 tooltip 挂在外层 span 上,保持与按钮一致的行内排布 */
 .configurable-list-action-tip {
   display: inline-flex;
+}
+
+/* 开了多选后整行可点:给手型光标;禁选行保持默认,避免点了没反应像坏了 */
+.configurable-list-selectable :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.configurable-list-selectable :deep(.el-table__row.configurable-list-row-static) {
+  cursor: default;
 }
 
 .configurable-list-pagination {

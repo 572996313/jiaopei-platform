@@ -207,6 +207,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import { runSelectedRows } from '@cornerstone/core/components/ConfigurableCrudPage/actions'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import AnnouncementTemplateDialog from '@cornerstone/module-education/views/announcement/AnnouncementTemplateDialog.vue'
@@ -285,6 +286,8 @@ const announcementCrud = computed<CrudPageOptions>(() => ({
   // 操作列宽不写死：草稿行是 查看/编辑/发布 + 更多（配置里共 5 个行动作、平铺上限 3 个），
   // 由引擎按「3 个平铺 + 更多」估算才能正好装下；之前写 200 把「更多」裁掉了。
   formatRowName: (row) => String(row?.title ?? '该公告'),
+  /** 编辑/删除只对草稿开放，因此只有草稿行可勾选；已发布公告的撤回是行内业务动作 */
+  rowSelectable: (row) => row?.status === 'draft',
   extraActions: {
     'announcement-create': {
       handler: () => openForm(),
@@ -302,12 +305,21 @@ const announcementCrud = computed<CrudPageOptions>(() => ({
       },
     },
     'announcement-edit': {
-      handler: (row) => {
-        if (row) {
-          openForm(row as AnnouncementRecord)
+      // 工具栏:必须恰好勾选 1 条草稿;行内:当前行
+      handler: (row, rows) => {
+        const target = row ?? (rows?.length === 1 ? rows[0] : null)
+        if (!target) {
+          ElMessage.warning(
+            rows?.length ? '编辑仅支持单条公告，请只勾选一条' : '请先勾选要编辑的公告草稿'
+          )
+          return
         }
+        openForm(target as AnnouncementRecord)
       },
       visible: (row) => row?.status === 'draft',
+      toolbarDisabled: (rows) => rows.length !== 1,
+      toolbarDisabledTip: (rows) =>
+        rows.length === 0 ? '请先勾选要编辑的公告草稿' : '编辑仅支持单条公告，请只勾选一条',
     },
     'announcement-publish': {
       handler: (row) => {
@@ -318,12 +330,13 @@ const announcementCrud = computed<CrudPageOptions>(() => ({
       visible: (row) => row?.status === 'draft',
     },
     'announcement-delete': {
-      handler: (row) => {
-        if (row) {
-          void confirmDelete(row as AnnouncementRecord)
-        }
+      // 工具栏:处理勾选草稿;行内:当前行。确认与逐条调用统一在 deleteRows 里做
+      handler: (row, rows) => {
+        void deleteRows(row ? [row as AnnouncementRecord] : ((rows ?? []) as AnnouncementRecord[]))
       },
       visible: (row) => row?.status === 'draft',
+      toolbarDisabled: (rows) => rows.length === 0,
+      toolbarDisabledTip: () => '请先勾选要删除的公告草稿',
     },
     'announcement-recall': {
       handler: (row) => {
@@ -587,23 +600,25 @@ async function confirmRecall(row: AnnouncementRecord) {
   }
 }
 
-async function confirmDelete(row: AnnouncementRecord) {
-  try {
-    await ElMessageBox.confirm(`确定删除草稿「${row.title}」吗？`, '删除确认', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-  try {
-    await deleteAnnouncement(row.id)
-    ElMessage.success('草稿已删除')
-    reloadList()
-  } catch (error) {
-    ElMessage.error(toMessage(error, '删除失败'))
-  }
+async function deleteRows(rows: AnnouncementRecord[]) {
+  await runSelectedRows(
+    {
+      reload: reloadList,
+      toMessage,
+      resourceName: '公告',
+      formatRowName: (row) => String(row?.title ?? '该公告'),
+    },
+    {
+      rows,
+      // 双保险:rowSelectable 已挡住非草稿行,行内/异常数据仍在此过滤
+      eligible: (row) => row?.status === 'draft',
+      skippedLabel: '仅草稿可删除',
+      actionWord: '删除',
+      confirmTitle: '删除确认',
+      run: (row) => deleteAnnouncement(String(row.id)),
+      clearSelection: () => announcementPageRef.value?.clearSelection(),
+    }
+  )
 }
 
 watch(

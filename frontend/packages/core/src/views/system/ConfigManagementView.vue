@@ -86,6 +86,12 @@ const configCrud: CrudPageOptions = {
       // 系统内置参数禁删(配置无法表达的动态禁用)
       disabled: (row) => row?.isSystem === true,
     },
+    batchDelete: {
+      // 内置行仍可勾选(用于工具栏编辑),但发请求前必须剔除:
+      // 后端批量删除是全有或全无,混入一条内置参数会让整批 400。
+      disabled: (row) => row?.isSystem === true,
+      skippedLabel: '系统内置参数',
+    },
   },
 }
 

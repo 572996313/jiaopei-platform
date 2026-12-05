@@ -130,10 +130,11 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { nextTick, onMounted, reactive, ref } from 'vue'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import { runSelectedRows } from '@cornerstone/core/components/ConfigurableCrudPage/actions'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import {
   createActivationCode,
@@ -193,6 +194,8 @@ const invitationCrud: CrudPageOptions = {
   formatRowName: (row) => row?.code || (row?.id ? `#${row.id}` : '该凭证'),
   /** 操作列里除了「停用」还有业务模块注入的小程序码按钮，显式给够宽度 */
   actionsWidth: 220,
+  /** 停用是单向动作：只有启用中的凭证可勾选，批量停用不会把已停用记录再发一遍 */
+  rowSelectable: (row) => row?.status === 'active',
   extraActions: {
     'invitation-create-invite': {
       handler: () => openInviteDialog(),
@@ -201,13 +204,14 @@ const invitationCrud: CrudPageOptions = {
       handler: () => openActivationDialog(),
     },
     'invitation-disable': {
-      handler: (row) => {
-        if (row) {
-          void handleDisable(row)
-        }
+      // 工具栏:处理勾选行;行内:只处理当前行。确认与逐条调用统一在 disableRows 里做
+      handler: (row, rows) => {
+        void disableRows(row ? [row] : (rows ?? []))
       },
       // 停用是单向动作：已停用的凭证不再可点
       disabled: (row) => row?.status !== 'active',
+      toolbarDisabled: (rows) => rows.length === 0,
+      toolbarDisabledTip: () => '请先勾选要停用的凭证',
     },
   },
 }
@@ -316,23 +320,25 @@ async function submitActivation() {
   }
 }
 
-async function handleDisable(row: Record<string, any>) {
-  try {
-    await ElMessageBox.confirm(
-      `确定停用凭证「${row.code}」吗?停用后持有者将无法再注册或激活。`,
-      '停用确认',
-      { confirmButtonText: '停用', cancelButtonText: '取消', type: 'warning' }
-    )
-  } catch {
-    return
-  }
-  try {
-    await disableInvitation(String(row.id))
-    ElMessage.success('凭证已停用')
-    await invitationCrudPageRef.value?.reload()
-  } catch (error) {
-    ElMessage.error(toMessage(error, '停用凭证失败'))
-  }
+async function disableRows(rows: Record<string, any>[]) {
+  await runSelectedRows(
+    {
+      reload: () => invitationCrudPageRef.value?.reload(),
+      toMessage,
+      resourceName: '注册凭证',
+      formatRowName: (row) => row?.code || '该凭证',
+    },
+    {
+      rows,
+      // 双保险:rowSelectable 已挡住非启用行,行内/异常数据仍在此过滤
+      eligible: (row) => row?.status === 'active',
+      skippedLabel: '非启用状态',
+      actionWord: '停用',
+      confirmTitle: '停用确认',
+      run: (row) => disableInvitation(String(row.id)),
+      clearSelection: () => invitationCrudPageRef.value?.clearSelection(),
+    }
+  )
 }
 
 onMounted(async () => {

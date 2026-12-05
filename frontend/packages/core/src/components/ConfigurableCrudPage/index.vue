@@ -26,9 +26,11 @@
         :row-key="crud?.rowKey ?? 'id'"
         @loaded="emit('loaded', $event)"
       >
-        <!-- 转发行内业务扩展组件(如注册凭证页的小程序码按钮),与配置按钮同列 -->
-        <template #row-extra="slotProps">
-          <slot name="row-extra" v-bind="slotProps ?? {}" />
+        <!-- 只转发宿主真正提供的行内扩展插槽。无条件声明 #row-extra 会让
+             ConfigurableList 的 $slots['row-extra'] 恒为真,即使本页没有任何行内动作,
+             也会渲染出一列空的「操作」列——行内按钮上移工具栏后尤其明显。 -->
+        <template v-for="name in forwardRowSlots" :key="name" #[name]="slotProps">
+          <slot :name="name" v-bind="slotProps ?? {}" />
         </template>
       </ConfigurableList>
     </article>
@@ -71,6 +73,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useSlots } from 'vue'
+import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
@@ -194,6 +197,9 @@ const forwardFieldSlots = computed(() =>
   Object.keys(slots).filter((name) => name.startsWith('field-'))
 )
 
+/** 行内扩展插槽转发名单:宿主没提供就不声明,否则操作列会被空渲染出来 */
+const forwardRowSlots = computed(() => Object.keys(slots).filter((name) => name === 'row-extra'))
+
 /** 打开弹窗后重置表单(create 用默认值重建;edit 靠 initial watch 重建) */
 async function resetForm() {
   await nextTick()
@@ -268,7 +274,26 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         result[name] = { handler: () => void modal.openCreate() }
         break
       case 'edit':
-        result[name] = { handler: (row) => void modal.openEdit(row ?? {}) }
+        if (action.position === 'toolbar') {
+          // 工具栏编辑:必须恰好勾选 1 行。0 行/多行置灰并说明原因,点击时再兜底提示。
+          result[name] = {
+            handler: (_row, rows) => {
+              const selected = rows ?? []
+              if (selected.length !== 1) {
+                ElMessage.warning(
+                  selected.length === 0 ? '请先勾选要编辑的记录' : '编辑仅支持单条记录，请只勾选一条'
+                )
+                return
+              }
+              void modal.openEdit(selected[0])
+            },
+            toolbarDisabled: (rows) => rows.length !== 1,
+            toolbarDisabledTip: (rows) =>
+              rows.length === 0 ? '请先勾选要编辑的记录' : '编辑仅支持单条记录，请只勾选一条',
+          }
+        } else {
+          result[name] = { handler: (row) => void modal.openEdit(row ?? {}) }
+        }
         break
       case 'delete': {
         const extras = props.crud?.actionExtras?.delete
@@ -277,13 +302,40 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           console.warn(`[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi`)
           break
         }
-        result[name] = buildDeleteHandler(ctx, {
-          deleteApi,
-          disabled: extras?.disabled,
-          confirmTitle: extras?.confirmTitle,
-          confirmMessage: extras?.confirmMessage,
-          successMessage: extras?.successMessage,
-        })
+        if (action.position === 'toolbar') {
+          // 工具栏删除按勾选行走批量通道(一次确认);单行位置仍是行内确认删除
+          result[name] = buildBatchDeleteHandler(ctx, {
+            deleteApi,
+            getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
+            clearSelection: () => listRef.value?.clearSelection(),
+            idOf: (row) => String(row?.[props.crud?.rowKey ?? 'id'] ?? ''),
+            confirmTitle: extras?.confirmTitle,
+            // 行内单删的模板文案(如节次「被排课引用会被拒绝…」)在工具栏路径沿用,
+            // 多选时把名称合成一段,不让批量确认丢掉这条关键提醒
+            confirmMessage: extras?.confirmMessage
+              ? (rows) => {
+                  const names = rows
+                    .slice(0, 3)
+                    .map((row) => rowName(row))
+                    .join('、')
+                  const label = rows.length > 3 ? `${names} 等 ${rows.length} 条` : names
+                  return extras.confirmMessage!
+                    .replace('{name}', label)
+                    .replace('{Resource}', resourceName.value)
+                }
+              : undefined,
+            rowGuard: extras?.disabled,
+            skippedLabel: extras?.disabled ? '不可删除记录' : undefined,
+          })
+        } else {
+          result[name] = buildDeleteHandler(ctx, {
+            deleteApi,
+            disabled: extras?.disabled,
+            confirmTitle: extras?.confirmTitle,
+            confirmMessage: extras?.confirmMessage,
+            successMessage: extras?.successMessage,
+          })
+        }
         break
       }
       case 'batch-delete': {
@@ -303,6 +355,8 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           idOf: (row) => String(row?.[rowKey] ?? ''),
           confirmTitle: extras?.confirmTitle,
           confirmMessage: extras?.confirmMessage,
+          rowGuard: extras?.disabled,
+          skippedLabel: extras?.skippedLabel,
         })
         break
       }
@@ -315,9 +369,13 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         }
         result[name] = buildToggleStatusHandler(ctx, {
           toggleStatusApi,
-          label: (row) => (row?.status === 'active' ? '停用' : '启用'),
           disabled: extras?.disabled,
+          statusField: extras?.statusField,
+          activeValue: extras?.activeValue,
+          inactiveValue: extras?.inactiveValue,
+          clearSelection: () => listRef.value?.clearSelection(),
           confirmMessage: extras?.confirmMessage,
+          batchConfirmMessage: extras?.batchConfirmMessage,
           successMessage: extras?.successMessage,
         })
         break
@@ -347,12 +405,21 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
 })
 
 /**
- * 勾选框可用条件:复用单删动作的 visible/disabled。
- * 「系统内置禁删、已绑定文件、非草稿公告」等规则因此无需在批量删除里再写一遍。
- * 资源没有单删动作时返回 undefined,勾选框全部可选。
+ * 勾选框可用条件,优先级:
+ *   1. 宿主 crud.rowSelectable(自定义动作的可用规则只有这里能表达清楚);
+ *   2. 仍留在**行内**的单删动作 visible && !disabled;
+ *   3. 都没有 → 全部可选。
+ *
+ * 不把工具栏 delete 也算进来:它已转为批量语义,disabled 在工具栏上无法逐行表达;
+ * 且系统内置行需要可勾选以便工具栏编辑,禁删由批量删除的 rowGuard 兜底。
  */
 const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefined>(() => {
-  const deleteAction = config.value?.actions.find((action) => action.actionType === 'delete')
+  if (props.crud?.rowSelectable) {
+    return props.crud.rowSelectable
+  }
+  const deleteAction = config.value?.actions.find(
+    (action) => action.actionType === 'delete' && action.position !== 'toolbar'
+  )
   if (!deleteAction) {
     return undefined
   }
@@ -378,7 +445,23 @@ onMounted(() => {
   void loadShellConfig()
 })
 
-defineExpose({ reload, resetAndReload, getQueryParams, formRef })
+/** 当前勾选行 / 清空勾选:宿主 custom 动作复用批量语义时使用(如文件、公告、邀请) */
+function getSelectedRows(): Record<string, any>[] {
+  return listRef.value?.getSelectedRows() ?? []
+}
+
+function clearSelection() {
+  listRef.value?.clearSelection()
+}
+
+defineExpose({
+  reload,
+  resetAndReload,
+  getQueryParams,
+  formRef,
+  getSelectedRows,
+  clearSelection,
+})
 </script>
 
 <style scoped>

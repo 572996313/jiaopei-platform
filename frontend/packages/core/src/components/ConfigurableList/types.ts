@@ -76,11 +76,27 @@ export interface ListActionConfig {
 }
 
 /**
+ * 工具栏下拉项。command 会作为第三个参数回传给 handler,
+ * 用于「启用/停用」这类同一个动作、两个明确目标的操作。
+ */
+export interface ToolbarMenuItem {
+  key: string
+  label: string
+}
+
+/**
  * 按钮动作处理器(宿主注入):handler 触发点击行为,label/disabled 可选,
  * 用于静态配置无法表达的动态文案(如 停用/启用)与禁用条件(如系统内置禁删)。
+ *
+ * 工具栏点击时 row 为 undefined、rows 为当前勾选行(可能为空),command 为下拉项 key;
+ * 行内点击时 row 为当前行、rows 为 undefined。新增参数均为可选,宿主原有 `(row) => …` 写法不受影响。
  */
 export interface ActionHandler {
-  handler: (row?: Record<string, any>) => void
+  handler: (
+    row?: Record<string, any>,
+    rows?: Record<string, any>[],
+    command?: string
+  ) => void
   label?: (row?: Record<string, any>) => string
   /**
    * 行级显隐:返回 false 时该行不渲染这个按钮(缺省 true)。
@@ -98,6 +114,18 @@ export interface ActionHandler {
   disabled?: (row?: Record<string, any>) => boolean
   /** 按钮禁用时的悬浮说明(说明"为什么不能点");不返回文字则不显示 */
   disabledTip?: (row?: Record<string, any>) => string
+  /**
+   * 工具栏置灰:由 ConfigurableList 在自己的渲染期以当前勾选行实参调用,
+   * selectedRows 变化会自然触发重渲染。行内按钮不使用该字段。
+   */
+  toolbarDisabled?: (rows: Record<string, any>[]) => boolean
+  /** 工具栏禁用原因;不返回文字则不显示 tooltip */
+  toolbarDisabledTip?: (rows: Record<string, any>[]) => string
+  /**
+   * 非空时该工具栏动作渲染为下拉菜单(如「启用/停用」)。
+   * 点击菜单项会把 key 作为 command 回传给 handler,由处理器决定目标状态。
+   */
+  toolbarMenu?: () => ToolbarMenuItem[]
 }
 
 export interface QueryOption {

@@ -164,12 +164,13 @@ const userCrud: CrudPageOptions = {
   }),
   createApi: (payload) => createSystemUser(payload),
   updateApi: (id, payload) => updateSystemUser(id, payload),
-  toggleStatusApi: (row) =>
+  // 工具栏下拉会明确给「启用/停用」目标;行内点击不传,按当前状态翻转
+  toggleStatusApi: (row, targetStatus) =>
     updateSystemUser(row.id, {
       institutionId: row.institutionId,
       displayName: row.displayName,
       phone: row.phone || undefined,
-      status: row.status === 'active' ? 'disabled' : 'active',
+      status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
       remark: row.remark || undefined,
     }),
   extraActions: {
