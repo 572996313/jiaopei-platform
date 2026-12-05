@@ -1,76 +1,138 @@
 <template>
   <section class="education-page">
-    <article class="panel-card education-panel">
-      <article v-if="menuSectionError" class="education-empty">
-        {{ menuSectionError }}
-      </article>
-      <template v-else>
-        <div class="table-toolbar">
-          <el-button v-if="permissions.canManageMenus" type="primary" @click="openCreateMenuDialog"
-            >新增菜单</el-button
-          >
-          <el-button @click="helpVisible = true">帮助</el-button>
-          <el-button :icon="Refresh" circle :loading="menuTreeLoading" @click="loadMenuTree" />
+    <div class="menu-mgmt-layout">
+      <!--
+        左树只列目录与页面：按钮是维护量的大头，挂在页面下按需查看，
+        避免一进页面几百个节点全部铺开。右侧只渲染当前范围。
+      -->
+      <aside class="panel-card menu-mgmt-tree-panel">
+        <div class="menu-mgmt-tree-head">
+          <span class="panel-title">菜单结构</span>
+          <el-tag v-if="!menuTreeLoading" size="small" type="info" effect="plain">
+            {{ menuStats.pages }} 页 / {{ menuStats.buttons }} 按钮
+          </el-tag>
         </div>
-
-        <TableFillBox v-slot="{ height }">
-          <el-table
-            :data="flattenedMenus"
-            border
-            row-key="id"
-            highlight-current-row
-            :tree-props="{ children: 'children' }"
-            v-loading="menuTreeLoading"
-            :height="height"
+        <el-input
+          v-model="menuFilterText"
+          class="menu-mgmt-tree-search"
+          placeholder="搜索菜单名称"
+          clearable
+        />
+        <div class="menu-mgmt-tree-scroll">
+          <el-tree
+            ref="menuScopeTreeRef"
+            class="menu-mgmt-tree"
+            :data="menuScopeTree"
+            node-key="key"
+            :props="{ label: 'name', children: 'children' }"
+            :filter-node-method="filterScopeNode"
+            :default-expanded-keys="expandedScopeKeys"
+            highlight-current
+            :expand-on-click-node="false"
+            @node-click="handleScopeClick"
           >
-            <el-table-column
-              prop="menuName"
-              label="名称"
-              min-width="180"
-              show-overflow-tooltip
-              fixed="left"
-            />
-            <el-table-column prop="menuCode" label="编码" width="180" />
-            <el-table-column label="类型" width="90">
-              <template #default="{ row }">{{ menuTypeLabel(row.menuType) }}</template>
-            </el-table-column>
-            <el-table-column prop="path" label="路径" min-width="160" show-overflow-tooltip />
-            <el-table-column label="权限码" min-width="170">
-              <template #default="{ row }">
-                <el-tooltip v-if="row.permissionCode" :content="row.permissionCode" placement="top">
-                  <span>{{ permissionOptionLabel(row.permissionCode || '') }}</span>
-                </el-tooltip>
-                <span v-else>-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="可见" width="80">
-              <template #default="{ row }">{{ row.visible === false ? '否' : '是' }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="100">
-              <template #default="{ row }">
-                <el-tag :type="statusTagType(row.status)">{{
-                  statusLabel(row.status, statusLabelMap)
-                }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column
-              v-if="permissions.canManageMenus"
-              label="操作"
-              width="140"
-              fixed="right"
+            <template #default="{ data }">
+              <span class="menu-scope-row" :class="{ 'is-synthetic': data.synthetic }">
+                <span class="menu-scope-name">{{ data.name }}</span>
+                <span class="menu-scope-count">
+                  {{
+                    data.nodeType === 'menu' ? `${data.buttonCount} 按钮` : `${data.pageCount} 页`
+                  }}
+                </span>
+              </span>
+            </template>
+          </el-tree>
+          <div v-if="menuSectionError" class="menu-mgmt-tree-empty">菜单结构加载失败</div>
+        </div>
+      </aside>
+
+      <article class="panel-card education-panel menu-mgmt-main">
+        <article v-if="menuSectionError" class="education-empty">
+          {{ menuSectionError }}
+        </article>
+        <template v-else>
+          <div class="menu-mgmt-scope-bar">
+            <span class="menu-mgmt-scope-title">{{ selectedScopeTitle }}</span>
+            <span class="education-context-text"
+              >{{ scopeNodeCount }} 个节点{{ selectedScopeHint }}</span
             >
-              <template #default="{ row }">
-                <div class="system-operation-group">
-                  <el-button text type="primary" @click="openEditMenuDialog(row)">编辑</el-button>
-                  <el-button text type="danger" @click="handleDeleteMenu(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
-        </TableFillBox>
-      </template>
-    </article>
+          </div>
+          <div class="table-toolbar">
+            <el-button
+              v-if="permissions.canManageMenus"
+              type="primary"
+              @click="openCreateMenuDialog"
+              >新增菜单</el-button
+            >
+            <el-button @click="helpVisible = true">帮助</el-button>
+            <el-button :icon="Refresh" circle :loading="menuTreeLoading" @click="loadMenuTree" />
+          </div>
+
+          <TableFillBox v-slot="{ height }">
+            <el-table
+              :data="scopedMenus"
+              border
+              row-key="id"
+              highlight-current-row
+              :tree-props="{ children: 'children' }"
+              :expand-row-keys="expandedTableRowKeys"
+              v-loading="menuTreeLoading"
+              :height="height"
+              :empty-text="scopeEmptyText"
+            >
+              <el-table-column
+                prop="menuName"
+                label="名称"
+                min-width="180"
+                show-overflow-tooltip
+                fixed="left"
+              />
+              <el-table-column prop="menuCode" label="编码" width="180" />
+              <el-table-column label="类型" width="90">
+                <template #default="{ row }">{{ menuTypeLabel(row.menuType) }}</template>
+              </el-table-column>
+              <el-table-column prop="path" label="路径" min-width="160" show-overflow-tooltip />
+              <el-table-column label="权限码" min-width="170">
+                <template #default="{ row }">
+                  <el-tooltip
+                    v-if="row.permissionCode"
+                    :content="row.permissionCode"
+                    placement="top"
+                  >
+                    <span>{{ permissionOptionLabel(row.permissionCode || '') }}</span>
+                  </el-tooltip>
+                  <span v-else>-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="可见" width="80">
+                <template #default="{ row }">{{ row.visible === false ? '否' : '是' }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="statusTagType(row.status)">{{
+                    statusLabel(row.status, statusLabelMap)
+                  }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+              <el-table-column
+                v-if="permissions.canManageMenus"
+                label="操作"
+                width="140"
+                fixed="right"
+              >
+                <template #default="{ row }">
+                  <div class="system-operation-group">
+                    <el-button text type="primary" @click="openEditMenuDialog(row)">编辑</el-button>
+                    <el-button text type="danger" @click="handleDeleteMenu(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </TableFillBox>
+        </template>
+      </article>
+    </div>
 
     <el-dialog
       v-model="menuDialogVisible"
@@ -290,6 +352,30 @@ const helpSections = [
 const menuSectionError = ref('')
 const menuTree = ref<SystemMenuTreeNode[]>([])
 
+/* ---------------- 左树筛选范围 ---------------- */
+
+interface MenuScopeNode {
+  key: string
+  name: string
+  menuId?: string
+  nodeType?: 'catalog' | 'menu'
+  /** 后代页面数（不含自身），目录节点显示 */
+  pageCount: number
+  /** 后代按钮数，页面节点显示 */
+  buttonCount: number
+  synthetic?: boolean
+  children?: MenuScopeNode[]
+}
+
+const ALL_SCOPE_KEY = '@@all'
+
+const menuFilterText = ref('')
+const selectedScopeKey = ref(ALL_SCOPE_KEY)
+const menuScopeTreeRef = ref<{
+  filter: (value: string) => void
+  setCurrentKey?: (key: string) => void
+} | null>(null)
+
 const menuDialogVisible = ref(false)
 const menuDialogMode = ref<'create' | 'edit'>('create')
 const menuSubmitting = ref(false)
@@ -342,22 +428,223 @@ const menuRules: FormRules = {
   ],
 }
 
-const flattenedMenus = computed(() => flattenMenuTree(menuTree.value))
+/** 全站页面/按钮数量：左树头部徽标 */
+const menuStats = computed(() => {
+  let pages = 0
+  let buttons = 0
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.menuType === 'menu') {
+        pages += 1
+      } else if (node.menuType === 'button') {
+        buttons += 1
+      }
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuTree.value)
+  return { pages, buttons }
+})
 
-function flattenMenuTree(items: SystemMenuTreeNode[]): SystemMenuTreeNode[] {
-  return items.map((item) => ({
-    ...item,
-    children: item.children ? flattenMenuTree(item.children) : [],
-  }))
+/** 统计一个节点下的页面与按钮数量（左树行尾的提示） */
+function countDescendants(node: SystemMenuTreeNode) {
+  let pages = 0
+  let buttons = 0
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const item of nodes) {
+      if (item.menuType === 'menu') {
+        pages += 1
+      } else if (item.menuType === 'button') {
+        buttons += 1
+      }
+      if (item.children?.length) {
+        walk(item.children)
+      }
+    }
+  }
+  walk(node.children ?? [])
+  return { pages, buttons }
 }
+
+/** 左树数据：只保留目录与页面，按钮数量挂在页面行尾 */
+const menuScopeTree = computed<MenuScopeNode[]>(() => {
+  const build = (nodes: SystemMenuTreeNode[]): MenuScopeNode[] =>
+    nodes
+      .filter((node) => node.menuType !== 'button')
+      .map((node) => {
+        const counts = countDescendants(node)
+        return {
+          key: `menu:${node.id}`,
+          name: node.menuName,
+          menuId: node.id,
+          nodeType: node.menuType === 'menu' ? 'menu' : 'catalog',
+          pageCount: counts.pages,
+          buttonCount: counts.buttons,
+          children: node.children?.length ? build(node.children) : undefined,
+        }
+      })
+
+  return [
+    {
+      key: ALL_SCOPE_KEY,
+      name: '全部菜单',
+      pageCount: menuStats.value.pages,
+      buttonCount: menuStats.value.buttons,
+      synthetic: true,
+    },
+    ...build(menuTree.value),
+  ]
+})
+
+/** 菜单树异步加载，default-expand-all 只在挂载时生效，用响应式展开键才能在数据晚到时展开 */
+const expandedScopeKeys = computed(() => {
+  const keys: string[] = []
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.menuType === 'button') {
+        continue
+      }
+      keys.push(`menu:${node.id}`)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuTree.value)
+  return keys
+})
+
+function findScopeNode(nodes: MenuScopeNode[], key: string): MenuScopeNode | null {
+  for (const node of nodes) {
+    if (node.key === key) {
+      return node
+    }
+    const hit = node.children ? findScopeNode(node.children, key) : null
+    if (hit) {
+      return hit
+    }
+  }
+  return null
+}
+
+function findMenuNodeById(nodes: SystemMenuTreeNode[], id: string): SystemMenuTreeNode | null {
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node
+    }
+    const hit = node.children ? findMenuNodeById(node.children, id) : null
+    if (hit) {
+      return hit
+    }
+  }
+  return null
+}
+
+const selectedScopeNode = computed(() => findScopeNode(menuScopeTree.value, selectedScopeKey.value))
+
+/** 右侧数据：选“全部”给整棵树，选目录/页面只给该节点自身+后代（含按钮） */
+const scopedMenus = computed<SystemMenuTreeNode[]>(() => {
+  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
+    return menuTree.value
+  }
+  const menuId = selectedScopeNode.value?.menuId
+  if (!menuId) {
+    return menuTree.value
+  }
+  const node = findMenuNodeById(menuTree.value, menuId)
+  return node ? [node] : menuTree.value
+})
+
+function countTreeNodes(nodes: SystemMenuTreeNode[]): number {
+  let count = 0
+  for (const node of nodes) {
+    count += 1
+    if (node.children?.length) {
+      count += countTreeNodes(node.children)
+    }
+  }
+  return count
+}
+
+const scopeNodeCount = computed(() => countTreeNodes(scopedMenus.value))
+
+/**
+ * 选了目录/页面就把整个范围展开（范围本身很小）；
+ * 看“全部菜单”时保持折叠，避免一屏铺满几百行。
+ */
+const expandedTableRowKeys = computed(() => {
+  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
+    return []
+  }
+  const keys: string[] = []
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.children?.length) {
+        keys.push(node.id)
+        walk(node.children)
+      }
+    }
+  }
+  walk(scopedMenus.value)
+  return keys
+})
+
+const selectedScopeTitle = computed(() =>
+  selectedScopeKey.value === ALL_SCOPE_KEY ? '全部菜单' : (selectedScopeNode.value?.name ?? '菜单')
+)
+
+const selectedScopeHint = computed(() => {
+  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
+    return '，按目录或页面缩小范围请点左侧节点'
+  }
+  if (selectedScopeNode.value?.nodeType === 'menu') {
+    return '，含该页面下的按钮'
+  }
+  return ''
+})
+
+const scopeEmptyText = computed(() =>
+  selectedScopeNode.value?.nodeType === 'menu' ? '该页面暂无按钮节点' : '该目录下暂无节点'
+)
+
+function filterScopeNode(value: string, data: MenuScopeNode) {
+  // 合成节点（全部菜单）始终保留，避免筛选后没有回到全局的入口
+  return !value || Boolean(data.synthetic) || data.name.includes(value)
+}
+
+function handleScopeClick(data: MenuScopeNode) {
+  selectedScopeKey.value = data.key
+}
+
+/** 选中节点被删除时退回父节点；父节点也不在了就回“全部菜单” */
+function fallbackScopeKey(parentId?: string | null) {
+  if (parentId && findScopeNode(menuScopeTree.value, `menu:${parentId}`)) {
+    return `menu:${parentId}`
+  }
+  return ALL_SCOPE_KEY
+}
+
+async function syncScopeCurrentKey() {
+  if (!findScopeNode(menuScopeTree.value, selectedScopeKey.value)) {
+    selectedScopeKey.value = ALL_SCOPE_KEY
+  }
+  await nextTick()
+  menuScopeTreeRef.value?.setCurrentKey?.(selectedScopeKey.value)
+}
+
+watch(menuFilterText, (value) => menuScopeTreeRef.value?.filter(value))
 
 function openCreateMenuDialog() {
   menuDialogMode.value = 'create'
   selectedMenuNode.value = null
-  menuForm.parentId = ''
+  // 左树选中目录/页面时预填父节点：页面下新增的几乎都是按钮，类型一并给出默认值
+  const parentScope = selectedScopeKey.value === ALL_SCOPE_KEY ? null : selectedScopeNode.value
+  menuForm.parentId = parentScope?.menuId ?? ''
   menuForm.menuCode = ''
   menuForm.menuName = ''
-  menuForm.menuType = 'menu'
+  menuForm.menuType = parentScope?.nodeType === 'menu' ? 'button' : 'menu'
   menuForm.path = ''
   menuForm.component = ''
   menuForm.permissionCode = ''
@@ -397,6 +684,7 @@ async function loadMenuTree() {
   menuSectionError.value = ''
   try {
     menuTree.value = await fetchSystemMenusTree()
+    await syncScopeCurrentKey()
   } catch (error) {
     menuTree.value = []
     menuSectionError.value = toMessage(error, '菜单树加载失败')
@@ -405,8 +693,13 @@ async function loadMenuTree() {
   }
 }
 
-async function reloadMenuTree() {
+/** 增删改后重拉；fallbackKey 用于“当前选中节点被删”时退回父节点 */
+async function reloadMenuTree(fallbackKey?: string) {
   menuTree.value = await fetchSystemMenusTree()
+  if (fallbackKey) {
+    selectedScopeKey.value = fallbackKey
+  }
+  await syncScopeCurrentKey()
 }
 
 async function submitMenu() {
@@ -475,10 +768,13 @@ async function handleDeleteMenu(node: SystemMenuTreeNode) {
     return
   }
 
+  // 删的就是当前选中节点时，重拉后要退回父节点，否则右侧会空掉且左树没有高亮
+  const wasSelected = selectedScopeKey.value === `menu:${node.id}`
+  const fallbackKey = wasSelected ? fallbackScopeKey(node.parentId) : undefined
   try {
     await deleteSystemMenu(node.id)
     ElMessage.success('菜单已删除')
-    await reloadMenuTree()
+    await reloadMenuTree(fallbackKey)
     await auth.loadCurrentMenus()
   } catch (error) {
     ElMessage.error(toMessage(error, '删除菜单失败'))
@@ -505,3 +801,107 @@ watch(
   }
 )
 </script>
+
+<style scoped>
+/* ---------------- 左树 + 右侧列表 ---------------- */
+
+/* 与列表配置页同款：左树固定宽、右栏吃掉剩余高度，表格滚动交给 TableFillBox */
+.menu-mgmt-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  /* basis 必须写 0，写 auto 会按内容长高，左右两栏就永远不滚 */
+  flex: 1 1 0;
+  min-height: 320px;
+}
+
+.menu-mgmt-tree-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
+}
+
+.menu-mgmt-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.menu-mgmt-tree-search {
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.menu-mgmt-tree-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.menu-mgmt-tree {
+  background: transparent;
+}
+
+.menu-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-right: 6px;
+  font-size: 13px;
+}
+
+.menu-scope-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-scope-row.is-synthetic {
+  font-weight: 600;
+}
+
+.menu-scope-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.menu-mgmt-tree-empty {
+  padding: 16px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.menu-mgmt-main {
+  min-width: 0;
+}
+
+.menu-mgmt-scope-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.menu-mgmt-scope-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 1280px) {
+  .menu-mgmt-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+</style>

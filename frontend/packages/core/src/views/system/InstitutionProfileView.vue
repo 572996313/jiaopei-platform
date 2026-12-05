@@ -57,79 +57,15 @@
           </article>
         </div>
 
-        <el-form
+        <!-- 表单字段来自「列表配置」的 form_json；未配置时组件内会给出提示 -->
+        <ConfigurableForm
           ref="institutionFormRef"
-          :model="institutionForm"
-          :rules="institutionRules"
-          label-position="top"
           class="education-form"
-          scroll-to-error
-          @submit.prevent
-        >
-          <div class="system-form-grid">
-            <el-form-item label="机构 ID">
-              <el-input v-model="institutionForm.id" disabled placeholder="后端返回机构 ID" />
-            </el-form-item>
-            <el-form-item label="机构编码">
-              <el-input v-model="institutionForm.orgCode" disabled placeholder="后端返回机构编码" />
-            </el-form-item>
-            <el-form-item label="机构名称" prop="name">
-              <el-input
-                v-model="institutionForm.name"
-                maxlength="120"
-                placeholder="请输入机构名称"
-              />
-            </el-form-item>
-            <el-form-item label="机构简称">
-              <el-input
-                v-model="institutionForm.shortName"
-                maxlength="80"
-                placeholder="请输入机构简称"
-              />
-            </el-form-item>
-            <el-form-item label="联系人">
-              <el-input
-                v-model="institutionForm.contactName"
-                maxlength="80"
-                placeholder="请输入联系人"
-              />
-            </el-form-item>
-            <el-form-item label="联系电话">
-              <el-input
-                v-model="institutionForm.contactPhone"
-                maxlength="40"
-                placeholder="请输入联系电话"
-              />
-            </el-form-item>
-            <el-form-item label="机构状态">
-              <el-select v-model="institutionForm.status" placeholder="选择状态">
-                <el-option
-                  v-for="item in statusOptions"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
-            </el-form-item>
-          </div>
-
-          <el-form-item label="机构地址">
-            <el-input
-              v-model="institutionForm.address"
-              maxlength="200"
-              placeholder="请输入机构地址"
-            />
-          </el-form-item>
-          <el-form-item label="备注">
-            <el-input
-              v-model="institutionForm.remark"
-              type="textarea"
-              :rows="3"
-              maxlength="500"
-              placeholder="补充机构说明"
-            />
-          </el-form-item>
-        </el-form>
+          :resource-code="INSTITUTION_RESOURCE_CODE"
+          mode="edit"
+          :initial="institutionInitial"
+          :disabled="institutionSubmitting"
+        />
       </div>
     </article>
 
@@ -139,36 +75,67 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
+import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { fetchCurrentInstitution, updateCurrentInstitution } from '@cornerstone/core/api/system'
-import type { CurrentInstitutionProfile } from '@cornerstone/core/api/system'
+import type {
+  CurrentInstitutionProfile,
+  CurrentInstitutionUpdatePayload,
+} from '@cornerstone/core/api/system'
 import {
   ensureStatusDictLoaded,
   statusLabel,
   toMessage,
-  trimToUndefined,
   useStatusLabelMap,
-  useStatusOptions,
   useSystemPermissions,
 } from './shared'
 
 const auth = useAuthStore()
 const permissions = useSystemPermissions()
 
-/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
+/** 表单配置资源编码：在「列表配置」里按这个编码维护字段 */
+const INSTITUTION_RESOURCE_CODE = 'system-institution'
+
+/**
+ * 机构档案保存接口当前接受的文本字段。
+ * 配置里配了别的字段名也不会提交——后端只认这些字段，未知字段会被静默丢弃。
+ */
+const PROFILE_TEXT_FIELDS = [
+  'shortName',
+  'contactName',
+  'contactPhone',
+  'address',
+  'remark',
+] as const
+
+/** 页面帮助：布局怎么配、资料存哪里，都收进弹窗，避免在页面上常驻说明 */
 const helpVisible = ref(false)
 const helpSections = [
   {
-    title: '只读字段',
-    text: '机构 ID 与机构编码只读，本页不提供多机构切换；当前登录账号属于哪个机构，就维护哪个机构。',
+    title: '页面口径',
+    text: '本页只维护当前登录账号所属的那一个机构，不提供机构切换；机构 ID 与机构编码由后端生成，只读。',
+  },
+  {
+    title: '表单字段在哪里配置',
+    text: '字段标题、顺序、控件类型、必填、占位提示、编辑时禁用等，由管理员在「系统管理 → 列表配置」里找到资源「system-institution（机构资料）」的「表单」页签维护，保存后刷新本页生效。配置本身存放在数据库 sys_list_config 表，但不需要手工改库，也不需要在数据库里逐条维护字段。',
+  },
+  {
+    title: '配置能改什么、不能改什么',
+    text: '配置只能调整后端机构档案已支持的字段（机构名称、简称、联系人、联系电话、地址、状态、备注）：可以隐藏字段、调顺序、换控件类型、设为必填。保存时只提交本页配置里出现的字段，配置里没有的字段保持原值。要新增一个真正入库的新字段（如统一社会信用代码、办学许可证号），仍需开发改后端实体与保存接口并加数据库迁移，只改配置不会生效。',
+  },
+  {
+    title: '机构资料本身在哪里维护',
+    text: '机构名称、联系方式等业务数据就在本页填写，点「保存机构资料」写入机构表，与上面的「表单长什么样」是两回事。',
+  },
+  {
+    title: '权限说明',
+    text: '修改机构资料需要「机构资料维护」权限（tenant:write）；修改表单布局还需要「列表配置」管理权限（system:list-config:manage）。没有后者的账号能改资料，但看不到配置入口。',
   },
 ]
 
-const statusOptions = useStatusOptions()
 const statusLabelMap = useStatusLabelMap()
 
 const institutionSectionError = ref('')
@@ -176,23 +143,23 @@ const institutionLoading = ref(false)
 const institutionSubmitting = ref(false)
 const currentInstitution = ref<CurrentInstitutionProfile | null>(null)
 
-const institutionFormRef = ref<FormInstance | null>(null)
+const institutionFormRef = ref<InstanceType<typeof ConfigurableForm> | null>(null)
 
-const institutionForm = reactive({
-  id: '',
-  orgCode: '',
-  name: '',
-  shortName: '',
-  contactName: '',
-  contactPhone: '',
-  address: '',
-  status: 'active',
-  remark: '',
+/** 表单回填值：只在机构资料变化时重建，编辑过程中不会覆盖用户输入 */
+const institutionInitial = computed<Record<string, unknown>>(() => {
+  const profile = currentInstitution.value
+  return {
+    id: profile?.id ?? '',
+    orgCode: profile?.orgCode ?? '',
+    name: profile?.name ?? '',
+    shortName: profile?.shortName ?? '',
+    contactName: profile?.contactName ?? '',
+    contactPhone: profile?.contactPhone ?? '',
+    address: profile?.address ?? '',
+    status: profile?.status ?? '',
+    remark: profile?.remark ?? '',
+  }
 })
-
-const institutionRules: FormRules = {
-  name: [{ required: true, whitespace: true, message: '请填写机构名称', trigger: 'blur' }],
-}
 
 const currentInstitutionTitle = computed(() => {
   const profile = currentInstitution.value
@@ -214,16 +181,27 @@ function formatInstitution(id?: string | null) {
     : `机构 #${id}`
 }
 
-function populateInstitutionForm(profile: CurrentInstitutionProfile | null) {
-  institutionForm.id = profile?.id || ''
-  institutionForm.orgCode = profile?.orgCode || ''
-  institutionForm.name = profile?.name || ''
-  institutionForm.shortName = profile?.shortName || ''
-  institutionForm.contactName = profile?.contactName || ''
-  institutionForm.contactPhone = profile?.contactPhone || ''
-  institutionForm.address = profile?.address || ''
-  institutionForm.status = profile?.status || statusOptions.value[0]?.value || 'active'
-  institutionForm.remark = profile?.remark || ''
+/** 表单值统一转成去空白字符串；空串由后端归一成 null（即清空该字段） */
+function normalizeText(value: unknown) {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  return typeof value === 'string' ? value.trim() : String(value).trim()
+}
+
+/** 只组装接口认识的字段；配置里删掉的字段不出现在 values() 里，因而保持原值 */
+function buildInstitutionPayload(values: Record<string, any>): CurrentInstitutionUpdatePayload {
+  const payload: CurrentInstitutionUpdatePayload = {
+    name: normalizeText(values.name ?? currentInstitution.value?.name),
+    status: normalizeText(values.status) || currentInstitution.value?.status || 'active',
+  }
+  for (const field of PROFILE_TEXT_FIELDS) {
+    if (!(field in values)) {
+      continue
+    }
+    payload[field] = normalizeText(values[field])
+  }
+  return payload
 }
 
 async function loadCurrentInstitutionProfile() {
@@ -232,12 +210,8 @@ async function loadCurrentInstitutionProfile() {
   try {
     const profile = await fetchCurrentInstitution()
     currentInstitution.value = profile
-    populateInstitutionForm(profile)
-    // 重新拉取资料后清掉上次保存失败留下的红框
-    void nextTick(() => institutionFormRef.value?.clearValidate())
   } catch (error) {
     currentInstitution.value = null
-    populateInstitutionForm(null)
     institutionSectionError.value = toMessage(error, '当前机构资料加载失败,请确认账号权限')
   } finally {
     institutionLoading.value = false
@@ -245,27 +219,27 @@ async function loadCurrentInstitutionProfile() {
 }
 
 async function submitInstitutionProfile() {
-  // 校验失败时 el-form 已经在字段上标红并给出提示，这里不再补一条顶部总文案
-  const valid = await institutionFormRef.value?.validate().catch(() => false)
-  if (valid === false) {
+  const form = institutionFormRef.value
+  if (!form) {
+    institutionSectionError.value = '表单配置尚未加载完成,请稍后重试或联系管理员检查「列表配置」'
     return
   }
-  const name = institutionForm.name.trim()
+  // 校验失败时表单已经在字段上标红并给出提示,这里不再补一条顶部总文案
+  const valid = await form.validate()
+  if (!valid) {
+    return
+  }
+  const payload = buildInstitutionPayload(form.values())
+  if (!payload.name) {
+    institutionSectionError.value = '机构名称不能为空'
+    return
+  }
 
   institutionSubmitting.value = true
   institutionSectionError.value = ''
   try {
-    const profile = await updateCurrentInstitution({
-      name,
-      shortName: trimToUndefined(institutionForm.shortName),
-      contactName: trimToUndefined(institutionForm.contactName),
-      contactPhone: trimToUndefined(institutionForm.contactPhone),
-      address: trimToUndefined(institutionForm.address),
-      status: institutionForm.status || 'active',
-      remark: trimToUndefined(institutionForm.remark),
-    })
+    const profile = await updateCurrentInstitution(payload)
     currentInstitution.value = profile
-    populateInstitutionForm(profile)
     ElMessage.success('机构资料已保存')
   } catch (error) {
     institutionSectionError.value = toMessage(error, '机构资料保存失败,请确认账号权限')

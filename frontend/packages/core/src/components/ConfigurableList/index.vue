@@ -109,6 +109,17 @@ const sort = useTableSort({
   clearTableSort: () => tableRef.value?.clearSort(),
 })
 
+/**
+ * 表头排序事件:全量模式是 el-table 本地排序,不接服务端排序;分页模式才转发给 useTableSort。
+ * 必须包成函数显式调用——模板里写 `@sort-change="paged ? sort.onSortChange : undefined"` 会被
+ * Vue 编译成 `$event => (三元表达式)`,只把函数返回出去、不调用,表头点了等于没点。
+ */
+function handleSortChange(payload: { prop?: string; order?: string | null }) {
+  if (paged.value) {
+    sort.onSortChange(payload)
+  }
+}
+
 // 竞态守卫:快速切换查询/翻页时丢弃过期响应
 let fetchToken = 0
 
@@ -602,7 +613,7 @@ defineExpose({
           v-loading="loading"
           :height="height"
           :cell-class-name="paged ? sort.cellClass : undefined"
-          @sort-change="paged ? sort.onSortChange : undefined"
+          @sort-change="handleSortChange"
         >
           <template #empty>
             <el-empty :description="props.emptyText" :image-size="70" />
