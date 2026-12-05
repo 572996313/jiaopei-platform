@@ -45,6 +45,8 @@ export interface QueryRow {
   type: string
   /** 查询操作符,缺省 eq;非 eq 会并入 conditions JSON(后端须接入 QueryConditionSupport) */
   operator?: string
+  /** keyword 输入框参与模糊匹配的字段子集,只能选后端声明 keyword=true 的字段 */
+  keywordFields?: string[]
   placeholder?: string
   defaultValue?: string
   dictType?: string
@@ -453,6 +455,7 @@ export function parseQuery(json: string): QueryRow[] {
         label: obj.label ? String(obj.label) : '',
         type: typeof obj.type === 'string' ? obj.type : 'input',
         operator: readString(obj, 'operator'),
+        keywordFields: readStringArray(obj, 'keywordFields'),
         placeholder: readString(obj, 'placeholder'),
         defaultValue: readString(obj, 'defaultValue'),
         dictType: readString(obj, 'dictType'),
@@ -485,6 +488,14 @@ export function queryToJson(rows: QueryRow[]): string {
       // 缺省 eq 不落盘，旧配置形状保持不变
       if (row.operator && row.operator !== 'eq') {
         item.operator = row.operator
+      }
+      if (row.field.trim() === 'keyword') {
+        const keywordFields = (row.keywordFields ?? [])
+          .map((field) => field.trim())
+          .filter((field, index, list) => field && list.indexOf(field) === index)
+        if (keywordFields.length) {
+          item.keywordFields = keywordFields
+        }
       }
       if (row.placeholder && row.placeholder.trim()) {
         item.placeholder = row.placeholder.trim()

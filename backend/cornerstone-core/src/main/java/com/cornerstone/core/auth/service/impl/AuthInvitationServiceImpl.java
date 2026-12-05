@@ -1,7 +1,7 @@
 package com.cornerstone.core.auth.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.AuthInvitationEntity;
 import com.cornerstone.core.auth.domain.RoleEntity;
@@ -27,8 +27,7 @@ import com.cornerstone.core.auth.service.PasswordValidator;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.security.SecureRandom;
@@ -51,30 +50,9 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
     private static final String ACTIVE = "active";
     private static final int DEFAULT_ACTIVATION_VALID_DAYS = 7;
 
-    /** 邀请码/激活码列表可排序字段 */
-    private static final Map<String, SFunction<AuthInvitationEntity, ?>> INVITATION_SORTABLE = Map.of(
-        "code", AuthInvitationEntity::getCode,
-        "kind", AuthInvitationEntity::getKind,
-        "status", AuthInvitationEntity::getStatus,
-        "maxUses", AuthInvitationEntity::getMaxUses,
-        "usedCount", AuthInvitationEntity::getUsedCount,
-        "expiresAt", AuthInvitationEntity::getExpiresAt,
-        "remark", AuthInvitationEntity::getRemark,
-        "createdAt", AuthInvitationEntity::getCreatedAt);
-
-    /** 分页可配置条件：机构不注册，范围仍由具名参数决定 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<AuthInvitationEntity>>
-        INVITATION_CONDITIONS = Map.of(
-            "code", QueryConditionSupport.FieldSpec.column(
-                AuthInvitationEntity::getCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "kind", QueryConditionSupport.FieldSpec.column(
-                AuthInvitationEntity::getKind, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                AuthInvitationEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "maxUses", QueryConditionSupport.FieldSpec.column(
-                AuthInvitationEntity::getMaxUses, QueryConditionSupport.ValueType.LONG, "eq", "gte", "lte"),
-            "remark", QueryConditionSupport.FieldSpec.column(
-                AuthInvitationEntity::getRemark, QueryConditionSupport.ValueType.STRING, "contains"));
+    /** 邀请码/激活码列表：可查字段、可排序字段与默认序全部由实体注解推导 */
+    private static final QueryDefinition<AuthInvitationEntity> QUERY =
+        QueryDefinition.of(AuthInvitationEntity.class);
     /** 去掉了易混字符(0/O/1/I)的大写字母数字表 */
     private static final char[] CODE_ALPHABET =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
@@ -161,21 +139,22 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
 
     @Override
     public PageResult<InvitationView> pageInvitations(InvitationPageQuery query) {
-        LambdaQueryWrapper<AuthInvitationEntity> wrapper = new LambdaQueryWrapper<>();
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(AuthInvitationEntity::getCode, keyword)
-                .or().like(AuthInvitationEntity::getRemark, keyword));
+        QueryWrapper<AuthInvitationEntity> wrapper = QUERY.newWrapper();
+        // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
+        String kind = normalize(query.getKind());
+        if (kind != null && !kind.isBlank()) {
+            wrapper.eq(QUERY.column("kind"), kind);
         }
-        eqIfPresent(wrapper, AuthInvitationEntity::getKind, query.getKind());
-        eqIfPresent(wrapper, AuthInvitationEntity::getStatus, query.getStatus());
+        String status = normalize(query.getStatus());
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(QUERY.column("status"), status);
+        }
         if (query.getInstitutionId() != null) {
-            wrapper.eq(AuthInvitationEntity::getInstitutionId, query.getInstitutionId());
+            wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), INVITATION_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, INVITATION_SORTABLE, AuthInvitationEntity::getId)) {
-            wrapper.orderByDesc(AuthInvitationEntity::getCreatedAt);
-        }
+        // 强制范围与具名筛选在前，客户端 conditions 只能在此基础上收窄；默认序由注解/回退决定
+        QUERY.apply(wrapper, query);
 
         Page<AuthInvitationEntity> page = invitationMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
@@ -480,15 +459,6 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
             .eq(UserAccountEntity::getUsername, username));
         if (count != null && count > 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "用户名已存在：" + username);
-        }
-    }
-
-    private <T> void eqIfPresent(LambdaQueryWrapper<AuthInvitationEntity> wrapper,
-                                 com.baomidou.mybatisplus.core.toolkit.support.SFunction<AuthInvitationEntity, T> column,
-                                 String value) {
-        String normalized = normalize(value);
-        if (normalized != null && !normalized.isBlank()) {
-            wrapper.eq(column, normalized);
         }
     }
 

@@ -128,6 +128,12 @@ export interface QueryFieldConfig {
    * 且只有宿主打开 ConfigurableList 的 queryConditions 才生效(后端须接入 QueryConditionSupport)。
    */
   operator?: Operator
+  /**
+   * keyword 输入框参与模糊匹配的字段,如 ["configKey","displayName"]。
+   * 只能在后端实体声明了 keyword=true 的字段里选;缺省匹配全部候选字段。
+   * 与其他字段不同,keyword 始终走平铺参数 keyword + keywordFields,不并入 conditions(OR 组)。
+   */
+  keywordFields?: string[]
   /** type=dict-select 时的字典类型编码 */
   dictType?: string
   placeholder?: string

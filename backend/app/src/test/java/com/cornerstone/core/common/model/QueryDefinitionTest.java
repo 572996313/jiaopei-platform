@@ -9,8 +9,10 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.audit.domain.OperLogEntity;
+import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -120,6 +122,119 @@ class QueryDefinitionTest {
         String sql = orderBySql(wrapper);
         assertTrue(sql.contains("amount ASC"), sql);
         assertTrue(sql.contains("id ASC"), sql);
+    }
+
+    @Test
+    void 底座列表迁移后保留原默认序() {
+        // 角色原默认序：role_code ASC；注解迁移后不能再退回 createdAt DESC
+        QueryDefinition<RoleEntity> roleQuery = QueryDefinition.of(RoleEntity.class);
+        QueryWrapper<RoleEntity> roleWrapper = roleQuery.newWrapper();
+        roleQuery.apply(roleWrapper, query(null));
+        assertTrue(orderBySql(roleWrapper).contains("role_code ASC"), orderBySql(roleWrapper));
+
+        // 系统参数原默认序：sort_order ASC, config_key ASC；稳定列承接第二排序键
+        QueryDefinition<SystemConfigEntity> configQuery =
+            QueryDefinition.of(SystemConfigEntity.class)
+                .defaultSort("sortOrder", true)
+                .stableSort("configKey");
+        QueryWrapper<SystemConfigEntity> configWrapper = configQuery.newWrapper();
+        configQuery.apply(configWrapper, query(null));
+        String configSql = orderBySql(configWrapper);
+        assertTrue(configSql.contains("sort_order ASC"), configSql);
+        assertTrue(configSql.contains("config_key ASC"), configSql);
+    }
+
+    @Test
+    void 继承BaseEntity的实体默认开放创建时间查询() {
+        QueryDefinition<RoleEntity> definition = QueryDefinition.of(RoleEntity.class);
+
+        assertTrue(definition.conditionSpecs().containsKey("createdAt"));
+        assertEquals(Set.of("gte", "lte"), definition.conditionSpecs().get("createdAt").operators());
+        assertTrue(definition.sortableColumns().containsKey("createdAt"));
+    }
+
+    @Test
+    void 关键字候选集只来自keyword为true的字段() {
+        QueryDefinition<SystemConfigEntity> definition = QueryDefinition.of(SystemConfigEntity.class);
+
+        assertEquals(Set.of("configKey", "displayName", "description"),
+            definition.keywordColumns().keySet());
+        // sortable=false 的 description 不进入排序白名单，但仍可参与关键字匹配
+        assertFalse(definition.sortableColumns().containsKey("description"));
+    }
+
+    @Test
+    void 关键字默认匹配全部候选字段() {
+        QueryDefinition<SystemConfigEntity> definition = QueryDefinition.of(SystemConfigEntity.class);
+        QueryWrapper<SystemConfigEntity> wrapper = definition.newWrapper();
+        PageQuery query = new PageQuery();
+
+        assertTrue(definition.applyKeyword(wrapper, " 参数 ", query.getKeywordFields()));
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("config_key LIKE"), sql);
+        assertTrue(sql.contains("display_name LIKE"), sql);
+        assertTrue(sql.contains("description LIKE"), sql);
+        assertTrue(sql.contains("OR"), sql);
+        assertTrue(wrapper.getParamNameValuePairs().values().contains("%参数%"));
+    }
+
+    @Test
+    void 关键字字段可由配置收窄() {
+        QueryDefinition<SystemConfigEntity> definition = QueryDefinition.of(SystemConfigEntity.class);
+        QueryWrapper<SystemConfigEntity> wrapper = definition.newWrapper();
+        PageQuery query = new PageQuery();
+        query.setKeywordFields("[\"configKey\",\"displayName\"]");
+
+        assertTrue(definition.applyKeyword(wrapper, "abc", query.getKeywordFields()));
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("config_key LIKE"), sql);
+        assertTrue(sql.contains("display_name LIKE"), sql);
+        assertFalse(sql.contains("description LIKE"), sql);
+    }
+
+    @Test
+    void 关键字字段越界返回400() {
+        QueryDefinition<SystemConfigEntity> definition = QueryDefinition.of(SystemConfigEntity.class);
+        PageQuery query = new PageQuery();
+        query.setKeywordFields("[\"configValue\"]");
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> definition.applyKeyword(definition.newWrapper(), "abc", query.getKeywordFields()));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("不支持的关键字匹配字段：configValue"),
+            exception.getMessage());
+        assertTrue(exception.getMessage().contains("configKey"), exception.getMessage());
+    }
+
+    @Test
+    void 关键字字段空数组返回400() {
+        QueryDefinition<SystemConfigEntity> definition = QueryDefinition.of(SystemConfigEntity.class);
+        PageQuery query = new PageQuery();
+        query.setKeywordFields("[]");
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> definition.applyKeyword(definition.newWrapper(), "abc", query.getKeywordFields()));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("不能为空数组"), exception.getMessage());
+    }
+
+    @Test
+    void 未声明关键字候选集时不追加条件() {
+        QueryDefinition<PlainEntity> definition = QueryDefinition.of(PlainEntity.class);
+        QueryWrapper<PlainEntity> wrapper = definition.newWrapper();
+
+        assertFalse(definition.applyKeyword(wrapper, "abc", null));
+        assertEquals("", wrapper.getSqlSegment());
+    }
+
+    @Test
+    void keyword为true但操作符不含contains启动即失败() {
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+            () -> QueryDefinition.of(KeywordWithoutContainsEntity.class));
+
+        assertTrue(exception.getMessage().contains("keyword=true"), exception.getMessage());
     }
 
     @Test
@@ -300,5 +415,15 @@ class QueryDefinitionTest {
 
         @QueryField(defaultSort = QueryField.SortOrder.DESC)
         private String code;
+    }
+
+    /** keyword 靠 LIKE 实现，没声明 contains 的字段标 keyword=true 属于服务端配置错误 */
+    static class KeywordWithoutContainsEntity {
+
+        @TableId
+        private Long id;
+
+        @QueryField(keyword = true)
+        private String name;
     }
 }

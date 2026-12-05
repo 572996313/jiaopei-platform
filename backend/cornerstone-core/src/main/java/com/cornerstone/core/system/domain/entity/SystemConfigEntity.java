@@ -2,6 +2,7 @@ package com.cornerstone.core.system.domain.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.model.QueryField;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @TableName("sys_system_config")
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public class SystemConfigEntity extends BaseEntity {
 
     @Schema(description = "配置键", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.TEXT, keyword = true)
     private String configKey;
 
     @Schema(description = "配置值", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -18,12 +20,15 @@ public class SystemConfigEntity extends BaseEntity {
     private String valueType;
 
     @Schema(description = "配置分组：auth/system/business", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String configGroup;
 
     @Schema(description = "显示名称", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.KEYWORD, keyword = true)
     private String displayName;
 
     @Schema(description = "配置说明")
+    @QueryField(preset = QueryField.OpsPreset.KEYWORD, sortable = false, keyword = true)
     private String description;
 
     @Schema(description = "默认值")
@@ -33,9 +38,11 @@ public class SystemConfigEntity extends BaseEntity {
     private Boolean isSystem;
 
     @Schema(description = "排序", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.EXACT)
     private Integer sortOrder;
 
     @Schema(description = "状态：active/disabled", allowableValues = {"active", "disabled"})
+    @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String status;
 
     public String getConfigKey() {

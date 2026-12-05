@@ -1,7 +1,7 @@
 package com.cornerstone.core.auth.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.dto.RoleCreateRequest;
@@ -14,11 +14,9 @@ import com.cornerstone.core.auth.service.SystemRoleService;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,22 +26,8 @@ public class SystemRoleServiceImpl implements SystemRoleService {
 
     private static final String ACTIVE = "active";
 
-    /** 角色列表可排序字段 */
-    private static final Map<String, SFunction<RoleEntity, ?>> ROLE_SORTABLE = Map.of(
-        "roleCode", RoleEntity::getRoleCode,
-        "roleName", RoleEntity::getRoleName,
-        "status", RoleEntity::getStatus,
-        "remark", RoleEntity::getRemark);
-
-    /** 分页可配置条件 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<RoleEntity>>
-        ROLE_CONDITIONS = Map.of(
-            "roleCode", QueryConditionSupport.FieldSpec.column(
-                RoleEntity::getRoleCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "roleName", QueryConditionSupport.FieldSpec.column(
-                RoleEntity::getRoleName, QueryConditionSupport.ValueType.STRING, "contains"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                RoleEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+    /** 角色列表：可查字段、可排序字段与默认序全部由实体注解推导 */
+    private static final QueryDefinition<RoleEntity> QUERY = QueryDefinition.of(RoleEntity.class);
 
     private final RoleMapper roleMapper;
     private final AuthApplicationService authApplicationService;
@@ -64,20 +48,14 @@ public class SystemRoleServiceImpl implements SystemRoleService {
 
     @Override
     public PageResult<RoleView> pageRoles(RolePageQuery query) {
-        LambdaQueryWrapper<RoleEntity> wrapper = new LambdaQueryWrapper<>();
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(RoleEntity::getRoleCode, keyword)
-                .or().like(RoleEntity::getRoleName, keyword));
-        }
+        QueryWrapper<RoleEntity> wrapper = QUERY.newWrapper();
+        // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(RoleEntity::getStatus, status);
+            wrapper.eq(QUERY.column("status"), status);
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), ROLE_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, ROLE_SORTABLE, RoleEntity::getId)) {
-            wrapper.orderByAsc(RoleEntity::getRoleCode);
-        }
+        QUERY.apply(wrapper, query);
 
         Page<RoleEntity> page = roleMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);

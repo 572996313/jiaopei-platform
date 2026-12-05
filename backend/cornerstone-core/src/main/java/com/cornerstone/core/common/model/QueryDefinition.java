@@ -3,19 +3,26 @@ package com.cornerstone.core.common.model;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.common.api.ResultCode;
+import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport.FieldSpec;
 import com.cornerstone.core.common.model.QueryConditionSupport.ValueType;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -50,6 +57,11 @@ public final class QueryDefinition<T> {
 
     private static final ConcurrentMap<Class<?>, QueryDefinition<?>> CACHE = new ConcurrentHashMap<>();
 
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** 关键字最多匹配 20 个字段：再多基本是配置错误，OR 链路也会变得不可控 */
+    private static final int MAX_KEYWORD_FIELDS = 20;
+
     private final Class<T> entityType;
     /** 全部持久化属性 → 列名（含未注解字段，供守卫/默认排序取列名） */
     private final Map<String, String> allColumns;
@@ -57,6 +69,8 @@ public final class QueryDefinition<T> {
     private final Map<String, FieldMeta> byRequestName;
     private final Map<String, FieldSpec<T>> conditionSpecs;
     private final Map<String, String> sortableColumns;
+    /** 参与缺省关键字模糊搜索的字段（前端字段名 → 列名），来自 @QueryField(keyword=true) */
+    private final Map<String, String> keywordColumns;
     /** 主键列（表无 @TableId 时为 null），作为动态排序的稳定兜底列 */
     private final String idColumn;
     /** 默认序与稳定列只在派生副本上赋值，缓存的基实例保持 null/idColumn */
@@ -69,6 +83,7 @@ public final class QueryDefinition<T> {
                             Map<String, FieldMeta> byRequestName,
                             Map<String, FieldSpec<T>> conditionSpecs,
                             Map<String, String> sortableColumns,
+                            Map<String, String> keywordColumns,
                             String idColumn,
                             String defaultSortColumn,
                             boolean defaultSortAscending) {
@@ -77,6 +92,7 @@ public final class QueryDefinition<T> {
         this.byRequestName = Collections.unmodifiableMap(byRequestName);
         this.conditionSpecs = Collections.unmodifiableMap(conditionSpecs);
         this.sortableColumns = Collections.unmodifiableMap(sortableColumns);
+        this.keywordColumns = Collections.unmodifiableMap(keywordColumns);
         this.idColumn = idColumn;
         this.defaultSortColumn = defaultSortColumn;
         this.defaultSortAscending = defaultSortAscending;
@@ -89,6 +105,7 @@ public final class QueryDefinition<T> {
         this.byRequestName = source.byRequestName;
         this.conditionSpecs = source.conditionSpecs;
         this.sortableColumns = source.sortableColumns;
+        this.keywordColumns = source.keywordColumns;
         this.idColumn = source.idColumn;
         this.defaultSortColumn = source.defaultSortColumn;
         this.defaultSortAscending = source.defaultSortAscending;
@@ -146,6 +163,92 @@ public final class QueryDefinition<T> {
     }
 
     /**
+     * 应用关键字模糊搜索：默认匹配实体上所有 {@code @QueryField(keyword=true)} 的字段，
+     * 客户端可用 {@code keywordFields}（JSON 数组字符串）收窄到其中若干字段。
+     *
+     * <p>配置只能从服务端声明的候选集里选，字段名不会拼进 SQL；候选集为空或关键字为空时
+     * 不追加任何条件。未知字段、空数组、重复字段一律中文 400，并把可选值列出来。</p>
+     *
+     * @return true 表示已追加 OR LIKE 条件；false 表示没有关键字或本实体未声明候选字段
+     */
+    public boolean applyKeyword(QueryWrapper<T> wrapper, String keyword, String keywordFieldsJson) {
+        if (keyword == null || keyword.isBlank() || keywordColumns.isEmpty()) {
+            return false;
+        }
+        Map<String, String> selected = selectKeywordColumns(keywordFieldsJson);
+        if (selected.isEmpty()) {
+            return false;
+        }
+        // 与 conditions 的 contains 同一口径：先转义通配符，再交给 MP 的 like 包 %…%
+        String escaped = QueryConditionSupport.escapeLike(keyword.trim());
+        wrapper.and(w -> {
+            boolean first = true;
+            for (String column : selected.values()) {
+                if (first) {
+                    w.like(column, escaped);
+                    first = false;
+                } else {
+                    w.or().like(column, escaped);
+                }
+            }
+        });
+        return true;
+    }
+
+    /** 解析并校验客户端传入的关键字字段子集；null 表示未传，使用全部候选字段 */
+    private Map<String, String> selectKeywordColumns(String keywordFieldsJson) {
+        if (keywordFieldsJson == null || keywordFieldsJson.isBlank()) {
+            return keywordColumns;
+        }
+        List<String> requested = parseKeywordFields(keywordFieldsJson);
+        Map<String, String> selected = new LinkedHashMap<>();
+        for (String field : requested) {
+            String column = keywordColumns.get(field);
+            if (column == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "不支持的关键字匹配字段：" + field + "，可选值："
+                        + String.join("、", new TreeSet<>(keywordColumns.keySet())));
+            }
+            selected.put(field, column);
+        }
+        return selected;
+    }
+
+    private List<String> parseKeywordFields(String json) {
+        JsonNode array;
+        try {
+            array = MAPPER.readTree(json);
+        } catch (Exception exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "关键字匹配字段不是合法的 JSON：" + exception.getMessage());
+        }
+        if (array == null || !array.isArray()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "关键字匹配字段必须是 JSON 数组");
+        }
+        if (array.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "关键字匹配字段不能为空数组，不限制请删掉该参数");
+        }
+        if (array.size() > MAX_KEYWORD_FIELDS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "关键字匹配字段最多 " + MAX_KEYWORD_FIELDS + " 个，当前 " + array.size() + " 个");
+        }
+        List<String> fields = new ArrayList<>(array.size());
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode item : array) {
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "关键字匹配字段必须是字段名字符串");
+            }
+            String field = item.asText().trim();
+            if (!seen.add(field)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "关键字匹配字段重复：" + field);
+            }
+            fields.add(field);
+        }
+        return fields;
+    }
+
+    /**
      * 取属性对应的列名，供机构/校区等强制范围条件使用。
      * 未声明的属性直接抛错，避免守卫条件写错列名后静默放宽范围。
      */
@@ -172,6 +275,11 @@ public final class QueryDefinition<T> {
         return sortableColumns;
     }
 
+    /** 可参与关键字模糊搜索的字段（前端字段名 → 列名），供能力接口与测试读取 */
+    public Map<String, String> keywordColumns() {
+        return keywordColumns;
+    }
+
     public Class<T> entityType() {
         return entityType;
     }
@@ -190,6 +298,7 @@ public final class QueryDefinition<T> {
         Map<String, FieldMeta> byRequestName = new LinkedHashMap<>();
         Map<String, FieldSpec<T>> conditionSpecs = new LinkedHashMap<>();
         Map<String, String> sortableColumns = new LinkedHashMap<>();
+        Map<String, String> keywordColumns = new LinkedHashMap<>();
         String idColumn = null;
         String defaultSortColumn = null;
         boolean defaultSortAscending = true;
@@ -244,6 +353,14 @@ public final class QueryDefinition<T> {
                 if (annotation.sortable()) {
                     sortableColumns.put(requestName, column);
                 }
+                if (annotation.keyword()) {
+                    // 关键字靠 LIKE 实现，没有 contains 的字段标 keyword=true 属于配置错误
+                    if (!operators.contains("contains")) {
+                        throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
+                            + field.getName() + " 标记了 keyword=true，但操作符不含 contains");
+                    }
+                    keywordColumns.put(requestName, column);
+                }
             }
         }
         // 没有显式声明时统一按创建时间倒序：绝大多数列表"新在前"，
@@ -258,7 +375,7 @@ public final class QueryDefinition<T> {
             }
         }
         return new QueryDefinition<>(entityType, allColumns, byRequestName, conditionSpecs,
-            sortableColumns, idColumn, defaultSortColumn, defaultSortAscending);
+            sortableColumns, keywordColumns, idColumn, defaultSortColumn, defaultSortAscending);
     }
 
     /**

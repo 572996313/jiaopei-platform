@@ -2,6 +2,7 @@ package com.cornerstone.core.file.domain.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.model.QueryField;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -24,6 +25,7 @@ public class FileEntity extends BaseEntity {
     private String objectKey;
 
     @Schema(description = "原始文件名", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(value = "fileName", preset = QueryField.OpsPreset.KEYWORD, keyword = true)
     private String originalName;
 
     @Schema(description = "扩展名(小写,不含点)")
@@ -33,15 +35,18 @@ public class FileEntity extends BaseEntity {
     private String contentType;
 
     @Schema(description = "文件字节数", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.RANGE)
     private Long sizeBytes;
 
     @Schema(description = "内容摘要(SHA-256,预留秒传/去重)")
     private String sha256;
 
     @Schema(description = "业务类型码(调用方约定,如student_photo)")
+    @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String bizType;
 
     @Schema(description = "业务主键(为空视为未绑定,按孤儿清理)")
+    @QueryField(preset = QueryField.OpsPreset.EXACT)
     private Long bizId;
 
     @Schema(description = "上传人ID")

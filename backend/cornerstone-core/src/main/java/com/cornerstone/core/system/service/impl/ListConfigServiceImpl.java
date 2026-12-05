@@ -61,6 +61,9 @@ public class ListConfigServiceImpl implements ListConfigService {
     private static final Set<String> QUERY_OPERATORS =
         Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in");
 
+    /** 关键字最多匹配几个字段:与 QueryDefinition 的上限保持一致 */
+    private static final int MAX_KEYWORD_FIELDS = 20;
+
     /** 按钮位置:表格上方工具栏 / 行内操作列 */
     private static final Set<String> ACTION_POSITIONS = Set.of("toolbar", "row");
 
@@ -331,6 +334,50 @@ public class ListConfigServiceImpl implements ListConfigService {
         // 区间控件：conditions 模式只用 field（拆 gte/lte 两条），
         // fieldEnd 仅旧平铺模式需要，因此不再强制；旧配置保留 fieldEnd 仍然生效。
         validateQueryOperator(field, type, where);
+        validateKeywordFields(field, type, where);
+    }
+
+    /**
+     * 关键字匹配字段只允许配在 field=keyword 的输入框上：
+     * 服务端实体用 @QueryField(keyword=true) 声明候选集，配置只能在其中选子集，
+     * 字段是否存在由运行期校验（保存时拿不到资源与实体的映射）。
+     */
+    private void validateKeywordFields(Map<String, Object> field, String type, String where) {
+        Object raw = field.get("keywordFields");
+        if (raw == null) {
+            return;
+        }
+        if (!"keyword".equals(optionalText(field, "field"))) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 keywordFields 只能配在 field=keyword 上");
+        }
+        String controlType = type == null ? "input" : type;
+        if (!"input".equals(controlType)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 keywordFields 只能配在 input 控件上");
+        }
+        if (!(raw instanceof List<?> fields)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 keywordFields 必须是数组");
+        }
+        if (fields.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 keywordFields 不能是空数组，匹配全部字段请删掉该键");
+        }
+        if (fields.size() > MAX_KEYWORD_FIELDS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 keywordFields 最多 " + MAX_KEYWORD_FIELDS + " 个，当前 " + fields.size() + " 个");
+        }
+        Set<String> seen = new HashSet<>();
+        for (Object item : fields) {
+            if (!(item instanceof String text) || text.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 keywordFields 每一项都必须是非空字符串");
+            }
+            if (!seen.add(text.trim())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 keywordFields 字段重复：" + text.trim());
+            }
+        }
     }
 
     /**

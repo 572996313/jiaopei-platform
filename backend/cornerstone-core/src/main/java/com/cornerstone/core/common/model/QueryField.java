@@ -59,6 +59,17 @@ public @interface QueryField {
     boolean sortable() default true;
 
     /**
+     * 是否参与缺省关键字模糊搜索，缺省不参与。
+     *
+     * <p>标了本属性的字段组成服务端的关键字候选集：Service 调
+     * {@link QueryDefinition#applyKeyword} 时，未传 {@code keywordFields} 就匹配全部候选字段；
+     * 列表配置的 {@code query_json} 可用 {@code keywordFields} 选其中若干列，配置只能收窄、
+     * 不能新增。字段必须支持 {@code contains}（即 {@code preset=TEXT/KEYWORD} 或 ops 里含
+     * contains），否则启动期报错。</p>
+     */
+    boolean keyword() default false;
+
+    /**
      * 客户端未传 {@code sortField} 时的默认排序。
      *
      * <p>缺省 {@link SortOrder#NONE}：由 {@link QueryDefinition} 自动回退到

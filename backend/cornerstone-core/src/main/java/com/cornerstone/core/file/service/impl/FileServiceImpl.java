@@ -1,15 +1,15 @@
 package com.cornerstone.core.file.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.cornerstone.core.file.domain.entity.FileEntity;
 import com.cornerstone.core.file.dto.FileContent;
@@ -26,7 +26,6 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -51,10 +50,9 @@ public class FileServiceImpl implements FileService {
 
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 
-    private static final Map<String, SFunction<FileEntity, ?>> FILE_SORTABLE = Map.of(
-        "fileName", FileEntity::getOriginalName,
-        "sizeBytes", FileEntity::getSizeBytes,
-        "createdAt", FileEntity::getCreatedAt);
+    /** 文件列表：可查/可排字段由实体注解推导，未指定排序时按创建时间倒序 */
+    private static final QueryDefinition<FileEntity> QUERY =
+        QueryDefinition.of(FileEntity.class);
 
     private final FileMapper fileMapper;
 
@@ -137,35 +135,32 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public PageResult<FileListView> pageFiles(FilePageQuery query) {
-        LambdaQueryWrapper<FileEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<FileEntity> wrapper = QUERY.newWrapper();
         AuthenticatedUser user = AuthContext.requireUser();
         if (!isPlatformAdmin(user)) {
             if (user.orgId() == null) {
                 throw new BusinessException(ResultCode.FORBIDDEN, "当前账号未归属机构");
             }
-            wrapper.eq(FileEntity::getInstitutionId, user.orgId());
+            wrapper.eq(QUERY.column("institutionId"), user.orgId());
         }
 
-        String keyword = trimToNull(query.getKeyword());
-        if (keyword != null) {
-            wrapper.like(FileEntity::getOriginalName, keyword);
-        }
+        // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String bizType = trimToNull(query.getBizType());
         if (bizType != null) {
-            wrapper.eq(FileEntity::getBizType, bizType);
+            wrapper.eq(QUERY.column("bizType"), bizType);
         }
         if (query.getBizId() != null) {
-            wrapper.eq(FileEntity::getBizId, query.getBizId());
+            wrapper.eq(QUERY.column("bizId"), query.getBizId());
         }
         if (query.getCreatedFrom() != null) {
-            wrapper.ge(FileEntity::getCreatedAt, query.getCreatedFrom());
+            wrapper.ge(QUERY.column("createdAt"), query.getCreatedFrom());
         }
         if (query.getCreatedTo() != null) {
-            wrapper.le(FileEntity::getCreatedAt, query.getCreatedTo());
+            wrapper.le(QUERY.column("createdAt"), query.getCreatedTo());
         }
-        if (!PageSortSupport.apply(wrapper, query, FILE_SORTABLE, FileEntity::getId)) {
-            wrapper.orderByDesc(FileEntity::getCreatedAt);
-        }
+        // 机构范围在前，客户端 conditions 只能收窄
+        QUERY.apply(wrapper, query);
 
         Page<FileEntity> page = fileMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);

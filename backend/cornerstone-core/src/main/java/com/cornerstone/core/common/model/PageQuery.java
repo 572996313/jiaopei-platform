@@ -36,6 +36,14 @@ public class PageQuery {
     private String sorts;
 
     /**
+     * 关键字参与匹配的字段,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
+     * 只有实体上的 {@code @QueryField(keyword=true)} 字段能选,不传表示匹配全部候选字段;
+     * 未接入注解式查询的接口忽略本参数。
+     */
+    @Schema(description = "关键字匹配字段(JSON 数组字符串),仅实体标注了 keyword=true 的字段可选")
+    private String keywordFields;
+
+    /**
      * 可配置查询条件,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
      * 每项形如 {"field":"channel","op":"in","values":["referral"]},op 取值
      * eq/ne/gt/gte/lt/lte/contains/in;字段与操作符由各接口白名单决定
@@ -90,5 +98,13 @@ public class PageQuery {
 
     public void setConditions(String conditions) {
         this.conditions = conditions;
+    }
+
+    public String getKeywordFields() {
+        return keywordFields;
+    }
+
+    public void setKeywordFields(String keywordFields) {
+        this.keywordFields = keywordFields;
     }
 }

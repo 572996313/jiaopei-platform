@@ -1,7 +1,7 @@
 package com.cornerstone.core.auth.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
@@ -24,8 +24,7 @@ import com.cornerstone.core.auth.service.SystemUserService;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.LinkedHashSet;
@@ -48,27 +47,9 @@ public class SystemUserServiceImpl implements SystemUserService {
     /** 平台管理员角色编码:注销账号时用它判断"是否最后一个能管系统的人" */
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 
-    /** 用户列表可排序字段:与列表列一一对应,机构/校区是 ID 列不参与排序 */
-    private static final Map<String, SFunction<UserAccountEntity, ?>> USER_SORTABLE = Map.of(
-        "username", UserAccountEntity::getUsername,
-        "displayName", UserAccountEntity::getDisplayName,
-        "phone", UserAccountEntity::getPhone,
-        "status", UserAccountEntity::getStatus,
-        "passwordResetRequired", UserAccountEntity::getPasswordResetRequired,
-        "lastLoginAt", UserAccountEntity::getLastLoginAt,
-        "remark", UserAccountEntity::getRemark);
-
-    /** 分页可配置条件：机构不注册，范围仍由具名参数与权限决定 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<UserAccountEntity>>
-        USER_CONDITIONS = Map.of(
-            "username", QueryConditionSupport.FieldSpec.column(
-                UserAccountEntity::getUsername, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "displayName", QueryConditionSupport.FieldSpec.column(
-                UserAccountEntity::getDisplayName, QueryConditionSupport.ValueType.STRING, "contains"),
-            "phone", QueryConditionSupport.FieldSpec.column(
-                UserAccountEntity::getPhone, QueryConditionSupport.ValueType.STRING, "contains"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                UserAccountEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+    /** 用户列表：可查字段、可排序字段与默认序全部由实体注解推导，机构范围仍由具名参数与权限决定 */
+    private static final QueryDefinition<UserAccountEntity> QUERY =
+        QueryDefinition.of(UserAccountEntity.class);
 
     private final UserAccountMapper userAccountMapper;
     private final RoleMapper roleMapper;
@@ -103,24 +84,17 @@ public class SystemUserServiceImpl implements SystemUserService {
 
     @Override
     public PageResult<UserView> pageUsers(UserPageQuery query) {
-        LambdaQueryWrapper<UserAccountEntity> wrapper = new LambdaQueryWrapper<>();
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(UserAccountEntity::getUsername, keyword)
-                .or().like(UserAccountEntity::getDisplayName, keyword)
-                .or().like(UserAccountEntity::getPhone, keyword));
-        }
+        QueryWrapper<UserAccountEntity> wrapper = QUERY.newWrapper();
+        // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(UserAccountEntity::getStatus, status);
+            wrapper.eq(QUERY.column("status"), status);
         }
         if (query.getInstitutionId() != null) {
-            wrapper.eq(UserAccountEntity::getInstitutionId, query.getInstitutionId());
+            wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), USER_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, USER_SORTABLE, UserAccountEntity::getId)) {
-            wrapper.orderByAsc(UserAccountEntity::getUsername);
-        }
+        QUERY.apply(wrapper, query);
 
         Page<UserAccountEntity> page = userAccountMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);

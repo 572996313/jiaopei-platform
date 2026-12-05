@@ -15,7 +15,9 @@ public abstract class BaseEntity {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所有业务表都有创建时间：统一开放区间查询与表头排序，避免每个实体重复声明 */
     @Schema(description = "创建时间")
+    @QueryField(preset = QueryField.OpsPreset.RANGE)
     private LocalDateTime createdAt;
 
     @Schema(description = "创建人ID")

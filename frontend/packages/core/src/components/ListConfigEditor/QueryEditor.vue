@@ -64,6 +64,22 @@
           <el-input v-model="row.defaultValue" size="small" placeholder="进入页面默认带上的值" />
         </el-form-item>
 
+        <el-form-item v-if="row.field.trim() === 'keyword'" label="关键字匹配字段 keywordFields" class="full-span">
+          <el-select
+            :model-value="row.keywordFields ?? []"
+            size="small"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            placeholder="留空=后端声明的全部候选字段；输入字段名后回车"
+            @update:model-value="(value: string[]) => (row.keywordFields = value)"
+          />
+          <div class="education-context-text">
+            只能选后端实体标注 keyword=true 的字段；运行期会再校验，越界返回 400。
+          </div>
+        </el-form-item>
+
         <template v-if="row.type === 'dict-select'">
           <el-form-item label="字典类型 dictType">
             <el-input v-model="row.dictType" size="small" placeholder="如 common_status" />
@@ -129,6 +145,8 @@
     <template #tip>
       <span class="block-tip">
         field 必须是后端分页接口支持的查询参数,否则填了不生效。
+        field=keyword 的输入框可配 keywordFields(如 configKey,displayName,description),
+        只能选后端实体声明 keyword=true 的字段;留空则匹配后端声明的全部候选字段。
         操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)只在后端接口
         接入了可配置条件后才会生效,配置前请先确认接口支持。
         日期区间用 daterange/datetimerange：打开 queryConditions 的页面把区间拆成同一 field 的

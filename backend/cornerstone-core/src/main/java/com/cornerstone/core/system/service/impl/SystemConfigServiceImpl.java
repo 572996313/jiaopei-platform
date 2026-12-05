@@ -1,13 +1,12 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
 import com.cornerstone.core.system.dto.SystemConfigCreateRequest;
 import com.cornerstone.core.system.dto.SystemConfigPageQuery;
@@ -21,30 +20,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class SystemConfigServiceImpl implements SystemConfigService {
 
-    /** 系统参数列表可排序字段 */
-    private static final Map<String, SFunction<SystemConfigEntity, ?>> CONFIG_SORTABLE = Map.of(
-        "configKey", SystemConfigEntity::getConfigKey,
-        "displayName", SystemConfigEntity::getDisplayName,
-        "configGroup", SystemConfigEntity::getConfigGroup,
-        "sortOrder", SystemConfigEntity::getSortOrder,
-        "status", SystemConfigEntity::getStatus);
-
-    /** 分页可配置条件 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<SystemConfigEntity>>
-        CONFIG_CONDITIONS = Map.of(
-            "configKey", QueryConditionSupport.FieldSpec.column(
-                SystemConfigEntity::getConfigKey, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "displayName", QueryConditionSupport.FieldSpec.column(
-                SystemConfigEntity::getDisplayName, QueryConditionSupport.ValueType.STRING, "contains"),
-            "configGroup", QueryConditionSupport.FieldSpec.column(
-                SystemConfigEntity::getConfigGroup, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                SystemConfigEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+    /**
+     * 系统参数列表：可查/可排字段由实体注解推导；未指定排序时沿用
+     * 「排序号升序、配置键升序」，用稳定列而不是主键承接第二排序键。
+     */
+    private static final QueryDefinition<SystemConfigEntity> QUERY =
+        QueryDefinition.of(SystemConfigEntity.class)
+            .defaultSort("sortOrder", true)
+            .stableSort("configKey");
 
     private final SystemConfigMapper systemConfigMapper;
 
@@ -61,27 +48,18 @@ public class SystemConfigServiceImpl implements SystemConfigService {
 
     @Override
     public PageResult<SystemConfigView> pageConfigs(SystemConfigPageQuery query) {
-        LambdaQueryWrapper<SystemConfigEntity> wrapper = new LambdaQueryWrapper<>();
-        String keyword = query.getKeyword();
-        if (keyword != null && !keyword.isBlank()) {
-            String trimmed = keyword.trim();
-            wrapper.and(w -> w.like(SystemConfigEntity::getConfigKey, trimmed)
-                .or().like(SystemConfigEntity::getDisplayName, trimmed)
-                .or().like(SystemConfigEntity::getDescription, trimmed));
-        }
+        QueryWrapper<SystemConfigEntity> wrapper = QUERY.newWrapper();
+        // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String configGroup = query.getConfigGroup();
         if (configGroup != null && !configGroup.isBlank()) {
-            wrapper.eq(SystemConfigEntity::getConfigGroup, configGroup.trim());
+            wrapper.eq(QUERY.column("configGroup"), configGroup.trim());
         }
         String status = query.getStatus();
         if (status != null && !status.isBlank()) {
-            wrapper.eq(SystemConfigEntity::getStatus, status.trim());
+            wrapper.eq(QUERY.column("status"), status.trim());
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), CONFIG_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, CONFIG_SORTABLE, SystemConfigEntity::getId)) {
-            wrapper.orderByAsc(SystemConfigEntity::getSortOrder)
-                .orderByAsc(SystemConfigEntity::getConfigKey);
-        }
+        QUERY.apply(wrapper, query);
 
         Page<SystemConfigEntity> page = systemConfigMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
