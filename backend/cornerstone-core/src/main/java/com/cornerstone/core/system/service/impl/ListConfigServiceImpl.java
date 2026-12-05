@@ -43,6 +43,13 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 数据单元格对齐(表头不受影响,前端全站固定居中),缺省 left */
     private static final Set<String> COLUMN_ALIGNMENTS = Set.of("left", "center", "right");
 
+    /**
+     * 列底栏统计方式:sum=合计、avg=平均值,缺省不统计。
+     * 只校验拼写;字段本身是否可统计(数字列)由取数时后端决定——MySQL 对非数字列
+     * 求 SUM/AVG 会返回 0 而不报错,属配置人员的责任。
+     */
+    private static final Set<String> COLUMN_AGGREGATES = Set.of("sum", "avg");
+
     /** 页面默认排序最多几列:与后端 PageSortSupport 的多列上限保持一致 */
     private static final int MAX_PAGE_SORT_COLUMNS = 5;
 
@@ -317,6 +324,12 @@ public class ListConfigServiceImpl implements ListConfigService {
         Object sortable = column.get("sortable");
         if (sortable != null && !(sortable instanceof Boolean)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 sortable 只能是 true 或 false");
+        }
+        String aggregate = optionalText(column, "aggregate");
+        if (aggregate != null && !aggregate.isBlank() && !COLUMN_AGGREGATES.contains(aggregate)) {
+            // 固定顺序写出可选值,避免 Set 迭代顺序导致报错文案漂移
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 aggregate 不支持：" + aggregate + ",可选值 sum（合计）、avg（平均值）或不填");
         }
     }
 

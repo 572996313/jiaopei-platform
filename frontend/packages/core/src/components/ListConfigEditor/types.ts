@@ -34,6 +34,12 @@ export interface ColumnRow {
   falseLabel?: string
   valueMap?: KeyValuePair[]
   renderer?: string
+  /**
+   * 表尾统计:sum(合计)/avg(平均值),缺省不统计。
+   * 统计范围是当前筛选条件下的全部记录(后端另发聚合 SQL),与当前页无关;
+   * 只有后端接口支持 aggregates 参数时才会返回结果。
+   */
+  aggregate?: string
 }
 
 /** 查询条件(queryJson 每项) */
@@ -172,6 +178,16 @@ export const COLUMN_ALIGN_OPTIONS = [
   { value: '', label: 'left(默认)' },
   { value: 'center', label: 'center(居中)' },
   { value: 'right', label: 'right(量值列)' },
+]
+
+/**
+ * 表尾统计方式:统计范围是当前筛选条件下的全部记录,不是本页累加。
+ * 只对数值列有意义(MySQL 对文本列求和/求平均会静默返回 0),配错由配置人员负责。
+ */
+export const COLUMN_AGGREGATE_OPTIONS = [
+  { value: '', label: '不统计(默认)' },
+  { value: 'sum', label: 'sum(合计)' },
+  { value: 'avg', label: 'avg(平均值)' },
 ]
 
 export const QUERY_TYPE_OPTIONS = [
@@ -378,6 +394,7 @@ export function parseColumns(json: string): ColumnRow[] {
         falseLabel: readString(obj, 'falseLabel'),
         valueMap: readPairs(obj, 'valueMap'),
         renderer: readString(obj, 'renderer'),
+        aggregate: readString(obj, 'aggregate'),
       }
     })
   } catch {
@@ -433,6 +450,10 @@ export function columnsToJson(rows: ColumnRow[]): string {
       }
       if (row.renderer && row.renderer.trim()) {
         item.renderer = row.renderer.trim()
+      }
+      // 未选统计方式不落键,旧配置形状保持不变
+      if (row.aggregate && row.aggregate.trim()) {
+        item.aggregate = row.aggregate.trim()
       }
       return item
     })

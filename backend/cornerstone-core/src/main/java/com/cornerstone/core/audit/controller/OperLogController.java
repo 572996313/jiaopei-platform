@@ -33,7 +33,9 @@ public class OperLogController {
         description = "筛选走 conditions(JSON 数组字符串)，可查字段与操作符："
             + "username/operation/path/clientIp(eq、contains)、actionType/portal(eq、in)、"
             + "loginProvider/method/success(eq)、durationMs(gte、lte)、createdAt(gte、lte，格式 yyyy-MM-dd HH:mm:ss)；"
-            + "排序走 sortField/sortOrder，默认按 createdAt 倒序")
+            + "排序走 sortField/sortOrder，默认按 createdAt 倒序；"
+            + "聚合走 aggregates(JSON 数组字符串，如 [{\"field\":\"durationMs\",\"op\":\"avg\"}]，"
+            + "op 支持 sum/avg，按当前筛选条件统计全部记录、与页码无关)")
     @GetMapping
     @RequiresPermission("system:operlog:read")
     public ApiResponse<PageResult<OperLogView>> page(@Validated @ParameterObject OperLogPageQuery query) {

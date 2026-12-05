@@ -74,7 +74,14 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  loaded: [payload: { total: number; records: Record<string, any>[] }]
+  loaded: [
+    payload: {
+      total: number
+      records: Record<string, any>[]
+      /** 表尾统计(键为列 prop);接口未返回聚合时为 null */
+      aggregates: Record<string, number | string | null> | null
+    },
+  ]
 }>()
 
 const listConfigStore = useListConfigStore()
@@ -98,6 +105,8 @@ const helpTitle = computed(() =>
 const loading = ref(false)
 const rows = ref<Record<string, any>[]>([])
 const total = ref(0)
+/** 表尾统计结果(键为列 prop);null=本次未请求聚合或接口未返回,不画表尾 */
+const aggregates = ref<Record<string, number | string | null> | null>(null)
 const page = ref(1)
 const pageSize = ref(20)
 const queryModel = reactive<Record<string, string | string[] | null>>({})
@@ -223,6 +232,46 @@ function modelKeyOf(field: QueryFieldConfig): string {
   return field.modelKey || field.field
 }
 
+/** 配了表尾统计的列(顺序即请求顺序);全量模式接口返回数组,不支持聚合 */
+const aggregateColumns = computed<ListColumnConfig[]>(() =>
+  paged.value
+    ? (config.value?.columns ?? []).filter((column) => Boolean(column.aggregate))
+    : []
+)
+
+/** 本次响应带回了聚合才画表尾;没请求或接口未接入(不返回 aggregates)时不画 */
+const hasAggregates = computed(
+  () => aggregates.value !== null && Object.keys(aggregates.value).length > 0
+)
+
+/** 统计值格式化:整数原样,小数(如平均值)保留两位;null 显示占位符 */
+function formatAggregate(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') {
+    return '-'
+  }
+  const num = Number(value)
+  if (!Number.isFinite(num)) {
+    return String(value)
+  }
+  return Number.isInteger(num) ? String(num) : num.toFixed(2)
+}
+
+/**
+ * el-table 表尾:只为配了 aggregate 的列填值,其余列留空。
+ * 值来自后端按当前筛选条件统计的全部记录,不是本页数据累加,所以表尾不随翻页变化。
+ */
+function summaryMethod({ columns }: { columns: { property?: string }[] }): string[] {
+  return columns.map((column) => {
+    const prop = column.property
+    const config = aggregateColumns.value.find((item) => item.prop === prop)
+    if (!prop || !config || !aggregates.value) {
+      return ''
+    }
+    const label = config.aggregate === 'avg' ? '平均' : '合计'
+    return `${label} ${formatAggregate(aggregates.value[prop])}`
+  })
+}
+
 function initQueryModel(pageConfig: ListPageConfig) {
   Object.keys(queryModel).forEach((key) => delete queryModel[key])
   for (const field of pageConfig.queryFields ?? []) {
@@ -247,6 +296,7 @@ async function loadConfig() {
   config.value = null
   rows.value = []
   total.value = 0
+  aggregates.value = null
   try {
     const summary = await listConfigStore.getOf(props.resourceCode)
     const parsed = parseConfig(summary)
@@ -290,6 +340,15 @@ function buildQueryParams(): Record<string, unknown> {
       params.sortOrder = configuredSorts.value[0].order
     } else if (configuredSorts.value.length > 1) {
       params.sorts = JSON.stringify(configuredSorts.value)
+    }
+    // 表尾统计:只挑配了 aggregate 的列,按后端协议发 JSON 数组字符串。
+    // 统计由后端按同一筛选条件对全部记录另算一条聚合 SQL,与当前页无关。
+    const aggregateItems = aggregateColumns.value.map((column) => ({
+      field: column.prop,
+      op: column.aggregate,
+    }))
+    if (aggregateItems.length) {
+      params.aggregates = JSON.stringify(aggregateItems)
     }
   }
   // 宿主打开 queryConditions 后，本次取数的所有筛选项（含 eq）统一并入 conditions JSON：
@@ -373,17 +432,20 @@ async function fetchPage() {
     if (Array.isArray(result)) {
       rows.value = result
       total.value = result.length
+      aggregates.value = null
     } else {
       rows.value = result.records || []
       total.value = result.total || 0
+      aggregates.value = result.aggregates ?? null
     }
-    emit('loaded', { total: total.value, records: rows.value })
+    emit('loaded', { total: total.value, records: rows.value, aggregates: aggregates.value })
   } catch (error) {
     if (token !== fetchToken) {
       return
     }
     rows.value = []
     total.value = 0
+    aggregates.value = null
     configError.value = toMessage(error, '列表数据加载失败')
   } finally {
     if (token === fetchToken) {
@@ -713,6 +775,8 @@ defineExpose({
           :height="height"
           :default-sort="tableDefaultSort"
           :cell-class-name="paged ? handleCellClass : undefined"
+          :show-summary="hasAggregates"
+          :summary-method="summaryMethod"
           @sort-change="handleSortChange"
         >
           <template #empty>

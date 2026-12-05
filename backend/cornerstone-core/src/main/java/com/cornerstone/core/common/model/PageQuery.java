@@ -52,6 +52,15 @@ public class PageQuery {
     @Schema(description = "可配置查询条件(JSON 数组字符串),仅声明了条件规格或实体注解的接口支持")
     private String conditions;
 
+    /**
+     * 聚合统计,JSON 数组字符串(不是数组参数,前端须 JSON.stringify 后整体传)。
+     * 每项形如 {"field":"durationMs","op":"avg"},op 只支持 sum(合计)/avg(平均值);
+     * 统计范围是当前筛选条件下的全部记录,与页码无关。字段须是实体属性名,
+     * 配错字段或统计方式返回中文 400;未接入聚合的接口忽略本参数。
+     */
+    @Schema(description = "聚合统计(JSON 数组字符串),op 支持 sum/avg,按当前筛选条件统计全部记录")
+    private String aggregates;
+
     public Integer getPage() {
         return page;
     }
@@ -106,5 +115,13 @@ public class PageQuery {
 
     public void setKeywordFields(String keywordFields) {
         this.keywordFields = keywordFields;
+    }
+
+    public String getAggregates() {
+        return aggregates;
+    }
+
+    public void setAggregates(String aggregates) {
+        this.aggregates = aggregates;
     }
 }

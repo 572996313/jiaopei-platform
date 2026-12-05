@@ -109,7 +109,13 @@ const slots = useSlots()
 
 /** 列表每次取数后转发给宿主(如把本页学员记进名称缓存) */
 const emit = defineEmits<{
-  loaded: [payload: { total: number; records: Record<string, any>[] }]
+  loaded: [
+    payload: {
+      total: number
+      records: Record<string, any>[]
+      aggregates: Record<string, number | string | null> | null
+    },
+  ]
 }>()
 
 const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)

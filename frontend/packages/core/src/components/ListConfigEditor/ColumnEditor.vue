@@ -87,6 +87,17 @@
           <el-switch v-model="row.showOverflowTooltip" />
         </el-form-item>
 
+        <el-form-item label="表尾统计(按当前筛选条件统计全部记录,非本页累加)">
+          <el-select v-model="row.aggregate" size="small" placeholder="不统计(默认)">
+            <el-option
+              v-for="opt in COLUMN_AGGREGATE_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </el-form-item>
+
         <template v-if="row.type === 'dict'">
           <el-form-item label="字典类型 dictType">
             <el-input v-model="row.dictType" size="small" placeholder="如 common_status" />
@@ -178,6 +189,7 @@ import KeyValueEditor from './KeyValueEditor.vue'
 import TableEditorShell from './TableEditorShell.vue'
 import ColumnProbeDialog from './ColumnProbeDialog.vue'
 import {
+  COLUMN_AGGREGATE_OPTIONS,
   COLUMN_ALIGN_OPTIONS,
   COLUMN_FIXED_OPTIONS,
   COLUMN_TYPE_OPTIONS,
@@ -222,6 +234,7 @@ function createRow(): ColumnRow {
     minWidth: null,
     sortable: false,
     showOverflowTooltip: false,
+    aggregate: '',
     tagTypeMap: [],
     valueMap: [],
   }

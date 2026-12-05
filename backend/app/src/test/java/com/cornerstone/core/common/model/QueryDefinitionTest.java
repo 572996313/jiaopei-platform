@@ -2,6 +2,7 @@ package com.cornerstone.core.common.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,6 +20,7 @@ import com.cornerstone.module.education.domain.entity.StudentParentEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -469,6 +471,87 @@ class QueryDefinitionTest {
         parentQuery.apply(parentWrapper, query(null));
         assertEquals("student_id ASC,is_primary DESC,id ASC", orderBySql(parentWrapper));
         assertEquals(3, parentWrapper.getExpression().getOrderBy().size());
+    }
+
+    @Test
+    void 聚合统计按实体列与请求下标生成SELECT片段() {
+        List<QueryDefinition.AggregateSpec> specs = OPER_LOG_QUERY.parseAggregates("""
+            [{"field":"durationMs","op":"avg"},{"field":"id","op":"sum"}]
+            """);
+
+        assertEquals(2, specs.size());
+        assertEquals("durationMs", specs.get(0).field());
+        assertEquals("avg", specs.get(0).op());
+        assertEquals("duration_ms", specs.get(0).column());
+        assertEquals("agg_0", specs.get(0).alias());
+        assertEquals("id", specs.get(1).field());
+        assertEquals("agg_1", specs.get(1).alias());
+
+        QueryWrapper<OperLogEntity> wrapper = OPER_LOG_QUERY.newWrapper();
+        assertTrue(OPER_LOG_QUERY.applyAggregates(wrapper, specs));
+        String sql = wrapper.getSqlSelect();
+        // 列名只来自实体元数据，别名由服务端下标生成，客户端字段名不进 SQL
+        assertEquals("AVG(duration_ms) AS agg_0,SUM(id) AS agg_1", sql);
+    }
+
+    @Test
+    void 聚合统计缺省按合计且允许大写() {
+        List<QueryDefinition.AggregateSpec> specs =
+            OPER_LOG_QUERY.parseAggregates("[{\"field\":\"durationMs\",\"op\":\"AVG\"}]");
+
+        assertEquals("avg", specs.get(0).op());
+        // 不写 op 时缺省 sum（合计是列表底栏最常见的诉求）
+        assertEquals("sum",
+            OPER_LOG_QUERY.parseAggregates("[{\"field\":\"durationMs\"}]").get(0).op());
+    }
+
+    @Test
+    void 聚合统计空参数不追加SELECT() {
+        assertTrue(OPER_LOG_QUERY.parseAggregates(null).isEmpty());
+        assertTrue(OPER_LOG_QUERY.parseAggregates("  ").isEmpty());
+
+        QueryWrapper<OperLogEntity> wrapper = OPER_LOG_QUERY.newWrapper();
+        assertFalse(OPER_LOG_QUERY.applyAggregates(wrapper, List.of()));
+        assertNull(wrapper.getSqlSelect());
+    }
+
+    @Test
+    void 聚合统计字段配错返回400并列出可选字段() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> OPER_LOG_QUERY.parseAggregates("[{\"field\":\"institutionId\",\"op\":\"avg\"}]"));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("不支持的统计字段：institutionId"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("durationMs"), exception.getMessage());
+    }
+
+    @Test
+    void 聚合统计方式拼错返回400() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> OPER_LOG_QUERY.parseAggregates("[{\"field\":\"durationMs\",\"op\":\"average\"}]"));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("不支持的统计方式：average"), exception.getMessage());
+    }
+
+    @Test
+    void 聚合统计字段重复返回400() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> OPER_LOG_QUERY.parseAggregates("""
+                [{"field":"durationMs","op":"sum"},{"field":"durationMs","op":"avg"}]
+                """));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("聚合统计字段重复"), exception.getMessage());
+    }
+
+    @Test
+    void 聚合统计非数组返回400() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> OPER_LOG_QUERY.parseAggregates("{\"field\":\"durationMs\"}"));
+
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("必须是 JSON 数组"), exception.getMessage());
     }
 
     private static PageQuery query(String conditions) {

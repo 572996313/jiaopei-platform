@@ -6,6 +6,11 @@ export interface PageResult<T> {
   total: number
   page: number
   pageSize: number
+  /**
+   * 聚合统计:键是请求时给的字段名,值是后端按当前筛选条件统计全部记录的结果,
+   * 无匹配行时为 null。只有接口支持 aggregates 参数且本次请求带了该参数时才存在。
+   */
+  aggregates?: Record<string, number | string | null>
 }
 
 /**

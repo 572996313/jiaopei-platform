@@ -62,6 +62,15 @@ public final class QueryDefinition<T> {
     /** 关键字最多匹配 20 个字段：再多基本是配置错误，OR 链路也会变得不可控 */
     private static final int MAX_KEYWORD_FIELDS = 20;
 
+    /** 聚合统计最多几项：再多基本是配置错误，表格底栏也放不下 */
+    private static final int MAX_AGGREGATES = 10;
+
+    /** 聚合方式词表：合计/平均值 */
+    private static final Set<String> AGGREGATE_OPS = Set.of("sum", "avg");
+
+    /** 聚合统计原文长度上限：正常只有几项，超长基本是误用 */
+    private static final int MAX_AGGREGATE_JSON_LENGTH = 2048;
+
     private final Class<T> entityType;
     /** 全部持久化属性 → 列名（含未注解字段，供守卫/默认排序取列名） */
     private final Map<String, String> allColumns;
@@ -173,6 +182,17 @@ public final class QueryDefinition<T> {
      * @param ascending true 升序，false 降序
      */
     public record SortKey(String property, boolean ascending) {
+    }
+
+    /**
+     * 已校验的一项聚合统计。
+     *
+     * @param field  客户端请求的实体属性名(响应里用这个键返回结果)
+     * @param op     统计方式:sum / avg
+     * @param column 实体元数据推导出的列名(客户端字符串绝不进 SQL)
+     * @param alias  结果列别名,按请求下标生成({@code agg_0}/{@code agg_1}…)
+     */
+    public record AggregateSpec(String field, String op, String column, String alias) {
     }
 
     /** 新建字符串列 wrapper：条件与排序列都来自注解推导，不接受客户端列名 */
@@ -287,6 +307,113 @@ public final class QueryDefinition<T> {
             fields.add(field);
         }
         return fields;
+    }
+
+    /**
+     * 解析客户端传入的聚合统计请求（JSON 数组字符串），校验字段与统计方式并生成结果别名。
+     *
+     * <p>字段只接受实体属性名，列名从实体元数据取（{@link #allColumns}），客户端字符串不进 SQL；
+     * 结果列别名按请求下标生成（{@code agg_0}/{@code agg_1}…），避免用客户端字段名做别名。
+     * 统计范围由调用方决定（本类只负责拼 SELECT 片段），通常是与分页查询同一套 WHERE。</p>
+     *
+     * @param aggregatesJson 客户端传入的 JSON 字符串，null/空白表示不统计
+     * @return 按请求顺序排列的聚合规格；空列表表示不统计
+     */
+    public List<AggregateSpec> parseAggregates(String aggregatesJson) {
+        if (aggregatesJson == null || aggregatesJson.isBlank()) {
+            return List.of();
+        }
+        if (aggregatesJson.length() > MAX_AGGREGATE_JSON_LENGTH) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "聚合统计参数过长，最多 " + MAX_AGGREGATE_JSON_LENGTH + " 个字符");
+        }
+        JsonNode array = parseAggregateArray(aggregatesJson);
+        if (array.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "聚合统计不能为空数组，不统计请删掉该参数");
+        }
+        if (array.size() > MAX_AGGREGATES) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "聚合统计最多 " + MAX_AGGREGATES + " 项，当前 " + array.size() + " 项");
+        }
+        List<AggregateSpec> specs = new ArrayList<>(array.size());
+        Set<String> seen = new LinkedHashSet<>();
+        for (int index = 0; index < array.size(); index++) {
+            JsonNode item = array.get(index);
+            if (item == null || !item.isObject()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "聚合统计的每一项必须是对象");
+            }
+            String field = aggregateText(item.get("field"));
+            if (field == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "聚合统计缺少 field");
+            }
+            if (!seen.add(field)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "聚合统计字段重复：" + field + "，一列只能选一种统计方式");
+            }
+            String op = aggregateText(item.get("op"));
+            op = op == null ? "sum" : op.toLowerCase(Locale.ROOT);
+            if (!AGGREGATE_OPS.contains(op)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "不支持的统计方式：" + op + "，可选值 sum（合计）、avg（平均值）");
+            }
+            // 列名只来自实体元数据；字段配错说明配置人员写错了属性名，按客户端错误返回中文 400
+            String column = allColumns.get(field);
+            if (column == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "不支持的统计字段：" + field + "，可选值："
+                        + String.join("、", new TreeSet<>(allColumns.keySet())));
+            }
+            specs.add(new AggregateSpec(field, op, column, "agg_" + index));
+        }
+        return specs;
+    }
+
+    /**
+     * 把聚合统计拼成 SELECT 片段（{@code SUM(col) AS agg_0, AVG(col) AS agg_1}）。
+     *
+     * <p>调用方须先在同一个 wrapper 上应用与分页查询一致的 WHERE（机构/校区守卫与
+     * conditions 都要带上），但不要带排序与分页——本方法只负责列，不含条件。</p>
+     *
+     * @param wrapper 聚合查询用的 wrapper，本方法会调用 {@link QueryWrapper#select(String...)}
+     * @param specs   {@link #parseAggregates} 的返回值
+     * @return true 表示已追加 SELECT 片段；false 表示没有聚合项（调用方应跳过这条 SQL）
+     */
+    public boolean applyAggregates(QueryWrapper<T> wrapper, List<AggregateSpec> specs) {
+        if (specs == null || specs.isEmpty()) {
+            return false;
+        }
+        String[] fragments = new String[specs.size()];
+        for (int index = 0; index < specs.size(); index++) {
+            AggregateSpec spec = specs.get(index);
+            // op 已在 parseAggregates 校验过词表，列名来自实体元数据，别名由服务端生成
+            fragments[index] = spec.op().toUpperCase(Locale.ROOT) + "(" + spec.column() + ") AS " + spec.alias();
+        }
+        wrapper.select(fragments);
+        return true;
+    }
+
+    private JsonNode parseAggregateArray(String json) {
+        try {
+            JsonNode node = MAPPER.readTree(json);
+            if (node == null || !node.isArray()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "聚合统计必须是 JSON 数组");
+            }
+            return node;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "聚合统计不是合法的 JSON：" + exception.getMessage());
+        }
+    }
+
+    private static String aggregateText(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String value = node.asText();
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**

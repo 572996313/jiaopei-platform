@@ -38,6 +38,12 @@ export interface ListColumnConfig {
   valueMap?: Record<string, string>
   /** 自定义渲染器名称(底座内置或业务模块注册),优先于 type */
   renderer?: string
+  /**
+   * 表尾统计方式,缺省不统计。sum=合计、avg=平均值;
+   * 统计范围是当前筛选条件下的全部记录(后端另发一条聚合 SQL),与当前页无关。
+   * 字段必须是后端实体属性,配错时接口返回中文 400;只有支持 aggregates 的接口生效。
+   */
+  aggregate?: 'sum' | 'avg'
 }
 
 export type ListQueryFieldType =
