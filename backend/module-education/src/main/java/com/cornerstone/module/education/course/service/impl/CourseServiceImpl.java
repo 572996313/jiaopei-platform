@@ -1,13 +1,12 @@
 package com.cornerstone.module.education.course.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
@@ -20,7 +19,6 @@ import com.cornerstone.module.education.mapper.CourseCategoryMapper;
 import com.cornerstone.module.education.mapper.CourseMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -28,27 +26,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class CourseServiceImpl implements CourseService {
 
-    /** 课程列表可排序字段 */
-    private static final Map<String, SFunction<CourseEntity, ?>> COURSE_SORTABLE = Map.of(
-        "courseCode", CourseEntity::getCourseCode,
-        "courseName", CourseEntity::getCourseName,
-        "subjectName", CourseEntity::getSubjectName,
-        "teachingMethod", CourseEntity::getTeachingMethod,
-        "status", CourseEntity::getStatus);
-
-    /** 分页可配置条件：机构不注册为条件字段，范围仍由具名参数决定 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<CourseEntity>>
-        COURSE_CONDITIONS = Map.of(
-            "courseCode", QueryConditionSupport.FieldSpec.column(
-                CourseEntity::getCourseCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "courseName", QueryConditionSupport.FieldSpec.column(
-                CourseEntity::getCourseName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "subjectName", QueryConditionSupport.FieldSpec.column(
-                CourseEntity::getSubjectName, QueryConditionSupport.ValueType.STRING, "contains"),
-            "categoryId", QueryConditionSupport.FieldSpec.column(
-                CourseEntity::getCategoryId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                CourseEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+    /**
+     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link CourseEntity} 的注解，
+     * 默认序保持「机构 → 分类 → 编码」，并压主键保证翻页稳定。
+     */
+    private static final QueryDefinition<CourseEntity> QUERY =
+        QueryDefinition.of(CourseEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("institutionId", true),
+                new QueryDefinition.SortKey("categoryId", true),
+                new QueryDefinition.SortKey("courseCode", true));
 
     private final CourseMapper courseMapper;
     private final CourseCategoryMapper courseCategoryMapper;
@@ -81,30 +68,22 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     public PageResult<CourseEntity> pageCourses(CoursePageQuery query) {
-        LambdaQueryWrapper<CourseEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<CourseEntity> wrapper = QUERY.newWrapper();
+        // 机构范围来自具名参数（不是可查字段），未传时不做收窄，与迁移前一致
         if (query.getInstitutionId() != null) {
-            wrapper.eq(CourseEntity::getInstitutionId, query.getInstitutionId());
+            wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
         if (query.getCategoryId() != null) {
-            wrapper.eq(CourseEntity::getCategoryId, query.getCategoryId());
+            wrapper.eq(QUERY.column("categoryId"), query.getCategoryId());
         }
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w
-                .like(CourseEntity::getCourseName, keyword)
-                .or()
-                .like(CourseEntity::getCourseCode, keyword)
-                .or()
-                .like(CourseEntity::getSubjectName, keyword));
-        }
+        // 关键字候选集由实体注解声明（courseCode/courseName/subjectName），客户端只能收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(CourseEntity::getStatus, status);
+            wrapper.eq(QUERY.column("status"), status);
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), COURSE_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, COURSE_SORTABLE, CourseEntity::getId)) {
-            applyDefaultOrder(wrapper);
-        }
+        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
+        QUERY.apply(wrapper, query);
         Page<CourseEntity> page = courseMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, page.getRecords());

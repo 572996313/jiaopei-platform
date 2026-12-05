@@ -1,13 +1,12 @@
 package com.cornerstone.module.education.student.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
@@ -24,7 +23,6 @@ import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -44,35 +42,18 @@ public class StudentServiceImpl implements StudentService {
     /** 按 id 批量回查名称的上限：表格一屏几十行,200 条足够覆盖且不会把响应撑大 */
     private static final int STUDENT_LABEL_LIMIT = 200;
 
-    /** 学员列表可排序字段 */
-    private static final Map<String, SFunction<StudentEntity, ?>> STUDENT_SORTABLE = Map.of(
-        "studentNo", StudentEntity::getStudentNo,
-        "studentName", StudentEntity::getStudentName,
-        "gender", StudentEntity::getGender,
-        "birthday", StudentEntity::getBirthday,
-        "guardianName", StudentEntity::getGuardianName,
-        "guardianPhone", StudentEntity::getGuardianPhone,
-        "status", StudentEntity::getStatus,
-        "enrolledAt", StudentEntity::getEnrolledAt,
-        "remark", StudentEntity::getRemark);
-
-    /** 分页可配置条件：列白名单在服务端，客户端只能收窄；机构/校区不进白名单，范围仍由强制段决定 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<StudentEntity>>
-        STUDENT_CONDITIONS = Map.of(
-            "studentNo", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getStudentNo, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "studentName", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getStudentName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "gender", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getGender, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "guardianName", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getGuardianName, QueryConditionSupport.ValueType.STRING, "contains"),
-            "guardianPhone", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getGuardianPhone, QueryConditionSupport.ValueType.STRING, "contains"),
-            "enrolledAt", QueryConditionSupport.FieldSpec.column(
-                StudentEntity::getEnrolledAt, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
+    /**
+     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link StudentEntity} 的注解，
+     * 默认序保持「机构 → 学号」，并压主键保证翻页稳定。
+     *
+     * <p>机构范围与校区可见性不在这里声明：由 {@link InstitutionScopeGuard} 与
+     * {@link EducationCampusScopeSupport#applyStudentVisible(QueryWrapper)} 先行应用。</p>
+     */
+    private static final QueryDefinition<StudentEntity> QUERY =
+        QueryDefinition.of(StudentEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("institutionId", true),
+                new QueryDefinition.SortKey("studentNo", true));
 
     private final StudentMapper studentMapper;
     private final InstitutionMapper institutionMapper;
@@ -143,33 +124,26 @@ public class StudentServiceImpl implements StudentService {
     @Override
     public PageResult<StudentEntity> pageStudents(StudentPageQuery query) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "学员");
-        LambdaQueryWrapper<StudentEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<StudentEntity> wrapper = QUERY.newWrapper();
         if (resolvedInstitutionId != null) {
-            wrapper.eq(StudentEntity::getInstitutionId, resolvedInstitutionId);
+            wrapper.eq(QUERY.column("institutionId"), resolvedInstitutionId);
         }
+        // 学员没有 campus_id，可见性经班级名册子查询收窄；必须先于客户端条件应用
         EducationCampusScopeSupport.applyStudentVisible(wrapper);
-        // 强制机构/校区范围应用完才追加客户端条件：conditions 只能收窄，不能放宽可见范围
-        QueryConditionSupport.apply(wrapper, query.getConditions(), STUDENT_CONDITIONS);
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w
-                .like(StudentEntity::getStudentName, keyword)
-                .or()
-                .like(StudentEntity::getStudentNo, keyword));
-        }
+        // 关键字候选集由实体注解声明（学号/姓名），客户端只能收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(StudentEntity::getStatus, status);
+            wrapper.eq(QUERY.column("status"), status);
         }
-        if (!PageSortSupport.apply(wrapper, query, STUDENT_SORTABLE, StudentEntity::getId)) {
-            applyDefaultOrder(wrapper);
-        }
+        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
+        QUERY.apply(wrapper, query);
         Page<StudentEntity> page = studentMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, page.getRecords());
     }
 
-    /** 列表与分页共用默认排序 */
+    /** 列表与下拉共用默认排序（分页走 QUERY 的默认序） */
     private void applyDefaultOrder(LambdaQueryWrapper<StudentEntity> wrapper) {
         wrapper.orderByAsc(StudentEntity::getInstitutionId)
             .orderByAsc(StudentEntity::getStudentNo);

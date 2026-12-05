@@ -2,15 +2,15 @@ package com.cornerstone.module.education.teacher.service.impl;
 
 import com.alibaba.excel.EasyExcel;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
 import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -50,35 +50,19 @@ public class TeacherServiceImpl implements TeacherService {
     /** 用工类型未选时的回落值，与 jp_teacher.employment_type 的列默认值一致 */
     private static final String DEFAULT_EMPLOYMENT_TYPE = "full_time";
 
-    /** 教师列表可排序字段:校区/登录账号是 ID 列,列表上显示的是名称,不参与排序 */
-    private static final Map<String, SFunction<TeacherEntity, ?>> TEACHER_SORTABLE = Map.of(
-        "teacherCode", TeacherEntity::getTeacherCode,
-        "teacherName", TeacherEntity::getTeacherName,
-        "phone", TeacherEntity::getPhone,
-        "gender", TeacherEntity::getGender,
-        "title", TeacherEntity::getTitle,
-        "employmentType", TeacherEntity::getEmploymentType,
-        "status", TeacherEntity::getStatus,
-        "hiredAt", TeacherEntity::getHiredAt,
-        "remark", TeacherEntity::getRemark);
-
-    /** 分页可配置条件：机构/校区不注册，范围仍由 Guard 与具名参数决定；导出共用同一套条件 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<TeacherEntity>>
-        TEACHER_CONDITIONS = Map.of(
-            "teacherCode", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getTeacherCode, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "teacherName", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getTeacherName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "phone", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getPhone, QueryConditionSupport.ValueType.STRING, "contains"),
-            "gender", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getGender, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "employmentType", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getEmploymentType, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "hiredAt", QueryConditionSupport.FieldSpec.column(
-                TeacherEntity::getHiredAt, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
+    /**
+     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link TeacherEntity} 的注解，
+     * 默认序保持「机构 → 校区 → 编码」，并压主键保证翻页稳定。
+     *
+     * <p>机构/校区范围不在这里声明：它们由 {@link InstitutionScopeGuard} 与
+     * {@link CampusScopeGuard} 在 Service 里先行应用，客户端无权指定。</p>
+     */
+    private static final QueryDefinition<TeacherEntity> QUERY =
+        QueryDefinition.of(TeacherEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("institutionId", true),
+                new QueryDefinition.SortKey("campusId", true),
+                new QueryDefinition.SortKey("teacherCode", true));
 
     private final TeacherMapper teacherMapper;
     private final InstitutionMapper institutionMapper;
@@ -119,25 +103,24 @@ public class TeacherServiceImpl implements TeacherService {
 
     @Override
     public PageResult<TeacherEntity> pageTeachers(TeacherPageQuery query) {
-        LambdaQueryWrapper<TeacherEntity> wrapper = buildWrapper(query);
-        if (!PageSortSupport.apply(wrapper, query, TEACHER_SORTABLE, TeacherEntity::getId)) {
-            applyDefaultOrder(wrapper);
-        }
+        QueryWrapper<TeacherEntity> wrapper = buildWrapper(query);
+        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
+        QUERY.apply(wrapper, query);
         Page<TeacherEntity> page = teacherMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, page.getRecords());
     }
 
-    /** 列表、分页与导出共用默认排序 */
-    private void applyDefaultOrder(LambdaQueryWrapper<TeacherEntity> wrapper) {
-        wrapper.orderByAsc(TeacherEntity::getInstitutionId)
-            .orderByAsc(TeacherEntity::getCampusId)
-            .orderByAsc(TeacherEntity::getTeacherCode);
+    /** 导出与分页共用默认排序 */
+    private void applyDefaultOrder(QueryWrapper<TeacherEntity> wrapper) {
+        wrapper.orderByAsc(QUERY.column("institutionId"))
+            .orderByAsc(QUERY.column("campusId"))
+            .orderByAsc(QUERY.column("teacherCode"));
     }
 
     @Override
     public byte[] exportTeachers(TeacherPageQuery query) {
-        Long total = teacherMapper.selectCount(buildWrapper(query));
+        Long total = teacherMapper.selectCount(filteredWrapper(query));
         if (total == null || total == 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "当前筛选范围下没有教师数据可导出");
         }
@@ -145,7 +128,7 @@ public class TeacherServiceImpl implements TeacherService {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "待导出 " + total + " 条，超过单次上限 " + MAX_EXPORT_ROWS + " 条，请先按校区或关键字收窄范围");
         }
-        LambdaQueryWrapper<TeacherEntity> exportWrapper = buildWrapper(query);
+        QueryWrapper<TeacherEntity> exportWrapper = filteredWrapper(query);
         applyDefaultOrder(exportWrapper);
         List<TeacherEntity> teachers = teacherMapper.selectList(exportWrapper);
         Map<Long, String> campusCodes = loadCampusCodes(teachers);
@@ -171,32 +154,39 @@ public class TeacherServiceImpl implements TeacherService {
         }
     }
 
-    /** 列表、分页与导出共用同一套筛选条件，三处各拼一遍迟早查出不同结果 */
-    private LambdaQueryWrapper<TeacherEntity> buildWrapper(TeacherPageQuery query) {
+    /**
+     * 分页与导出共用同一套强制范围与具名筛选；客户端 conditions 不在这里应用，
+     * 由调用方决定是走分页（{@link QueryDefinition#apply}，含排序与默认序）
+     * 还是导出（只追加条件，不分页）。
+     */
+    private QueryWrapper<TeacherEntity> buildWrapper(TeacherPageQuery query) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "教师");
-        LambdaQueryWrapper<TeacherEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<TeacherEntity> wrapper = QUERY.newWrapper();
         if (resolvedInstitutionId != null) {
-            wrapper.eq(TeacherEntity::getInstitutionId, resolvedInstitutionId);
+            wrapper.eq(QUERY.column("institutionId"), resolvedInstitutionId);
         }
         if (query.getCampusId() != null) {
             CampusScopeGuard.assertCampus(query.getCampusId(), "教师");
-            wrapper.eq(TeacherEntity::getCampusId, query.getCampusId());
+            wrapper.eq(QUERY.column("campusId"), query.getCampusId());
         }
-        CampusScopeGuard.applyIncludingNull(wrapper, TeacherEntity::getCampusId);
-        String keyword = normalize(query.getKeyword());
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w
-                .like(TeacherEntity::getTeacherName, keyword)
-                .or()
-                .like(TeacherEntity::getTeacherCode, keyword)
-                .or()
-                .like(TeacherEntity::getPhone, keyword));
-        }
+        // 未分配校区的教师属于机构通用档案，受限角色仍可见
+        CampusScopeGuard.applyIncludingNull(wrapper, QUERY.column("campusId"));
+        // 关键字候选集由实体注解声明（编码/姓名/手机号），客户端只能收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(TeacherEntity::getStatus, status);
+            wrapper.eq(QUERY.column("status"), status);
         }
-        QueryConditionSupport.apply(wrapper, query.getConditions(), TEACHER_CONDITIONS);
+        return wrapper;
+    }
+
+    /**
+     * 导出专用：强制范围 + 具名筛选 + 客户端 conditions。
+     * 导出不分页、也不追加排序，排序由调用方另行追加，避免与默认序叠加。
+     */
+    private QueryWrapper<TeacherEntity> filteredWrapper(TeacherPageQuery query) {
+        QueryWrapper<TeacherEntity> wrapper = buildWrapper(query);
+        QueryConditionSupport.apply(wrapper, query.getConditions(), QUERY.conditionSpecs());
         return wrapper;
     }
 

@@ -1,6 +1,7 @@
 package com.cornerstone.module.education.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ResultCode;
@@ -34,8 +35,29 @@ public final class EducationCampusScopeSupport {
         CampusScopeGuard.applyClassIds(wrapper, classIdColumn);
     }
 
+    /** 班级学员/考勤（字符串列名版）：供注解驱动的 QueryDefinition 使用。 */
+    public static <T> void applyClassVisible(QueryWrapper<T> wrapper, String classIdColumn) {
+        CampusScopeGuard.applyClassIds(wrapper, classIdColumn);
+    }
+
     /** 学员列表：存在任一班级名册关联落在可访问校区。 */
     public static void applyStudentVisible(LambdaQueryWrapper<StudentEntity> wrapper) {
+        Set<Long> campusIds = CampusScopeGuard.campusIds();
+        if (campusIds == null) {
+            return;
+        }
+        Long institutionId = AuthContext.requireUser().orgId();
+        if (campusIds.isEmpty() || institutionId == null) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        String classSql = CampusScopeGuard.accessibleClassIdSql(institutionId, campusIds);
+        wrapper.exists("SELECT 1 FROM jp_class_student cs WHERE cs.student_id = jp_student.id"
+            + " AND cs.deleted = 0 AND cs.class_id IN (" + classSql + ")");
+    }
+
+    /** 学员列表（字符串列名版）：存在任一班级名册关联落在可访问校区。 */
+    public static void applyStudentVisible(QueryWrapper<StudentEntity> wrapper) {
         Set<Long> campusIds = CampusScopeGuard.campusIds();
         if (campusIds == null) {
             return;
@@ -53,6 +75,23 @@ public final class EducationCampusScopeSupport {
     /** 只带 student_id 的关系表（家长/账号关联）：按学员可见性收窄。 */
     public static <T> void applyStudentIdVisible(LambdaQueryWrapper<T> wrapper,
                                                  SFunction<T, Long> studentIdColumn) {
+        Set<Long> campusIds = CampusScopeGuard.campusIds();
+        if (campusIds == null) {
+            return;
+        }
+        Long institutionId = AuthContext.requireUser().orgId();
+        if (campusIds.isEmpty() || institutionId == null) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        String classSql = CampusScopeGuard.accessibleClassIdSql(institutionId, campusIds);
+        wrapper.inSql(studentIdColumn, "SELECT s.id FROM jp_student s WHERE s.deleted = 0 AND "
+            + "EXISTS (SELECT 1 FROM jp_class_student cs WHERE cs.student_id = s.id"
+            + " AND cs.deleted = 0 AND cs.class_id IN (" + classSql + "))");
+    }
+
+    /** 只带 student_id 的关系表（字符串列名版）：按学员可见性收窄。 */
+    public static <T> void applyStudentIdVisible(QueryWrapper<T> wrapper, String studentIdColumn) {
         Set<Long> campusIds = CampusScopeGuard.campusIds();
         if (campusIds == null) {
             return;

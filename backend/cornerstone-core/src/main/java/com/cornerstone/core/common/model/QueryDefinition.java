@@ -73,9 +73,8 @@ public final class QueryDefinition<T> {
     private final Map<String, String> keywordColumns;
     /** 主键列（表无 @TableId 时为 null），作为动态排序的稳定兜底列 */
     private final String idColumn;
-    /** 默认序与稳定列只在派生副本上赋值，缓存的基实例保持 null/idColumn */
-    private String defaultSortColumn;
-    private boolean defaultSortAscending;
+    /** 默认序（有序多列）与稳定列只在派生副本上赋值，缓存的基实例保持构建期推导值 */
+    private List<SortKey> defaultSorts;
     private String stableColumn;
 
     private QueryDefinition(Class<T> entityType,
@@ -85,8 +84,7 @@ public final class QueryDefinition<T> {
                             Map<String, String> sortableColumns,
                             Map<String, String> keywordColumns,
                             String idColumn,
-                            String defaultSortColumn,
-                            boolean defaultSortAscending) {
+                            List<SortKey> defaultSorts) {
         this.entityType = entityType;
         this.allColumns = Collections.unmodifiableMap(allColumns);
         this.byRequestName = Collections.unmodifiableMap(byRequestName);
@@ -94,8 +92,7 @@ public final class QueryDefinition<T> {
         this.sortableColumns = Collections.unmodifiableMap(sortableColumns);
         this.keywordColumns = Collections.unmodifiableMap(keywordColumns);
         this.idColumn = idColumn;
-        this.defaultSortColumn = defaultSortColumn;
-        this.defaultSortAscending = defaultSortAscending;
+        this.defaultSorts = defaultSorts;
         this.stableColumn = idColumn;
     }
 
@@ -107,8 +104,7 @@ public final class QueryDefinition<T> {
         this.sortableColumns = source.sortableColumns;
         this.keywordColumns = source.keywordColumns;
         this.idColumn = source.idColumn;
-        this.defaultSortColumn = source.defaultSortColumn;
-        this.defaultSortAscending = source.defaultSortAscending;
+        this.defaultSorts = source.defaultSorts;
         this.stableColumn = source.stableColumn;
     }
 
@@ -126,11 +122,40 @@ public final class QueryDefinition<T> {
     /**
      * 显式声明客户端的默认序，优先级高于实体上的 {@link QueryField#defaultSort()} 与框架回退。
      * 属性名取 Java 字段名；一般不需要再调用——注解或框架回退已经覆盖了绝大多数场景。
+     *
+     * <p>语义是「替换整组默认序」，不是追加：链式调用 {@link #defaultSorts} 后再调本方法，
+     * 默认序会退化成这一列。</p>
      */
     public QueryDefinition<T> defaultSort(String property, boolean ascending) {
+        return defaultSorts(new SortKey(property, ascending));
+    }
+
+    /**
+     * 显式声明多列默认序，按传入顺序生成 ORDER BY，替换整组默认序。
+     *
+     * <p>用于单列注解表达不了的场景，例如「同一学员内主联系人排前」：
+     * {@code defaultSorts(new SortKey("studentId", true), new SortKey("isPrimary", false))}。
+     * 列名同样只来自实体元数据，属性不存在时启动/首次使用即抛错。</p>
+     *
+     * <p>稳定列（通常是主键）若已出现在默认序里不会重复追加，避免 ORDER BY 出现两遍同名列。</p>
+     */
+    public QueryDefinition<T> defaultSorts(SortKey... keys) {
+        if (keys == null || keys.length == 0) {
+            throw new IllegalStateException("实体 " + entityType.getSimpleName()
+                + " 的默认排序不能为空，至少声明一列");
+        }
+        List<SortKey> resolved = new ArrayList<>(keys.length);
+        for (SortKey key : keys) {
+            if (key == null) {
+                throw new IllegalStateException("实体 " + entityType.getSimpleName()
+                    + " 的默认排序不能包含空项");
+            }
+            // 提前解析一次列名：属性写错时在声明处就失败，而不是等到第一次查询
+            requireColumn(key.property());
+            resolved.add(key);
+        }
         QueryDefinition<T> copy = new QueryDefinition<>(this);
-        copy.defaultSortColumn = requireColumn(property);
-        copy.defaultSortAscending = ascending;
+        copy.defaultSorts = List.copyOf(resolved);
         return copy;
     }
 
@@ -139,6 +164,15 @@ public final class QueryDefinition<T> {
         QueryDefinition<T> copy = new QueryDefinition<>(this);
         copy.stableColumn = requireColumn(property);
         return copy;
+    }
+
+    /**
+     * 一列默认排序。
+     *
+     * @param property  实体属性名（不是列名），由定义推导列名
+     * @param ascending true 升序，false 降序
+     */
+    public record SortKey(String property, boolean ascending) {
     }
 
     /** 新建字符串列 wrapper：条件与排序列都来自注解推导，不接受客户端列名 */
@@ -154,11 +188,18 @@ public final class QueryDefinition<T> {
         if (PageSortSupport.apply(wrapper, query, sortableColumns, stableColumn)) {
             return;
         }
-        if (defaultSortColumn != null) {
-            wrapper.orderBy(true, defaultSortAscending, defaultSortColumn);
-            if (stableColumn != null && !stableColumn.equals(defaultSortColumn)) {
-                wrapper.orderBy(true, true, stableColumn);
-            }
+        if (defaultSorts.isEmpty()) {
+            return;
+        }
+        Set<String> appliedColumns = new LinkedHashSet<>();
+        for (SortKey key : defaultSorts) {
+            String column = requireColumn(key.property());
+            wrapper.orderBy(true, key.ascending(), column);
+            appliedColumns.add(column);
+        }
+        // 稳定列已在默认序里时不再追加，避免同一列在 ORDER BY 出现两次
+        if (stableColumn != null && !appliedColumns.contains(stableColumn)) {
+            wrapper.orderBy(true, true, stableColumn);
         }
     }
 
@@ -300,8 +341,7 @@ public final class QueryDefinition<T> {
         Map<String, String> sortableColumns = new LinkedHashMap<>();
         Map<String, String> keywordColumns = new LinkedHashMap<>();
         String idColumn = null;
-        String defaultSortColumn = null;
-        boolean defaultSortAscending = true;
+        List<SortKey> defaultSorts = new ArrayList<>();
         String defaultSortField = null;
 
         for (Class<?> current = entityType; current != null && current != Object.class;
@@ -338,8 +378,8 @@ public final class QueryDefinition<T> {
                             + field.getName() + " 声明了默认排序，但 sortable=false");
                     }
                     defaultSortField = field.getName();
-                    defaultSortColumn = column;
-                    defaultSortAscending = annotation.defaultSort() == QueryField.SortOrder.ASC;
+                    defaultSorts.add(new SortKey(field.getName(),
+                        annotation.defaultSort() == QueryField.SortOrder.ASC));
                 }
                 FieldMeta meta = new FieldMeta(field.getName(), column, valueType, operators,
                     annotation.sortable());
@@ -365,17 +405,15 @@ public final class QueryDefinition<T> {
         }
         // 没有显式声明时统一按创建时间倒序：绝大多数列表"新在前"，
         // 没有 createdAt 的表（关系表、视图）退回主键倒序，至少保证翻页顺序稳定。
-        if (defaultSortColumn == null) {
+        if (defaultSorts.isEmpty()) {
             if (allColumns.containsKey("createdAt")) {
-                defaultSortColumn = allColumns.get("createdAt");
-                defaultSortAscending = false;
+                defaultSorts.add(new SortKey("createdAt", false));
             } else if (idColumn != null) {
-                defaultSortColumn = idColumn;
-                defaultSortAscending = false;
+                defaultSorts.add(new SortKey("id", false));
             }
         }
         return new QueryDefinition<>(entityType, allColumns, byRequestName, conditionSpecs,
-            sortableColumns, keywordColumns, idColumn, defaultSortColumn, defaultSortAscending);
+            sortableColumns, keywordColumns, idColumn, List.copyOf(defaultSorts));
     }
 
     /**

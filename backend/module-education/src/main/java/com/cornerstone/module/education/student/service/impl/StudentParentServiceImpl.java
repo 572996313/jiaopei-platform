@@ -1,13 +1,12 @@
 package com.cornerstone.module.education.student.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.PageSortSupport;
-import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
@@ -32,30 +31,19 @@ import org.springframework.stereotype.Service;
 @Service
 public class StudentParentServiceImpl implements StudentParentService {
 
-    /** 家长列表可排序字段:学员是 ID 列,列表上显示的是姓名,不参与排序 */
-    private static final Map<String, SFunction<StudentParentEntity, ?>> PARENT_SORTABLE = Map.of(
-        "parentName", StudentParentEntity::getParentName,
-        "relationType", StudentParentEntity::getRelationType,
-        "parentPhone", StudentParentEntity::getParentPhone,
-        "wechatNo", StudentParentEntity::getWechatNo,
-        "isPrimary", StudentParentEntity::getIsPrimary,
-        "isEmergencyContact", StudentParentEntity::getIsEmergencyContact,
-        "status", StudentParentEntity::getStatus,
-        "remark", StudentParentEntity::getRemark);
-
-    /** 分页可配置条件：机构不注册，范围仍由 Guard 与可见学员子查询决定 */
-    private static final Map<String, QueryConditionSupport.FieldSpec<StudentParentEntity>>
-        PARENT_CONDITIONS = Map.of(
-            "studentId", QueryConditionSupport.FieldSpec.column(
-                StudentParentEntity::getStudentId, QueryConditionSupport.ValueType.LONG, "eq"),
-            "parentName", QueryConditionSupport.FieldSpec.column(
-                StudentParentEntity::getParentName, QueryConditionSupport.ValueType.STRING, "eq", "contains"),
-            "relationType", QueryConditionSupport.FieldSpec.column(
-                StudentParentEntity::getRelationType, QueryConditionSupport.ValueType.STRING, "eq", "in"),
-            "parentPhone", QueryConditionSupport.FieldSpec.column(
-                StudentParentEntity::getParentPhone, QueryConditionSupport.ValueType.STRING, "contains"),
-            "status", QueryConditionSupport.FieldSpec.column(
-                StudentParentEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+    /**
+     * 分页查询能力：可查/可排字段全部来自 {@link StudentParentEntity} 的注解，
+     * 默认序保持「学员 → 主联系人优先 → 主键」，与列表/详情同口径。
+     *
+     * <p>机构范围与学员可见性不在这里声明：由 {@link InstitutionScopeGuard} 与
+     * {@link EducationCampusScopeSupport#applyStudentIdVisible(QueryWrapper, String)} 先行应用。</p>
+     */
+    private static final QueryDefinition<StudentParentEntity> QUERY =
+        QueryDefinition.of(StudentParentEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("studentId", true),
+                new QueryDefinition.SortKey("isPrimary", false),
+                new QueryDefinition.SortKey("id", true));
 
     private final StudentParentMapper studentParentMapper;
     private final StudentMapper studentMapper;
@@ -95,18 +83,17 @@ public class StudentParentServiceImpl implements StudentParentService {
     @Override
     public PageResult<StudentParentView> pageStudentParents(StudentParentPageQuery query) {
         Long scopedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "家长档案");
-        LambdaQueryWrapper<StudentParentEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<StudentParentEntity> wrapper = QUERY.newWrapper();
         if (scopedInstitutionId != null) {
-            wrapper.eq(StudentParentEntity::getInstitutionId, scopedInstitutionId);
+            wrapper.eq(QUERY.column("institutionId"), scopedInstitutionId);
         }
         if (query.getStudentId() != null) {
-            wrapper.eq(StudentParentEntity::getStudentId, query.getStudentId());
+            wrapper.eq(QUERY.column("studentId"), query.getStudentId());
         }
-        EducationCampusScopeSupport.applyStudentIdVisible(wrapper, StudentParentEntity::getStudentId);
-        QueryConditionSupport.apply(wrapper, query.getConditions(), PARENT_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, PARENT_SORTABLE, StudentParentEntity::getId)) {
-            applyDefaultOrder(wrapper);
-        }
+        // 只带 student_id 的关系表按学员可见性收窄；必须先于客户端条件应用
+        EducationCampusScopeSupport.applyStudentIdVisible(wrapper, QUERY.column("studentId"));
+        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
+        QUERY.apply(wrapper, query);
         Page<StudentParentEntity> page = studentParentMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));

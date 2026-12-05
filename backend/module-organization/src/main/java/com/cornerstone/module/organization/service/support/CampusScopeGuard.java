@@ -1,6 +1,7 @@
 package com.cornerstone.module.organization.service.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
@@ -111,6 +112,65 @@ public final class CampusScopeGuard {
         String idList = campusIds.stream().map(String::valueOf).collect(Collectors.joining(","));
         return "SELECT id FROM jp_class WHERE deleted = 0 AND institution_id = " + institutionId
             + " AND campus_id IN (" + idList + ")";
+    }
+
+    /*
+     * 字符串列重载：供注解驱动的 QueryDefinition（QueryWrapper + 列名）使用。
+     * 范围解析（campusIds/orgId/accessibleClassIdSql）与 Lambda 版完全共用，
+     * 只是把列引用从 SFunction 换成列名；列名来自实体元数据，不接受客户端输入。
+     */
+
+    /** 非空归属校区列（字符串列名版）。 */
+    public static <T> void apply(QueryWrapper<T> wrapper, String column) {
+        Set<Long> ids = campusIds();
+        if (ids == null) {
+            return;
+        }
+        if (ids.isEmpty()) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        wrapper.in(column, ids);
+    }
+
+    /** 可空列（字符串列名版）：NULL 表示机构通用/未分配，受限用户仍可见。 */
+    public static <T> void applyIncludingNull(QueryWrapper<T> wrapper, String column) {
+        Set<Long> ids = campusIds();
+        if (ids == null) {
+            return;
+        }
+        if (ids.isEmpty()) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        wrapper.and(w -> w.isNull(column).or().in(column, ids));
+    }
+
+    /** 哨兵列（字符串列名版）：哨兵行对所有受限用户可见。 */
+    public static <T> void applyWithAllSentinel(QueryWrapper<T> wrapper, String column, long allValue) {
+        Set<Long> ids = campusIds();
+        if (ids == null) {
+            return;
+        }
+        if (ids.isEmpty()) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        wrapper.and(w -> w.eq(column, allValue).or().in(column, ids));
+    }
+
+    /** 无校区列、只能经班级推导的表（字符串列名版）。 */
+    public static <T> void applyClassIds(QueryWrapper<T> wrapper, String classIdColumn) {
+        Set<Long> ids = campusIds();
+        if (ids == null) {
+            return;
+        }
+        Long institutionId = AuthContext.requireUser().orgId();
+        if (ids.isEmpty() || institutionId == null) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        wrapper.inSql(classIdColumn, accessibleClassIdSql(institutionId, ids));
     }
 
     /** 校验目标校区在范围内；提示用业务对象中文名，不暴露雪花 ID。 */

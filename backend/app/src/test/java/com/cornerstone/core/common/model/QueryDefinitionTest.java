@@ -13,6 +13,10 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
+import com.cornerstone.module.education.domain.entity.CourseEntity;
+import com.cornerstone.module.education.domain.entity.StudentEntity;
+import com.cornerstone.module.education.domain.entity.StudentParentEntity;
+import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -238,6 +242,82 @@ class QueryDefinitionTest {
     }
 
     @Test
+    void 多列默认排序按声明顺序生成() {
+        QueryDefinition<ParentLikeEntity> definition =
+            QueryDefinition.of(ParentLikeEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("studentId", true),
+                    new QueryDefinition.SortKey("isPrimary", false));
+
+        QueryWrapper<ParentLikeEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query(null));
+
+        assertEquals("student_id ASC,is_primary DESC,id ASC", orderBySql(wrapper));
+    }
+
+    @Test
+    void 稳定列已在默认序里时不重复追加() {
+        // 家长列表原默认序自带 id ASC：稳定列不能再补一遍，否则 ORDER BY 出现两次 id
+        QueryDefinition<ParentLikeEntity> definition =
+            QueryDefinition.of(ParentLikeEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("studentId", true),
+                    new QueryDefinition.SortKey("isPrimary", false),
+                    new QueryDefinition.SortKey("id", true));
+
+        QueryWrapper<ParentLikeEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query(null));
+
+        String sql = orderBySql(wrapper);
+        assertEquals("student_id ASC,is_primary DESC,id ASC", sql);
+        // student_id 本身以 id 结尾，不能用字符串包含判断，按 ORDER BY 段数确认 id 只出现一次
+        assertEquals(3, wrapper.getExpression().getOrderBy().size(), sql);
+    }
+
+    @Test
+    void 客户端排序优先于多列默认序() {
+        QueryDefinition<ParentLikeEntity> definition =
+            QueryDefinition.of(ParentLikeEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("studentId", true),
+                    new QueryDefinition.SortKey("isPrimary", false));
+
+        PageQuery pageQuery = new PageQuery();
+        pageQuery.setSortField("parentName");
+        pageQuery.setSortOrder("desc");
+        QueryWrapper<ParentLikeEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, pageQuery);
+
+        String sql = orderBySql(wrapper);
+        assertTrue(sql.startsWith("parent_name DESC"), sql);
+        assertTrue(sql.contains("id ASC"), sql);
+        assertFalse(sql.contains("student_id"), sql);
+    }
+
+    @Test
+    void 单列defaultSort替换整组默认序() {
+        QueryDefinition<ParentLikeEntity> definition =
+            QueryDefinition.of(ParentLikeEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("studentId", true),
+                    new QueryDefinition.SortKey("isPrimary", false))
+                .defaultSort("parentName", true);
+
+        QueryWrapper<ParentLikeEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query(null));
+
+        assertEquals("parent_name ASC,id ASC", orderBySql(wrapper));
+    }
+
+    @Test
+    void 默认排序属性不存在时立即失败() {
+        QueryDefinition<ParentLikeEntity> definition = QueryDefinition.of(ParentLikeEntity.class);
+
+        assertThrows(IllegalStateException.class,
+            () -> definition.defaultSorts(new QueryDefinition.SortKey("notExists", true)));
+    }
+
+    @Test
     void 显式defaultSort覆盖注解默认序() {
         QueryDefinition<SampleEntity> definition =
             QueryDefinition.of(SampleEntity.class).defaultSort("amount", false);
@@ -339,6 +419,58 @@ class QueryDefinitionTest {
         assertTrue(exception.getMessage().contains("contains 只适用于字符串列"), exception.getMessage());
     }
 
+    @Test
+    void 教务主列表默认序与范围列不可查() {
+        // 课程：机构 → 分类 → 编码，再压主键
+        QueryDefinition<CourseEntity> courseQuery =
+            QueryDefinition.of(CourseEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("institutionId", true),
+                    new QueryDefinition.SortKey("categoryId", true),
+                    new QueryDefinition.SortKey("courseCode", true));
+        QueryWrapper<CourseEntity> courseWrapper = courseQuery.newWrapper();
+        courseQuery.apply(courseWrapper, query(null));
+        assertEquals("institution_id ASC,category_id ASC,course_code ASC,id ASC",
+            orderBySql(courseWrapper));
+        assertFalse(courseQuery.conditionSpecs().containsKey("institutionId"), "机构范围不能由客户端指定");
+
+        // 教师：机构 → 校区 → 编码，再压主键；可空校区列不进入可查字段
+        QueryDefinition<TeacherEntity> teacherQuery =
+            QueryDefinition.of(TeacherEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("institutionId", true),
+                    new QueryDefinition.SortKey("campusId", true),
+                    new QueryDefinition.SortKey("teacherCode", true));
+        QueryWrapper<TeacherEntity> teacherWrapper = teacherQuery.newWrapper();
+        teacherQuery.apply(teacherWrapper, query(null));
+        assertEquals("institution_id ASC,campus_id ASC,teacher_code ASC,id ASC",
+            orderBySql(teacherWrapper));
+        assertFalse(teacherQuery.conditionSpecs().containsKey("campusId"), "校区范围由守卫决定");
+
+        // 学员：机构 → 学号，再压主键
+        QueryDefinition<StudentEntity> studentQuery =
+            QueryDefinition.of(StudentEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("institutionId", true),
+                    new QueryDefinition.SortKey("studentNo", true));
+        QueryWrapper<StudentEntity> studentWrapper = studentQuery.newWrapper();
+        studentQuery.apply(studentWrapper, query(null));
+        assertEquals("institution_id ASC,student_no ASC,id ASC", orderBySql(studentWrapper));
+        assertFalse(studentQuery.conditionSpecs().containsKey("institutionId"), "机构范围不能由客户端指定");
+
+        // 家长：学员 → 主联系人优先 → 主键，主键已在默认序里不再重复追加
+        QueryDefinition<StudentParentEntity> parentQuery =
+            QueryDefinition.of(StudentParentEntity.class)
+                .defaultSorts(
+                    new QueryDefinition.SortKey("studentId", true),
+                    new QueryDefinition.SortKey("isPrimary", false),
+                    new QueryDefinition.SortKey("id", true));
+        QueryWrapper<StudentParentEntity> parentWrapper = parentQuery.newWrapper();
+        parentQuery.apply(parentWrapper, query(null));
+        assertEquals("student_id ASC,is_primary DESC,id ASC", orderBySql(parentWrapper));
+        assertEquals(3, parentWrapper.getExpression().getOrderBy().size());
+    }
+
     private static PageQuery query(String conditions) {
         PageQuery query = new PageQuery();
         query.setConditions(conditions);
@@ -425,5 +557,21 @@ class QueryDefinitionTest {
 
         @QueryField(keyword = true)
         private String name;
+    }
+
+    /** 模拟家长列表：默认序 student_id ASC, is_primary DESC，且自带 id ASC 作最后一级 */
+    static class ParentLikeEntity {
+
+        @TableId
+        private Long id;
+
+        @QueryField(preset = QueryField.OpsPreset.EXACT)
+        private Long studentId;
+
+        @QueryField(preset = QueryField.OpsPreset.EXACT)
+        private Boolean isPrimary;
+
+        @QueryField(preset = QueryField.OpsPreset.TEXT)
+        private String parentName;
     }
 }
