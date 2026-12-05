@@ -554,12 +554,20 @@ public class ListConfigServiceImpl implements ListConfigService {
      * 这样配置不能凭空造出排序列，前端表头的排序箭头也一定落在真实可点的列上；
      * 该列是否在接口排序白名单内仍由运行时 {@code PageSortSupport} 校验
      * （配错时取数返回中文 400，报错会列出可选字段）。</p>
+     *
+     * <p>{@code selectable} 是表格左侧多选勾选框的开关，只接受布尔值：
+     * 写成字符串 "true"/数字 1 会让前端解析成关闭，属于"配了不生效"的静默错误，保存时直接拒绝。</p>
      */
     private void validatePageShell(String pageJson, String columnsJson) {
         if (pageJson == null || pageJson.isBlank()) {
             return;
         }
         Map<String, Object> page = parseObject(pageJson, "页面壳配置 pageJson");
+        Object rawSelectable = page.get("selectable");
+        if (rawSelectable != null && !(rawSelectable instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 selectable 必须是布尔值 true/false,当前值：" + rawSelectable);
+        }
         Object rawSort = page.get("defaultSort");
         if (rawSort == null) {
             return;

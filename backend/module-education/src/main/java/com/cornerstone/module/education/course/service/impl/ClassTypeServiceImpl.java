@@ -11,10 +11,12 @@ import com.cornerstone.module.education.course.service.ClassTypeService;
 import com.cornerstone.module.education.domain.entity.ClassTypeEntity;
 import com.cornerstone.module.education.mapper.ClassTypeMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClassTypeServiceImpl implements ClassTypeService {
@@ -124,6 +126,19 @@ public class ClassTypeServiceImpl implements ClassTypeService {
 
     @Override
     public void deleteClassType(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         requireClassType(id);
         classTypeMapper.deleteById(id);
     }

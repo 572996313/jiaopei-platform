@@ -13,6 +13,13 @@
             >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器</span
           >
         </el-form-item>
+        <el-form-item label="可多选 selectable" class="full-span toggle-item">
+          <el-switch v-model="page.selectable" />
+          <span class="field-hint"
+            >开启后表格左侧出现勾选框;再在「按钮」里给工具栏加一个 actionType=batch-delete 的动作,
+            即可一次删除选中行。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
+          >
+        </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
           <div class="sort-editor">
             <div v-for="(row, index) in sorts" :key="index" class="sort-row">

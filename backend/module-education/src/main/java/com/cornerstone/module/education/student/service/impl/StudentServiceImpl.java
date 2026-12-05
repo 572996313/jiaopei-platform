@@ -22,10 +22,12 @@ import com.cornerstone.module.education.support.DictValueValidator;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StudentServiceImpl implements StudentService {
@@ -225,6 +227,19 @@ public class StudentServiceImpl implements StudentService {
 
     @Override
     public void deleteStudent(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         StudentEntity existing = requireStudent(id);
         InstitutionScopeGuard.assertOwn(existing.getInstitutionId(), "学员");
         EducationCampusScopeSupport.assertStudentWritable(

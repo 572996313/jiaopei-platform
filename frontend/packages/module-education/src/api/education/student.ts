@@ -101,6 +101,10 @@ export function deleteStudent(id: string) {
   return requestDelete<null>(`/education/students/${id}`)
 }
 
+export function batchDeleteStudents(ids: string[]) {
+  return requestPost<null>('/education/students/batch-delete', { ids })
+}
+
 export function fetchStudentParents(params?: {
   institutionId?: string | null
   studentId?: string | null

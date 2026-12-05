@@ -74,6 +74,7 @@ import { toMessage } from '@cornerstone/core/utils/error'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import {
+  batchDeleteTeachers,
   createTeacher,
   deleteTeacher,
   updateTeacher,
@@ -197,6 +198,7 @@ const teacherCrud = computed<CrudPageOptions>(() => ({
   },
   updateApi: (id, payload) => updateTeacher(id, payload),
   deleteApi: (id) => deleteTeacher(id),
+  batchDeleteApi: (rows) => batchDeleteTeachers(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除教师',

@@ -47,6 +47,7 @@ import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import { useEducationScope } from '@cornerstone/module-education/composables/useEducationScope'
 import {
+  batchDeleteFeeItems,
   createFeeItem,
   deleteFeeItem,
   updateFeeItem,
@@ -120,6 +121,7 @@ const feeItemCrud = computed<CrudPageOptions>(() => ({
   createApi: (payload) => createFeeItem(payload as FeeItemPayload),
   updateApi: (id, payload) => updateFeeItem(id, payload as Omit<FeeItemPayload, 'institutionId'>),
   deleteApi: (id) => deleteFeeItem(id),
+  batchDeleteApi: (rows) => batchDeleteFeeItems(rows.map((row) => String(row.id))),
   extraActions: {
     // 价目是自定义动作：打开手写弹窗，不走内置 CRUD 流程
     'fee-item-price': { handler: (row) => openPriceDialog(row) },

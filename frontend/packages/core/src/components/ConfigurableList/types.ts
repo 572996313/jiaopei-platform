@@ -174,6 +174,12 @@ export interface ListPageConfig {
    */
   paged: boolean
   /**
+   * 表格左侧是否渲染多选勾选框(读 page_json.selectable),缺省 false。
+   * 只是"能勾选";真正删除由 actions_json 里 actionType=batch-delete 的工具栏按钮触发。
+   * 翻页/查询/刷新都会清空已勾选行,避免删到当前不在屏上的记录。
+   */
+  selectable: boolean
+  /**
    * 页面默认排序(读 page_json.defaultSort),按数组顺序生效,第一项是主排序。
    * 空表示交给后端注解/框架默认序。
    */
@@ -201,6 +207,25 @@ export function parseListPaged(pageJson: string | null | undefined): boolean {
     // page_json 非法:按分页处理,配置管理页会提示修正
   }
   return true
+}
+
+/**
+ * 解析 page_json 的多选开关:缺省 false(不渲染勾选框)。
+ * 只有显式配成 true 才开启——类型写错/JSON 非法一律按关闭处理,不影响现有页面。
+ */
+export function parseListSelectable(pageJson: string | null | undefined): boolean {
+  if (!pageJson || !pageJson.trim()) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(pageJson)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return (parsed as { selectable?: unknown }).selectable === true
+    }
+  } catch {
+    // page_json 非法:按关闭处理,配置管理页会提示修正
+  }
+  return false
 }
 
 /**

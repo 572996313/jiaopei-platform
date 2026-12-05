@@ -133,6 +133,10 @@ export function deleteCourse(id: string) {
   return requestDelete<null>(`/education/courses/${id}`)
 }
 
+export function batchDeleteCourses(ids: string[]) {
+  return requestPost<null>('/education/courses/batch-delete', { ids })
+}
+
 export function fetchClassTypes(params?: { institutionId?: string | null }) {
   return requestGet<ClassTypeRecord[]>('/education/class-types', params ?? undefined)
 }
@@ -147,6 +151,10 @@ export function updateClassType(id: string, payload: ClassTypeUpdatePayload) {
 
 export function deleteClassType(id: string) {
   return requestDelete<null>(`/education/class-types/${id}`)
+}
+
+export function batchDeleteClassTypes(ids: string[]) {
+  return requestPost<null>('/education/class-types/batch-delete', { ids })
 }
 
 export interface CoursePageParams extends PageParams {

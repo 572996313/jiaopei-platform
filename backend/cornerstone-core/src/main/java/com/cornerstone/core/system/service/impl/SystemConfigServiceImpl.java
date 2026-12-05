@@ -19,6 +19,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 
 @Service
@@ -156,6 +157,20 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @Transactional
     @CacheEvict(value = "systemConfig", allEntries = true)
     public void deleteConfig(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(value = "systemConfig", allEntries = true)
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         SystemConfigEntity entity = systemConfigMapper.selectById(id);
         if (entity == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "配置项不存在");

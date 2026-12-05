@@ -37,6 +37,7 @@ import CodeInput from '@cornerstone/core/components/CodeInput.vue'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import {
+  batchDeleteClassrooms,
   createClassroom,
   deleteClassroom,
   updateClassroom,
@@ -121,6 +122,7 @@ const classroomCrud = computed<CrudPageOptions>(() => ({
     return result
   },
   deleteApi: (id) => deleteClassroom(id),
+  batchDeleteApi: (rows) => batchDeleteClassrooms(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除教室',

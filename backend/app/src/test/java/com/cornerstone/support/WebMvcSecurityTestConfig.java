@@ -283,6 +283,10 @@ public class WebMvcSecurityTestConfig {
             @Override
             public void deleteConfig(Long id) {
             }
+
+            @Override
+            public void deleteBatch(List<Long> ids) {
+            }
         };
     }
 }

@@ -15,11 +15,13 @@ import com.cornerstone.module.education.fee.mapper.FeeLedgerItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeePriceMapper;
 import com.cornerstone.module.education.fee.service.FeeItemService;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FeeItemServiceImpl implements FeeItemService {
@@ -118,6 +120,19 @@ public class FeeItemServiceImpl implements FeeItemService {
 
     @Override
     public void deleteItem(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         FeeItemEntity existing = requireItem(id);
         Long priceCount = feePriceMapper.selectCount(new LambdaQueryWrapper<FeePriceEntity>()
             .eq(FeePriceEntity::getFeeItemId, id));

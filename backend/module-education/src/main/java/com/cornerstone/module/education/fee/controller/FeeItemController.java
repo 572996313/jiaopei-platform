@@ -2,6 +2,7 @@ package com.cornerstone.module.education.fee.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.fee.domain.entity.FeeItemEntity;
 import com.cornerstone.module.education.fee.dto.FeeItemCreateRequest;
@@ -61,5 +62,13 @@ public class FeeItemController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         feeItemService.deleteItem(id);
         return ApiResponse.success("收费项目已删除", null);
+    }
+
+    @Operation(summary = "批量删除收费项目", description = "逐条复用单删守卫，任一失败整批回滚")
+    @PostMapping("/batch-delete")
+    @RequiresPermission("education:fee:config:write")
+    public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
+        feeItemService.deleteBatch(request.ids());
+        return ApiResponse.success("已删除 " + request.ids().size() + " 个收费项目", null);
     }
 }

@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import {
+  batchDeleteSystemConfigs,
   createSystemConfig,
   deleteSystemConfig,
   updateSystemConfig,
@@ -79,6 +80,7 @@ const configCrud: CrudPageOptions = {
   createApi: (payload) => createSystemConfig(payload),
   updateApi: (id, payload) => updateSystemConfig(id, payload),
   deleteApi: (id) => deleteSystemConfig(id),
+  batchDeleteApi: (rows) => batchDeleteSystemConfigs(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       // 系统内置参数禁删(配置无法表达的动态禁用)

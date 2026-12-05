@@ -82,6 +82,7 @@
     <template #tip>
       <span class="block-tip">
         action 必须是页面代码里注册的动作名,写错按钮不渲染;权限码控制谁能看到。
+        actionType=batch-delete 需同时到「页面与弹窗」打开「可多选」。
         <a
           href="https://element-plus.org/zh-CN/component/button.html"
           target="_blank"

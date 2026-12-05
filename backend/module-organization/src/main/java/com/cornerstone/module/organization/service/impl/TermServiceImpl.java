@@ -12,11 +12,13 @@ import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.module.organization.mapper.TermMapper;
 import com.cornerstone.module.organization.service.TermService;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -173,6 +175,19 @@ public class TermServiceImpl implements TermService {
 
     @Override
     public void deleteTerm(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         requireTerm(id);
         termMapper.deleteById(id);
     }

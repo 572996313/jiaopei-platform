@@ -265,6 +265,10 @@ export function deleteFeeItem(id: string) {
   return requestDelete<null>(`${ITEM_BASE}/${id}`)
 }
 
+export function batchDeleteFeeItems(ids: string[]) {
+  return requestPost<null>(`${ITEM_BASE}/batch-delete`, { ids })
+}
+
 // ------------------------------------------------------------------ 价目
 
 export function fetchFeePrices(params: {

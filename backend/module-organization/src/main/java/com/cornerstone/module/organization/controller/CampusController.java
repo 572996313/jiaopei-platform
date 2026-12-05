@@ -2,6 +2,7 @@ package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
 import com.cornerstone.module.organization.dto.CampusUpdateRequest;
@@ -58,5 +59,13 @@ public class CampusController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         campusService.deleteCampus(id);
         return ApiResponse.success("校区已删除", null);
+    }
+
+    @Operation(summary = "批量删除校区", description = "逐条复用单删守卫，任一失败整批回滚")
+    @PostMapping("/batch-delete")
+    @RequiresPermission("organization:write")
+    public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
+        campusService.deleteBatch(request.ids());
+        return ApiResponse.success("已删除 " + request.ids().size() + " 个校区", null);
     }
 }

@@ -37,6 +37,7 @@ import CodeInput from '@cornerstone/core/components/CodeInput.vue'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import {
+  batchDeleteClassTypes,
   createClassType,
   deleteClassType,
   updateClassType,
@@ -114,6 +115,7 @@ const classTypeCrud = computed<CrudPageOptions>(() => ({
   createApi: (payload) => createClassType(payload as ClassTypeCreatePayload),
   updateApi: (id, payload) => updateClassType(id, payload as ClassTypeUpdatePayload),
   deleteApi: (id) => deleteClassType(id),
+  batchDeleteApi: (rows) => batchDeleteClassTypes(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除班型',

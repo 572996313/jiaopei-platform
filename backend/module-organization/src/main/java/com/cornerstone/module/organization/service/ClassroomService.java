@@ -20,4 +20,7 @@ public interface ClassroomService {
     ClassroomEntity updateClassroom(Long id, ClassroomUpdateRequest request);
 
     void deleteClassroom(Long id);
+
+    /** 批量删除：逐条复用单删守卫，任一失败整批回滚 */
+    void deleteBatch(List<Long> ids);
 }

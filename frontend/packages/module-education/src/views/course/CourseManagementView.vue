@@ -156,6 +156,7 @@ import { tableViewportHeight } from '@cornerstone/core/utils/table-view'
 import { toMessage } from '@cornerstone/core/utils/error'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import {
+  batchDeleteCourses,
   createCourse,
   createCourseCategory,
   deleteCourse,
@@ -288,6 +289,7 @@ const courseCrud = computed<CrudPageOptions>(() => ({
   createApi: (payload) => createCourse(payload as CourseCreatePayload),
   updateApi: (id, payload) => updateCourse(id, payload),
   deleteApi: (id) => deleteCourse(id),
+  batchDeleteApi: (rows) => batchDeleteCourses(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除课程',

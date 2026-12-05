@@ -16,12 +16,14 @@ import com.cornerstone.module.organization.service.CampusService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -173,6 +175,19 @@ public class CampusServiceImpl implements CampusService {
 
     @Override
     public void deleteCampus(Long id) {
+        deleteOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void deleteBatch(List<Long> ids) {
+        // 去重后逐条复用单删守卫；任一条失败抛异常，整批回滚
+        for (Long id : new LinkedHashSet<>(ids)) {
+            deleteOne(id);
+        }
+    }
+
+    private void deleteOne(Long id) {
         CampusEntity existing = requireCampus(id);
         InstitutionScopeGuard.assertOwn(existing.getInstitutionId(), "校区");
         CampusScopeGuard.assertCampus(existing.getId(), "校区");

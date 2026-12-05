@@ -74,6 +74,7 @@ import {
   previewStudentImport,
 } from '@cornerstone/module-education/api/imports'
 import {
+  batchDeleteStudents,
   createStudent,
   deleteStudent,
   updateStudent,
@@ -194,6 +195,7 @@ const studentCrud = computed<CrudPageOptions>(() => ({
   createApi: (payload) => createStudent(payload),
   updateApi: (id, payload) => updateStudent(id, payload),
   deleteApi: (id) => deleteStudent(id),
+  batchDeleteApi: (rows) => batchDeleteStudents(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除学员',

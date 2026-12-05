@@ -67,6 +67,98 @@ export function buildDeleteHandler(
   }
 }
 
+/**
+ * 批量删除:一次确认 → 删除选中行 → 汇总提示 → 清空勾选 → reload。
+ *
+ * 两种删除通道:
+ *   - 宿主给了 batchDeleteApi:一次请求交给后端(原子性由后端保证);
+ *   - 否则按 idOf 逐条调 deleteApi:沿用单删的权限/范围/禁删判断,N 条失败时汇总回报。
+ * 逐条模式不是原子操作,所以提示必须写清成功/失败条数与原因。
+ */
+export function buildBatchDeleteHandler(
+  ctx: BuiltActionContext,
+  options: {
+    deleteApi?: (id: string) => Promise<unknown>
+    batchDeleteApi?: (rows: Record<string, any>[]) => Promise<unknown>
+    getSelectedRows: () => Record<string, any>[]
+    clearSelection?: () => void
+    /** 取行主键(rowKey 可能不是 id,如文件是 fileId) */
+    idOf: (row: Record<string, any>) => string
+    confirmTitle?: string
+    confirmMessage?: (rows: Record<string, any>[]) => string
+  }
+): ActionHandler {
+  return {
+    handler: async () => {
+      const rows = options.getSelectedRows()
+      if (rows.length === 0) {
+        ElMessage.warning('请先勾选要删除的记录')
+        return
+      }
+      const total = rows.length
+      const preview = rows
+        .slice(0, 3)
+        .map((row) => rowName(ctx, row))
+        .join('、')
+      const message =
+        options.confirmMessage?.(rows) ??
+        `确定删除选中的 ${total} 条${ctx.resourceName}吗?${rows.length > 3 ? `${preview} 等` : preview}`
+      const confirm = await ElMessageBox.confirm(
+        message,
+        options.confirmTitle || '批量删除确认',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      ).catch(() => null)
+      if (confirm === null) {
+        return
+      }
+
+      if (options.batchDeleteApi) {
+        try {
+          await options.batchDeleteApi(rows)
+        } catch (error) {
+          ElMessage.error(ctx.toMessage(error, `${ctx.resourceName}批量删除失败`))
+          return
+        }
+        ElMessage.success(`已删除 ${total} 条${ctx.resourceName}`)
+        options.clearSelection?.()
+        await ctx.reload()
+        return
+      }
+
+      if (!options.deleteApi) {
+        ElMessage.error(`未配置${ctx.resourceName}删除接口,无法批量删除`)
+        return
+      }
+
+      // 逐条删除:单条失败不影响已删行,失败原因汇总展示(不打印雪花 id)
+      const failures: { name: string; message: string }[] = []
+      for (const row of rows) {
+        try {
+          await options.deleteApi(options.idOf(row))
+        } catch (error) {
+          failures.push({ name: rowName(ctx, row), message: ctx.toMessage(error, '删除失败') })
+        }
+      }
+
+      const succeeded = total - failures.length
+      if (failures.length === 0) {
+        ElMessage.success(`已删除 ${total} 条${ctx.resourceName}`)
+      } else {
+        const detail = failures
+          .slice(0, 3)
+          .map((item) => `${item.name}：${item.message}`)
+          .join('；')
+        const more = failures.length > 3 ? ` 等 ${failures.length} 条` : ''
+        ElMessage.warning(
+          `成功 ${succeeded} 条，失败 ${failures.length} 条${more}：${detail}`
+        )
+      }
+      options.clearSelection?.()
+      await ctx.reload()
+    },
+  }
+}
+
 /** 启停:确认(文案随状态切换)→ 调宿主 api → 提示 → reload。label 由宿主按行动态提供(停用/启用)。 */
 export function buildToggleStatusHandler(
   ctx: BuiltActionContext,

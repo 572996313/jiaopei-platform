@@ -60,7 +60,14 @@ export interface DialogShellConfig {
 
 /** 按钮的内置动作类型:引擎据此选择默认处理;custom 表示完全由宿主覆写 */
 export type CrudActionType =
-  'create' | 'edit' | 'delete' | 'toggle-status' | 'reset-password' | 'assign-roles' | 'custom'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'batch-delete'
+  | 'toggle-status'
+  | 'reset-password'
+  | 'assign-roles'
+  | 'custom'
 
 /** 动作配置:列表按钮配置原样 + 阶段 A 扩展 actionType */
 export interface CrudActionConfigExt extends ListActionConfig {
@@ -110,6 +117,11 @@ export interface CrudActionExtras {
     confirmMessage?: (row?: Record<string, any>) => string
     successMessage?: (row?: Record<string, any>) => string
   }
+  batchDelete?: {
+    confirmTitle?: string
+    /** 确认正文;缺省自动写「确定删除选中的 N 条…吗?」并附前 3 个名称 */
+    confirmMessage?: (rows: Record<string, any>[]) => string
+  }
 }
 
 /**
@@ -155,6 +167,12 @@ export interface CrudPageOptions {
   updateApi?: (id: string, payload: any) => Promise<unknown>
   /** 删除接口调用(内置 delete 动作使用) */
   deleteApi?: (id: string) => Promise<unknown>
+  /**
+   * 批量删除接口(可选)。提供时「批量删除」一次请求交给后端(由后端保证原子性);
+   * 不提供则引擎按 rowKey 逐条调 deleteApi,并逐条回报成功/失败。
+   * 行内删除完全手写、没有 deleteApi 的页面要开多选时须提供它。
+   */
+  batchDeleteApi?: (rows: Record<string, any>[]) => Promise<unknown>
   /** 启停接口调用(内置 toggle-status 动作使用) */
   toggleStatusApi?: (row: Record<string, any>) => Promise<unknown>
   /** 业务强相关动作(assign-roles / reset-password / assign-menus 等),完全宿主实现 */
@@ -289,6 +307,10 @@ export function parseActions(actions: ListActionConfig[] | undefined): CrudActio
 export function inferActionType(action: string, label?: string): CrudActionType {
   const lowerAction = action.toLowerCase()
   const lowerLabel = label?.toLowerCase() ?? ''
+  // 批量删除必须先于 delete 判定:否则 batch-delete 会命中下面的 delete 正则,被当成单行删除
+  if (/(^|[-_])batch([-_]|$)/.test(lowerAction) && /(delete|remove|del)/.test(lowerAction)) {
+    return 'batch-delete'
+  }
   if (/(^|[-_])(add|create|new)([-_]|$)/.test(lowerAction)) {
     return 'create'
   }

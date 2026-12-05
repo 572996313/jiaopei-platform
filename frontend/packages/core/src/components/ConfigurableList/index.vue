@@ -30,7 +30,7 @@ import type {
   QueryFieldConfig,
   QueryOption,
 } from './types'
-import { parseDefaultSort, parseListPaged } from './types'
+import { parseDefaultSort, parseListPaged, parseListSelectable } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +62,12 @@ const props = withDefaults(
      * 机构/校区这类范围参数不放 query_json:那属于安全边界,不是可配置的查询条件。
      */
     fixedParams?: Record<string, unknown>
+    /**
+     * 行能否被勾选(仅 page_json.selectable=true 时生效)。
+     * 宿主用它复用单删动作的 visible/disabled,把「内置禁删、已绑定文件、非草稿公告」等
+     * 不可删除的行直接禁用勾选框,而不是等批量删除时逐条报错。
+     */
+    rowSelectable?: (row: Record<string, any>) => boolean
   }>(),
   {
     actionsWidth: 0,
@@ -94,6 +100,8 @@ const configError = ref('')
 
 /** 全量模式:page_json 配 paged=false 时接口直接返回数组,不带分页/排序参数,表头排序走本地比较 */
 const paged = computed(() => config.value?.paged ?? true)
+/** 是否渲染多选勾选框(page_json.selectable,缺省关闭) */
+const selectable = computed(() => config.value?.selectable === true)
 
 /** 帮助弹窗:把 page_json.description 这类常驻说明收进去 */
 const helpVisible = ref(false)
@@ -112,8 +120,11 @@ const pageSize = ref(20)
 const queryModel = reactive<Record<string, string | string[] | null>>({})
 const tableRef = ref<{
   clearSort: () => void
+  clearSelection?: () => void
   sort?: (prop: string, order: 'ascending' | 'descending') => void
 } | null>(null)
+/** 当前勾选行;翻页/查询/刷新时清空,避免删到当前不在屏上的记录 */
+const selectedRows = ref<Record<string, any>[]>([])
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
 const sort = useTableSort({
   onSorted: () => {
@@ -217,6 +228,7 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
     endpoint: summary.endpoint,
     pageSize: summary.pageSize,
     paged: parseListPaged(summary.pageJson),
+    selectable: parseListSelectable(summary.pageJson),
     // 页面默认排序只认 page_json.defaultSort;配了就在进页面时显式下发,
     // 优先级高于后端实体注解的默认序(前端维护的以前端为主)。
     defaultSort: parseDefaultSort(summary.pageJson),
@@ -413,11 +425,24 @@ function buildQueryParams(): Record<string, unknown> {
   return params
 }
 
+/** 勾选变化:交给工具栏动作(如批量删除)读取当前选中行 */
+function handleSelectionChange(selection: Record<string, any>[]) {
+  selectedRows.value = selection
+}
+
+/** 清空勾选:翻页/查询/刷新与批量操作完成后调用 */
+function clearSelection() {
+  selectedRows.value = []
+  tableRef.value?.clearSelection?.()
+}
+
 async function fetchPage() {
   const current = config.value
   if (!current) {
     return
   }
+  // 新的一次取数(翻页/查询/刷新/删除后 reload)可能整页换行,旧勾选必须作废
+  clearSelection()
   const token = ++fetchToken
   loading.value = true
   try {
@@ -640,6 +665,10 @@ defineExpose({
    * 宿主做"按当前筛选导出"时读它,避免自己再维护一份筛选状态。
    */
   getQueryParams: () => buildQueryParams(),
+  /** 当前勾选行(批量删除等工具栏动作用) */
+  getSelectedRows: () => selectedRows.value,
+  /** 清空勾选(批量操作完成后由宿主调用) */
+  clearSelection,
 })
 </script>
 
@@ -778,10 +807,19 @@ defineExpose({
           :show-summary="hasAggregates"
           :summary-method="summaryMethod"
           @sort-change="handleSortChange"
+          @selection-change="handleSelectionChange"
         >
           <template #empty>
             <el-empty :description="props.emptyText" :image-size="70" />
           </template>
+          <!-- 多选勾选框:page_json.selectable=true 才渲染;行能否勾选由宿主给出(复用单删的 visible/disabled) -->
+          <el-table-column
+            v-if="selectable"
+            type="selection"
+            width="44"
+            fixed="left"
+            :selectable="rowSelectable"
+          />
           <el-table-column
             v-for="column in config.columns"
             :key="column.prop"

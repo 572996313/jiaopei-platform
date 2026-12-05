@@ -80,6 +80,10 @@ export function deleteTeacher(id: string) {
   return requestDelete<null>(`/education/teachers/${id}`)
 }
 
+export function batchDeleteTeachers(ids: string[]) {
+  return requestPost<null>('/education/teachers/batch-delete', { ids })
+}
+
 export interface TeacherPageParams extends PageParams {
   institutionId?: string | null
   campusId?: string | null

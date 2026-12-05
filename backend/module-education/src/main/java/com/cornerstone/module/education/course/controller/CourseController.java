@@ -3,6 +3,7 @@ package com.cornerstone.module.education.course.controller;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
+import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
 import com.cornerstone.module.education.course.dto.CoursePageQuery;
@@ -72,5 +73,13 @@ public class CourseController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         courseService.deleteCourse(id);
         return ApiResponse.success("课程已删除", null);
+    }
+
+    @Operation(summary = "批量删除课程", description = "逐条复用单删守卫，任一失败整批回滚")
+    @PostMapping("/batch-delete")
+    @RequiresPermission("education:catalog:write")
+    public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
+        courseService.deleteBatch(request.ids());
+        return ApiResponse.success("已删除 " + request.ids().size() + " 条课程", null);
     }
 }

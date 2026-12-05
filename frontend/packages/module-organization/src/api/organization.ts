@@ -238,6 +238,10 @@ export function deleteCampus(id: string) {
   return requestDelete<null>(`/organizations/campuses/${id}`)
 }
 
+export function batchDeleteCampuses(ids: string[]) {
+  return requestPost<null>('/organizations/campuses/batch-delete', { ids })
+}
+
 export function createClassroom(payload: ClassroomCreatePayload) {
   return requestPost<ClassroomSummary>('/organizations/classrooms', payload)
 }
@@ -250,6 +254,10 @@ export function deleteClassroom(id: string) {
   return requestDelete<null>(`/organizations/classrooms/${id}`)
 }
 
+export function batchDeleteClassrooms(ids: string[]) {
+  return requestPost<null>('/organizations/classrooms/batch-delete', { ids })
+}
+
 export function createTerm(payload: TermCreatePayload) {
   return requestPost<TermSummary>('/organizations/terms', payload)
 }
@@ -260,6 +268,10 @@ export function updateTerm(id: string, payload: TermUpdatePayload) {
 
 export function deleteTerm(id: string) {
   return requestDelete<null>(`/organizations/terms/${id}`)
+}
+
+export function batchDeleteTerms(ids: string[]) {
+  return requestPost<null>('/organizations/terms/batch-delete', { ids })
 }
 
 export function createTimeSlot(payload: TimeSlotCreatePayload) {

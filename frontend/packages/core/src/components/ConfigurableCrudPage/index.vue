@@ -21,6 +21,7 @@
         :note="config?.page.description ?? ''"
         :query-conditions="crud?.queryConditions ?? false"
         :fixed-params="crud?.fixedParams ?? {}"
+        :row-selectable="rowSelectable"
         :actions-width="crud?.actionsWidth ?? 0"
         :row-key="crud?.rowKey ?? 'id'"
         @loaded="emit('loaded', $event)"
@@ -80,7 +81,7 @@ import type {
   FormFieldConfig,
 } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
-import { buildDeleteHandler, buildToggleStatusHandler } from './actions'
+import { buildBatchDeleteHandler, buildDeleteHandler, buildToggleStatusHandler } from './actions'
 import { parsePageConfig } from './types'
 import type { CrudPageConfig, CrudPageOptions } from './types'
 
@@ -285,6 +286,26 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         })
         break
       }
+      case 'batch-delete': {
+        const extras = props.crud?.actionExtras?.batchDelete
+        const rowKey = props.crud?.rowKey ?? 'id'
+        if (!props.crud?.deleteApi && !props.crud?.batchDeleteApi) {
+          console.warn(
+            `[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi 或 crud.batchDeleteApi`
+          )
+          break
+        }
+        result[name] = buildBatchDeleteHandler(ctx, {
+          deleteApi: props.crud?.deleteApi,
+          batchDeleteApi: props.crud?.batchDeleteApi,
+          getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
+          clearSelection: () => listRef.value?.clearSelection(),
+          idOf: (row) => String(row?.[rowKey] ?? ''),
+          confirmTitle: extras?.confirmTitle,
+          confirmMessage: extras?.confirmMessage,
+        })
+        break
+      }
       case 'toggle-status': {
         const extras = props.crud?.actionExtras?.toggleStatus
         const toggleStatusApi = props.crud?.toggleStatusApi
@@ -323,6 +344,24 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
     }
   }
   return result
+})
+
+/**
+ * 勾选框可用条件:复用单删动作的 visible/disabled。
+ * 「系统内置禁删、已绑定文件、非草稿公告」等规则因此无需在批量删除里再写一遍。
+ * 资源没有单删动作时返回 undefined,勾选框全部可选。
+ */
+const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefined>(() => {
+  const deleteAction = config.value?.actions.find((action) => action.actionType === 'delete')
+  if (!deleteAction) {
+    return undefined
+  }
+  const handler = resolvedActions.value[deleteAction.action]
+  if (!handler) {
+    return undefined
+  }
+  return (row: Record<string, any>) =>
+    (handler.visible?.(row) ?? true) && !(handler.disabled?.(row) ?? false)
 })
 
 async function loadShellConfig() {

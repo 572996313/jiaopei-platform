@@ -3,6 +3,7 @@ package com.cornerstone.core.system.controller;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
+import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.system.dto.SystemConfigCreateRequest;
 import com.cornerstone.core.system.dto.SystemConfigPageQuery;
 import com.cornerstone.core.system.dto.SystemConfigUpdateRequest;
@@ -77,5 +78,13 @@ public class SystemConfigController {
         // 会把这次成功的删除误判为失败(弹"请求失败"且不刷新列表)
         systemConfigService.deleteConfig(id);
         return ApiResponse.success("系统参数已删除", null);
+    }
+
+    @PostMapping("/batch-delete")
+    @RequiresPermission("system:config:write")
+    @Operation(summary = "批量删除系统参数", description = "任一参数为系统内置则整批拒绝，全部成功或全部不删")
+    public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
+        systemConfigService.deleteBatch(request.ids());
+        return ApiResponse.success("已删除 " + request.ids().size() + " 条系统参数", null);
     }
 }

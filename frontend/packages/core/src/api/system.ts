@@ -576,6 +576,10 @@ export function deleteSystemConfig(id: string) {
   return requestDelete<void>(`/system/config/${id}`)
 }
 
+export function batchDeleteSystemConfigs(ids: string[]) {
+  return requestPost<null>('/system/config/batch-delete', { ids })
+}
+
 export function fetchSystemDictTypes() {
   return requestGet<DictTypeSummary[]>('/system/dicts/types').then((items) =>
     items.map(normalizeDictType)

@@ -116,6 +116,11 @@ export interface PageShellState {
    */
   paged: boolean
   /**
+   * 表格左侧是否渲染多选勾选框,缺省关闭。
+   * 只负责"能勾选";真正删除由「按钮」里 actionType=batch-delete 的工具栏按钮触发。
+   */
+  selectable: boolean
+  /**
    * 页面默认排序,可多列、按数组顺序生效(第一行是主排序)。空数组=不配,
    * 由后端实体注解/框架默认序兜底。只允许选 columns 里 sortable=true 的列,
    * 后端保存时交叉校验;最多 5 列。
@@ -227,6 +232,7 @@ export const ACTION_TYPE_OPTIONS = [
   { value: 'create', label: 'create(打开新增弹窗)' },
   { value: 'edit', label: 'edit(打开编辑弹窗)' },
   { value: 'delete', label: 'delete(确认后删除)' },
+  { value: 'batch-delete', label: 'batch-delete(批量删除选中行)' },
   { value: 'toggle-status', label: 'toggle-status(启/停切换)' },
   { value: 'reset-password', label: 'reset-password(重置密码)' },
   { value: 'assign-roles', label: 'assign-roles(分配角色)' },
@@ -754,6 +760,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     description: '',
     emptyText: '暂无数据',
     paged: true,
+    selectable: false,
     sorts: [] as PageSortRow[],
   }
   if (!json || !json.trim()) {
@@ -789,6 +796,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
       description: readString(parsed, 'description') ?? '',
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
       paged: readBool(parsed, 'paged') ?? true,
+      selectable: readBool(parsed, 'selectable') ?? false,
       sorts,
     }
   } catch {
@@ -807,6 +815,10 @@ export function pageShellToJson(state: PageShellState): string | null {
   // 只有显式关闭分页才写键:缺省分页保持旧配置原样、不增生 JSON
   if (state.paged === false) {
     item.paged = false
+  }
+  // 同上:只有打开多选才写键,存量配置保存后不增生 selectable
+  if (state.selectable === true) {
+    item.selectable = true
   }
   // 默认排序:没有有效行时不落键;有行就写数组(单列也写数组,前端与后端都兼容旧的对象形状)
   const sorts = (state.sorts ?? [])
@@ -902,6 +914,7 @@ export function createBlankFormState(): ListConfigFormState {
       description: '',
       emptyText: '暂无数据',
       paged: true,
+      selectable: false,
       sorts: [],
     },
     dialog: {

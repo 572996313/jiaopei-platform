@@ -66,6 +66,8 @@ import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import {
+  batchDeleteCampuses,
+  batchDeleteTerms,
   createCampus,
   createTerm,
   deleteCampus,
@@ -211,6 +213,11 @@ const campusCrud = computed<CrudPageOptions>(() => ({
     deferCampusScopeSync()
     return result
   },
+  batchDeleteApi: async (rows) => {
+    const result = await batchDeleteCampuses(rows.map((row) => String(row.id)))
+    deferCampusScopeSync()
+    return result
+  },
   actionExtras: {
     delete: {
       confirmTitle: '删除校区',
@@ -271,6 +278,7 @@ const termCrud = computed<CrudPageOptions>(() => ({
   createApi: (payload) => createTerm(payload as TermCreatePayload),
   updateApi: (id, payload) => updateTerm(id, payload as TermUpdatePayload),
   deleteApi: (id) => deleteTerm(id),
+  batchDeleteApi: (rows) => batchDeleteTerms(rows.map((row) => String(row.id))),
   actionExtras: {
     delete: {
       confirmTitle: '删除学期',

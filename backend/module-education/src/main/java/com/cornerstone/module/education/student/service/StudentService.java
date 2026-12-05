@@ -26,4 +26,7 @@ public interface StudentService {
     StudentEntity updateStudent(Long id, StudentUpdateRequest request);
 
     void deleteStudent(Long id);
+
+    /** 批量删除：逐条复用单删守卫，任一失败整批回滚 */
+    void deleteBatch(List<Long> ids);
 }
