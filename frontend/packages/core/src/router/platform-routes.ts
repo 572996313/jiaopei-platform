@@ -75,11 +75,6 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/UserManagementView.vue'),
   },
   {
-    path: 'system/institution',
-    name: 'system-institution',
-    component: () => import('@cornerstone/core/views/system/InstitutionProfileView.vue'),
-  },
-  {
     path: 'system/organizations',
     name: 'system-organizations',
     component: () => import('@cornerstone/core/views/system/InstitutionManagementView.vue'),

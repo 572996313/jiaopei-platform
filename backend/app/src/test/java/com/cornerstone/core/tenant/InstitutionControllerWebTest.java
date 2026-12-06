@@ -11,6 +11,7 @@ import com.cornerstone.core.common.web.TraceIdFilter;
 import com.cornerstone.core.config.SecurityConfig;
 import com.cornerstone.core.tenant.controller.InstitutionController;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
+import com.cornerstone.core.tenant.dto.InstitutionOptionView;
 import com.cornerstone.core.tenant.service.InstitutionService;
 import com.cornerstone.support.WebMvcSecurityTestConfig;
 import java.util.List;
@@ -65,6 +66,19 @@ class InstitutionControllerWebTest {
         given(institutionService.listInstitutions()).willReturn(List.of(entity));
 
         mockMvc.perform(get("/api/organizations/institutions")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data[0].orgCode").value("ORG001"))
+            .andExpect(jsonPath("$.data[0].orgName").value("测试机构"));
+    }
+
+    @Test
+    void optionsReturnsOrganizationOptionsWithStubToken() throws Exception {
+        given(institutionService.listInstitutionOptions(null)).willReturn(List.of(
+            new InstitutionOptionView(1L, "ORG001", "测试机构")));
+
+        mockMvc.perform(get("/api/organizations/institutions/options")
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.success").value(true))

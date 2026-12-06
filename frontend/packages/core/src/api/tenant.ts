@@ -6,13 +6,20 @@ import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone
  * 路由前缀仍是 /organizations/*（后端接口路径未变）。
  */
 
-/** 机构摘要（列表/下拉用，完整资料见系统设置-机构资料页） */
+/** 机构摘要（列表/下拉用；完整组织资料在「组织架构」页维护） */
 export interface InstitutionSummary {
   id: string
   orgCode?: string | null
   orgName?: string | null
   shortName?: string | null
   status?: string | null
+}
+
+/** 组织下拉选项（只含下拉与回显需要的字段，对应数据源编码 organizations） */
+export interface InstitutionOption {
+  id: string
+  orgCode?: string | null
+  orgName?: string | null
 }
 
 /** 组织架构树节点；children 为空数组表示叶子 */
@@ -69,6 +76,16 @@ export function fetchInstitutions() {
   return requestGet<InstitutionSummary[]>('/organizations/institutions')
 }
 
+/**
+ * 组织下拉选项（登录即可）：平台管理员返回全量、其他账号只返回本机构。
+ * 后端同一接口已登记为数据源 organizations，可在列表配置里直接引用。
+ */
+export function fetchInstitutionOptions(keyword?: string) {
+  return requestGet<InstitutionOption[]>('/organizations/institutions/options', {
+    keyword: keyword || undefined,
+  })
+}
+
 export function fetchInstitutionTree() {
   return requestGet<InstitutionTreeNode[]>('/organizations/institutions/tree')
 }
@@ -114,6 +131,8 @@ export interface DepartmentCreatePayload {
 }
 
 export interface DepartmentUpdatePayload {
+  /** 为空表示不换所属组织；显式传别的组织即把部门移到该组织（仅空部门可移动） */
+  institutionId?: string | null
   deptName: string
   parentId?: string | null
   leaderUserId?: string | null

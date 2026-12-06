@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * <p>系统管理页多为"读写同码"（码挂在页面节点上，V62/V105 已把同码按钮节点废弃），
  * 因此这些动作的 {@code grantMenuCode} 就是页面节点本身，模式统一为
  * {@link ActionMode#LINKED}：勾选页面即获得该页全部操作，界面会标明"读写同码"。
- * 只有系统参数与机构资料是读/写成对，写动作指向各自的按钮节点。</p>
+ * 只有系统参数是读/写成对，写动作指向各自的按钮节点。</p>
  */
 @Component("coreActionCatalogContributor")
 public class CoreActionCatalogContributor implements ActionCatalogContributor {
@@ -91,10 +91,6 @@ public class CoreActionCatalogContributor implements ActionCatalogContributor {
                 "system:list-config:manage", "复制来源配置", "从其他资源复制一份配置作为起点", 30),
             linked("system_list_configs", "list-config-delete", "system_list_configs",
                 "system:list-config:manage", "删除列表配置", "删除后回退默认展示", 40),
-
-            // 机构资料：页面挂查看码，写动作挂在「机构资料维护」按钮节点
-            linked("system_institution", "institution-save", "system_institution_edit", "tenant:write",
-                "保存机构资料", "修改本机构名称、联系方式等基础资料", 10),
 
             // 数据源配置
             linked("system_data_sources", "data-source-create", "system_data_sources",

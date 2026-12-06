@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
-import com.cornerstone.core.tenant.dto.CurrentInstitutionUpdateRequest;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
 import com.cornerstone.core.tenant.dto.InstitutionUpdateRequest;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -51,52 +50,6 @@ class InstitutionServiceImplTest {
             new MapperBuilderAssistant(new MybatisConfiguration(), ""), InstitutionEntity.class);
     }
 
-    @Test
-    void updateCurrentInstitutionWritesAllowedProfileFieldsOnly() {
-        InstitutionEntity entity = new InstitutionEntity();
-        entity.setId(1L);
-        entity.setOrgCode("SYS-DEFAULT");
-        entity.setOrgName("系统默认机构");
-        entity.setStatus("active");
-        when(institutionMapper.selectById(1L)).thenReturn(entity);
-        when(institutionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-
-        var view = service.updateCurrentInstitution(1L, new CurrentInstitutionUpdateRequest(
-            "新机构名称",
-            "新简称",
-            "张老师",
-            "13900000000",
-            "新地址",
-            "active",
-            "更新备注"
-        ));
-
-        assertEquals("SYS-DEFAULT", view.orgCode());
-        assertEquals("新机构名称", view.name());
-        assertEquals("新简称", view.shortName());
-        assertEquals("张老师", view.contactName());
-        verify(institutionMapper).updateById(entity);
-    }
-
-    @Test
-    void updateCurrentInstitutionRejectsBlankName() {
-        InstitutionEntity entity = new InstitutionEntity();
-        entity.setId(1L);
-        entity.setOrgCode("SYS-DEFAULT");
-        entity.setOrgName("系统默认机构");
-        when(institutionMapper.selectById(1L)).thenReturn(entity);
-
-        assertThrows(BusinessException.class, () -> service.updateCurrentInstitution(1L,
-            new CurrentInstitutionUpdateRequest(" ", null, null, null, null, null, null)));
-    }
-
-    @Test
-    void getCurrentInstitutionRejectsMissingInstitution() {
-        when(institutionMapper.selectById(99L)).thenReturn(null);
-
-        assertThrows(BusinessException.class, () -> service.getCurrentInstitution(99L));
-    }
-
     @AfterEach
     void clearAuthContext() {
         SecurityContextHolder.clearContext();
@@ -138,6 +91,17 @@ class InstitutionServiceImplTest {
 
         assertTrue(service.listInstitutions().isEmpty());
         verify(institutionMapper, never()).selectList(any());
+    }
+
+    @Test
+    void listInstitutionOptionsScopesToLoginInstitution() {
+        login(7L, Set.of("INSTITUTION_ADMIN"));
+        when(institutionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        service.listInstitutionOptions(null);
+
+        assertTrue(captureWrapper().getParamNameValuePairs().containsValue(7L),
+            "组织下拉选项应与机构列表同口径，只查本机构");
     }
 
     @Test

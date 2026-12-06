@@ -44,7 +44,7 @@ public class SystemNavigationServiceImpl implements SystemNavigationService {
     private static final String TYPE_CATALOG = "catalog";
     private static final String TYPE_BUTTON = "button";
     /**
-     * 底座段的根目录编码。「系统设置」下面的用户管理、角色管理、机构资料这三条链路
+     * 底座段的根目录编码。「系统设置」下面的用户管理、角色管理、组织架构、部门管理这几条链路
      * 后端还没比机构范围（AGENTS「安全与数据一致性约定」第 8 条），一旦允许客户把它们的页面节点
      * 挪进业务分组，等于绕过"不许给非平台角色勾系统设置"这条硬约束，所以整棵子树在本页只读。
      */

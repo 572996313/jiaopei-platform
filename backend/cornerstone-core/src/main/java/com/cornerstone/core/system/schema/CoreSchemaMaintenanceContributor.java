@@ -48,8 +48,10 @@ public class CoreSchemaMaintenanceContributor implements SchemaMaintenanceContri
                 "上传文件与业务绑定关系"),
             new SchemaMaintenanceEntry("sys_auth_invitation", "邀请码", "/system/invitations",
                 "小程序注册邀请码与角色白名单"),
-            new SchemaMaintenanceEntry("sys_institution", "机构资料", "/system/institution",
-                "本机构名称与联系信息"),
+            new SchemaMaintenanceEntry("sys_institution", "组织架构", "/system/organizations",
+                "组织层级、名称与联系信息"),
+            new SchemaMaintenanceEntry("sys_department", "部门管理", "/system/departments",
+                "部门树、编码、负责人与状态"),
             new SchemaMaintenanceEntry("oper_log", "操作日志", "/system/operlogs",
                 "独立日志库 jiaopei_log，不在本库；此处只登记入口")
         );

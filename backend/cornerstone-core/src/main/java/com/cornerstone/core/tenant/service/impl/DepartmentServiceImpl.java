@@ -89,13 +89,21 @@ public class DepartmentServiceImpl implements DepartmentService {
     public DepartmentEntity updateDepartment(Long departmentId, DepartmentUpdateRequest request) {
         DepartmentEntity entity = requireDepartment(departmentId);
         assertCanAccess(entity.getInstitutionId());
+        // 换所属组织只允许空部门：下级部门与在编用户都会跟着产生跨机构脏数据
+        Long targetInstitutionId = entity.getInstitutionId();
+        boolean institutionChanged = request.institutionId() != null
+            && !Objects.equals(request.institutionId(), entity.getInstitutionId());
+        if (institutionChanged) {
+            targetInstitutionId = resolveInstitution(request.institutionId());
+            assertInstitutionMoveAllowed(entity, targetInstitutionId);
+        }
         String deptName = requireNonBlank(request.deptName(), "部门名称");
-        DepartmentEntity newParent = resolveParent(entity.getInstitutionId(), request.parentId());
+        DepartmentEntity newParent = resolveParent(targetInstitutionId, request.parentId());
         if (newParent != null && (Objects.equals(newParent.getId(), departmentId)
             || startsWith(safePath(newParent), safePath(entity)))) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "上级部门不能是自己或自己的下级");
         }
-        validateLeader(entity.getInstitutionId(), request.leaderUserId());
+        validateLeader(targetInstitutionId, request.leaderUserId());
 
         String oldPath = safePath(entity);
         int oldLevel = safeLevel(entity);
@@ -105,6 +113,7 @@ public class DepartmentServiceImpl implements DepartmentService {
             || !Objects.equals(oldPath, newPath)
             || oldLevel != newLevel;
 
+        entity.setInstitutionId(targetInstitutionId);
         entity.setDeptName(deptName);
         entity.setParentId(newParent == null ? null : newParent.getId());
         entity.setLeaderUserId(request.leaderUserId());
@@ -117,10 +126,29 @@ public class DepartmentServiceImpl implements DepartmentService {
         entity.setDeptPath(newPath);
         departmentMapper.updateById(entity);
         if (moved) {
-            departmentMapper.moveDescendants(entity.getInstitutionId(), departmentId,
+            departmentMapper.moveDescendants(targetInstitutionId, departmentId,
                 oldPath, newPath, newLevel - oldLevel);
         }
         return entity;
+    }
+
+    /**
+     * 跨组织移动的前置条件：没有下级部门、没有在编用户，且目标组织下没有同编码部门。
+     * 这三条都是"换过去会立刻产生不一致"的硬约束，提示里直接给出下一步动作。
+     */
+    private void assertInstitutionMoveAllowed(DepartmentEntity entity, Long targetInstitutionId) {
+        Long children = departmentMapper.selectCount(new LambdaQueryWrapper<DepartmentEntity>()
+            .eq(DepartmentEntity::getParentId, entity.getId()));
+        if (children != null && children > 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "部门「" + entity.getDeptName() + "」下还有 " + children
+                    + " 个下级部门，不能更换所属组织，请先删除或移走下级");
+        }
+        if (departmentMapper.countUsersByDepartment(entity.getId()) > 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "部门「" + entity.getDeptName() + "」下还有用户，不能更换所属组织，请先调整用户所属部门");
+        }
+        assertUniqueDeptCode(targetInstitutionId, entity.getDeptCode(), entity.getId());
     }
 
     @Override

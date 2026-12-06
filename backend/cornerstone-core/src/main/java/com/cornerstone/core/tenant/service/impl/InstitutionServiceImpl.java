@@ -7,9 +7,8 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
-import com.cornerstone.core.tenant.dto.CurrentInstitutionUpdateRequest;
-import com.cornerstone.core.tenant.dto.CurrentInstitutionView;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
+import com.cornerstone.core.tenant.dto.InstitutionOptionView;
 import com.cornerstone.core.tenant.dto.InstitutionTreeNodeView;
 import com.cornerstone.core.tenant.dto.InstitutionUpdateRequest;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -60,14 +59,45 @@ public class InstitutionServiceImpl implements InstitutionService {
             .orderByAsc(InstitutionEntity::getOrgCode);
         // 机构列表是全站公共数据（机构芯片、各业务页的 institutionId 都取自它），
         // 所以读取不挂权限码：平台管理员看全量，其他账号只看本机构。
+        if (!applyInstitutionScope(wrapper)) {
+            return List.of();
+        }
+        return institutionMapper.selectList(wrapper);
+    }
+
+    @Override
+    public List<InstitutionOptionView> listInstitutionOptions(String keyword) {
+        LambdaQueryWrapper<InstitutionEntity> wrapper = new LambdaQueryWrapper<InstitutionEntity>()
+            .select(InstitutionEntity::getId, InstitutionEntity::getOrgCode, InstitutionEntity::getOrgName)
+            .orderByAsc(InstitutionEntity::getOrgCode);
+        if (keyword != null && !keyword.isBlank()) {
+            String value = keyword.trim();
+            wrapper.and(condition -> condition
+                .like(InstitutionEntity::getOrgName, value)
+                .or()
+                .like(InstitutionEntity::getOrgCode, value));
+        }
+        if (!applyInstitutionScope(wrapper)) {
+            return List.of();
+        }
+        return institutionMapper.selectList(wrapper).stream()
+            .map(row -> new InstitutionOptionView(row.getId(), row.getOrgCode(), row.getOrgName()))
+            .toList();
+    }
+
+    /**
+     * 给查询追加登录账号的可见范围；返回 false 表示账号没有所属机构、不应发起查询。
+     * 口径与机构列表一致：平台管理员全量，其他账号只看本机构。
+     */
+    private boolean applyInstitutionScope(LambdaQueryWrapper<InstitutionEntity> wrapper) {
         AuthenticatedUser user = AuthContext.currentUser().orElse(null);
         if (user != null && !isPlatformAdmin(user)) {
             if (user.orgId() == null) {
-                return List.of();
+                return false;
             }
             wrapper.eq(InstitutionEntity::getId, user.orgId());
         }
-        return institutionMapper.selectList(wrapper);
+        return true;
     }
 
     @Override
@@ -338,48 +368,6 @@ public class InstitutionServiceImpl implements InstitutionService {
         throw new BusinessException(ResultCode.FORBIDDEN, "组织架构只允许平台管理员维护");
     }
 
-    @Override
-    public CurrentInstitutionView getCurrentInstitution(Long institutionId) {
-        return toCurrentView(requireInstitution(institutionId));
-    }
-
-    @Override
-    @Transactional
-    public CurrentInstitutionView updateCurrentInstitution(Long institutionId, CurrentInstitutionUpdateRequest request) {
-        InstitutionEntity entity = requireInstitution(institutionId);
-        if (request.name() != null) {
-            String orgName = requireNonBlank(request.name(), "机构名称");
-            if (!Objects.equals(entity.getOrgName(), orgName)) {
-                assertUniqueOrgName(orgName, institutionId);
-            }
-            entity.setOrgName(orgName);
-        }
-        if (request.shortName() != null) {
-            entity.setShortName(normalizeToNull(request.shortName()));
-        }
-        if (request.contactName() != null) {
-            entity.setContactName(normalizeToNull(request.contactName()));
-        }
-        if (request.contactPhone() != null) {
-            entity.setContactPhone(normalizeToNull(request.contactPhone()));
-        }
-        if (request.address() != null) {
-            entity.setAddress(normalizeToNull(request.address()));
-        }
-        if (request.status() != null) {
-            entity.setStatus(requireNonBlank(request.status(), "状态"));
-        }
-        if (request.remark() != null) {
-            entity.setRemark(normalizeToNull(request.remark()));
-        }
-        try {
-            institutionMapper.updateById(entity);
-        } catch (DuplicateKeyException exception) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "机构名称已存在");
-        }
-        return toCurrentView(requireInstitution(institutionId));
-    }
-
     private void assertUniqueOrgCode(String orgCode) {
         Long count = institutionMapper.selectCount(new LambdaQueryWrapper<InstitutionEntity>()
             .eq(InstitutionEntity::getOrgCode, orgCode));
@@ -414,20 +402,6 @@ public class InstitutionServiceImpl implements InstitutionService {
             throw new BusinessException(ResultCode.NOT_FOUND, "机构不存在：" + institutionId);
         }
         return institution;
-    }
-
-    private CurrentInstitutionView toCurrentView(InstitutionEntity entity) {
-        return new CurrentInstitutionView(
-            entity.getId(),
-            entity.getOrgCode(),
-            entity.getOrgName(),
-            entity.getShortName(),
-            entity.getContactName(),
-            entity.getContactPhone(),
-            entity.getAddress(),
-            entity.getStatus(),
-            entity.getRemark()
-        );
     }
 
     private String normalize(String value) {

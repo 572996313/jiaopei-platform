@@ -108,6 +108,9 @@
               show-overflow-tooltip
               fixed="left"
             />
+            <el-table-column label="所属组织" width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ orgLabel(row.institutionId) }}</template>
+            </el-table-column>
             <el-table-column prop="deptCode" label="部门编码" width="160" />
             <el-table-column prop="deptLevel" label="层级" width="80" />
             <el-table-column prop="sortNo" label="排序" width="80" />
@@ -148,8 +151,22 @@
         @submit.prevent
       >
         <div class="system-form-grid">
-          <el-form-item label="所属组织">
-            <el-input :model-value="selectedOrgLabel" disabled />
+          <el-form-item label="所属组织" prop="institutionId">
+            <el-select
+              v-model="form.institutionId"
+              filterable
+              clearable
+              placeholder="选择所属组织"
+              style="width: 100%"
+              @change="handleInstitutionChange"
+            >
+              <el-option
+                v-for="org in orgOptions"
+                :key="org.id"
+                :label="orgLabel(org.id)"
+                :value="org.id"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="上级部门">
             <el-tree-select
@@ -240,9 +257,11 @@ import {
   createDepartment,
   deleteDepartment,
   fetchDepartmentTree,
+  fetchInstitutionOptions,
   fetchInstitutionTree,
   updateDepartment,
   type DepartmentTreeNode,
+  type InstitutionOption,
   type InstitutionTreeNode,
 } from '@cornerstone/core/api/tenant'
 import { fetchSystemUserPage, type SystemUserSummary } from '@cornerstone/core/api/system'
@@ -258,11 +277,17 @@ const orgTreeLoading = ref(false)
 const orgTreeHint = ref('暂无组织')
 const orgTreeRef = ref<{ setCurrentKey?: (key: string) => void } | null>(null)
 const selectedInstitutionId = ref<string | null>(null)
+/** 组织下拉选项：与数据源 organizations 同一接口，登录即可取 */
+const orgOptions = ref<InstitutionOption[]>([])
 
 const tree = ref<DepartmentTreeNode[]>([])
 const loading = ref(false)
 const error = ref('')
 const users = ref<SystemUserSummary[]>([])
+/** 弹窗里按「所属组织」加载的负责人候选；换组织时跟着换，不与表格的负责人字典混用 */
+const dialogUsers = ref<SystemUserSummary[]>([])
+/** 弹窗里的上级部门候选：编辑别的组织时不能拿当前左侧树的部门当候选 */
+const dialogDeptTree = ref<DepartmentTreeNode[]>([])
 /** 表格当前行：新增下级/编辑/删除都作用在它身上，操作不再散进表格操作列 */
 const currentRowId = ref<string | null>(null)
 
@@ -274,6 +299,7 @@ const formError = ref('')
 const formRef = ref<FormInstance>()
 
 const form = reactive({
+  institutionId: null as string | null,
   deptName: '',
   deptCode: '',
   parentId: null as string | null,
@@ -284,6 +310,7 @@ const form = reactive({
 })
 
 const rules: FormRules = {
+  institutionId: [{ required: true, message: '请选择所属组织', trigger: 'change' }],
   deptName: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
   deptCode: [{ required: true, message: '请输入部门编码', trigger: 'blur' }],
 }
@@ -297,7 +324,11 @@ const helpVisible = ref(false)
 const helpSections = [
   {
     title: '左侧组织树',
-    text: '部门属于机构，部门树按机构隔离：一个部门只属于一个机构，下级部门不能跨机构。先在左侧组织树选中要维护的组织，右侧只显示该组织的部门。',
+    text: '部门属于组织，部门树按组织隔离：一个部门只属于一个组织，下级部门不能跨组织。先在左侧组织树选中要维护的组织，右侧列出该组织的部门。',
+  },
+  {
+    title: '所属组织',
+    text: '新增/编辑弹窗里可以直接选「所属组织」。换组织只允许没有下级部门、也没有用户挂在该部门下的空部门；换组织后上级部门与负责人会清空，需要按新组织重新选择。',
   },
   {
     title: '和校区的关系',
@@ -309,16 +340,45 @@ const helpSections = [
   },
 ]
 
-const userOptions = computed(() => users.value)
+const userOptions = computed(() => dialogUsers.value)
 
-/** 当前选中组织的展示名，弹窗里回显所属组织用 */
-const selectedOrgLabel = computed(() => {
-  if (!selectedInstitutionId.value) {
-    return ''
+/** 组织 id → 展示名：优先用下拉选项，左侧树补齐（两者都取自登录账号可见范围） */
+const orgLabelMap = computed(() => {
+  const map = new Map<string, string>()
+  for (const org of orgOptions.value) {
+    map.set(String(org.id), org.orgName || org.orgCode || `组织 #${org.id}`)
   }
-  const node = findOrgNode(orgTree.value, selectedInstitutionId.value)
-  return node?.orgName || node?.orgCode || ''
+  for (const node of flattenOrgTree(orgTree.value)) {
+    const key = String(node.id)
+    if (!map.has(key)) {
+      map.set(key, node.orgName || node.orgCode || `组织 #${node.id}`)
+    }
+  }
+  return map
 })
+
+function flattenOrgTree(nodes: InstitutionTreeNode[]): InstitutionTreeNode[] {
+  const result: InstitutionTreeNode[] = []
+  for (const node of nodes) {
+    result.push(node)
+    if (node.children?.length) {
+      result.push(...flattenOrgTree(node.children))
+    }
+  }
+  return result
+}
+
+/** id 在种子里是小数字、生产是雪花字符串，统一按字符串比较，避免 1 与 '1' 对不上 */
+function sameId(left?: string | number | null, right?: string | number | null) {
+  return String(left ?? '') === String(right ?? '')
+}
+
+function orgLabel(id?: string | number | null) {
+  if (id === null || id === undefined || id === '') {
+    return '-'
+  }
+  return orgLabelMap.value.get(String(id)) || `组织 #${id}`
+}
 
 const leaderMap = computed(() => {
   const map = new Map<string, string>()
@@ -331,9 +391,9 @@ const leaderMap = computed(() => {
 /** 编辑时不能把部门挂到自己或自己的下级下面，这里把整棵子树从候选里剪掉 */
 const parentOptions = computed(() => {
   if (dialogMode.value !== 'edit' || !editingId.value) {
-    return tree.value
+    return dialogDeptTree.value
   }
-  return pruneTree(tree.value, editingId.value)
+  return pruneTree(dialogDeptTree.value, editingId.value)
 })
 
 function pruneTree(nodes: DepartmentTreeNode[], id: string): DepartmentTreeNode[] {
@@ -418,6 +478,15 @@ async function loadOrgTree() {
   }
 }
 
+async function loadOrgOptions() {
+  try {
+    orgOptions.value = await fetchInstitutionOptions()
+  } catch {
+    // 组织下拉是辅助数据，取不到就留空，不阻断左侧树与部门表
+    orgOptions.value = []
+  }
+}
+
 function selectInstitution(id: string | null) {
   if (!id) {
     return
@@ -452,6 +521,48 @@ async function loadUsers() {
   }
 }
 
+/** 弹窗里的上级部门候选：与表单当前选中的组织保持一致 */
+async function loadDialogDeptTree(institutionId: string | null | undefined) {
+  if (!institutionId) {
+    dialogDeptTree.value = []
+    return
+  }
+  if (sameId(institutionId, selectedInstitutionId.value)) {
+    dialogDeptTree.value = tree.value
+    return
+  }
+  try {
+    dialogDeptTree.value = await fetchDepartmentTree(institutionId)
+  } catch {
+    dialogDeptTree.value = []
+  }
+}
+
+/** 弹窗里的负责人候选：跟着表单里的所属组织走 */
+async function loadDialogUsers(institutionId: string | null | undefined) {
+  if (!institutionId) {
+    dialogUsers.value = []
+    return
+  }
+  try {
+    const page = await fetchSystemUserPage({ page: 1, pageSize: 200, institutionId })
+    dialogUsers.value = page.records || []
+  } catch {
+    dialogUsers.value = []
+  }
+}
+
+async function prepareDialogOptions() {
+  await Promise.all([loadDialogDeptTree(form.institutionId), loadDialogUsers(form.institutionId)])
+}
+
+async function handleInstitutionChange() {
+  // 换组织后原来的上级部门与负责人都不再属于新组织，清空让操作员重选
+  form.parentId = null
+  form.leaderUserId = null
+  await prepareDialogOptions()
+}
+
 async function loadTree() {
   error.value = ''
   if (!selectedInstitutionId.value) {
@@ -476,6 +587,7 @@ async function loadTree() {
 
 function resetForm() {
   Object.assign(form, {
+    institutionId: selectedInstitutionId.value,
     deptName: '',
     deptCode: '',
     parentId: null,
@@ -496,9 +608,11 @@ function openCreate(parent?: DepartmentTreeNode) {
   editingId.value = null
   resetForm()
   if (parent) {
+    form.institutionId = parent.institutionId || selectedInstitutionId.value
     form.parentId = parent.id
   }
   dialogVisible.value = true
+  void prepareDialogOptions()
 }
 
 function openEdit() {
@@ -510,6 +624,7 @@ function openEdit() {
   editingId.value = row.id
   formError.value = ''
   Object.assign(form, {
+    institutionId: row.institutionId || selectedInstitutionId.value,
     deptName: row.deptName || '',
     deptCode: row.deptCode || '',
     parentId: row.parentId || null,
@@ -519,6 +634,7 @@ function openEdit() {
     remark: row.remark || '',
   })
   dialogVisible.value = true
+  void prepareDialogOptions()
 }
 
 async function submit() {
@@ -531,10 +647,11 @@ async function submit() {
   }
   submitting.value = true
   formError.value = ''
+  const targetInstitutionId = form.institutionId
   try {
     if (dialogMode.value === 'create') {
       await createDepartment({
-        institutionId: selectedInstitutionId.value,
+        institutionId: targetInstitutionId,
         parentId: form.parentId,
         deptCode: form.deptCode.trim(),
         deptName: form.deptName.trim(),
@@ -546,6 +663,7 @@ async function submit() {
       ElMessage.success('部门已创建')
     } else if (editingId.value) {
       await updateDepartment(editingId.value, {
+        institutionId: targetInstitutionId,
         deptName: form.deptName.trim(),
         parentId: form.parentId,
         leaderUserId: form.leaderUserId,
@@ -556,7 +674,12 @@ async function submit() {
       ElMessage.success('部门已保存')
     }
     dialogVisible.value = false
-    await loadTree()
+    if (targetInstitutionId && !sameId(targetInstitutionId, selectedInstitutionId.value)) {
+      // 部门被建到/移到别的组织，左侧树跟过去，才能马上看到它
+      selectInstitution(targetInstitutionId)
+    } else {
+      await loadTree()
+    }
   } catch (exception) {
     formError.value = toMessage(exception, '保存失败')
   } finally {
@@ -605,7 +728,7 @@ watch(
 
 onMounted(async () => {
   await institutionStore.loadInstitutions()
-  await loadOrgTree()
+  await Promise.all([loadOrgOptions(), loadOrgTree()])
 })
 </script>
 

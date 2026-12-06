@@ -4,6 +4,7 @@ import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
+import com.cornerstone.core.tenant.dto.InstitutionOptionView;
 import com.cornerstone.core.tenant.dto.InstitutionTreeNodeView;
 import com.cornerstone.core.tenant.dto.InstitutionUpdateRequest;
 import com.cornerstone.core.tenant.service.InstitutionService;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -35,6 +37,15 @@ public class InstitutionController {
     @GetMapping
     public ApiResponse<List<InstitutionEntity>> list() {
         return ApiResponse.success("机构列表已加载", institutionService.listInstitutions());
+    }
+
+    @Operation(summary = "获取组织下拉选项",
+        description = "登录即可；只返回 id/编码/名称，平台管理员返回全量，其他账号只返回本机构。"
+            + "同时登记为数据源 organizations，供列表配置与各业务表单统一使用")
+    @GetMapping("/options")
+    public ApiResponse<List<InstitutionOptionView>> options(
+        @RequestParam(required = false) String keyword) {
+        return ApiResponse.success("组织选项已加载", institutionService.listInstitutionOptions(keyword));
     }
 
     @Operation(summary = "获取组织架构树", description = "平台管理员返回全量；其他账号只返回自己所在节点及其子树")

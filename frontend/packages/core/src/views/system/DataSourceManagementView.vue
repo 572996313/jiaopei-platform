@@ -284,8 +284,8 @@ const dataSourceDialogMode = ref<'create' | 'edit'>('create')
 const dataSourceSubmitting = ref(false)
 const dataSourceFormError = ref('')
 const selectedDataSource = ref<DataSourceSummary | null>(null)
-// V33 种子的六条内置数据源(id 1-6)支撑现有页面,后端禁删,前端同步禁用删除按钮
-const seedDataSourceIds = new Set(['1', '2', '3', '4', '5', '6'])
+// V33/V153 种下的七条内置数据源(id 1-7)支撑现有页面,后端禁删,前端同步禁用删除按钮
+const seedDataSourceIds = new Set(['1', '2', '3', '4', '5', '6', '7'])
 
 const guideDialogVisible = ref(false)
 

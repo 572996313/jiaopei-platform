@@ -294,6 +294,7 @@ export function rendererChoices() {
  * 编辑器里直接输入即可（下拉支持 allow-create），运行期由 sys_data_source 定义取数。
  */
 export const OPTIONS_LOADER_OPTIONS = [
+  { value: 'organizations', label: 'organizations(组织列表)' },
   { value: 'institutions', label: 'institutions(机构列表)' },
   { value: 'roles', label: 'roles(角色列表)' },
   { value: 'status', label: 'status(启用/停用)' },

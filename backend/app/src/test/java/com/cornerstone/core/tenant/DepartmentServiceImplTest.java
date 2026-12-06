@@ -71,7 +71,7 @@ class DepartmentServiceImplTest {
         when(departmentMapper.selectById(11L)).thenReturn(child);
 
         assertThrows(BusinessException.class, () -> service.updateDepartment(10L,
-            new DepartmentUpdateRequest("教务部", 11L, null, 0, "active", null)));
+            new DepartmentUpdateRequest(null, "教务部", 11L, null, 0, "active", null)));
     }
 
     @Test
@@ -82,7 +82,7 @@ class DepartmentServiceImplTest {
         when(departmentMapper.selectById(20L)).thenReturn(newParent);
 
         service.updateDepartment(10L,
-            new DepartmentUpdateRequest("教务部", 20L, null, 0, "active", null));
+            new DepartmentUpdateRequest(null, "教务部", 20L, null, 0, "active", null));
 
         assertEquals(20L, node.getParentId());
         assertEquals(2, node.getDeptLevel());
@@ -98,7 +98,7 @@ class DepartmentServiceImplTest {
         when(departmentMapper.selectById(20L)).thenReturn(parent);
 
         service.updateDepartment(10L,
-            new DepartmentUpdateRequest("教务部改名", 20L, null, 0, "active", null));
+            new DepartmentUpdateRequest(null, "教务部改名", 20L, null, 0, "active", null));
 
         verify(departmentMapper, never()).moveDescendants(anyLong(), anyLong(), anyString(),
             anyString(), anyInt());
@@ -138,6 +138,45 @@ class DepartmentServiceImplTest {
         verify(departmentMapper).physicalDeleteById(10L);
         // 唯一键含 deleted，墓碑会让同编码建不回来，也会挡住父组织删除，所以必须物理删
         verify(departmentMapper, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void updateDepartmentMovesEmptyLeafToAnotherInstitution() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(departmentMapper.countUsersByDepartment(10L)).thenReturn(0L);
+
+        service.updateDepartment(10L,
+            new DepartmentUpdateRequest(2L, "教务部", null, null, 0, "active", null));
+
+        assertEquals(2L, node.getInstitutionId());
+        assertEquals("/10/", node.getDeptPath());
+        assertEquals(1, node.getDeptLevel());
+        verify(departmentMapper).updateById(node);
+    }
+
+    @Test
+    void updateDepartmentRejectsInstitutionMoveWhenChildrenExist() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+
+        assertThrows(BusinessException.class, () -> service.updateDepartment(10L,
+            new DepartmentUpdateRequest(2L, "教务部", null, null, 0, "active", null)));
+        verify(departmentMapper, never()).updateById(any(DepartmentEntity.class));
+    }
+
+    @Test
+    void updateDepartmentRejectsInstitutionMoveWhenUsersExist() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(departmentMapper.countUsersByDepartment(10L)).thenReturn(1L);
+
+        assertThrows(BusinessException.class, () -> service.updateDepartment(10L,
+            new DepartmentUpdateRequest(2L, "教务部", null, null, 0, "active", null)));
+        verify(departmentMapper, never()).updateById(any(DepartmentEntity.class));
     }
 
     private static DepartmentEntity department(Long id, Long institutionId, Long parentId,
