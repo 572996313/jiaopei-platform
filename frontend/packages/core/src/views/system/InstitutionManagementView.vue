@@ -9,6 +9,27 @@
           @click="openCreate()"
           >新增顶级组织</el-button
         >
+        <template v-if="permissions.canWriteInstitution">
+          <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+            <span>
+              <el-button :disabled="!currentRow" @click="openCreate(currentRow ?? undefined)"
+                >新增下级</el-button
+              >
+            </span>
+          </el-tooltip>
+          <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+            <span>
+              <el-button :disabled="!currentRow" @click="openEdit">编辑</el-button>
+            </span>
+          </el-tooltip>
+          <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+            <span>
+              <el-button type="danger" plain :disabled="!currentRow" @click="remove"
+                >删除</el-button
+              >
+            </span>
+          </el-tooltip>
+        </template>
         <el-button @click="helpVisible = true">帮助</el-button>
         <el-button :icon="Refresh" circle :loading="loading" @click="loadTree" />
       </div>
@@ -29,9 +50,12 @@
           border
           default-expand-all
           :tree-props="{ children: 'children' }"
+          highlight-current-row
+          :current-row-key="currentRowId || undefined"
           v-loading="loading"
           :height="height"
           empty-text="暂无组织"
+          @current-change="handleCurrentChange"
         >
           <el-table-column
             prop="orgName"
@@ -50,18 +74,6 @@
             <template #default="{ row }">{{ statusLabel(row.status) }}</template>
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-          <el-table-column
-            v-if="permissions.canWriteInstitution"
-            label="操作"
-            width="220"
-            fixed="right"
-          >
-            <template #default="{ row }">
-              <el-button link type="primary" @click="openCreate(row)">新增下级</el-button>
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button>
-            </template>
-          </el-table-column>
         </el-table>
       </TableFillBox>
     </article>
@@ -196,6 +208,8 @@ const institutionStore = useInstitutionStore()
 const tree = ref<InstitutionTreeNode[]>([])
 const loading = ref(false)
 const error = ref('')
+/** 表格当前行：编辑/删除/新增下级都作用在它身上，操作不再散进表格操作列 */
+const currentRowId = ref<string | null>(null)
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
@@ -271,6 +285,29 @@ function pruneTree(nodes: InstitutionTreeNode[], id: string): InstitutionTreeNod
     }))
 }
 
+/** 按 id 在树里找回当前行对象；刷新后对象会换新，所以只存 id */
+function findNode(nodes: InstitutionTreeNode[], id: string | null): InstitutionTreeNode | null {
+  if (!id) {
+    return null
+  }
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node
+    }
+    const found = node.children ? findNode(node.children, id) : null
+    if (found) {
+      return found
+    }
+  }
+  return null
+}
+
+const currentRow = computed(() => findNode(tree.value, currentRowId.value))
+
+function handleCurrentChange(row: InstitutionTreeNode | null) {
+  currentRowId.value = row?.id ?? null
+}
+
 function orgTypeLabel(value?: string | null) {
   return orgTypeOptions.find((item) => item.value === value)?.label || value || '-'
 }
@@ -284,6 +321,10 @@ async function loadTree() {
   error.value = ''
   try {
     tree.value = await fetchInstitutionTree()
+    // 选中的组织在刷新后可能已被删掉或移出可见范围，清掉悬空选中
+    if (currentRowId.value && !findNode(tree.value, currentRowId.value)) {
+      currentRowId.value = null
+    }
   } catch (exception) {
     error.value = toMessage(exception, '组织架构加载失败')
   } finally {
@@ -319,7 +360,11 @@ function openCreate(parent?: InstitutionTreeNode) {
   dialogVisible.value = true
 }
 
-function openEdit(row: InstitutionTreeNode) {
+function openEdit() {
+  const row = currentRow.value
+  if (!row) {
+    return
+  }
   dialogMode.value = 'edit'
   editingId.value = row.id
   formError.value = ''
@@ -389,7 +434,11 @@ async function submit() {
   }
 }
 
-async function remove(row: InstitutionTreeNode) {
+async function remove() {
+  const row = currentRow.value
+  if (!row) {
+    return
+  }
   try {
     await ElMessageBox.confirm(
       `确定删除组织「${row.orgName}」吗？有下级组织、部门、用户或业务数据时会被拒绝。`,
@@ -402,6 +451,8 @@ async function remove(row: InstitutionTreeNode) {
   try {
     await deleteInstitution(row.id)
     ElMessage.success('组织已删除')
+    // 当前行已不存在，先清掉选中，避免工具栏按钮继续指向一条删掉的组织
+    currentRowId.value = null
     if (institutionStore.currentInstitutionId === row.id) {
       // 删的是当前机构：loadInstitutions 在 loaded 为真时直接返回，必须先 reset 才能重新拉取，
       // 否则顶栏机构芯片会指向一个已经删掉的机构

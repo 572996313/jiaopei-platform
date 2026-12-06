@@ -44,6 +44,27 @@
             @click="openCreate()"
             >新增顶级部门</el-button
           >
+          <template v-if="permissions.canWriteInstitution">
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button :disabled="!currentRow" @click="openCreate(currentRow ?? undefined)"
+                  >新增下级</el-button
+                >
+              </span>
+            </el-tooltip>
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button :disabled="!currentRow" @click="openEdit">编辑</el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button type="danger" plain :disabled="!currentRow" @click="remove"
+                  >删除</el-button
+                >
+              </span>
+            </el-tooltip>
+          </template>
           <el-button @click="helpVisible = true">帮助</el-button>
           <el-button :icon="Refresh" circle :loading="loading" @click="loadTree" />
         </div>
@@ -73,9 +94,12 @@
             border
             default-expand-all
             :tree-props="{ children: 'children' }"
+            highlight-current-row
+            :current-row-key="currentRowId || undefined"
             v-loading="loading"
             :height="height"
             :empty-text="selectedInstitutionId ? '暂无部门' : '请选择左侧组织'"
+            @current-change="handleCurrentChange"
           >
             <el-table-column
               prop="deptName"
@@ -94,18 +118,6 @@
               <template #default="{ row }">{{ statusLabel(row.status) }}</template>
             </el-table-column>
             <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-            <el-table-column
-              v-if="permissions.canWriteInstitution"
-              label="操作"
-              width="220"
-              fixed="right"
-            >
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openCreate(row)">新增下级</el-button>
-                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-                <el-button link type="danger" @click="remove(row)">删除</el-button>
-              </template>
-            </el-table-column>
           </el-table>
         </TableFillBox>
       </article>
@@ -251,6 +263,8 @@ const tree = ref<DepartmentTreeNode[]>([])
 const loading = ref(false)
 const error = ref('')
 const users = ref<SystemUserSummary[]>([])
+/** 表格当前行：新增下级/编辑/删除都作用在它身上，操作不再散进表格操作列 */
+const currentRowId = ref<string | null>(null)
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
@@ -348,6 +362,29 @@ function firstOrgId(nodes: InstitutionTreeNode[]): string | null {
   return nodes.length ? nodes[0].id : null
 }
 
+/** 按 id 在部门树里找回当前行对象；刷新后对象会换新，所以只存 id */
+function findDeptNode(nodes: DepartmentTreeNode[], id: string | null): DepartmentTreeNode | null {
+  if (!id) {
+    return null
+  }
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node
+    }
+    const found = node.children ? findDeptNode(node.children, id) : null
+    if (found) {
+      return found
+    }
+  }
+  return null
+}
+
+const currentRow = computed(() => findDeptNode(tree.value, currentRowId.value))
+
+function handleCurrentChange(row: DepartmentTreeNode | null) {
+  currentRowId.value = row?.id ?? null
+}
+
 function leaderLabel(userId?: string | null) {
   if (!userId) {
     return '-'
@@ -386,6 +423,8 @@ function selectInstitution(id: string | null) {
     return
   }
   selectedInstitutionId.value = id
+  // 换组织就是换一张部门表，原来选中的部门不再属于当前视图
+  currentRowId.value = null
   orgTreeRef.value?.setCurrentKey?.(id)
   loadTree()
   loadUsers()
@@ -418,11 +457,16 @@ async function loadTree() {
   if (!selectedInstitutionId.value) {
     // 没有选中组织时不请求：后端不传机构会跨机构返回，页面分不清部门属于谁
     tree.value = []
+    currentRowId.value = null
     return
   }
   loading.value = true
   try {
     tree.value = await fetchDepartmentTree(selectedInstitutionId.value)
+    // 选中的部门在刷新后可能已被删掉或移走，清掉悬空选中
+    if (currentRowId.value && !findDeptNode(tree.value, currentRowId.value)) {
+      currentRowId.value = null
+    }
   } catch (exception) {
     error.value = toMessage(exception, '部门树加载失败')
   } finally {
@@ -457,7 +501,11 @@ function openCreate(parent?: DepartmentTreeNode) {
   dialogVisible.value = true
 }
 
-function openEdit(row: DepartmentTreeNode) {
+function openEdit() {
+  const row = currentRow.value
+  if (!row) {
+    return
+  }
   dialogMode.value = 'edit'
   editingId.value = row.id
   formError.value = ''
@@ -516,7 +564,11 @@ async function submit() {
   }
 }
 
-async function remove(row: DepartmentTreeNode) {
+async function remove() {
+  const row = currentRow.value
+  if (!row) {
+    return
+  }
   try {
     await ElMessageBox.confirm(
       `确定删除部门「${row.deptName}」吗？存在下级部门或用户时会被拒绝。`,
@@ -529,6 +581,7 @@ async function remove(row: DepartmentTreeNode) {
   try {
     await deleteDepartment(row.id)
     ElMessage.success('部门已删除')
+    currentRowId.value = null
     await loadTree()
   } catch (exception) {
     ElMessage.error(toMessage(exception, '删除失败'))
