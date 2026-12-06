@@ -267,7 +267,7 @@ class CodeRuleWiringTest {
 
     private static InstitutionCreateRequest institutionRequest(String orgCode) {
         return new InstitutionCreateRequest(orgCode, "示例机构", null, null, null, null, null, null,
-            null, null, null, null, null);
+            null, null, null, null, null, null, null, null);
     }
 
     private static CampusCreateRequest campusRequest(String campusCode) {

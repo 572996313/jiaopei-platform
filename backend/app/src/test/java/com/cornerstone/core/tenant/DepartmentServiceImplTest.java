@@ -1,0 +1,154 @@
+package com.cornerstone.core.tenant;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.tenant.domain.DepartmentEntity;
+import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
+import com.cornerstone.core.tenant.dto.DepartmentUpdateRequest;
+import com.cornerstone.core.tenant.mapper.DepartmentMapper;
+import com.cornerstone.core.tenant.mapper.InstitutionMapper;
+import com.cornerstone.core.tenant.service.impl.DepartmentServiceImpl;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class DepartmentServiceImplTest {
+
+    private final DepartmentMapper departmentMapper = mock(DepartmentMapper.class);
+    private final InstitutionMapper institutionMapper = mock(InstitutionMapper.class);
+    private final DepartmentServiceImpl service =
+        new DepartmentServiceImpl(departmentMapper, institutionMapper);
+
+    @BeforeAll
+    static void initMybatisTableInfo() {
+        // 纯 Mockito 单测没有 MyBatis 容器，需手动初始化实体表信息，
+        // 否则捕获的 LambdaQueryWrapper 在 getSqlSegment() 时找不到 lambda 缓存。
+        TableInfoHelper.initTableInfo(
+            new MapperBuilderAssistant(new MybatisConfiguration(), ""), DepartmentEntity.class);
+    }
+
+    @Test
+    void createDepartmentComputesPathAndLevelFromParent() {
+        DepartmentEntity parent = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(parent);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        doAnswer(invocation -> {
+            DepartmentEntity inserting = invocation.getArgument(0);
+            inserting.setId(99L);
+            return 1;
+        }).when(departmentMapper).insert(any(DepartmentEntity.class));
+
+        DepartmentEntity created = service.createDepartment(new DepartmentCreateRequest(
+            1L, 10L, "JWB", "教务部", null, 5, "active", null));
+
+        assertEquals(10L, created.getParentId());
+        assertEquals(2, created.getDeptLevel());
+        assertEquals("/10/99/", created.getDeptPath());
+        assertEquals("JWB", created.getDeptCode());
+        verify(departmentMapper).updateById(created);
+    }
+
+    @Test
+    void updateDepartmentRejectsMovingUnderOwnDescendant() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        DepartmentEntity child = department(11L, 1L, 10L, "/10/11/", 2, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectById(11L)).thenReturn(child);
+
+        assertThrows(BusinessException.class, () -> service.updateDepartment(10L,
+            new DepartmentUpdateRequest("教务部", 11L, null, 0, "active", null)));
+    }
+
+    @Test
+    void updateDepartmentRewritesDescendantPathsWhenMoved() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        DepartmentEntity newParent = department(20L, 1L, null, "/20/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectById(20L)).thenReturn(newParent);
+
+        service.updateDepartment(10L,
+            new DepartmentUpdateRequest("教务部", 20L, null, 0, "active", null));
+
+        assertEquals(20L, node.getParentId());
+        assertEquals(2, node.getDeptLevel());
+        assertEquals("/20/10/", node.getDeptPath());
+        verify(departmentMapper).moveDescendants(eq(1L), eq(10L), eq("/10/"), eq("/20/10/"), eq(1));
+    }
+
+    @Test
+    void updateDepartmentDoesNotTouchDescendantsWhenParentUnchanged() {
+        DepartmentEntity node = department(10L, 1L, 20L, "/20/10/", 2, 0);
+        DepartmentEntity parent = department(20L, 1L, null, "/20/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectById(20L)).thenReturn(parent);
+
+        service.updateDepartment(10L,
+            new DepartmentUpdateRequest("教务部改名", 20L, null, 0, "active", null));
+
+        verify(departmentMapper, never()).moveDescendants(anyLong(), anyLong(), anyString(),
+            anyString(), anyInt());
+    }
+
+    @Test
+    void deleteDepartmentRejectsWhenChildrenExist() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+
+        assertThrows(BusinessException.class, () -> service.deleteDepartment(10L));
+        verify(departmentMapper, never()).deleteById(10L);
+    }
+
+    @Test
+    void deleteDepartmentRejectsWhenUsersStillBelong() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(departmentMapper.countUsersByDepartment(10L)).thenReturn(2L);
+
+        assertThrows(BusinessException.class, () -> service.deleteDepartment(10L));
+        verify(departmentMapper, never()).deleteById(10L);
+    }
+
+    @Test
+    void deleteDepartmentRemovesLeafWithoutUsers() {
+        DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
+        when(departmentMapper.selectById(10L)).thenReturn(node);
+        when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(departmentMapper.countUsersByDepartment(10L)).thenReturn(0L);
+
+        service.deleteDepartment(10L);
+
+        verify(departmentMapper).deleteById(10L);
+    }
+
+    private static DepartmentEntity department(Long id, Long institutionId, Long parentId,
+                                               String path, int level, int sortNo) {
+        DepartmentEntity entity = new DepartmentEntity();
+        entity.setId(id);
+        entity.setInstitutionId(institutionId);
+        entity.setParentId(parentId);
+        entity.setDeptPath(path);
+        entity.setDeptLevel(level);
+        entity.setSortNo(sortNo);
+        entity.setDeptCode("DEPT" + id);
+        entity.setDeptName("部门" + id);
+        entity.setStatus("active");
+        return entity;
+    }
+}

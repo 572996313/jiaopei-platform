@@ -1,4 +1,4 @@
-import { requestGet } from '@cornerstone/core/api/request'
+import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
 
 /**
  * 机构（租户）接口。机构即多租户概念的落点，后端在阶段二A 已把 Institution 从
@@ -15,6 +15,127 @@ export interface InstitutionSummary {
   status?: string | null
 }
 
+/** 组织架构树节点；children 为空数组表示叶子 */
+export interface InstitutionTreeNode {
+  id: string
+  parentId?: string | null
+  orgCode?: string | null
+  orgName?: string | null
+  shortName?: string | null
+  orgType?: string | null
+  orgLevel?: number | null
+  sortNo?: number | null
+  status?: string | null
+  contactName?: string | null
+  contactPhone?: string | null
+  address?: string | null
+  remark?: string | null
+  children?: InstitutionTreeNode[]
+}
+
+export interface InstitutionCreatePayload {
+  orgCode?: string
+  orgName: string
+  shortName?: string
+  contactName?: string
+  contactPhone?: string
+  provinceCode?: string
+  cityCode?: string
+  districtCode?: string
+  address?: string
+  timezone?: string
+  status?: string
+  openedAt?: string
+  remark?: string
+  parentId?: string | null
+  orgType?: string
+  sortNo?: number
+}
+
+export interface InstitutionUpdatePayload {
+  orgName: string
+  shortName?: string
+  parentId?: string | null
+  orgType?: string
+  sortNo?: number
+  status?: string
+  contactName?: string
+  contactPhone?: string
+  address?: string
+  remark?: string
+}
+
 export function fetchInstitutions() {
   return requestGet<InstitutionSummary[]>('/organizations/institutions')
+}
+
+export function fetchInstitutionTree() {
+  return requestGet<InstitutionTreeNode[]>('/organizations/institutions/tree')
+}
+
+export function createInstitution(payload: InstitutionCreatePayload) {
+  return requestPost<InstitutionTreeNode>('/organizations/institutions', payload)
+}
+
+export function updateInstitution(id: string, payload: InstitutionUpdatePayload) {
+  return requestPut<InstitutionTreeNode>(`/organizations/institutions/${id}`, payload)
+}
+
+/** 删除组织节点：存在下级、部门、用户或业务数据引用时后端会拒绝 */
+export function deleteInstitution(id: string) {
+  return requestDelete<null>(`/organizations/institutions/${id}`)
+}
+
+/** 部门树节点；children 为空数组表示叶子 */
+export interface DepartmentTreeNode {
+  id: string
+  institutionId: string
+  parentId?: string | null
+  deptCode: string
+  deptName: string
+  deptPath?: string | null
+  deptLevel?: number | null
+  leaderUserId?: string | null
+  sortNo?: number | null
+  status?: string | null
+  remark?: string | null
+  children?: DepartmentTreeNode[]
+}
+
+export interface DepartmentCreatePayload {
+  institutionId?: string | null
+  parentId?: string | null
+  deptCode: string
+  deptName: string
+  leaderUserId?: string | null
+  sortNo?: number
+  status?: string
+  remark?: string
+}
+
+export interface DepartmentUpdatePayload {
+  deptName: string
+  parentId?: string | null
+  leaderUserId?: string | null
+  sortNo?: number
+  status?: string
+  remark?: string
+}
+
+export function fetchDepartmentTree(institutionId?: string | null) {
+  return requestGet<DepartmentTreeNode[]>('/organizations/departments/tree', {
+    institutionId: institutionId || undefined,
+  })
+}
+
+export function createDepartment(payload: DepartmentCreatePayload) {
+  return requestPost<DepartmentTreeNode>('/organizations/departments', payload)
+}
+
+export function updateDepartment(id: string, payload: DepartmentUpdatePayload) {
+  return requestPut<DepartmentTreeNode>(`/organizations/departments/${id}`, payload)
+}
+
+export function deleteDepartment(id: string) {
+  return requestDelete<null>(`/organizations/departments/${id}`)
 }

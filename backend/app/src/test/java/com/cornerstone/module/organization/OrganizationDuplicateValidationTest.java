@@ -106,6 +106,9 @@ class OrganizationDuplicateValidationTest {
             null,
             null,
             LocalDate.now(),
+            null,
+            null,
+            null,
             null
         );
     }

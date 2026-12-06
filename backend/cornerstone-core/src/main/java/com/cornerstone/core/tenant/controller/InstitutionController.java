@@ -4,13 +4,18 @@ import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
+import com.cornerstone.core.tenant.dto.InstitutionTreeNodeView;
+import com.cornerstone.core.tenant.dto.InstitutionUpdateRequest;
 import com.cornerstone.core.tenant.service.InstitutionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,10 +37,33 @@ public class InstitutionController {
         return ApiResponse.success("机构列表已加载", institutionService.listInstitutions());
     }
 
+    @Operation(summary = "获取组织架构树", description = "平台管理员返回全量；其他账号只返回自己所在节点及其子树")
+    @GetMapping("/tree")
+    @RequiresPermission("tenant:read")
+    public ApiResponse<List<InstitutionTreeNodeView>> tree() {
+        return ApiResponse.success("组织架构已加载", institutionService.listInstitutionTree());
+    }
+
     @Operation(summary = "创建机构")
     @PostMapping
     @RequiresPermission("tenant:write")
     public ApiResponse<InstitutionEntity> create(@Valid @RequestBody InstitutionCreateRequest request) {
         return ApiResponse.success("机构已创建", institutionService.createInstitution(request));
+    }
+
+    @Operation(summary = "编辑组织节点", description = "改资料、换上级（移动子树）、调排序；仅平台管理员可用")
+    @PutMapping("/{id}")
+    @RequiresPermission("tenant:write")
+    public ApiResponse<InstitutionEntity> update(@PathVariable Long id,
+                                                 @Valid @RequestBody InstitutionUpdateRequest request) {
+        return ApiResponse.success("组织节点已保存", institutionService.updateInstitution(id, request));
+    }
+
+    @Operation(summary = "删除组织节点", description = "存在下级组织、部门、用户或业务数据引用时拒绝；仅平台管理员可用")
+    @DeleteMapping("/{id}")
+    @RequiresPermission("tenant:write")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        institutionService.deleteInstitution(id);
+        return ApiResponse.success("组织已删除", null);
     }
 }

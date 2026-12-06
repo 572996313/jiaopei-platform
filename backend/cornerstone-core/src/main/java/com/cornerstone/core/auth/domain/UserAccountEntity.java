@@ -15,6 +15,9 @@ public class UserAccountEntity extends BaseEntity {
 
     private Long institutionId;
 
+    /** 所属部门ID；null = 未分配。部门表的机构必须与 institutionId 一致。 */
+    private Long departmentId;
+
     @QueryField(preset = QueryField.OpsPreset.TEXT, keyword = true,
         defaultSort = QueryField.SortOrder.ASC)
     private String username;

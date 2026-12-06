@@ -80,6 +80,16 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/InstitutionProfileView.vue'),
   },
   {
+    path: 'system/organizations',
+    name: 'system-organizations',
+    component: () => import('@cornerstone/core/views/system/InstitutionManagementView.vue'),
+  },
+  {
+    path: 'system/departments',
+    name: 'system-departments',
+    component: () => import('@cornerstone/core/views/system/DepartmentManagementView.vue'),
+  },
+  {
     path: 'system/roles',
     name: 'system-roles',
     component: () => import('@cornerstone/core/views/system/RoleManagementView.vue'),

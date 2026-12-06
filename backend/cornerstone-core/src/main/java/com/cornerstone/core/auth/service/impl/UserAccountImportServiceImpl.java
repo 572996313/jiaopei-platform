@@ -300,7 +300,7 @@ public class UserAccountImportServiceImpl implements UserAccountImportService {
             }
             UserView user = systemUserService.createUser(new UserCreateRequest(
                 institutionId, plan.username, plan.displayName, plan.phone,
-                plan.initialPassword, plan.status, plan.remark));
+                plan.initialPassword, plan.status, plan.remark, null));
             // 角色走既有入口而不是自己插关联表：那里带着"改授权必须让旧会话失效"的契约
             if (!plan.roleIds.isEmpty()) {
                 systemUserService.updateRoles(user.id(), new UserRoleUpdateRequest(plan.roleIds));

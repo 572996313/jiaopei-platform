@@ -25,7 +25,9 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
+import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,6 +57,7 @@ public class SystemUserServiceImpl implements SystemUserService {
     private final RoleMapper roleMapper;
     private final UserRoleRelMapper userRoleRelMapper;
     private final InstitutionMapper institutionMapper;
+    private final DepartmentMapper departmentMapper;
     private final AuthInvitationMapper invitationMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthApplicationService authApplicationService;
@@ -62,6 +65,7 @@ public class SystemUserServiceImpl implements SystemUserService {
 
     public SystemUserServiceImpl(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
                                  UserRoleRelMapper userRoleRelMapper, InstitutionMapper institutionMapper,
+                                 DepartmentMapper departmentMapper,
                                  AuthInvitationMapper invitationMapper,
                                  PasswordEncoder passwordEncoder,
                                  AuthApplicationService authApplicationService,
@@ -70,6 +74,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         this.roleMapper = roleMapper;
         this.userRoleRelMapper = userRoleRelMapper;
         this.institutionMapper = institutionMapper;
+        this.departmentMapper = departmentMapper;
         this.invitationMapper = invitationMapper;
         this.passwordEncoder = passwordEncoder;
         this.authApplicationService = authApplicationService;
@@ -106,10 +111,12 @@ public class SystemUserServiceImpl implements SystemUserService {
     public UserView createUser(UserCreateRequest request) {
         Long institutionId = request.institutionId();
         assertInstitutionExists(institutionId);
+        assertDepartmentBelongsTo(institutionId, request.departmentId());
         assertUniqueUsername(normalize(request.username()));
 
         UserAccountEntity entity = new UserAccountEntity();
         entity.setInstitutionId(institutionId);
+        entity.setDepartmentId(request.departmentId());
         entity.setUsername(normalize(request.username()));
         entity.setPasswordHash(passwordEncoder.encode(initialPassword(request.initialPassword())));
         entity.setDisplayName(normalize(request.displayName()));
@@ -132,10 +139,12 @@ public class SystemUserServiceImpl implements SystemUserService {
     public UserView updateUser(Long id, UserUpdateRequest request) {
         UserAccountEntity entity = requireUser(id);
         assertInstitutionExists(request.institutionId());
+        assertDepartmentBelongsTo(request.institutionId(), request.departmentId());
 
         String oldStatus = entity.getStatus();
 
         entity.setInstitutionId(request.institutionId());
+        entity.setDepartmentId(request.departmentId());
         entity.setDisplayName(normalize(request.displayName()));
         entity.setPhone(normalize(request.phone()));
         entity.setStatus(normalize(request.status()));
@@ -263,7 +272,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         List<String> roleCodes = roleIds.isEmpty() ? List.of() : roleMapper.selectBatchIds(roleIds).stream()
             .map(RoleEntity::getRoleCode)
             .toList();
-        return toView(entity, roleIds, roleCodes);
+        return toView(entity, roleIds, roleCodes, departmentName(entity.getDepartmentId()));
     }
 
     /**
@@ -286,6 +295,14 @@ public class SystemUserServiceImpl implements SystemUserService {
         Map<Long, String> roleCodeById = allRoleIds.isEmpty() ? Map.of()
             : roleMapper.selectBatchIds(allRoleIds).stream()
                 .collect(Collectors.toMap(RoleEntity::getId, RoleEntity::getRoleCode, (left, right) -> left));
+        // 部门名一次批量取回，同样避免逐用户查询
+        Set<Long> departmentIds = entities.stream()
+            .map(UserAccountEntity::getDepartmentId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        Map<Long, String> departmentNameById = departmentIds.isEmpty() ? Map.of()
+            : departmentMapper.selectBatchIds(departmentIds).stream()
+                .collect(Collectors.toMap(DepartmentEntity::getId, DepartmentEntity::getDeptName, (left, right) -> left));
         return entities.stream()
             .map(entity -> {
                 List<Long> roleIds = roleIdsByUser.getOrDefault(entity.getId(), List.of());
@@ -293,15 +310,18 @@ public class SystemUserServiceImpl implements SystemUserService {
                     .map(roleCodeById::get)
                     .filter(Objects::nonNull)
                     .toList();
-                return toView(entity, roleIds, roleCodes);
+                return toView(entity, roleIds, roleCodes,
+                    departmentNameById.get(entity.getDepartmentId()));
             })
             .toList();
     }
 
-    private UserView toView(UserAccountEntity entity, List<Long> roleIds, List<String> roleCodes) {
+    private UserView toView(UserAccountEntity entity, List<Long> roleIds, List<String> roleCodes,
+                            String departmentName) {
         return new UserView(
             entity.getId(),
             entity.getInstitutionId(),
+            entity.getDepartmentId(),
             entity.getUsername(),
             entity.getDisplayName(),
             entity.getPhone(),
@@ -310,8 +330,18 @@ public class SystemUserServiceImpl implements SystemUserService {
             entity.getLastLoginAt(),
             entity.getRemark(),
             roleIds,
-            roleCodes
+            roleCodes,
+            departmentName
         );
+    }
+
+    /** 单个用户的部门名；未挂部门返回 null */
+    private String departmentName(Long departmentId) {
+        if (departmentId == null) {
+            return null;
+        }
+        DepartmentEntity department = departmentMapper.selectById(departmentId);
+        return department == null ? null : department.getDeptName();
     }
 
     private UserAccountEntity requireUser(Long id) {
@@ -334,6 +364,20 @@ public class SystemUserServiceImpl implements SystemUserService {
         InstitutionEntity institution = institutionMapper.selectById(institutionId);
         if (institution == null) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "机构不存在：" + institutionId);
+        }
+    }
+
+    /** 用户的部门必须属于用户所在机构，避免跨机构挂部门。 */
+    private void assertDepartmentBelongsTo(Long institutionId, Long departmentId) {
+        if (departmentId == null) {
+            return;
+        }
+        DepartmentEntity department = departmentMapper.selectById(departmentId);
+        if (department == null || Boolean.TRUE.equals(department.getDeleted())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "部门不存在：" + departmentId);
+        }
+        if (!Objects.equals(department.getInstitutionId(), institutionId)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "部门不属于该机构：" + departmentId);
         }
     }
 

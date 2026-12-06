@@ -22,6 +22,8 @@ export interface RenderContext {
   roleOptions?: QueryOption[]
   /** 状态选项(optionsLoader=status,通常来自 common_status 字典) */
   statusOptions?: QueryOption[]
+  /** 部门下拉选项(optionsLoader=departments,按当前表单机构由宿主刷新) */
+  departmentOptions?: QueryOption[]
 }
 
 type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
@@ -115,9 +117,7 @@ const customRenderers: Record<string, CustomRenderer> = {
   },
   /** 凭证类型:邀请码/激活码标签 */
   invitationKind: (row) =>
-    row.kind === 'INVITE'
-      ? renderTag('primary', '邀请码')
-      : renderTag('warning', '激活码'),
+    row.kind === 'INVITE' ? renderTag('primary', '邀请码') : renderTag('warning', '激活码'),
   /** 角色 / 目标账号:邀请码看注册后角色,激活码看待激活账号 */
   invitationTarget: (row) =>
     h(
@@ -127,11 +127,9 @@ const customRenderers: Record<string, CustomRenderer> = {
         : row.username || row.userId || '-'
     ),
   /** 用量的「已用 / 上限」合成展示,上限为空即不限 */
-  invitationUsage: (row) =>
-    h('span', `${row.usedCount ?? 0} / ${row.maxUses ?? '不限'}`),
+  invitationUsage: (row) => h('span', `${row.usedCount ?? 0} / ${row.maxUses ?? '不限'}`),
   /** 有效期:空值语义是长期有效,不能按 datetime 渲染成「-」 */
-  invitationExpires: (row) =>
-    h('span', row.expiresAt ? formatDateTime(row.expiresAt) : '长期'),
+  invitationExpires: (row) => h('span', row.expiresAt ? formatDateTime(row.expiresAt) : '长期'),
   /** 可用性:比原始 status 更贴近使用者视角(已停用/已过期/已用尽/可用) */
   invitationAvailability: (row) => {
     const active = row.status === 'active'
@@ -163,10 +161,8 @@ const customRenderers: Record<string, CustomRenderer> = {
       [
         isImageFile(row.extension, row.contentType)
           ? h(FileImage, { fileId: row.fileId })
-          : h(
-              ElIcon,
-              { style: 'font-size:20px;color:var(--el-text-color-secondary)' },
-              () => h(Document)
+          : h(ElIcon, { style: 'font-size:20px;color:var(--el-text-color-secondary)' }, () =>
+              h(Document)
             ),
       ]
     ),
@@ -183,8 +179,7 @@ const customRenderers: Record<string, CustomRenderer> = {
       ? h('span', String(row.bizType))
       : h('span', { style: 'color:var(--el-text-color-placeholder)' }, '未绑定'),
   /** 上传人:接口只给用户 id,按原来的「用户 {id}」展示 */
-  fileUploader: (row) =>
-    h('span', row.uploadedBy ? `用户 ${row.uploadedBy}` : '-'),
+  fileUploader: (row) => h('span', row.uploadedBy ? `用户 ${row.uploadedBy}` : '-'),
   /** 操作日志-端口:管理后台/学生端/家长端用不同颜色区分,未知端口原样展示 */
   operLogPortal: (row) => {
     const value = String(row.portal ?? '')
@@ -196,7 +191,8 @@ const customRenderers: Record<string, CustomRenderer> = {
   /** 操作日志-操作人:空值语义是匿名/未知,与页面原来的「未知」口径一致 */
   operLogOperator: (row) => h('span', row.username || '未知'),
   /** 操作日志-成败:成功绿、失败红 */
-  operLogSuccess: (row) => renderTag(row.success ? 'success' : 'danger', row.success ? '成功' : '失败'),
+  operLogSuccess: (row) =>
+    renderTag(row.success ? 'success' : 'danger', row.success ? '成功' : '失败'),
 }
 
 /** 复制到剪贴板:浏览器不支持时提示手动复制,不把失败抛给调用方 */
@@ -238,6 +234,8 @@ function injectedContextOptions(name: string, context?: RenderContext): QueryOpt
       return context.roleOptions ?? []
     case 'status':
       return context.statusOptions ?? []
+    case 'departments':
+      return context.departmentOptions ?? []
     default:
       return []
   }

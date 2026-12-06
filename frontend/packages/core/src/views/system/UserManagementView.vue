@@ -4,14 +4,12 @@
     resource-code="system-users"
     :list-context="listRenderContext"
     :form-context="userFormContext"
+    :on-field-change="userFieldHooks"
     :crud="userCrud"
   />
 
   <!-- 批量导入账号向导(整批建号,与单个新增分开) -->
-  <UserAccountImportDialog
-    v-model="importDialogVisible"
-    @imported="userCrudPageRef?.reload()"
-  />
+  <UserAccountImportDialog v-model="importDialogVisible" @imported="userCrudPageRef?.reload()" />
 
   <!-- 分配角色弹窗(业务专属,宿主实现) -->
   <el-dialog v-model="roleAssignDialogVisible" title="分配角色" width="520px">
@@ -57,11 +55,13 @@ import {
   updateSystemUserRoles,
 } from '@cornerstone/core/api/system'
 import type { SystemRoleSummary, SystemUserSummary } from '@cornerstone/core/api/system'
-import { fetchInstitutions, type InstitutionSummary } from '@cornerstone/core/api/tenant'
+import { fetchInstitutions, fetchDepartmentTree } from '@cornerstone/core/api/tenant'
+import type { DepartmentTreeNode, InstitutionSummary } from '@cornerstone/core/api/tenant'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import UserAccountImportDialog from '@cornerstone/core/views/system/UserAccountImportDialog.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
+import type { QueryOption } from '@cornerstone/core/components/ConfigurableList/types'
 import {
   ensureStatusDictLoaded,
   toMessage,
@@ -78,6 +78,8 @@ const statusOptions = useStatusOptions()
 const userCrudPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 const institutions = ref<InstitutionSummary[]>([])
 const roles = ref<SystemRoleSummary[]>([])
+/** 当前表单机构下的部门下拉选项(机构切换时由字段钩子刷新) */
+const departmentOptions = ref<QueryOption[]>([])
 
 /** 批量导入账号向导开关 */
 const importDialogVisible = ref(false)
@@ -107,14 +109,69 @@ function syncInstitutionMaps(list: InstitutionSummary[]) {
   }
 }
 
-/** 表单 optionsLoader 数据源:机构 + 状态字典 */
+/** 表单 optionsLoader 数据源:机构 + 部门 + 状态字典 */
 const userFormContext = computed<RenderContext>(() => ({
   statusOptions: statusOptions.value,
   institutionOptions: institutions.value.map((item) => ({
     label: item.orgName || item.shortName || item.orgCode || `机构 #${item.id}`,
     value: item.id,
   })),
+  departmentOptions: departmentOptions.value,
 }))
+
+/** 部门树拍平成下拉项，用全角空格体现层级 */
+function flattenDepartments(
+  nodes: DepartmentTreeNode[],
+  depth = 0,
+  result: QueryOption[] = []
+): QueryOption[] {
+  for (const node of nodes) {
+    result.push({ label: `${'　'.repeat(depth)}${node.deptName}`, value: node.id })
+    if (node.children?.length) {
+      flattenDepartments(node.children, depth + 1, result)
+    }
+  }
+  return result
+}
+
+let departmentRequestSeq = 0
+
+/** 按机构加载部门；机构为空时退回当前登录用户所属机构。返回本次加载是否生效 */
+async function loadDepartments(institutionId?: string) {
+  const target = institutionId || auth.currentUser?.institutionId || institutions.value[0]?.id
+  if (!target) {
+    departmentOptions.value = []
+    return true
+  }
+  const seq = ++departmentRequestSeq
+  try {
+    const tree = await fetchDepartmentTree(target)
+    // 快速切换机构时丢弃过期响应
+    if (seq === departmentRequestSeq) {
+      departmentOptions.value = flattenDepartments(tree)
+      return true
+    }
+    return false
+  } catch {
+    if (seq === departmentRequestSeq) {
+      departmentOptions.value = []
+    }
+    return false
+  }
+}
+
+/** 机构变化：重载部门选项，并把不属于新机构的已选部门清掉（加载失败时保留原值） */
+async function handleUserInstitutionChange(form: Record<string, any>) {
+  const loaded = await loadDepartments(String(form.institutionId ?? '').trim())
+  const current = String(form.departmentId ?? '')
+  if (loaded && current && !departmentOptions.value.some((item) => item.value === current)) {
+    form.departmentId = ''
+  }
+}
+
+const userFieldHooks: Record<string, (form: Record<string, any>) => void> = {
+  institutionId: (form) => void handleUserInstitutionChange(form),
+}
 
 const userCrud: CrudPageOptions = {
   resourceName: '用户',
@@ -128,6 +185,7 @@ const userCrud: CrudPageOptions = {
       const user = row as SystemUserSummary
       return {
         institutionId: user.institutionId,
+        departmentId: user.departmentId || '',
         username: user.username,
         displayName: user.displayName,
         phone: user.phone || '',
@@ -138,6 +196,7 @@ const userCrud: CrudPageOptions = {
     }
     return {
       institutionId: auth.currentUser?.institutionId || institutions.value[0]?.id || '',
+      departmentId: '',
       username: '',
       displayName: '',
       phone: '',
@@ -148,6 +207,7 @@ const userCrud: CrudPageOptions = {
   },
   buildCreatePayload: (form) => ({
     institutionId: String(form.institutionId ?? '').trim(),
+    departmentId: trimToUndefined(form.departmentId),
     username: String(form.username ?? '').trim(),
     displayName: String(form.displayName ?? '').trim(),
     phone: trimToUndefined(form.phone),
@@ -157,6 +217,8 @@ const userCrud: CrudPageOptions = {
   }),
   buildUpdatePayload: (form) => ({
     institutionId: String(form.institutionId ?? '').trim(),
+    // 显式带上部门（空值即解绑），避免只改其他字段时把部门清掉
+    departmentId: trimToUndefined(form.departmentId) ?? null,
     displayName: String(form.displayName ?? '').trim(),
     phone: trimToUndefined(form.phone),
     status: form.status || 'active',
@@ -168,6 +230,8 @@ const userCrud: CrudPageOptions = {
   toggleStatusApi: (row, targetStatus) =>
     updateSystemUser(row.id, {
       institutionId: row.institutionId,
+      // 停用/启用只翻状态，部门必须原样带回，否则会被当成解绑
+      departmentId: row.departmentId ?? null,
       displayName: row.displayName,
       phone: row.phone || undefined,
       status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
@@ -282,5 +346,6 @@ onMounted(async () => {
   syncInstitutionMaps(institutionList)
   roles.value = roleList
   await ensureStatusDictLoaded()
+  await loadDepartments(auth.currentUser?.institutionId)
 })
 </script>

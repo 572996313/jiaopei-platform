@@ -58,7 +58,8 @@ class SystemUserServiceImplTest {
         authApplicationService = mock(AuthApplicationService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
         service = new SystemUserServiceImpl(userAccountMapper, roleMapper, userRoleRelMapper,
-            institutionMapper, invitationMapper, mock(PasswordEncoder.class),
+            institutionMapper, mock(com.cornerstone.core.tenant.mapper.DepartmentMapper.class),
+            invitationMapper, mock(PasswordEncoder.class),
             authApplicationService, eventPublisher);
     }
 

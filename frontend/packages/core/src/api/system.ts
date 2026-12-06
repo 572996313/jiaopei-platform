@@ -4,6 +4,8 @@ import type { PageParams, PageResult } from '@cornerstone/core/api/common'
 export interface SystemUserSummary {
   id: string
   institutionId: string
+  departmentId?: string | null
+  departmentName?: string | null
   username: string
   displayName: string
   phone?: string | null
@@ -151,6 +153,7 @@ export interface CurrentInstitutionUpdatePayload {
 
 export interface SystemUserCreatePayload {
   institutionId: string
+  departmentId?: string | null
   username: string
   displayName: string
   phone?: string
@@ -161,6 +164,7 @@ export interface SystemUserCreatePayload {
 
 export interface SystemUserUpdatePayload {
   institutionId: string
+  departmentId?: string | null
   displayName: string
   phone?: string
   status: string
@@ -314,6 +318,10 @@ export interface SystemConfigUpdatePayload {
 function normalizeUser(user: SystemUserSummary): SystemUserSummary {
   return {
     ...user,
+    departmentId:
+      user.departmentId === null || user.departmentId === undefined
+        ? null
+        : String(user.departmentId),
     roleIds: (user.roleIds || []).map((item) => String(item)),
     roleCodes: user.roleCodes || [],
   }
@@ -481,13 +489,12 @@ function normalizeActionCatalogPage(page: ActionCatalogPage): ActionCatalogPage 
 
 /** 按钮授权目录：按页面分组的可授权操作；传 roleId 时附带该角色当前勾选状态 */
 export function fetchActionCatalog(roleId?: string) {
-  return requestGet<ActionCatalog>(
-    '/system/action-catalog',
-    roleId ? { roleId } : undefined
-  ).then((catalog) => ({
-    pages: (catalog.pages || []).map(normalizeActionCatalogPage),
-    gaps: catalog.gaps || [],
-  }))
+  return requestGet<ActionCatalog>('/system/action-catalog', roleId ? { roleId } : undefined).then(
+    (catalog) => ({
+      pages: (catalog.pages || []).map(normalizeActionCatalogPage),
+      gaps: catalog.gaps || [],
+    })
+  )
 }
 
 function normalizeRoleDataScope(scope: RoleDataScopeView): RoleDataScopeView {
@@ -1059,11 +1066,13 @@ export function saveNavigation(nodes: NavigationNodePayload[]) {
 
 /** 新建顶层分组并同批授权给所有在职角色，返回最新导航结构 */
 export function createNavigationCatalog(payload: NavigationCatalogCreatePayload) {
-  return requestPost<NavigationCatalogResult>('/system/navigation/catalogs', payload).then((result) => ({
-    ...result,
-    id: String(result.id),
-    nodes: (result.nodes || []).map(normalizeNavigationNode),
-  }))
+  return requestPost<NavigationCatalogResult>('/system/navigation/catalogs', payload).then(
+    (result) => ({
+      ...result,
+      id: String(result.id),
+      nodes: (result.nodes || []).map(normalizeNavigationNode),
+    })
+  )
 }
 
 /* ------------------------------ 数据字典 ------------------------------ */

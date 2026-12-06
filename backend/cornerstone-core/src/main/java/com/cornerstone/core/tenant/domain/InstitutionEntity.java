@@ -11,6 +11,17 @@ import lombok.EqualsAndHashCode;
 @TableName("sys_institution")
 public class InstitutionEntity extends BaseEntity {
 
+    /** 上级机构ID；null = 顶级组织 */
+    private Long parentId;
+    /** 组织物化路径，形如 /1001/1002/；子树查询按前缀匹配 */
+    private String orgPath;
+    /** 组织层级，顶级 = 1 */
+    private Integer orgLevel;
+    /** 组织类型：GROUP 集团 / COMPANY 企业 / BRANCH 分支机构 */
+    private String orgType;
+    /** 同级排序 */
+    private Integer sortNo;
+
     private String orgCode;
     private String orgName;
     private String shortName;
