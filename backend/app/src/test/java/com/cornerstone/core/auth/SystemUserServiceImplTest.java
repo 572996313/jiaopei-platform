@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.domain.UserRoleRelEntity;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.auth.event.UserAccountDeregisteredEvent;
 import com.cornerstone.core.auth.mapper.AuthInvitationMapper;
 import com.cornerstone.core.auth.mapper.RoleMapper;
@@ -14,6 +15,8 @@ import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.auth.service.impl.SystemUserServiceImpl;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.tenant.domain.DepartmentEntity;
+import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.Collection;
 import java.util.List;
@@ -27,6 +30,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,6 +48,7 @@ class SystemUserServiceImplTest {
     private RoleMapper roleMapper;
     private UserRoleRelMapper userRoleRelMapper;
     private InstitutionMapper institutionMapper;
+    private DepartmentMapper departmentMapper;
     private AuthInvitationMapper invitationMapper;
     private AuthApplicationService authApplicationService;
     private ApplicationEventPublisher eventPublisher;
@@ -54,11 +60,12 @@ class SystemUserServiceImplTest {
         roleMapper = mock(RoleMapper.class);
         userRoleRelMapper = mock(UserRoleRelMapper.class);
         institutionMapper = mock(InstitutionMapper.class);
+        departmentMapper = mock(DepartmentMapper.class);
         invitationMapper = mock(AuthInvitationMapper.class);
         authApplicationService = mock(AuthApplicationService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
         service = new SystemUserServiceImpl(userAccountMapper, roleMapper, userRoleRelMapper,
-            institutionMapper, mock(com.cornerstone.core.tenant.mapper.DepartmentMapper.class),
+            institutionMapper, departmentMapper,
             invitationMapper, mock(PasswordEncoder.class),
             authApplicationService, eventPublisher);
     }
@@ -164,6 +171,39 @@ class SystemUserServiceImplTest {
 
         assertTrue(exception.getMessage().contains("最后一个可用的平台管理员"));
         verify(userAccountMapper, never()).physicalDeleteById(anyLong());
+    }
+
+    @Test
+    void listUsersWithoutAnyDepartmentDoesNotThrow() {
+        // 回归：所有用户都没挂部门时 departmentIds 为空，Map.of() 的 get(null) 会抛 NPE，
+        // 曾导致用户列表整页 500
+        when(userAccountMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(account(1L, 1L, "admin", "active"), account(2L, 1L, "ops01", "active")));
+
+        List<UserView> views = assertDoesNotThrow(service::listUsers);
+
+        assertEquals(2, views.size());
+        assertNull(views.get(0).departmentName());
+        assertNull(views.get(1).departmentName());
+        // 没有部门 id 时不应去查部门表
+        verify(departmentMapper, never()).selectBatchIds(any(Collection.class));
+    }
+
+    @Test
+    void listUsersMapsDepartmentNameByBatch() {
+        UserAccountEntity withoutDept = account(1L, 1L, "admin", "active");
+        UserAccountEntity withDept = account(2L, 1L, "ops01", "active");
+        withDept.setDepartmentId(30L);
+        when(userAccountMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(withoutDept, withDept));
+        DepartmentEntity dept = new DepartmentEntity();
+        dept.setId(30L);
+        dept.setDeptName("教务部");
+        when(departmentMapper.selectBatchIds(any(Collection.class))).thenReturn(List.of(dept));
+
+        List<UserView> views = service.listUsers();
+        assertNull(views.get(0).departmentName());
+        assertEquals("教务部", views.get(1).departmentName());
     }
 
     private UserAccountEntity account(Long id, Long institutionId, String username, String status) {

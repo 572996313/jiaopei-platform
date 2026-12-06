@@ -310,8 +310,11 @@ public class SystemUserServiceImpl implements SystemUserService {
                     .map(roleCodeById::get)
                     .filter(Objects::nonNull)
                     .toList();
+                // 未挂部门的用户 departmentId 为 null，而 Map.of() 的 get(null) 会直接抛 NPE，
+                // 必须先判空再取值
+                Long departmentId = entity.getDepartmentId();
                 return toView(entity, roleIds, roleCodes,
-                    departmentNameById.get(entity.getDepartmentId()));
+                    departmentId == null ? null : departmentNameById.get(departmentId));
             })
             .toList();
     }
