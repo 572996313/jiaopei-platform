@@ -136,7 +136,13 @@ public class DepartmentServiceImpl implements DepartmentService {
         if (departmentMapper.countUsersByDepartment(departmentId) > 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "部门下还有用户，不能删除：" + entity.getDeptName());
         }
-        departmentMapper.deleteById(departmentId);
+        // 物理删除：唯一键 (institution_id, dept_code, deleted) 只容一条墓碑，逻辑删会让同编码
+        // 既查不到又建不回来；本表外键指向 sys_institution，墓碑还会一直挡住父组织的删除。
+        // 下级部门与在编用户已在上方挡净，此时外键面为空，不会触发 1451。
+        int removed = departmentMapper.physicalDeleteById(departmentId);
+        if (removed == 0) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "部门不存在：" + departmentId);
+        }
     }
 
     private List<DepartmentTreeNodeView> buildTree(List<DepartmentEntity> rows) {

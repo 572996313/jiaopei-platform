@@ -2,6 +2,7 @@ package com.cornerstone.core.tenant.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -33,4 +34,15 @@ public interface DepartmentMapper extends BaseMapper<DepartmentEntity> {
                         @Param("oldPath") String oldPath,
                         @Param("newPath") String newPath,
                         @Param("levelDelta") int levelDelta);
+
+    /**
+     * 物理删除部门。
+     *
+     * <p>{@code uk_sys_department_code(institution_id, dept_code, deleted)} 只容得下一条墓碑：
+     * 走逻辑删除后，同一部门编码会既查不到又建不回来；而且本表挂了指向 sys_institution 的
+     * 外键，墓碑会一直被组织删除的引用统计挡住，让父组织永远删不掉。删除入口已先挡掉下级
+     * 部门与在编用户，删除时外键面为空，物理删除不会触发 1451。</p>
+     */
+    @Delete("DELETE FROM sys_department WHERE id = #{id}")
+    int physicalDeleteById(@Param("id") Long id);
 }

@@ -111,7 +111,7 @@ class DepartmentServiceImplTest {
         when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
 
         assertThrows(BusinessException.class, () -> service.deleteDepartment(10L));
-        verify(departmentMapper, never()).deleteById(10L);
+        verify(departmentMapper, never()).physicalDeleteById(anyLong());
     }
 
     @Test
@@ -122,19 +122,22 @@ class DepartmentServiceImplTest {
         when(departmentMapper.countUsersByDepartment(10L)).thenReturn(2L);
 
         assertThrows(BusinessException.class, () -> service.deleteDepartment(10L));
-        verify(departmentMapper, never()).deleteById(10L);
+        verify(departmentMapper, never()).physicalDeleteById(anyLong());
     }
 
     @Test
-    void deleteDepartmentRemovesLeafWithoutUsers() {
+    void deleteDepartmentRemovesLeafWithoutUsersPhysically() {
         DepartmentEntity node = department(10L, 1L, null, "/10/", 1, 0);
         when(departmentMapper.selectById(10L)).thenReturn(node);
         when(departmentMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(departmentMapper.countUsersByDepartment(10L)).thenReturn(0L);
+        when(departmentMapper.physicalDeleteById(10L)).thenReturn(1);
 
         service.deleteDepartment(10L);
 
-        verify(departmentMapper).deleteById(10L);
+        verify(departmentMapper).physicalDeleteById(10L);
+        // 唯一键含 deleted，墓碑会让同编码建不回来，也会挡住父组织删除，所以必须物理删
+        verify(departmentMapper, never()).deleteById(anyLong());
     }
 
     private static DepartmentEntity department(Long id, Long institutionId, Long parentId,
