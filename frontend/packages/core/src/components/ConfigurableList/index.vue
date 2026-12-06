@@ -552,18 +552,18 @@ function rowFromCell(cell: Element) {
 }
 
 /**
- * 勾选列的复选框在 Element Plus 内部会 stopPropagation,行点击收不到,
- * 所以在根节点捕获阶段补两件事:普通点击记连选锚点,Shift 点击直接走连选。
+ * 勾选列整格(44px × 整行高)都是复选框的点击区:客户手快时很难瞄准 14px 的方框。
+ * 复选框本体在 Element Plus 内部会 stopPropagation,所以统一在根节点捕获阶段处理:
+ *   - 点方框:增删交给 el-checkbox,这里只记连选锚点;
+ *   - 点格内空白:按复选框语义增删(不再走行点击的单选替换),并拦掉行点击;
+ *   - Shift:从锚点整段连选,同时拦掉方框自身的本次增删。
  */
-function handleSelectionCheckboxCapture(event: MouseEvent) {
+function handleSelectionCellCapture(event: MouseEvent) {
   if (!selectable.value || event.detail > 1) {
     return
   }
   const target = event.target as HTMLElement | null
-  if (!target?.closest?.('.el-checkbox')) {
-    return
-  }
-  const cell = target.closest('td')
+  const cell = target?.closest?.('td')
   if (!cell?.classList.contains('el-table-column--selection')) {
     return
   }
@@ -571,14 +571,23 @@ function handleSelectionCheckboxCapture(event: MouseEvent) {
   if (!row || (props.rowSelectable && !props.rowSelectable(row))) {
     return
   }
-  if (!event.shiftKey) {
+  if (event.shiftKey) {
+    // 连选会整段替换勾选,方框自身的本次增删要拦掉,否则会少/多一行
+    event.preventDefault()
+    event.stopPropagation()
+    selectRangeTo(row)
+    return
+  }
+  // 点方框本体:增删由 el-checkbox 完成,只记锚点
+  if (target?.closest?.('input, .el-checkbox')) {
     selectionAnchorKey = rowKeyOf(row)
     return
   }
-  // 连选会整段替换勾选,复选框自身的本次增删要拦掉,否则会少/多一行
+  // 点格内空白:整格当成复选框点,增删这一行(多选语义),不触发行点击
   event.preventDefault()
   event.stopPropagation()
-  selectRangeTo(row)
+  tableRef.value?.toggleRowSelection?.(row, !isRowSelected(row))
+  selectionAnchorKey = rowKeyOf(row)
 }
 
 /**
@@ -884,8 +893,8 @@ defineExpose({
 </script>
 
 <template>
-  <!-- 捕获阶段接管勾选列复选框:EP 在复选框上 stopPropagation,行点击拿不到 Shift 连选 -->
-  <div class="configurable-list" @click.capture="handleSelectionCheckboxCapture">
+  <!-- 捕获阶段接管整个勾选列:复选框只有 14px,整格都当点击区(含 Shift 连选) -->
+  <div class="configurable-list" @click.capture="handleSelectionCellCapture">
     <el-alert
       v-if="configError"
       :title="configError"

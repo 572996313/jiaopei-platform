@@ -2266,6 +2266,15 @@ body {
   padding: 0 10px;
 }
 
+/* 勾选列:EP 的表头单元格居中、表体单元格左对齐,复选框会比表头偏左约 5px。
+   统一改成整格 flex 居中(去掉内边距,44px 列宽足够),让表头与每一行落在同一条竖轴上。 */
+.el-table .el-table-column--selection .cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
 .el-table th.el-table__cell {
   font-weight: 600;
 }
