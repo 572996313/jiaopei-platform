@@ -36,9 +36,17 @@ public interface SystemMenuService {
     RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId);
 
     /**
+     * 同上；{@code schemeCode} 非空时按该数据范围方案预览维度（授权弹窗切换方案时立即刷新）。
+     */
+    default RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId, String schemeCode) {
+        return getRoleAuthorization(roleId, institutionId);
+    }
+
+    /**
      * 角色授权界面保存：只接受按钮授权目录内的页面与操作节点，自动补齐目录祖先，
      * 并保留目录之外的既有权（如小程序端节点），避免界面看不到的授权被静默删除。
-     * 数据范围与菜单授权在同一事务内保存，保存后统一失效该角色的在线会话。
+     * 数据范围与菜单授权在同一事务内保存；仅当页面/按钮授权真的变化时才失效该角色的在线会话，
+     * 只调整数据范围不踢人（范围在查询侧按库实时收窄）。
      */
     RoleAuthorizationView updateRoleAuthorization(Long roleId, RoleMenuUpdateRequest request,
                                                  Long institutionId);

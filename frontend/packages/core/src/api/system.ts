@@ -174,9 +174,20 @@ export interface SystemRoleUpdatePayload {
   remark?: string
 }
 
+/** 数据范围档位码：ALL=企业级；ORG_AND_BELOW=企业及以下级；DEPT=部门级；
+ *  DEPT_AND_BELOW=部门及以下级；SELF=个人级；CUSTOM=自定义 */
+export type RoleDataScopeLevelCode =
+  | 'ALL'
+  | 'ORG_AND_BELOW'
+  | 'DEPT'
+  | 'DEPT_AND_BELOW'
+  | 'SELF'
+  | 'CUSTOM'
+
 export interface RoleDataScopeUpdatePayload {
   dimensionKey: string
-  scopeMode: 'ALL' | 'PART'
+  scopeLevel: RoleDataScopeLevelCode
+  /** 仅 CUSTOM 需要；其余档位传空数组 */
   values: string[]
 }
 
@@ -184,6 +195,49 @@ export interface RoleMenuUpdatePayload {
   menuIds: string[]
   /** 不传=不改动数据范围；传了=按维度整组替换 */
   dataScopes?: RoleDataScopeUpdatePayload[]
+  /** 不传=不改动方案；空串=清空（跟随端默认方案）；非空=挂到指定方案 */
+  dataScopeScheme?: string
+}
+
+/** 数据范围方案：声明某个端默认参与哪些维度；不提供「不限制」，平台管理员不受限仍由代码判定 */
+export interface RoleDataScopeScheme {
+  id: string
+  schemeCode: string
+  schemeName: string
+  /** 适用端；null=其他端的兜底方案 */
+  appliesPortal?: string | null
+  schemeHint?: string | null
+  isDefault?: boolean | null
+  /** 系统内置方案，不允许删除 */
+  isSystem?: boolean | null
+  status: string
+  sortOrder?: number | null
+  dimensionKeys: string[]
+}
+
+export interface RoleDataScopeDimensionInfo {
+  dimensionKey: string
+  dimensionLabel: string
+  order: number
+}
+
+export interface RoleDataScopeSchemePayload {
+  schemeCode: string
+  schemeName: string
+  appliesPortal?: string | null
+  schemeHint?: string | null
+  isDefault?: boolean
+  status?: string
+  sortOrder?: number | null
+  dimensionKeys: string[]
+}
+
+/** 维度开放的一个档位；label 由后端给出（如校区维度的「全部校区」） */
+export interface RoleDataScopeLevel {
+  code: RoleDataScopeLevelCode
+  label: string
+  /** 选中后是否必须再选节点（只有自定义档为 true） */
+  requiresValues: boolean
 }
 
 export interface RoleDataScopeOption {
@@ -192,15 +246,19 @@ export interface RoleDataScopeOption {
   name: string
   status?: string | null
   selectable?: boolean | null
+  /** 上级节点ID；null=顶层。组织/部门维度用它渲染树形选择 */
+  parentValue?: string | null
 }
 
 export interface RoleDataScopeView {
   dimensionKey: string
   dimensionLabel: string
-  allOptionLabel: string
-  partOptionLabel: string
-  scopeMode: 'ALL' | 'PART'
+  /** 该维度开放的档位，按界面展示顺序 */
+  levels: RoleDataScopeLevel[]
+  /** 当前档位；未配置时为企业级 */
+  scopeLevel: RoleDataScopeLevelCode
   configured: boolean
+  /** 自定义档的节点ID列表；其余档位为空 */
   values: string[]
   options: RoleDataScopeOption[]
 }
@@ -256,6 +314,14 @@ export interface RoleAuthorization {
   menuIds: string[]
   presetPermissionCodes: string[]
   dataScopes: RoleDataScopeView[]
+  /** 角色显式挂载的方案编码；null=跟随端默认方案 */
+  dataScopeScheme?: string | null
+  /** 当前生效/预览方案的名称 */
+  dataScopeSchemeLabel?: string | null
+  /** 方案说明，原样展示给管理员（如「家长/学生端按绑定关系维护」） */
+  dataScopeSchemeHint?: string | null
+  /** true=当前展示的是端默认方案，未在角色上显式指定 */
+  dataScopeSchemeInherited?: boolean | null
 }
 
 export interface SystemConfigSummary {
@@ -459,10 +525,15 @@ export function fetchActionCatalog(roleId?: string) {
 function normalizeRoleDataScope(scope: RoleDataScopeView): RoleDataScopeView {
   return {
     ...scope,
+    levels: (scope.levels || []).map((level) => ({
+      ...level,
+      requiresValues: level.requiresValues === true,
+    })),
     values: (scope.values || []).map((item) => String(item)),
     options: (scope.options || []).map((option) => ({
       ...option,
       value: String(option.value),
+      parentValue: option.parentValue == null ? null : String(option.parentValue),
     })),
   }
 }
@@ -477,11 +548,64 @@ function normalizeRoleAuthorization(result: RoleAuthorization): RoleAuthorizatio
   }
 }
 
-export function fetchRoleAuthorization(roleId: string, institutionId?: string | null) {
+export function fetchRoleAuthorization(
+  roleId: string,
+  institutionId?: string | null,
+  schemeCode?: string | null
+) {
+  const params: Record<string, string> = {}
+  if (institutionId) {
+    params.institutionId = institutionId
+  }
+  // 传空串表示预览「跟随端默认」；不传表示按角色当前生效方案
+  if (schemeCode !== undefined && schemeCode !== null) {
+    params.schemeCode = schemeCode
+  }
   return requestGet<RoleAuthorization>(
     `/system/roles/${roleId}/authorizations`,
-    institutionId ? { institutionId } : undefined
+    Object.keys(params).length > 0 ? params : undefined
   ).then(normalizeRoleAuthorization)
+}
+
+/** 「跟随端默认」的预览占位符，与后端 DEFAULT_PREVIEW_CODE 对应（空串会被请求参数清洗掉） */
+export const ROLE_DATA_SCOPE_DEFAULT_PREVIEW = '@default'
+
+function normalizeRoleDataScopeScheme(scheme: RoleDataScopeScheme): RoleDataScopeScheme {
+  return {
+    ...scheme,
+    id: String(scheme.id),
+    schemeCode: scheme.schemeCode || '',
+    dimensionKeys: scheme.dimensionKeys || [],
+  }
+}
+
+export function fetchRoleDataScopeSchemes() {
+  return requestGet<RoleDataScopeScheme[]>('/system/role-data-scope-schemes').then((items) =>
+    (items || []).map(normalizeRoleDataScopeScheme)
+  )
+}
+
+export function fetchRoleDataScopeDimensions() {
+  return requestGet<RoleDataScopeDimensionInfo[]>(
+    '/system/role-data-scope-schemes/dimensions'
+  )
+}
+
+export function createRoleDataScopeScheme(payload: RoleDataScopeSchemePayload) {
+  return requestPost<RoleDataScopeScheme>('/system/role-data-scope-schemes', payload).then(
+    normalizeRoleDataScopeScheme
+  )
+}
+
+export function updateRoleDataScopeScheme(id: string, payload: RoleDataScopeSchemePayload) {
+  return requestPut<RoleDataScopeScheme>(
+    `/system/role-data-scope-schemes/${id}`,
+    payload
+  ).then(normalizeRoleDataScopeScheme)
+}
+
+export function deleteRoleDataScopeScheme(id: string) {
+  return requestDelete<void>(`/system/role-data-scope-schemes/${id}`)
 }
 
 /**

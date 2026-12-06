@@ -66,18 +66,21 @@ public class SystemRoleController {
         return ApiResponse.success("角色已更新", systemRoleService.updateRole(id, request));
     }
 
-    @Operation(summary = "获取角色授权", description = "返回角色已勾选的页面/操作节点、历史预设权限码与当前机构的数据范围")
+    @Operation(summary = "获取角色授权", description = "返回角色已勾选的页面/操作节点、历史预设权限码与当前机构的数据范围；"
+        + "schemeCode 非空时按该数据范围方案预览维度")
     @GetMapping("/{roleId}/authorizations")
     @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> authorizations(
         @PathVariable Long roleId,
-        @RequestParam(required = false) Long institutionId) {
+        @RequestParam(required = false) Long institutionId,
+        @RequestParam(required = false) String schemeCode) {
         return ApiResponse.success("角色授权已加载",
-            systemMenuService.getRoleAuthorization(roleId, institutionId));
+            systemMenuService.getRoleAuthorization(roleId, institutionId, schemeCode));
     }
 
     @Operation(summary = "保存角色授权",
-        description = "只接受按钮授权目录内的页面与操作节点；自动补目录祖先，保存后该角色在线会话立即失效")
+        description = "只接受按钮授权目录内的页面与操作节点；自动补目录祖先。页面/按钮授权变化时该角色在线会话立即失效，"
+            + "只调整数据范围不踢会话（范围在查询侧按库实时收窄）")
     @PutMapping("/{roleId}/authorizations")
     @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> updateAuthorizations(

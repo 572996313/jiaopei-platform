@@ -111,7 +111,10 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             user.portal(),
             // 数据范围是登录快照的一部分，这里每次请求都会重新构造 principal，漏传会让范围在第二次请求起丢失
             user.dataScopeKey(),
-            user.dataScopeIds()
+            user.dataScopeIds(),
+            // 部门与多维度范围同理：漏传会让部门级/个人级在第二次请求起变成"不限制"
+            user.departmentId(),
+            user.dataScopes()
         );
     }
 

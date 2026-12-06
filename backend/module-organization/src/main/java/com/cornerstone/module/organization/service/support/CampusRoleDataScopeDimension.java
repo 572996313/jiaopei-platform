@@ -1,7 +1,9 @@
 package com.cornerstone.module.organization.service.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeDimension;
+import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -37,13 +39,20 @@ public class CampusRoleDataScopeDimension implements RoleDataScopeDimension {
     }
 
     @Override
-    public String allOptionLabel() {
-        return "全部校区";
+    public int order() {
+        return 30;
     }
 
+    /**
+     * 校区是业务节点，没有「部门级/个人级」这类锚点档位，只开放「全部校区」与「指定校区」。
+     * 「全部校区」等价于企业级，档位码沿用 {@code ALL}。
+     */
     @Override
-    public String partOptionLabel() {
-        return "指定校区";
+    public List<RoleDataScopeLevel> levels() {
+        return List.of(
+            new RoleDataScopeLevel(DataScopeLevel.ALL, "全部校区", Boolean.FALSE),
+            new RoleDataScopeLevel(DataScopeLevel.CUSTOM, "指定校区", Boolean.TRUE)
+        );
     }
 
     @Override

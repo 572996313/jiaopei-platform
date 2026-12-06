@@ -29,6 +29,8 @@ import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
+import com.cornerstone.core.tenant.service.support.DepartmentScopeGuard;
+import com.cornerstone.core.tenant.service.support.OrgScopeGuard;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +85,11 @@ public class SystemUserServiceImpl implements SystemUserService {
 
     @Override
     public List<UserView> listUsers() {
-        return toViews(userAccountMapper.selectList(new LambdaQueryWrapper<UserAccountEntity>()
-            .orderByAsc(UserAccountEntity::getUsername)));
+        LambdaQueryWrapper<UserAccountEntity> wrapper = new LambdaQueryWrapper<UserAccountEntity>()
+            .orderByAsc(UserAccountEntity::getUsername);
+        // 用户列表是本阶段唯一让「个人级」真正生效的表：归属人列就是账号主键
+        applyDataScope(wrapper);
+        return toViews(userAccountMapper.selectList(wrapper));
     }
 
     @Override
@@ -97,13 +102,46 @@ public class SystemUserServiceImpl implements SystemUserService {
             wrapper.eq(QUERY.column("status"), status);
         }
         if (query.getInstitutionId() != null) {
+            // 显式筛选只允许落在自己的数据范围里；范围外的机构直接 403，而不是静默返回空表
+            OrgScopeGuard.assertFilterable(query.getInstitutionId(), "用户");
             wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
         QUERY.apply(wrapper, query);
+        applyDataScope(wrapper);
 
         Page<UserAccountEntity> page = userAccountMapper.selectPage(
             new Page<>(query.getPage(), query.getPageSize()), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));
+    }
+
+    /**
+     * 把组织与部门两个维度的范围叠加到用户查询上。
+     *
+     * <p>组织维度始终生效：未配置时它会把查询钉在本机构，不能因为「没配置」就不加条件——
+     * 底座自己的用户列表没有别处的机构收口，少一个条件就是跨租户读全表。</p>
+     *
+     * <p>部门维度只在真的配置过时才叠加。企业级不会出现在登录快照里（合并时折算成「不限制」），
+     * 所以「未配置」与「显式企业级」在这里都是缺席；若也叠加，它会把查询钉回本机构，
+     * 反而把组织维度放宽出来的下级机构子树又收窄回去。</p>
+     */
+    private void applyDataScope(LambdaQueryWrapper<UserAccountEntity> wrapper) {
+        OrgScopeGuard.apply(wrapper, UserAccountEntity::getInstitutionId);
+        if (DepartmentScopeGuard.assignment() != null) {
+            DepartmentScopeGuard.apply(wrapper,
+                UserAccountEntity::getInstitutionId,
+                UserAccountEntity::getDepartmentId,
+                UserAccountEntity::getId);
+        }
+    }
+
+    private void applyDataScope(QueryWrapper<UserAccountEntity> wrapper) {
+        OrgScopeGuard.apply(wrapper, QUERY.column("institutionId"));
+        if (DepartmentScopeGuard.assignment() != null) {
+            DepartmentScopeGuard.apply(wrapper,
+                QUERY.column("institutionId"),
+                QUERY.column("departmentId"),
+                QUERY.column("id"));
+        }
     }
 
     @Override

@@ -11,19 +11,21 @@ import java.util.List;
  * 角色授权中某个数据范围维度的保存值。
  *
  * @param dimensionKey 维度标识，由 GET 授权详情原样带回，底座不硬编码具体维度
- * @param scopeMode    ALL=该维度全部；PART=仅 values 白名单
- * @param values       PART 时的节点ID；ALL 时应为空
+ * @param scopeLevel   档位：ALL/ORG_AND_BELOW/DEPT/DEPT_AND_BELOW/SELF/CUSTOM
+ * @param values       仅 CUSTOM 需要；其余档位必须为空
  */
 @Schema(description = "角色数据范围保存值")
 public record RoleDataScopeUpdate(
     @Schema(description = "数据范围维度标识")
     @NotBlank(message = "数据范围维度不能为空")
     String dimensionKey,
-    @Schema(description = "ALL=全部；PART=指定")
-    @NotBlank(message = "数据范围模式不能为空")
-    @Pattern(regexp = "ALL|PART", message = "数据范围模式只能是 ALL 或 PART")
-    String scopeMode,
-    @Schema(description = "指定范围时的节点ID列表")
+    @Schema(description = "数据范围档位：ALL=企业级；ORG_AND_BELOW=企业及以下级；"
+        + "DEPT=部门级；DEPT_AND_BELOW=部门及以下级；SELF=个人级；CUSTOM=自定义")
+    @NotBlank(message = "数据范围档位不能为空")
+    @Pattern(regexp = "ALL|ORG_AND_BELOW|DEPT|DEPT_AND_BELOW|SELF|CUSTOM",
+        message = "数据范围档位只能是 ALL、ORG_AND_BELOW、DEPT、DEPT_AND_BELOW、SELF 或 CUSTOM")
+    String scopeLevel,
+    @Schema(description = "自定义档的节点ID列表")
     @JsonDeserialize(contentUsing = FlexibleLongIdDeserializer.class)
     List<Long> values
 ) {

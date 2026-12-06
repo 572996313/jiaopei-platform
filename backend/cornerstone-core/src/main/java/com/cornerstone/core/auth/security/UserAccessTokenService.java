@@ -9,17 +9,24 @@ import com.cornerstone.core.auth.dto.LoginResponse;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
+import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeContext;
+import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.ResolvedDataScope;
 import com.cornerstone.core.auth.scope.RoleDataScopeResolver;
+import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.auth.service.PortalResolver;
 import com.cornerstone.core.auth.service.TokenCacheService;
+import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
 import com.cornerstone.core.system.service.SystemMenuService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
@@ -32,6 +39,8 @@ import org.springframework.stereotype.Component;
 public class UserAccessTokenService {
 
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
+    /** 校区维度标识：兼容字段 dataScopeKey/dataScopeIds 只镜像这一维度 */
+    private static final String CAMPUS_DIMENSION_KEY = "CAMPUS";
 
     private final UserAccountMapper userAccountMapper;
     private final RoleMapper roleMapper;
@@ -44,13 +53,16 @@ public class UserAccessTokenService {
     private final List<PortalResolver> portalResolvers;
     /** 各业务模块提供的数据范围解析；没有实现 = 不限制（模块未装配时行为不变） */
     private final List<RoleDataScopeResolver> roleDataScopeResolvers;
+    /** 角色数据范围方案：决定角色参与哪些维度（替代早期写死的「仅管理后台」判断） */
+    private final RoleDataScopeSchemeService roleDataScopeSchemeService;
 
     public UserAccessTokenService(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
                                   UserRoleRelMapper userRoleRelMapper, TokenCacheService tokenCacheService,
                                   JwtTokenService jwtTokenService, SystemConfigService systemConfigService,
                                   SystemMenuService systemMenuService,
                                   List<PortalResolver> portalResolvers,
-                                  List<RoleDataScopeResolver> roleDataScopeResolvers) {
+                                  List<RoleDataScopeResolver> roleDataScopeResolvers,
+                                  RoleDataScopeSchemeService roleDataScopeSchemeService) {
         this.userAccountMapper = userAccountMapper;
         this.roleMapper = roleMapper;
         this.userRoleRelMapper = userRoleRelMapper;
@@ -60,6 +72,7 @@ public class UserAccessTokenService {
         this.systemMenuService = systemMenuService;
         this.portalResolvers = portalResolvers;
         this.roleDataScopeResolvers = roleDataScopeResolvers;
+        this.roleDataScopeSchemeService = roleDataScopeSchemeService;
     }
 
     public LoginResponse issue(UserAccountEntity user) {
@@ -67,8 +80,12 @@ public class UserAccessTokenService {
 
         Integer tokenExpireHours = systemConfigService.getIntConfig("auth.token.expire_hours", 12);
         String portal = resolvePortal(user.getRegisterSource(), snapshot.roleCodes());
-        ResolvedDataScope dataScope = resolveDataScope(
-            user.getInstitutionId(), snapshot.roleIds(), snapshot.roleCodes(), portal);
+        Map<String, DataScopeAssignment> dataScopes = resolveDataScopes(
+            new DataScopeContext(user.getId(), user.getInstitutionId(), user.getDepartmentId(),
+                snapshot.roleIds()),
+            snapshot.roleCodes(), portal);
+        // 校区维度的兼容字段与 dataScopes 同源，老守卫（CampusScopeGuard）与前端 educationScope 无需改动
+        DataScopeAssignment campus = dataScopes.get(CAMPUS_DIMENSION_KEY);
         AuthenticatedUser authenticatedUser = new AuthenticatedUser(
             user.getId(),
             user.getInstitutionId(),
@@ -77,8 +94,10 @@ public class UserAccessTokenService {
             snapshot.permissionCodes(),
             Boolean.TRUE.equals(user.getForceChangePassword()),
             portal,
-            dataScope == null ? null : dataScope.dimensionKey(),
-            dataScope == null ? null : Set.copyOf(dataScope.values())
+            campus == null ? null : CAMPUS_DIMENSION_KEY,
+            campus == null ? null : Set.copyOf(campus.values()),
+            user.getDepartmentId(),
+            Map.copyOf(dataScopes)
         );
         String accessToken = jwtTokenService.issue(authenticatedUser, tokenExpireHours, TimeUnit.HOURS);
         tokenCacheService.storeToken(accessToken, authenticatedUser, tokenExpireHours, TimeUnit.HOURS);
@@ -134,21 +153,34 @@ public class UserAccessTokenService {
     }
 
     /**
-     * 数据范围只对管理后台生效：小程序家长/学生端按绑定关系看数据，不套角色范围。
-     * 平台管理员不受限；其余角色由业务模块的解析器给出并集结果。
+     * 数据范围按「角色挂载的方案」决定参与哪些维度：方案是数据，不再是写死的端判断。
+     * 小程序家长/学生端的默认方案不含任何维度（按绑定关系看数据），角色可以单独挂其他方案。
+     * 平台管理员不受限；多角色取维度并集，同一维度只用参与该维度的角色做合并，
+     * 未参与的角色不能被当成「未配置 → 不限制」。
      */
-    private ResolvedDataScope resolveDataScope(Long institutionId, List<Long> roleIds,
-                                               Set<String> roleCodes, String portal) {
-        if (!PortalResolver.ADMIN.equals(portal) || roleCodes.contains(PLATFORM_ADMIN_ROLE)) {
-            return null;
+    private Map<String, DataScopeAssignment> resolveDataScopes(DataScopeContext context,
+                                                               Set<String> roleCodes, String portal) {
+        Map<String, DataScopeAssignment> result = new LinkedHashMap<>();
+        if (roleCodes.contains(PLATFORM_ADMIN_ROLE)) {
+            return result;
         }
+        RoleSchemeAssignment scheme =
+            roleDataScopeSchemeService.resolveForRoles(context.roleIds(), portal);
         for (RoleDataScopeResolver resolver : roleDataScopeResolvers) {
-            ResolvedDataScope scope = resolver.resolve(institutionId, roleIds);
-            if (scope != null && scope.restricted()) {
-                return scope;
+            Set<Long> participating = scheme.participatingRoles(resolver.dimensionKey(), context.roleIds());
+            if (participating.isEmpty()) {
+                // 当前用户没有任何角色参与该维度：整个维度跳过，由守卫回退到机构默认口径
+                continue;
             }
+            ResolvedDataScope scope = resolver.resolve(context.withRoleIds(participating));
+            if (scope == null || !scope.restricted()) {
+                continue;
+            }
+            String level = DataScopeLevel.isValid(scope.level()) ? scope.level() : DataScopeLevel.CUSTOM;
+            result.put(scope.dimensionKey(),
+                new DataScopeAssignment(level, Set.copyOf(scope.values())));
         }
-        return null;
+        return result;
     }
 
     private RolePermissionSnapshot loadRolePermissionSnapshot(Long userId) {

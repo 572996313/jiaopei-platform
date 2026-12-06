@@ -7,11 +7,15 @@ import com.cornerstone.core.auth.domain.RoleDataScopeEntity;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
 import com.cornerstone.core.auth.mapper.RoleMapper;
+import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeDimension;
+import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
+import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.RoleDataScopeUpdate;
 import com.cornerstone.core.system.dto.RoleDataScopeView;
+import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -19,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -30,10 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RoleDataScopeServiceImpl implements RoleDataScopeService {
 
-    static final String SCOPE_ALL = "ALL";
-    static final String SCOPE_PART = "PART";
-    /** 该维度全部节点的哨兵值，与日历等业务表的 0 约定一致 */
-    static final long ALL_VALUE = 0L;
+    /** 非自定义档的占位值：档位以登录用户为锚点，不需要节点 */
+    static final long ANCHOR_VALUE = 0L;
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 
     private final RoleDataScopeMapper roleDataScopeMapper;
@@ -41,36 +44,54 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
     private final InstitutionMapper institutionMapper;
     /** 各业务模块注册的维度；模块未装配时列表为空，界面整块隐藏 */
     private final List<RoleDataScopeDimension> dimensions;
+    /** 角色挂载的数据范围方案；决定该角色参与哪些维度 */
+    private final RoleDataScopeSchemeService schemeService;
 
     public RoleDataScopeServiceImpl(RoleDataScopeMapper roleDataScopeMapper,
                                     RoleMapper roleMapper,
                                     InstitutionMapper institutionMapper,
-                                    List<RoleDataScopeDimension> dimensions) {
+                                    List<RoleDataScopeDimension> dimensions,
+                                    RoleDataScopeSchemeService schemeService) {
         this.roleDataScopeMapper = roleDataScopeMapper;
         this.roleMapper = roleMapper;
         this.institutionMapper = institutionMapper;
         this.dimensions = dimensions;
+        this.schemeService = schemeService;
     }
 
     @Override
     public List<RoleDataScopeView> list(Long roleId, Long institutionId) {
+        return list(roleId, institutionId, null);
+    }
+
+    @Override
+    public List<RoleDataScopeView> list(Long roleId, Long institutionId, String schemeCode) {
         requireRole(roleId);
         Long resolvedInstitutionId = resolveInstitution(institutionId);
+        RoleSchemeResolution scheme = schemeService.describe(schemeCode, roleId);
         List<RoleDataScopeView> result = new ArrayList<>();
-        for (RoleDataScopeDimension dimension : dimensions) {
-            List<Long> values = rows(roleId, resolvedInstitutionId, dimension.dimensionKey()).stream()
-                .map(RoleDataScopeEntity::getScopeValue)
-                .toList();
-            boolean configured = !values.isEmpty();
-            boolean all = !configured || values.contains(ALL_VALUE);
+        // 界面按维度序号排列（组织 → 部门 → 校区），不依赖 Spring 注入顺序
+        List<RoleDataScopeDimension> ordered = dimensions.stream()
+            .filter(dimension -> scheme.applies(dimension.dimensionKey()))
+            .sorted(java.util.Comparator.comparingInt(RoleDataScopeDimension::order))
+            .toList();
+        for (RoleDataScopeDimension dimension : ordered) {
+            List<RoleDataScopeEntity> rows = rows(roleId, resolvedInstitutionId, dimension.dimensionKey());
+            // 同一维度只会有一种档位（保存时整组替换），取首行的档位即可
+            String level = rows.isEmpty() ? DataScopeLevel.ALL : rows.get(0).getScopeLevel();
+            if (!DataScopeLevel.isValid(level)) {
+                level = DataScopeLevel.ALL;
+            }
+            List<Long> values = DataScopeLevel.requiresValues(level)
+                ? rows.stream().map(RoleDataScopeEntity::getScopeValue).filter(value -> value != ANCHOR_VALUE).toList()
+                : List.of();
             result.add(new RoleDataScopeView(
                 dimension.dimensionKey(),
                 dimension.dimensionLabel(),
-                dimension.allOptionLabel(),
-                dimension.partOptionLabel(),
-                all ? SCOPE_ALL : SCOPE_PART,
-                configured,
-                all ? List.of() : values,
+                dimension.levels(),
+                level,
+                !rows.isEmpty(),
+                values,
                 dimension.options(resolvedInstitutionId)
             ));
         }
@@ -85,6 +106,8 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
         }
         requireRole(roleId);
         Long resolvedInstitutionId = resolveInstitution(institutionId);
+        // 只允许保存方案包含的维度：方案外的行运行时永远不会被读取，写进去只会造成误解
+        RoleSchemeResolution scheme = schemeService.resolveForRole(roleId);
         Map<String, RoleDataScopeDimension> dimensionByKey = dimensions.stream()
             .collect(Collectors.toMap(RoleDataScopeDimension::dimensionKey, Function.identity(),
                 (left, right) -> left, LinkedHashMap::new));
@@ -99,32 +122,81 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     "未知的数据范围维度：" + update.dimensionKey());
             }
+            if (!scheme.applies(dimension.dimensionKey())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "当前数据范围方案「" + scheme.schemeLabel() + "」不包含维度："
+                        + dimension.dimensionLabel());
+            }
+            String level = update.scopeLevel();
+            if (!DataScopeLevel.isValid(level)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "数据范围档位只能是 ALL、ORG_AND_BELOW、DEPT、DEPT_AND_BELOW、SELF 或 CUSTOM");
+            }
+            if (!supports(dimension, level)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "维度「" + dimension.dimensionLabel() + "」不支持「" + DataScopeLevel.defaultLabel(level) + "」档");
+            }
             List<Long> values = normalizeValues(update.values());
-            if (SCOPE_ALL.equals(update.scopeMode())) {
+            if (!DataScopeLevel.requiresValues(level)) {
                 if (!values.isEmpty()) {
                     throw new BusinessException(ResultCode.BAD_REQUEST,
-                        "选择「全部」时不能再指定节点");
+                        "选择「" + DataScopeLevel.defaultLabel(level) + "」时不能再指定节点");
                 }
-                replaceRows(roleId, resolvedInstitutionId, dimension.dimensionKey(), List.of(ALL_VALUE));
-            } else if (SCOPE_PART.equals(update.scopeMode())) {
-                if (values.isEmpty()) {
-                    throw new BusinessException(ResultCode.BAD_REQUEST,
-                        "指定范围至少要选择一个节点");
-                }
-                if (values.contains(ALL_VALUE)) {
-                    throw new BusinessException(ResultCode.BAD_REQUEST,
-                        "指定范围不能包含「全部」节点");
-                }
-                dimension.validate(resolvedInstitutionId, values);
-                replaceRows(roleId, resolvedInstitutionId, dimension.dimensionKey(), values);
-            } else {
-                throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "数据范围模式只能是 ALL 或 PART");
+                replaceRows(roleId, resolvedInstitutionId, dimension.dimensionKey(), level, List.of(ANCHOR_VALUE));
+                continue;
             }
+            if (values.isEmpty()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "自定义范围至少要选择一个节点");
+            }
+            if (values.contains(ANCHOR_VALUE)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "自定义范围不能包含「全部」节点");
+            }
+            dimension.validate(resolvedInstitutionId, values);
+            replaceRows(roleId, resolvedInstitutionId, dimension.dimensionKey(), level, values);
         }
     }
 
-    private void replaceRows(Long roleId, Long institutionId, String scopeType, List<Long> values) {
+    @Override
+    public RoleSchemeResolution describeScheme(Long roleId, String schemeCode) {
+        return schemeService.describe(schemeCode, roleId);
+    }
+
+    @Override
+    @Transactional
+    public void updateRoleScheme(Long roleId, String schemeCode) {
+        RoleEntity role = requireRole(roleId);
+        String normalized = schemeCode == null || schemeCode.isBlank()
+            ? null
+            : schemeCode.trim().toUpperCase(Locale.ROOT);
+        if (normalized != null && !schemeService.existsActive(normalized)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "数据范围方案不存在或已停用：" + schemeCode);
+        }
+        if (Objects.equals(role.getDataScopeScheme(), normalized)) {
+            return;
+        }
+        role.setDataScopeScheme(normalized);
+        roleMapper.updateById(role);
+        // 方案变化后清理不再属于新方案的授权行：运行时不会读取它们，留着只会让下次改回来时“复活”旧配置
+        RoleSchemeResolution scheme = schemeService.resolveForRole(roleId);
+        if (scheme.legacyAll()) {
+            return;
+        }
+        List<String> keep = scheme.dimensionKeys();
+        if (keep == null || keep.isEmpty()) {
+            roleDataScopeMapper.physicalDeleteAllByRole(roleId);
+        } else {
+            roleDataScopeMapper.physicalDeleteExcept(roleId, keep);
+        }
+    }
+
+    private boolean supports(RoleDataScopeDimension dimension, String level) {
+        List<RoleDataScopeLevel> levels = dimension.levels();
+        return levels != null && levels.stream().anyMatch(item -> level.equals(item.code()));
+    }
+
+    private void replaceRows(Long roleId, Long institutionId, String scopeType, String scopeLevel,
+                             List<Long> values) {
         roleDataScopeMapper.physicalDelete(roleId, institutionId, scopeType);
         for (Long value : values) {
             RoleDataScopeEntity entity = new RoleDataScopeEntity();
@@ -132,6 +204,7 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
             entity.setInstitutionId(institutionId);
             entity.setScopeType(scopeType);
             entity.setScopeValue(value);
+            entity.setScopeLevel(scopeLevel);
             entity.setDeleted(Boolean.FALSE);
             roleDataScopeMapper.insert(entity);
         }

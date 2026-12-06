@@ -16,6 +16,38 @@
       </div>
     </div>
 
+    <div class="role-auth-scheme">
+      <div class="role-auth-scheme-row">
+        <span class="role-auth-scope-title">数据范围方案</span>
+        <el-select
+          v-model="selectedScheme"
+          size="small"
+          class="role-auth-scheme-select"
+          @change="onSchemeChange"
+        >
+          <el-option label="跟随端默认方案" value="" />
+          <el-option
+            v-for="scheme in schemes"
+            :key="scheme.id"
+            :label="scheme.schemeName"
+            :value="scheme.schemeCode"
+            :disabled="scheme.status !== 'active'"
+          >
+            <span>{{ scheme.schemeName }}</span>
+            <span v-if="scheme.status !== 'active'" class="role-auth-scheme-code">已停用</span>
+          </el-option>
+        </el-select>
+        <el-button v-if="isPlatformAdmin" link type="primary" @click="schemeDialogVisible = true">
+          管理方案
+        </el-button>
+      </div>
+      <div class="role-auth-scheme-hint">
+        <span>{{ schemeLabel || '当前方案' }}</span>
+        <span v-if="selectedScheme === ''">（跟随端默认）</span>
+        <span v-if="schemeHint">：{{ schemeHint }}</span>
+      </div>
+    </div>
+
     <div v-if="dataScopes.length" class="role-auth-scopes">
       <div
         v-for="scope in dataScopes"
@@ -25,31 +57,50 @@
         <div class="role-auth-scope-head">
           <span class="role-auth-scope-title">{{ scope.dimensionLabel }}</span>
           <span v-if="!scope.configured" class="role-auth-scope-hint">
-            未配置时等同{{ scope.allOptionLabel }}
+            未配置时等同{{ defaultLevelLabel(scope) }}
           </span>
         </div>
-        <el-radio-group v-model="scope.scopeMode" size="small">
-          <el-radio value="ALL">{{ scope.allOptionLabel }}</el-radio>
-          <el-radio value="PART">{{ scope.partOptionLabel }}</el-radio>
+        <el-radio-group v-model="scope.scopeLevel" size="small">
+          <el-radio v-for="level in scope.levels" :key="level.code" :value="level.code">
+            {{ level.label }}
+          </el-radio>
         </el-radio-group>
-        <el-select
-          v-if="scope.scopeMode === 'PART'"
-          v-model="scope.values"
-          multiple
-          filterable
-          collapse-tags
-          class="role-auth-scope-select"
-          :placeholder="`请选择${scope.partOptionLabel}`"
-        >
-          <el-option
-            v-for="option in scope.options"
-            :key="option.value"
-            :label="option.name || option.code || option.value"
-            :value="option.value"
-            :disabled="option.selectable === false && !scope.values.includes(option.value)"
+        <template v-if="levelRequiresValues(scope)">
+          <el-tree-select
+            v-if="isTreeScope(scope)"
+            v-model="scope.values"
+            :data="treeOptions(scope)"
+            node-key="value"
+            multiple
+            show-checkbox
+            check-strictly
+            default-expand-all
+            :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
+            class="role-auth-scope-select"
+            :placeholder="`请选择${scope.dimensionLabel}`"
           />
-        </el-select>
+          <el-select
+            v-else
+            v-model="scope.values"
+            multiple
+            filterable
+            collapse-tags
+            class="role-auth-scope-select"
+            :placeholder="`请选择${scope.dimensionLabel}`"
+          >
+            <el-option
+              v-for="option in scope.options"
+              :key="option.value"
+              :label="option.name || option.code || option.value"
+              :value="option.value"
+              :disabled="option.selectable === false && !scope.values.includes(option.value)"
+            />
+          </el-select>
+        </template>
       </div>
+    </div>
+    <div v-else class="role-auth-scheme-empty">
+      当前方案不参与任何数据范围维度；这类端的数据可见性可能由业务绑定关系等其他规则维护。
     </div>
 
     <el-alert
@@ -190,7 +241,7 @@
       :closable="false"
       show-icon
       class="role-auth-session-tip"
-      title="保存后，持有该角色的在线用户会被立即退出登录，重新登录后按新的授权显示菜单与按钮。"
+      title="保存后不会强制退出在线用户：权限码与数据范围在下次登录时生效，需要时请让相关用户自行重新登录。"
     />
 
     <template #footer>
@@ -199,6 +250,8 @@
         保存授权
       </el-button>
     </template>
+
+    <DataScopeSchemeDialog v-model="schemeDialogVisible" @saved="onSchemesSaved" />
   </el-dialog>
 </template>
 
@@ -206,18 +259,23 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
+  ROLE_DATA_SCOPE_DEFAULT_PREVIEW,
   fetchActionCatalog,
   fetchRoleAuthorization,
+  fetchRoleDataScopeSchemes,
   updateRoleAuthorization,
 } from '@cornerstone/core/api/system'
 import type {
   ActionCatalog,
   ActionCatalogAction,
   ActionCatalogPage,
+  RoleDataScopeScheme,
   RoleDataScopeView,
   SystemRoleSummary,
 } from '@cornerstone/core/api/system'
+import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
+import DataScopeSchemeDialog from './DataScopeSchemeDialog.vue'
 import { toMessage } from './shared'
 
 const props = defineProps<{
@@ -232,7 +290,11 @@ const emit = defineEmits<{
 }>()
 
 const institutionStore = useInstitutionStore()
+const authStore = useAuthStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
+const isPlatformAdmin = computed(
+  () => authStore.currentUser?.roles?.includes('PLATFORM_ADMIN') === true
+)
 
 const loading = ref(false)
 const saving = ref(false)
@@ -241,8 +303,14 @@ const catalog = ref<ActionCatalog | null>(null)
 /** 当前勾选的节点 id（页面、按钮与目录；目录只在打开时存在，保存时由后端补齐） */
 const grantedIds = ref<string[]>([])
 const presetCodes = ref<string[]>([])
-/** 角色在当前机构下的数据范围（一期只有校区一个维度） */
+/** 角色在当前机构下的数据范围（每个维度一套档位，档位与候选节点均由后端下发） */
 const dataScopes = ref<RoleDataScopeView[]>([])
+/** 可挂载的数据范围方案；空值=跟随端默认方案 */
+const schemes = ref<RoleDataScopeScheme[]>([])
+const selectedScheme = ref('')
+const schemeLabel = ref('')
+const schemeHint = ref('')
+const schemeDialogVisible = ref(false)
 const activePageId = ref('')
 const pageKeyword = ref('')
 
@@ -463,17 +531,29 @@ async function load() {
   grantedIds.value = []
   presetCodes.value = []
   dataScopes.value = []
+  schemes.value = []
+  selectedScheme.value = ''
+  schemeLabel.value = ''
+  schemeHint.value = ''
   activePageId.value = ''
   pageKeyword.value = ''
   try {
-    const [catalogResult, authorization] = await Promise.all([
+    const [catalogResult, authorization, schemeResult] = await Promise.all([
       fetchActionCatalog(role.id),
       fetchRoleAuthorization(role.id, institutionId.value),
+      fetchRoleDataScopeSchemes().catch(() => []),
     ])
     catalog.value = catalogResult
     grantedIds.value = authorization.menuIds
     presetCodes.value = authorization.presetPermissionCodes
     dataScopes.value = authorization.dataScopes
+    schemes.value = schemeResult
+    // 角色挂的方案可能已被删除/停用：此时运行时按端默认解析，界面也回落到「跟随端默认」
+    const mounted = authorization.dataScopeScheme || ''
+    const mountedScheme = schemeResult.find((item) => item.schemeCode === mounted)
+    selectedScheme.value = mountedScheme && mountedScheme.status === 'active' ? mounted : ''
+    schemeLabel.value = authorization.dataScopeSchemeLabel || ''
+    schemeHint.value = authorization.dataScopeSchemeHint || ''
     activePageId.value = catalogResult.pages[0]?.menuId ?? ''
   } catch (error) {
     errorText.value = toMessage(error, '角色授权加载失败')
@@ -482,11 +562,98 @@ async function load() {
   }
 }
 
+/**
+ * 切换方案只刷新数据范围预览，不动右侧页面/按钮的勾选状态：
+ * 预览「跟随端默认」时传占位符，后端按角色所属端的默认方案返回维度。
+ */
+async function onSchemeChange(code: string) {
+  const role = props.role
+  if (!role) {
+    return
+  }
+  try {
+    const authorization = await fetchRoleAuthorization(
+      role.id,
+      institutionId.value,
+      code || ROLE_DATA_SCOPE_DEFAULT_PREVIEW
+    )
+    dataScopes.value = authorization.dataScopes
+    schemeLabel.value = authorization.dataScopeSchemeLabel || ''
+    schemeHint.value = authorization.dataScopeSchemeHint || ''
+  } catch (error) {
+    errorText.value = toMessage(error, '切换数据范围方案失败')
+  }
+}
+
+/** 方案管理弹窗保存后：刷新下拉选项，并重新预览当前选中的方案 */
+async function onSchemesSaved() {
+  const role = props.role
+  schemes.value = await fetchRoleDataScopeSchemes().catch(() => schemes.value)
+  if (!role) {
+    return
+  }
+  // 被删掉或停用的方案回落到「跟随端默认」，避免下拉/预览停在已不可用的编码上
+  const current = schemes.value.find((item) => item.schemeCode === selectedScheme.value)
+  if (selectedScheme.value && (!current || current.status !== 'active')) {
+    selectedScheme.value = ''
+  }
+  await onSchemeChange(selectedScheme.value)
+}
+
+/** 未配置时的等价档位名：该维度最宽的一档（后端把 ALL 放在展示顺序首位） */
+function defaultLevelLabel(scope: RoleDataScopeView) {
+  return scope.levels[0]?.label ?? '不限'
+}
+
+/** 当前选中的档位是否要求再选节点（只有自定义档为 true） */
+function levelRequiresValues(scope: RoleDataScopeView) {
+  return scope.levels.find((level) => level.code === scope.scopeLevel)?.requiresValues === true
+}
+
+/** 节点带 parentValue 的维度（组织/部门）用树形多选，扁平维度（校区）仍用下拉 */
+function isTreeScope(scope: RoleDataScopeView) {
+  return scope.options.some((option) => option.parentValue != null)
+}
+
+interface ScopeTreeNode {
+  value: string
+  name: string
+  disabled: boolean
+  children: ScopeTreeNode[]
+}
+
+/** 把扁平选项按 parentValue 拼成树；父节点不在选项集里的当作顶层 */
+function treeOptions(scope: RoleDataScopeView): ScopeTreeNode[] {
+  const nodeById = new Map<string, ScopeTreeNode>()
+  for (const option of scope.options) {
+    nodeById.set(option.value, {
+      value: option.value,
+      name: option.name || option.code || option.value,
+      disabled: option.selectable === false && !scope.values.includes(option.value),
+      children: [],
+    })
+  }
+  const roots: ScopeTreeNode[] = []
+  for (const option of scope.options) {
+    const node = nodeById.get(option.value)
+    if (!node) {
+      continue
+    }
+    const parent = option.parentValue == null ? null : nodeById.get(option.parentValue)
+    if (parent) {
+      parent.children.push(node)
+    } else {
+      roots.push(node)
+    }
+  }
+  return roots
+}
+
 function collectDataScopes() {
   return dataScopes.value.map((scope) => ({
     dimensionKey: scope.dimensionKey,
-    scopeMode: scope.scopeMode,
-    values: scope.scopeMode === 'PART' ? [...scope.values] : [],
+    scopeLevel: scope.scopeLevel,
+    values: levelRequiresValues(scope) ? [...scope.values] : [],
   }))
 }
 
@@ -495,10 +662,10 @@ async function submit() {
     return
   }
   const emptyScope = dataScopes.value.find(
-    (scope) => scope.scopeMode === 'PART' && scope.values.length === 0
+    (scope) => levelRequiresValues(scope) && scope.values.length === 0
   )
   if (emptyScope) {
-    errorText.value = `${emptyScope.partOptionLabel}至少要选择一个`
+    errorText.value = `${emptyScope.dimensionLabel}至少要选择一个节点`
     return
   }
   saving.value = true
@@ -506,10 +673,14 @@ async function submit() {
   try {
     await updateRoleAuthorization(
       props.role.id,
-      { menuIds: collectMenuIds(), dataScopes: collectDataScopes() },
+      {
+        menuIds: collectMenuIds(),
+        dataScopes: collectDataScopes(),
+        dataScopeScheme: selectedScheme.value,
+      },
       institutionId.value
     )
-    ElMessage.success('角色授权已保存，相关用户需重新登录后生效')
+    ElMessage.success('角色授权已保存，在线用户下次登录后生效')
     emit('saved')
     emit('update:modelValue', false)
   } catch (error) {
@@ -532,6 +703,43 @@ watch(
 <style scoped>
 .role-auth-summary {
   color: var(--text-secondary);
+}
+
+.role-auth-scheme {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.role-auth-scheme-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.role-auth-scheme-select {
+  width: 260px;
+}
+
+.role-auth-scheme-hint {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.role-auth-scheme-code {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.role-auth-scheme-empty {
+  margin: 10px 0;
+  padding: 14px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-block);
+  color: var(--text-faint);
+  font-size: 13px;
 }
 
 .role-auth-scopes {

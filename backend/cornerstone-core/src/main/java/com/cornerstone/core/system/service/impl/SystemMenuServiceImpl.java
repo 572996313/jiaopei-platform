@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
+import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -212,10 +213,20 @@ public class SystemMenuServiceImpl implements SystemMenuService {
 
     @Override
     public RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId) {
+        return getRoleAuthorization(roleId, institutionId, null);
+    }
+
+    @Override
+    public RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId, String schemeCode) {
         RoleEntity role = requireRole(roleId);
+        RoleSchemeResolution scheme = schemeOrLegacy(roleDataScopeService.describeScheme(roleId, schemeCode));
         return new RoleAuthorizationView(roleId, getRoleMenuIds(roleId),
             splitPermissionCodes(role.getPermissionCodes()),
-            roleDataScopeService.list(roleId, institutionId));
+            roleDataScopeService.list(roleId, institutionId, schemeCode),
+            role.getDataScopeScheme(),
+            scheme.schemeLabel(),
+            scheme.schemeHint(),
+            scheme.inherited());
     }
 
     @Override
@@ -283,12 +294,28 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             relation.setDeleted(Boolean.FALSE);
             roleMenuMapper.insert(relation);
         }
+        // 先落方案再保存维度：replace 按角色当前生效方案校验，方案外的维度会被拒绝。
+        // null 表示旧前端未提交方案选择，保持原方案不动；空串表示清空，跟随端默认方案。
+        if (request.dataScopeScheme() != null) {
+            roleDataScopeService.updateRoleScheme(roleId, request.dataScopeScheme());
+        }
         // 数据范围与页面/按钮授权同事务保存；null 表示旧前端未提交这一块，保持原范围不动
         roleDataScopeService.replace(roleId, institutionId, request.dataScopes());
-        authApplicationService.getObject().invalidateUserSessionsByRole(roleId);
+        // 只有页面/按钮授权真的变了才踢会话：权限快照写在令牌里，范围变化由查询侧按库实时收窄，
+        // 不必强制重新登录。仅调整数据范围却把整批用户踢下线，是很突兀的副作用。
+        if (!finalMenuIds.equals(existingMenuIds)) {
+            authApplicationService.getObject().invalidateUserSessionsByRole(roleId);
+        }
+        // 方案可能刚被改过，重新读取角色以返回最新的方案挂载值
+        RoleEntity updated = requireRole(roleId);
+        RoleSchemeResolution scheme = schemeOrLegacy(roleDataScopeService.describeScheme(roleId, null));
         return new RoleAuthorizationView(roleId, new ArrayList<>(finalMenuIds),
-            splitPermissionCodes(role.getPermissionCodes()),
-            roleDataScopeService.list(roleId, institutionId));
+            splitPermissionCodes(updated.getPermissionCodes()),
+            roleDataScopeService.list(roleId, institutionId),
+            updated.getDataScopeScheme(),
+            scheme.schemeLabel(),
+            scheme.schemeHint(),
+            scheme.inherited());
     }
 
     @Override
@@ -461,6 +488,11 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             throw new BusinessException(ResultCode.NOT_FOUND, "角色不存在：" + roleId);
         }
         return role;
+    }
+
+    /** 旧实现/测试桩没有方案概念时按历史口径（全部维度参与）兜底，避免授权弹窗直接 500。 */
+    private RoleSchemeResolution schemeOrLegacy(RoleSchemeResolution scheme) {
+        return scheme == null ? RoleSchemeResolution.legacy() : scheme;
     }
 
     private SystemMenuEntity requireMenu(Long id) {

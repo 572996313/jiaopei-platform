@@ -118,7 +118,8 @@ public class SystemRoleServiceImpl implements SystemRoleService {
             entity.getRoleName(),
             splitPermissionCodes(entity.getPermissionCodes()),
             entity.getStatus(),
-            entity.getRemark()
+            entity.getRemark(),
+            entity.getDataScopeScheme()
         );
     }
 

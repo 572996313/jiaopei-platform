@@ -19,6 +19,8 @@ import com.cornerstone.core.auth.service.TokenCacheService;
 import com.cornerstone.core.auth.service.impl.AuthApplicationServiceImpl;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
+import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
+import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
 import com.cornerstone.core.system.service.SystemMenuService;
 import java.time.LocalDateTime;
@@ -54,6 +56,8 @@ class AuthApplicationServiceImplTest {
     private final SystemConfigService systemConfigService = mock(SystemConfigService.class);
     private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
     private final JwtTokenService jwtTokenService = jwtTokenService();
+    /** 历史兜底方案：所有角色参与全部维度，等价于改造前的「管理后台才套范围」之外的空解析器场景 */
+    private final RoleDataScopeSchemeService roleDataScopeSchemeService = roleDataScopeSchemeService();
     private final UserAccessTokenService userAccessTokenService = new UserAccessTokenService(
         userAccountMapper,
         roleMapper,
@@ -65,7 +69,8 @@ class AuthApplicationServiceImplTest {
         // 无业务模块注册端判定时，签发结果落回 admin
         List.of(),
         // 无业务模块注册数据范围时，登录快照不限制
-        List.of()
+        List.of(),
+        roleDataScopeSchemeService
     );
     private final AuthApplicationServiceImpl service = new AuthApplicationServiceImpl(
         userAccountMapper,
@@ -287,6 +292,12 @@ class AuthApplicationServiceImplTest {
         CornerstoneProperties properties = new CornerstoneProperties();
         properties.getAuth().getJwt().setSecret("0123456789abcdef0123456789abcdef-test-secret");
         return new JwtTokenService(properties);
+    }
+
+    private static RoleDataScopeSchemeService roleDataScopeSchemeService() {
+        RoleDataScopeSchemeService schemeService = mock(RoleDataScopeSchemeService.class);
+        when(schemeService.resolveForRoles(any(), any())).thenReturn(RoleSchemeAssignment.legacy());
+        return schemeService;
     }
 
     private void authenticate() {
