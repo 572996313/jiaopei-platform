@@ -73,4 +73,61 @@ class ListConfigServiceImplTest {
         assertTrue(exception.getMessage().contains("formKey"),
             "报错应指出 dialog_json.formKey 类型不对,实际:" + exception.getMessage());
     }
+
+    @Test
+    void createConfigRejectsUnknownActionType() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"config-create\",\"label\":\"新增\",\"position\":\"toolbar\",\"actionType\":\"unknown\"}]")));
+        assertTrue(exception.getMessage().contains("actionType"),
+            "报错应指出 actionType 不支持,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsInvalidActionSubmitMethod() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"config-create\",\"label\":\"新增\",\"position\":\"toolbar\","
+                    + "\"actionType\":\"create\",\"submit\":{\"api\":\"/system/config\",\"method\":\"PATCH\"}}]")));
+        assertTrue(exception.getMessage().contains("method"),
+            "报错应指出 submit.method 不支持,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsUnsafeActionSubmitApi() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"config-create\",\"label\":\"新增\",\"position\":\"toolbar\","
+                    + "\"actionType\":\"create\",\"submit\":{\"api\":\"../system/config\"}}]")));
+        assertTrue(exception.getMessage().contains("submit.api"),
+            "报错应指出 submit.api 不是站内相对路径,实际:" + exception.getMessage());
+    }
+
+    /** 构造只关心 actionsJson 的创建请求,其余字段给最小合法值 */
+    private ListConfigCreateRequest actionRequest(String actionsJson) {
+        return new ListConfigCreateRequest(
+            "test-actions",
+            "按钮配置测试",
+            null,
+            "/system/test/page",
+            20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]",
+            "[]",
+            actionsJson,
+            null,
+            null,
+            null,
+            null,
+            "active",
+            null);
+    }
 }

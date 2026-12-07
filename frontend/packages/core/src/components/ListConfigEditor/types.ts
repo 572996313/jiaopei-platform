@@ -79,10 +79,30 @@ export interface ActionRow {
   buttonType?: string
   permission?: string
   actionType?: string
-  /** actionType=form 时引用的 sys_form_config.form_key */
+  /**
+   * 打开哪张表单:
+   * - create/edit 选 mode=dialog 的列表弹窗表单;
+   * - form 选其他模式的独立表单。
+   */
   formKey?: string
   /** actionType=form 时附加给表单的静态参数，供 params.* 表达式使用 */
   formParams?: Record<string, unknown>
+  /** create/edit 的动作级弹窗外壳覆盖:留空跟随页面默认 dialog_json */
+  dialogTitle?: string
+  dialogWidth?: string
+  dialogSubmitText?: string
+  dialogCancelText?: string
+  dialogSuccessMessage?: string
+  /** true=刷新、false=不刷新、undefined=跟随页面默认 */
+  dialogReloadAfterSubmit?: boolean
+  /** create/edit/delete/batch-delete 的动作级提交覆盖:留空走资源默认接口 */
+  submitApi?: string
+  submitMethod?: string
+  submitFields?: string[]
+  submitTrim?: string[]
+  submitEmptyToNull?: string[]
+  /** batch-delete 请求体里的 id 数组字段名 */
+  submitIdsField?: string
   /** 行按钮显隐规则 */
   visibleWhen?: ActionRuleRow
   /** 行按钮禁用规则 */
@@ -613,6 +633,9 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
     }
     return list.map((item) => {
       const obj = isRecord(item) ? item : {}
+      const dialog = isRecord(obj.dialog) ? obj.dialog : {}
+      const submit = isRecord(obj.submit) ? obj.submit : {}
+      const submitPayload = isRecord(submit.payload) ? submit.payload : {}
       return {
         action: obj.action ? String(obj.action) : '',
         label: obj.label ? String(obj.label) : '',
@@ -622,6 +645,18 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         actionType: readString(obj, 'actionType'),
         formKey: readString(obj, 'formKey'),
         formParams: isRecord(obj.formParams) ? { ...obj.formParams } : undefined,
+        dialogTitle: readString(dialog, 'title'),
+        dialogWidth: readString(dialog, 'width'),
+        dialogSubmitText: readString(dialog, 'submitText'),
+        dialogCancelText: readString(dialog, 'cancelText'),
+        dialogSuccessMessage: readString(dialog, 'successMessage'),
+        dialogReloadAfterSubmit: readBool(dialog, 'reloadAfterSubmit'),
+        submitApi: readString(submit, 'api'),
+        submitMethod: readString(submit, 'method'),
+        submitFields: readStringArray(submitPayload, 'fields'),
+        submitTrim: readStringArray(submitPayload, 'trim'),
+        submitEmptyToNull: readStringArray(submitPayload, 'emptyToNull'),
+        submitIdsField: readString(submit, 'idsField'),
         visibleWhen: readActionRule(obj.visibleWhen),
         disabledWhen: readActionRule(obj.disabledWhen),
         skipWhen: readActionRule(obj.skipWhen),
@@ -662,6 +697,32 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         }
         if (row.formParams && Object.keys(row.formParams).length > 0) {
           item.formParams = row.formParams
+        }
+        const dialog: Record<string, unknown> = {}
+        assignOrDelete(dialog, 'title', row.dialogTitle)
+        assignOrDelete(dialog, 'width', row.dialogWidth)
+        assignOrDelete(dialog, 'submitText', row.dialogSubmitText)
+        assignOrDelete(dialog, 'cancelText', row.dialogCancelText)
+        assignOrDelete(dialog, 'successMessage', row.dialogSuccessMessage)
+        if (row.dialogReloadAfterSubmit !== undefined) {
+          dialog.reloadAfterSubmit = row.dialogReloadAfterSubmit
+        }
+        if (Object.keys(dialog).length) {
+          item.dialog = dialog
+        }
+        const submit: Record<string, unknown> = {}
+        assignOrDelete(submit, 'api', row.submitApi)
+        assignOrDelete(submit, 'method', row.submitMethod)
+        assignOrDelete(submit, 'idsField', row.submitIdsField)
+        const submitPayload: Record<string, unknown> = {}
+        assignArrayOrDelete(submitPayload, 'fields', row.submitFields)
+        assignArrayOrDelete(submitPayload, 'trim', row.submitTrim)
+        assignArrayOrDelete(submitPayload, 'emptyToNull', row.submitEmptyToNull)
+        if (Object.keys(submitPayload).length) {
+          submit.payload = submitPayload
+        }
+        if (Object.keys(submit).length) {
+          item.submit = submit
         }
         if (row.visibleWhen) {
           item.visibleWhen = row.visibleWhen

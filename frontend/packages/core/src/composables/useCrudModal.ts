@@ -29,8 +29,12 @@ export interface CrudModalOptions {
   create?: (payload: any) => Promise<any>
   /** 编辑接口调用 */
   update?: (id: string, payload: any) => Promise<any>
+  /** 编辑时从选中行取主键;缺省 row.id */
+  idOf?: (row: Record<string, any>) => string
   /** 提交后列表刷新;不注入则不做 */
   reload?: () => Promise<void> | void
+  /** 是否在提交成功后刷新列表;返回 false 时跳过 reload(动作级 reloadAfterSubmit=false) */
+  shouldReload?: (mode: FormMode) => boolean
   /** 成功/失败文案(可含 {name}=资源名 占位符) */
   messages?: {
     createSuccess?: string
@@ -112,11 +116,13 @@ export function useCrudModal(options: () => CrudModalOptions) {
           return
         }
         const payload = opts.buildUpdatePayload?.(form, row) ?? (form as Record<string, any>)
-        await opts.update?.(String(row.id), payload)
+        await opts.update?.(opts.idOf?.(row) ?? String(row.id), payload)
         ElMessage.success(render(opts.messages?.updateSuccess, `${opts.resourceName ?? ''}已更新`))
       }
       dialogVisible.value = false
-      await opts.reload?.()
+      if (opts.shouldReload?.(mode.value) !== false) {
+        await opts.reload?.()
+      }
     } catch (error) {
       formError.value = toMessage(
         error,

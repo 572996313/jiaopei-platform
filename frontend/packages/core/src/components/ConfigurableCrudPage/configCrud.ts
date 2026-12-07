@@ -9,15 +9,10 @@
  * 这里不执行任意表达式、不读取页面业务状态；机构/校区等安全范围仍由宿主 crud.fixedParams 提供。
  */
 import { requestDelete, requestPost, requestPut } from '@cornerstone/core/api/request'
-import type {
-  CrudPageConfig,
-  CrudPageOptions,
-  CrudPayloadRuleConfig,
-  CrudRowRule,
-} from './types'
+import type { CrudPageConfig, CrudPageOptions, CrudPayloadRuleConfig, CrudRowRule } from './types'
 
 /** 路径必须是站内相对路径：拒绝协议、上跳、查询串、锚点与反斜杠 */
-function safePath(path: string): string | null {
+export function safePath(path: string): string | null {
   const trimmed = path.trim()
   if (!trimmed.startsWith('/')) {
     return null
@@ -182,8 +177,7 @@ export function buildConfigCrud(page: CrudPageConfig): CrudPageOptions | undefin
     return undefined
   }
 
-  const idField =
-    typeof api.idField === 'string' && api.idField.trim() ? api.idField.trim() : 'id'
+  const idField = typeof api.idField === 'string' && api.idField.trim() ? api.idField.trim() : 'id'
   const idsField =
     typeof api.batchDelete?.idsField === 'string' && api.batchDelete.idsField.trim()
       ? api.batchDelete.idsField.trim()

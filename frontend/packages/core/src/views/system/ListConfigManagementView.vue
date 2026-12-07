@@ -297,54 +297,84 @@
           </el-form-item>
         </div>
 
-        <!-- 配置分区编辑:各自独立页签,一次只渲染一个分区 -->
+        <!-- 配置分区编辑:按「页面 = 列表视图 + 操作」收拢,各自独立页签 -->
         <el-tabs v-model="activeEditTab" class="editor-tabs" @tab-change="onEditTabChange">
-          <el-tab-pane label="表格列" name="columns">
+          <el-tab-pane label="列表视图" name="view">
             <div class="editor-block-desc tab-pane-desc">
-              列表显示哪几列。表格里一行代表一列,可增删、排序、复制;展开某行可开「可点表头排序」,
-              页面默认按哪列排去「页面与弹窗 → 页面显示 → 默认排序」配置。
+              这个页面长什么样：显示哪些列、能按什么筛选、分页/空态/默认排序怎么处理。
             </div>
-            <ColumnEditor
-              v-model="formState.columns"
-              :endpoint="listConfigForm.endpoint"
-              :paged="formState.page.paged"
-            />
+            <el-tabs v-model="activeViewTab" class="editor-sub-tabs">
+              <el-tab-pane label="表格列" name="columns">
+                <ColumnEditor
+                  v-model="formState.columns"
+                  :endpoint="listConfigForm.endpoint"
+                  :paged="formState.page.paged"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="查询条件" name="query">
+                <div class="editor-block-desc tab-pane-desc">
+                  列表上方的筛选控件,不填则列表不带筛选栏。
+                </div>
+                <QueryEditor v-model="formState.query" />
+              </el-tab-pane>
+              <el-tab-pane label="页面显示" name="page">
+                <div class="editor-block-desc tab-pane-desc">
+                  说明、空态、分页模式与默认排序,留空走默认。
+                </div>
+                <ShellEditor
+                  v-model:page="formState.page"
+                  v-model:dialog="formState.dialog"
+                  mode="page"
+                  :columns="formState.columns"
+                />
+              </el-tab-pane>
+            </el-tabs>
           </el-tab-pane>
 
-          <el-tab-pane label="查询条件" name="query">
+          <el-tab-pane label="操作" name="operations">
             <div class="editor-block-desc tab-pane-desc">
-              列表上方的筛选控件,不填则列表不带筛选栏。
+              这个页面能做什么：每个按钮打开哪张表单、弹窗长什么样、提交到哪个接口。
             </div>
-            <QueryEditor v-model="formState.query" />
-          </el-tab-pane>
-
-          <el-tab-pane label="按钮" name="actions">
-            <div class="editor-block-desc tab-pane-desc">
-              页面的操作入口,不填则使用页面自带按钮。
-            </div>
-            <ActionEditor v-model="formState.actions" />
-          </el-tab-pane>
-
-          <el-tab-pane label="页面与弹窗" name="shell">
-            <div class="editor-block-desc tab-pane-desc">
-              说明、空态、分页模式、默认排序、弹窗表单选择与弹窗按钮文案,留空走默认。
-            </div>
-            <ShellEditor
-              v-model:page="formState.page"
-              v-model:dialog="formState.dialog"
-              :columns="formState.columns"
-            />
-          </el-tab-pane>
-
-          <el-tab-pane label="接口与提交" name="crud">
-            <div class="editor-block-desc tab-pane-desc">
-              新增/编辑/删除调哪个接口、提交哪些字段;留空按 REST 默认约定,多数页面不用改。
-            </div>
-            <CrudEditor
-              v-model="formState.crud"
-              :columns="formState.columns"
-              :form-fields="dialogFormFields"
-            />
+            <el-tabs v-model="activeOperationTab" class="editor-sub-tabs">
+              <el-tab-pane label="操作按钮" name="actions">
+                <div class="editor-block-desc tab-pane-desc">
+                  页面上的按钮，以及每个按钮对应的动作、表单与提交接口。不填则使用页面自带按钮。
+                </div>
+                <ActionEditor
+                  v-model="formState.actions"
+                  :default-form-fields="dialogFormFields"
+                  :form-fields-by-key="dialogFormFieldMap"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="默认弹窗" name="dialog">
+                <div class="editor-block-desc tab-pane-desc">
+                  动作没有单独指定弹窗时的默认表单、标题、宽度与按钮文案。
+                </div>
+                <ShellEditor
+                  v-model:page="formState.page"
+                  v-model:dialog="formState.dialog"
+                  mode="dialog"
+                  :columns="formState.columns"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="资源默认接口" name="crud">
+                <el-alert
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  class="education-alert"
+                  title="只有动作没有单独配置提交接口时才使用这里的默认值"
+                >
+                  新增/编辑/删除优先看「操作按钮 → 展开 → 提交接口」；那里留空才回落到本页配置，
+                  再回落到页面代码。多数页面保持默认即可。
+                </el-alert>
+                <CrudEditor
+                  v-model="formState.crud"
+                  :columns="formState.columns"
+                  :form-fields="dialogFormFields"
+                />
+              </el-tab-pane>
+            </el-tabs>
           </el-tab-pane>
 
           <el-tab-pane label="JSON 编辑" name="json">
@@ -866,8 +896,12 @@ async function loadMenuCatalog() {
   }
 }
 
-/** 当前激活的编辑分区:columns/query/actions/shell/crud/json */
-const activeEditTab = ref<'columns' | 'query' | 'actions' | 'shell' | 'crud' | 'json'>('columns')
+/** 当前顶级编辑分区:列表视图 / 操作 / JSON */
+const activeEditTab = ref<'view' | 'operations' | 'json'>('view')
+/** 列表视图内的子页签 */
+const activeViewTab = ref<'columns' | 'query' | 'page'>('columns')
+/** 操作内的子页签 */
+const activeOperationTab = ref<'actions' | 'dialog' | 'crud'>('actions')
 /** 可视化状态(表单模式的工作副本;JSON 模式是权威数据) */
 const formState = ref<ListConfigFormState>(createBlankFormState())
 /** JSON 文本(提交数据的权威来源;form → json 切换时由 formState 序列化) */
@@ -880,34 +914,59 @@ const jsonText = reactive({
   crud: '',
 })
 
-/** 「接口与提交」页签的字段候选：来自当前选择的弹窗表单（字段维护已移到「表单配置」） */
-const dialogFormFields = ref<FormFieldRow[]>([])
+/** 页面默认弹窗与各动作引用的弹窗字段候选:formKey → 字段 */
+const dialogFormFieldMap = ref<Record<string, FormFieldRow[]>>({})
 
-async function loadDialogFormFields() {
+/** 当前页面默认弹窗的字段候选 */
+const dialogFormFields = computed(() => {
   const key = formState.value.dialog.formKey?.trim()
-  dialogFormFields.value = []
-  if (!key) {
-    return
+  return key ? (dialogFormFieldMap.value[key] ?? []) : []
+})
+
+/** 收集页面默认表单 + 所有动作引用的表单,一次加载字段候选 */
+async function loadDialogFormFields() {
+  const keys = new Set<string>()
+  const defaultKey = formState.value.dialog.formKey?.trim()
+  if (defaultKey) {
+    keys.add(defaultKey)
   }
-  try {
-    const definition = await formConfigStore.getDefinition(key)
-    if (!definition) {
-      return
+  for (const action of formState.value.actions) {
+    const key = action.formKey?.trim()
+    if (key) {
+      keys.add(key)
     }
-    const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
-    dialogFormFields.value = parsed.fields.map((field) => ({
-      field: field.field,
-      label: field.label,
-      type: field.type,
-    }))
-  } catch {
-    // 表单加载失败不阻断列表配置编辑，字段候选留空，仍可手输
-    dialogFormFields.value = []
   }
+  await Promise.all(
+    [...keys].map(async (key) => {
+      if (dialogFormFieldMap.value[key]) {
+        return
+      }
+      try {
+        const definition = await formConfigStore.getDefinition(key)
+        if (!definition) {
+          return
+        }
+        const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
+        dialogFormFieldMap.value = {
+          ...dialogFormFieldMap.value,
+          [key]: parsed.fields.map((field) => ({
+            field: field.field,
+            label: field.label,
+            type: field.type,
+          })),
+        }
+      } catch {
+        // 表单加载失败不阻断列表配置编辑，字段候选留空，仍可手输
+      }
+    })
+  )
 }
 
 watch(
-  () => formState.value.dialog.formKey,
+  () =>
+    [formState.value.dialog.formKey, ...formState.value.actions.map((action) => action.formKey)]
+      .map((key) => key?.trim() ?? '')
+      .join('|'),
   () => void loadDialogFormFields()
 )
 
@@ -952,7 +1011,7 @@ const guideSteps = [
   {
     title: '怎么加一列?',
     lines: [
-      '进入「编辑」→ 保持「表单编辑」模式 → 找到「表格列」区块,点「添加列」。',
+      '进入「编辑」→「列表视图」→「表格列」→ 点「添加列」。',
       '「数据字段名 prop」填后端返回的字段名(如 username);「列标题 label」填表头中文(如 账号)。',
       '想显示成日期、字典标签、开关样式,在「渲染类型 type」里选对应类型。',
       '调完点「创建配置 / 保存编辑」,保存后回到列表页刷新即可看到效果。',
@@ -961,7 +1020,7 @@ const guideSteps = [
   {
     title: '怎么加一个查询条件(筛选)?',
     lines: [
-      '进「编辑」→「查询条件」区块 → 点「添加查询条件」。',
+      '进「编辑」→「列表视图」→「查询条件」→ 点「添加查询条件」。',
       '「查询参数名 field」填查询参数(如 status);「标签 label」填筛选框前的文字。',
       '「控件类型 type」选输入框 / 下拉 / 字典下拉 / 日期。下拉可手填选项或引用现成数据源。',
       '注意:field 必须是后端分页接口支持的参数,否则填了不生效(详见字段速查)。',
@@ -970,10 +1029,11 @@ const guideSteps = [
   {
     title: '怎么加一个按钮(比如「新增」)?',
     lines: [
-      '进「编辑」→「按钮」区块 → 点「添加按钮」。',
+      '进「编辑」→「操作」→「操作按钮」→ 点「添加按钮」。',
       '「动作名 action」填页面已注册的动作名(如 user-create);「按钮文案 label」填显示文字。',
       '「位置 position」选 toolbar(表格上方)或 row(行内);行内按钮占宽度,业务动作才放行内。',
-      '编辑/删除/启停建议放 toolbar:编辑需恰好勾选 1 行;启停渲染成「启用/停用」下拉;删除走批量通道。',
+      '展开这一行,在「点击行为 actionType」里明确选择新增/编辑/删除等行为,不再依赖名称推断。',
+      '新增/编辑再选「弹窗表单 formKey」,可以各用一张不同的表单;提交接口也可以在展开项里单独覆盖。',
       '「权限码 permission」选要授权的权限(如 system:user:manage),不选则所有人可见。',
       'action 写错会不渲染;不确定动作名时,看同页面已有按钮是怎么填的。',
     ],
@@ -981,7 +1041,7 @@ const guideSteps = [
   {
     title: '怎么设置进页面先按哪列排?',
     lines: [
-      '进「编辑」→「页面与弹窗」→「页面显示」→「默认排序 defaultSort」。',
+      '进「编辑」→「列表视图」→「页面显示」→「默认排序 defaultSort」。',
       '点「添加排序列」可配多列,按行顺序生效:第一行是主排序,第二行起是次级排序(如「状态 asc → 创建时间 desc」);最多 5 列。',
       '排序字段只能从「表格列」里已勾选 sortable 的列中选,同一列不能重复;方向选倒序 desc 或正序 asc。',
       '留空则由后端实体注解/框架默认序兜底(通常创建时间倒序)。',
@@ -991,18 +1051,18 @@ const guideSteps = [
   {
     title: '怎么给「新增/编辑」弹窗加一个输入框?',
     lines: [
-      '进「编辑」→「弹窗表单」区块 → 如果还没有点「添加字段」。',
-      '「字段名 field」填保存接口的字段名(如 displayName);「标签 label」填弹窗里的文案。',
-      '「控件类型 type」选输入框 / 下拉 / 开关等;要必填就打开「必填」开关。',
+      '字段不再在列表配置里维护:进「表单配置」新建或编辑一张 mode=列表弹窗的表单,在里面加字段。',
+      '回到「列表配置」→「操作」:新增/编辑按钮展开后选同一张或各选一张弹窗表单。',
+      '字段名 field 填保存接口的字段名(如 displayName);标签 label 填弹窗里的文案。',
       '弹窗整页没配置字段时,页面上点新增/编辑会提示先配置。',
     ],
   },
   {
-    title: '想改页面的标题、或弹窗的标题/宽度?',
+    title: '想改弹窗的标题、宽度或提交接口?',
     lines: [
-      '进「编辑」→「页面与弹窗显示」区块。',
-      '「页面大标题 title」改列表页顶部大字;「新增标题 createTitle」改新增弹窗的标题;「弹窗宽度 width」改宽度。',
-      '留空即为默认效果,不用全部填。',
+      '页面级默认:进「编辑」→「操作」→「默认弹窗」,改默认表单、标题、宽度与按钮文案。',
+      '单个按钮覆盖:在「操作按钮」展开对应按钮,填「弹窗外壳」和「提交接口」;留空则用页面默认。',
+      '新增和编辑可以是两张不同的表单、两个不同的接口,适合字段或提交规则不同的业务表单。',
     ],
   },
 ]
@@ -1109,19 +1169,30 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       {
         field: 'actionType',
-        meaning: '点击后默认行为(不填自动推断)',
+        meaning: '点击后的行为；建议显式选择，留空时运行时按名称推断',
         values:
-          'create / edit / delete / toggle-status / reset-password / assign-roles / form / custom',
+          'create / edit / delete / batch-delete / toggle-status / reset-password / assign-roles / form / custom',
       },
       {
         field: 'formKey',
-        meaning: 'actionType=form 时打开的表单键',
-        values: '在「表单配置」页维护，如 system-operlogs:detail',
+        meaning: '该按钮打开哪张表单:create/edit 选列表弹窗表单；form 选独立表单',
+        values: '在「表单配置」页维护，如 system-configs:create',
+      },
+      {
+        field: 'dialog',
+        meaning: 'create/edit 的动作级弹窗外壳覆盖(标题/宽度/按钮/成功提示/是否刷新)',
+        values: '{"title":"新增参数","width":"680px","successMessage":"已创建"}',
+      },
+      {
+        field: 'submit',
+        meaning: '动作级提交接口覆盖；留空才走「资源默认接口」',
+        values:
+          '{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}；编辑用 {id} 占位',
       },
     ],
   },
   {
-    title: '弹窗表单(form)',
+    title: '弹窗表单字段(form，在「表单配置」维护)',
     rows: [
       {
         field: 'field',
@@ -1176,7 +1247,8 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       {
         field: 'queryConditions',
-        meaning: '筛选是否统一走 conditions 协议(后端须已接入 QueryConditionSupport 或 @QueryField 注解)',
+        meaning:
+          '筛选是否统一走 conditions 协议(后端须已接入 QueryConditionSupport 或 @QueryField 注解)',
         values: 'true / false(缺省 false)',
       },
       {
@@ -1188,8 +1260,13 @@ const fieldGuideGroups: FieldGuideGroup[] = [
     ],
   },
   {
-    title: '弹窗显示(dialog)',
+    title: '弹窗显示(dialog，页面默认)',
     rows: [
+      {
+        field: 'formKey',
+        meaning: '默认弹窗表单键；动作没单独选表单时使用',
+        values: '如 system-configs:dialog',
+      },
       { field: 'width', meaning: '弹窗宽度', values: '如 680px' },
       { field: 'createTitle / editTitle', meaning: '新增/编辑标题', values: '如 新增用户' },
       { field: 'submitText / cancelText', meaning: '底部按钮文案', values: '保存 / 取消' },
@@ -1412,7 +1489,9 @@ function openCreateListConfigDialog(presetMenuCode?: string) {
   listConfigForm.pageSize = 20
   listConfigForm.status = 'active'
   listConfigForm.remark = ''
-  activeEditTab.value = 'columns'
+  activeEditTab.value = 'view'
+  activeViewTab.value = 'columns'
+  activeOperationTab.value = 'actions'
   const blank = createBlankFormState()
   formState.value = blank
   serializeFormStateToJson(blank)
@@ -1433,7 +1512,9 @@ function openEditListConfigDialog(row: ListConfigSummary) {
   listConfigForm.pageSize = row.pageSize ?? 20
   listConfigForm.status = row.status || 'active'
   listConfigForm.remark = row.remark || ''
-  activeEditTab.value = 'columns'
+  activeEditTab.value = 'view'
+  activeViewTab.value = 'columns'
+  activeOperationTab.value = 'actions'
   loadFormStateFromKeys(
     row.columnsJson,
     row.queryJson,
@@ -1469,7 +1550,7 @@ function copyFromExisting() {
   ElMessage.success(`已复制「${source.resourceName}」的配置,改完记得重新起资源编码`)
 }
 
-/** 分区切换:进入 JSON 分区前先把表单状态序列化成 JSON;从 JSON 切回先校验再解析,非法则拦在 JSON 分区 */
+/** 顶级分区切换:进入 JSON 前先把表单状态序列化成 JSON;从 JSON 切回先校验再解析,非法则拦在 JSON 分区 */
 function onEditTabChange(tab: string | number) {
   const next = String(tab)
   if (next === activeEditTab.value) {
@@ -1483,7 +1564,7 @@ function onEditTabChange(tab: string | number) {
   try {
     validateJsonText()
     parseJsonToFormState()
-    activeEditTab.value = next as 'columns' | 'query' | 'actions' | 'shell' | 'crud'
+    activeEditTab.value = next === 'operations' ? 'operations' : 'view'
   } catch (error) {
     listConfigFormError.value = toMessage(error, '切回表单分区失败,请先修正 JSON')
     activeEditTab.value = 'json'
@@ -1607,6 +1688,15 @@ onMounted(async () => {
 .editor-tabs :deep(.el-tabs__content) {
   padding-top: 8px;
   overflow-x: hidden;
+}
+
+/* 「列表视图」「操作」内部的二级页签 */
+.editor-sub-tabs {
+  margin-top: 4px;
+}
+
+.editor-sub-tabs :deep(.el-tabs__header) {
+  margin-bottom: 10px;
 }
 
 /* 全屏弹窗:header/body/footer 纵向排布,body 占满剩余高度并滚动 */

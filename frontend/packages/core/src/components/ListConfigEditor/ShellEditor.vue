@@ -1,10 +1,12 @@
 <template>
   <div class="editor-blocks">
     <!-- 页面壳 pageJson -->
-    <div class="block-card">
+    <div v-if="showPage" class="block-card">
       <div class="block-card-head">
         <span class="block-card-title">页面显示(页面壳)</span>
-        <span class="block-card-sub">说明、空态文案、分页模式与默认排序(页面标题取菜单名,不在此配置)</span>
+        <span class="block-card-sub"
+          >说明、空态文案、分页模式与默认排序(页面标题取菜单名,不在此配置)</span
+        >
       </div>
       <div class="form-grid">
         <el-form-item label="分页模式 paged" class="full-span toggle-item">
@@ -16,9 +18,10 @@
         <el-form-item label="可多选 selectable" class="full-span toggle-item">
           <el-switch v-model="page.selectable" />
           <span class="field-hint"
-            >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行
-            (编辑需恰好 1 行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「按钮」里
-            加一个 actionType=batch-delete 的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
+            >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行 (编辑需恰好 1
+            行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「按钮」里 加一个
+            actionType=batch-delete
+            的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
         <el-form-item label="查询协议 queryConditions" class="full-span toggle-item">
@@ -33,7 +36,12 @@
           <div class="sort-editor">
             <div v-for="(row, index) in sorts" :key="index" class="sort-row">
               <span class="sort-rank">{{ index + 1 }}</span>
-              <el-select v-model="row.field" filterable placeholder="选择排序列" style="width: 300px">
+              <el-select
+                v-model="row.field"
+                filterable
+                placeholder="选择排序列"
+                style="width: 300px"
+              >
                 <el-option
                   v-for="column in columnOptionsFor(index)"
                   :key="column.prop"
@@ -50,9 +58,10 @@
             </div>
             <el-button :disabled="!hasAvailableColumn" @click="addSort">添加排序列</el-button>
             <span class="field-hint">
-              按行顺序生效:第一行是主排序,后面是次级排序(如「状态 asc → 创建时间 desc」);最多
-              5 列。只列出「表格列」里已勾选 sortable 且未被其他行占用的列,这些字段还必须在后端
-              接口的排序白名单内,否则取数返回 400(报错会列出可选字段)。留空则走后端实体注解/框架默认序。
+              按行顺序生效:第一行是主排序,后面是次级排序(如「状态 asc → 创建时间 desc」);最多 5
+              列。只列出「表格列」里已勾选 sortable 且未被其他行占用的列,这些字段还必须在后端
+              接口的排序白名单内,否则取数返回
+              400(报错会列出可选字段)。留空则走后端实体注解/框架默认序。
             </span>
           </div>
         </el-form-item>
@@ -66,13 +75,15 @@
     </div>
 
     <!-- 弹窗壳 dialogJson -->
-    <div class="block-card">
+    <div v-if="showDialog" class="block-card">
       <div class="block-card-head">
-        <span class="block-card-title">弹窗显示(弹窗壳)</span>
-        <span class="block-card-sub">新增/编辑弹窗引用的表单、宽度、标题、按钮文案</span>
+        <span class="block-card-title">默认弹窗(页面级 dialog_json)</span>
+        <span class="block-card-sub"
+          >动作没有单独指定表单/标题/宽度时使用；单个按钮的覆盖在「操作 → 操作按钮」里配</span
+        >
       </div>
       <div class="form-grid">
-        <el-form-item label="弹窗表单 formKey" class="full-span">
+        <el-form-item label="默认弹窗表单 formKey" class="full-span">
           <div class="form-key-row">
             <el-select
               v-model="dialog.formKey"
@@ -95,7 +106,7 @@
             <el-button text type="primary" @click="openFormConfig">去表单配置维护</el-button>
           </div>
           <div class="field-hint">
-            新增/编辑弹窗的字段与布局在「表单配置」中维护；这里只选择用哪张表单。留空表示继续使用旧的
+            新增/编辑动作没有单独选表单时，使用这里的默认表单。字段与布局在「表单配置」中维护；留空表示继续使用旧的
             form_json。
           </div>
         </el-form-item>
@@ -188,7 +199,12 @@ onMounted(() => {
 const props = defineProps<{
   /** 当前正在编辑的表格列:默认排序只能从已开 sortable 的列里选 */
   columns?: ColumnRow[]
+  /** page=只渲染页面壳；dialog=只渲染默认弹窗；缺省两者都渲染 */
+  mode?: 'all' | 'page' | 'dialog'
 }>()
+
+const showPage = computed(() => !props.mode || props.mode === 'all' || props.mode === 'page')
+const showDialog = computed(() => !props.mode || props.mode === 'all' || props.mode === 'dialog')
 
 const sortableColumns = computed(() =>
   (props.columns ?? []).filter((column) => column.sortable === true && column.prop.trim())

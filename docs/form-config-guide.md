@@ -13,13 +13,15 @@
 | | 列表配置 `sys_list_config` | 表单配置 `sys_form_config` |
 |---|---|---|
 | 归属 | 一条列表配置 | 独立一张表，按 `formKey` 全局唯一 |
-| 负责 | 列、筛选、按钮、弹窗外壳、提交接口 | 表单字段、布局、校验、数据源、提交 |
-| 新增/编辑弹窗 | `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：只描述字段与布局 |
+| 负责 | 列表视图（列/筛选/页面显示）+ 操作（按钮/用哪张表单/提交接口） | 表单字段、布局、校验、数据源、提交 |
+| 新增/编辑弹窗 | 动作级 `actions_json[].formKey` 或页面默认 `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：只描述字段与布局 |
 | 详情 / 审批 / 业务动作 | 按钮 `actionType=form` + `formKey` | `view` / `action` / `create` / `edit` 等模式 |
 
 一句话：**表单的字段和布局全在「表单配置」维护；列表配置只负责「用哪张表单」和「怎么提交」。**
+新增和编辑可以各自引用不同的 `mode=dialog` 表单：在「列表配置 → 操作 → 操作按钮」里
+分别给两个按钮选 `formKey`。按钮没选时，才回落到「操作 → 默认弹窗」的页面级 `dialog_json.formKey`。
 历史上内嵌在列表配置里的 `form_json` 仍作为本版本兜底，但编辑器已不再提供修改入口，
-新配置请统一使用 `dialog_json.formKey`。
+新配置请统一使用 `formKey`。
 
 ---
 
@@ -40,7 +42,8 @@
 全局唯一，格式 `资源:用途`，例如：
 
 - `system-operlogs:detail`（操作日志详情）
-- `system-configs:dialog`（系统参数新增/编辑弹窗）
+- `system-configs:dialog`（系统参数新增/编辑共用弹窗；需要区分字段时可新建
+  `system-configs:create` / `system-configs:edit`）
 - `education-students:approve`（学员审批）
 - `education-classes:assign-teacher`（跨资源编辑）
 
@@ -54,10 +57,11 @@
 | `create` | 新增表单，提交分支 `submit.create` | 需要 |
 | `edit` | 编辑表单，提交分支 `submit.update` | 需要 |
 | `action` | 业务动作，提交分支 `submit.action` | 需要 |
-| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`） | 不需要；提交由列表页 `crud_json` / 宿主负责 |
+| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`） | 不需要；提交由列表页动作级 `submit` / `crud_json` / 宿主负责 |
 
 `dialog` 模式不能通过按钮 `actionType=form` 直接打开；运行时若发现模式不符会给出中文提示。
-`dialog` 表单可在「列表配置 → 弹窗显示」的 `formKey` 下拉里选择。
+`dialog` 表单可在「列表配置 → 操作 → 操作按钮」的 `formKey` 下拉里按新增/编辑分别选择，
+也可在「操作 → 默认弹窗」里设为页面默认。
 
 ### 容器 container
 
@@ -238,8 +242,8 @@ A：`edit` 模式必须有 `submit.update`，`create`/`action` 同理。到「�
 `dialog` 模式不需要提交分支，它只给列表新增/编辑弹窗提供字段与布局。
 
 **Q：列表的新增/编辑弹窗字段去哪改？**
-A：到「表单配置」找到对应的 `mode=dialog` 表单改字段/布局；列表配置的「弹窗显示」只负责选 `formKey` 和弹窗外壳。
-如果列表页提示「弹窗表单不存在或已停用」，检查表单是否启用、key 是否与 `dialog_json.formKey` 一致、模式是否为 `dialog`。
+A：到「表单配置」找到对应的 `mode=dialog` 表单改字段/布局；列表配置的「操作」只负责给按钮选 `formKey`、配弹窗外壳和提交接口。
+如果列表页提示「弹窗表单不存在或已停用」，检查表单是否启用、key 是否与按钮级 `formKey` 或页面默认 `dialog_json.formKey` 一致、模式是否为 `dialog`。
 
 **Q：页面按钮点了没反应？**
 A：依次检查：表单是否启用、`actionType` 是否为 `form`、`formKey` 是否拼写一致、当前用户是否有按钮权限。浏览器控制台会有 `ConfigurableCrudPage` 的中文告警。

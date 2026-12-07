@@ -58,8 +58,9 @@
 
       <ConfigurableForm
         v-else-if="!dialogFormError"
+        :key="resolvedDialogFormKey || `legacy:${resourceCode}`"
         ref="formRef"
-        :resource-code="dialogFormKey ? '' : resourceCode"
+        :resource-code="resolvedDialogFormKey ? '' : resourceCode"
         :definition="dialogFormDefinition ?? undefined"
         :mode="mode"
         :initial="initialForForm"
@@ -93,6 +94,7 @@ import { computed, nextTick, onMounted, ref, useSlots } from 'vue'
 import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
+import { requestDelete, requestPost, requestPut } from '@cornerstone/core/api/request'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useFormSurfaceStore } from '@cornerstone/core/stores/formSurface'
@@ -109,7 +111,7 @@ import type {
 } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import { buildBatchDeleteHandler, buildDeleteHandler, buildToggleStatusHandler } from './actions'
-import { buildConfigCrud, compileRowRule } from './configCrud'
+import { buildConfigCrud, buildPayloadByRule, compileRowRule, safePath } from './configCrud'
 import { parsePageConfig } from './types'
 import type { CrudActionConfigExt, CrudPageConfig, CrudPageOptions } from './types'
 
@@ -153,11 +155,37 @@ const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)
 const formRef = ref<InstanceType<typeof ConfigurableForm> | null>(null)
 const config = ref<CrudPageConfig | null>(null)
 
-/** dialog_json.formKey 指向的弹窗字段定义；为空时回退旧的 form_json */
-const dialogFormKey = computed(() => config.value?.dialog.formKey || '')
-const dialogFormDefinition = ref<FormPageConfig | null>(null)
-const dialogFormLoading = ref(false)
-const dialogFormError = ref('')
+/**
+ * 当前打开弹窗的按钮动作。
+ * create/edit 动作可各自指定 formKey / 弹窗外壳 / 提交接口；为空表示直接由宿主调用 modal。
+ */
+const activeOperation = ref<CrudActionConfigExt | null>(null)
+
+/** 已加载的弹窗表单定义,按 formKey 缓存;同一页面新增/编辑可用不同表单 */
+const dialogFormDefinitions = ref<Record<string, FormPageConfig>>({})
+/** 表单加载中的 formKey 集合 */
+const dialogFormLoadingKeys = ref<Set<string>>(new Set())
+/** 表单加载失败的 formKey → 中文错误 */
+const dialogFormErrors = ref<Record<string, string>>({})
+
+/** 当前生效的弹窗表单键:动作级 formKey 优先,缺省回落 dialog_json.formKey */
+const resolvedDialogFormKey = computed(
+  () => activeOperation.value?.formKey?.trim() || config.value?.dialog.formKey || ''
+)
+
+const dialogFormDefinition = computed<FormPageConfig | null>(
+  () => dialogFormDefinitions.value[resolvedDialogFormKey.value] ?? null
+)
+const dialogFormLoading = computed(() =>
+  dialogFormLoadingKeys.value.has(resolvedDialogFormKey.value)
+)
+const dialogFormError = computed(
+  () =>
+    dialogFormErrors.value[resolvedDialogFormKey.value] ||
+    (resolvedDialogFormKey.value && !dialogFormLoading.value && !dialogFormDefinition.value
+      ? `弹窗表单「${resolvedDialogFormKey.value}」尚未加载，请到「表单配置」检查`
+      : '')
+)
 
 /** crud_json 的通用实现;没有配置时返回 undefined,页面继续走宿主或默认行为 */
 const configuredCrud = computed(() => (config.value ? buildConfigCrud(config.value) : undefined))
@@ -220,26 +248,32 @@ const resourceName = computed(
   () => activeCrud.value?.resourceName || config.value?.list.resourceName || props.resourceCode
 )
 
-/** 弹窗标题:create/edit 文案各自替换 {name} 占位符 */
+/** 动作级弹窗外壳:只把显式配置的键覆盖到页面默认 dialog_json 上 */
+const actionDialogShell = computed(() => activeOperation.value?.dialog ?? {})
+
+/** 弹窗标题:动作级 title 优先,其次 create/edit 各自文案;{name} 替换为资源名 */
 const dialogTitle = computed(() => {
   const shell = config.value?.dialog
-  const template = mode.value === 'create' ? shell?.createTitle : shell?.editTitle
+  const actionTitle = actionDialogShell.value.title
+  const template = actionTitle || (mode.value === 'create' ? shell?.createTitle : shell?.editTitle)
   return (template || (mode.value === 'create' ? '新增{name}' : '编辑{name}')).replace(
     /\{name\}/g,
     resourceName.value
   )
 })
 
-/** 弹窗宽度:缺省 640px */
-const dialogWidth = computed(() => config.value?.dialog?.width || '640px')
+/** 弹窗宽度:动作级 width 优先,缺省 640px */
+const dialogWidth = computed(
+  () => actionDialogShell.value.width || config.value?.dialog?.width || '640px'
+)
 
 /** 弹窗壳(配置未加载完成时回退默认文案,保证底部按钮可用) */
 const dialogSafe = computed(() => {
   const d = config.value?.dialog
-  if (!d) {
-    return { cancelText: '取消', submitText: '保存' }
+  return {
+    cancelText: actionDialogShell.value.cancelText || d?.cancelText || '取消',
+    submitText: actionDialogShell.value.submitText || d?.submitText || '保存',
   }
-  return d
 })
 
 /** 字段级具名插槽转发名单(仅 field-*),避免把页面壳插槽误传进表单 */
@@ -256,6 +290,88 @@ async function resetForm() {
   formRef.value?.reset()
 }
 
+/** 读取动作级提交路径;非法路径记日志并回落到宿主/crud_json 的默认实现 */
+function actionSubmitPath(action: CrudActionConfigExt | null): string | null {
+  const raw = action?.submit?.api?.trim()
+  if (!raw) {
+    return null
+  }
+  const path = safePath(raw)
+  if (!path) {
+    console.warn(
+      `[ConfigurableCrudPage] 动作 "${action?.action}" 的 submit.api 不是合法的站内路径,已忽略`
+    )
+  }
+  return path
+}
+
+/** 按动作级 method 发请求;缺省方法由调用方按动作类型给出 */
+function requestByMethod(
+  method: string | undefined,
+  path: string,
+  payload?: Record<string, unknown>
+): Promise<unknown> {
+  switch ((method || 'POST').toUpperCase()) {
+    case 'PUT':
+      return requestPut(path, payload ?? {})
+    case 'DELETE':
+      return requestDelete(path)
+    default:
+      return requestPost(path, payload ?? {})
+  }
+}
+
+/** 动作级新增接口;未配置 submit.api 返回 undefined,由宿主/crud_json 接管 */
+function actionCreateApi(action: CrudActionConfigExt | null) {
+  const path = actionSubmitPath(action)
+  if (!path) {
+    return undefined
+  }
+  return (payload: Record<string, unknown>) =>
+    requestByMethod(action?.submit?.method || 'POST', path, payload)
+}
+
+/** 动作级编辑接口;{id} 会被替换成选中行主键 */
+function actionUpdateApi(action: CrudActionConfigExt | null) {
+  const path = actionSubmitPath(action)
+  if (!path) {
+    return undefined
+  }
+  return (id: string, payload: Record<string, unknown>) =>
+    requestByMethod(
+      action?.submit?.method || 'PUT',
+      path.replace('{id}', encodeURIComponent(id)),
+      payload
+    )
+}
+
+/** 动作级单条删除接口;未配置时回落到宿主/crud_json 的 deleteApi */
+function actionDeleteApi(action: CrudActionConfigExt | null) {
+  const path = actionSubmitPath(action)
+  if (!path) {
+    return undefined
+  }
+  return (id: string) =>
+    requestByMethod(
+      action?.submit?.method || 'DELETE',
+      path.replace('{id}', encodeURIComponent(id))
+    )
+}
+
+/** 动作级批量删除接口;请求体字段名取 submit.idsField,缺省 ids */
+function actionBatchDeleteApi(action: CrudActionConfigExt | null) {
+  const path = actionSubmitPath(action)
+  if (!path) {
+    return undefined
+  }
+  const idsField = action?.submit?.idsField?.trim() || 'ids'
+  const rowKey = activeCrud.value?.rowKey ?? 'id'
+  return (rows: Record<string, any>[]) =>
+    requestByMethod(action?.submit?.method || 'POST', path, {
+      [idsField]: rows.map((row) => String(row?.[rowKey] ?? '')),
+    })
+}
+
 const modal = useCrudModal(() => ({
   resourceName: resourceName.value,
   onOpenReset: (mode, row) => {
@@ -269,15 +385,40 @@ const modal = useCrudModal(() => ({
     return undefined
   },
   beforeSubmit: (form, mode) => activeCrud.value?.beforeSubmit?.(form, mode) ?? null,
-  buildCreatePayload: (form) => activeCrud.value?.buildCreatePayload?.(form) ?? form,
-  buildUpdatePayload: (form, row) => activeCrud.value?.buildUpdatePayload?.(form, row) ?? form,
-  create: activeCrud.value?.createApi,
-  update: activeCrud.value?.updateApi,
+  buildCreatePayload: (form) => {
+    const rule = activeOperation.value?.submit?.payload
+    if (rule) {
+      return buildPayloadByRule(form, rule)
+    }
+    return activeCrud.value?.buildCreatePayload?.(form) ?? form
+  },
+  buildUpdatePayload: (form, row) => {
+    const rule = activeOperation.value?.submit?.payload
+    if (rule) {
+      return buildPayloadByRule(form, rule)
+    }
+    return activeCrud.value?.buildUpdatePayload?.(form, row) ?? form
+  },
+  create: async (payload) => {
+    const configured = actionCreateApi(activeOperation.value)
+    return configured ? configured(payload) : activeCrud.value?.createApi?.(payload)
+  },
+  update: async (id, payload) => {
+    const configured = actionUpdateApi(activeOperation.value)
+    return configured ? configured(id, payload) : activeCrud.value?.updateApi?.(id, payload)
+  },
+  idOf: (row) => String(row?.[activeCrud.value?.rowKey ?? 'id'] ?? ''),
   reload,
+  shouldReload: () =>
+    activeOperation.value?.dialog?.reloadAfterSubmit ??
+    config.value?.dialog?.reloadAfterSubmit ??
+    true,
   toMessage,
   messages: {
-    createSuccess: config.value?.dialog?.createMessage,
-    updateSuccess: config.value?.dialog?.updateMessage,
+    createSuccess:
+      activeOperation.value?.dialog?.successMessage || config.value?.dialog?.createMessage,
+    updateSuccess:
+      activeOperation.value?.dialog?.successMessage || config.value?.dialog?.updateMessage,
   },
 }))
 
@@ -340,7 +481,12 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
     }
     switch (action.actionType) {
       case 'create':
-        result[name] = { handler: () => void modal.openCreate() }
+        result[name] = {
+          handler: () => {
+            activeOperation.value = action
+            void modal.openCreate()
+          },
+        }
         break
       case 'edit':
         if (action.position === 'toolbar') {
@@ -350,10 +496,13 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
               const selected = rows ?? []
               if (selected.length !== 1) {
                 ElMessage.warning(
-                  selected.length === 0 ? '请先勾选要编辑的记录' : '编辑仅支持单条记录，请只勾选一条'
+                  selected.length === 0
+                    ? '请先勾选要编辑的记录'
+                    : '编辑仅支持单条记录，请只勾选一条'
                 )
                 return
               }
+              activeOperation.value = action
               void modal.openEdit(selected[0])
             },
             toolbarDisabled: (rows) => rows.length !== 1,
@@ -361,14 +510,21 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
               rows.length === 0 ? '请先勾选要编辑的记录' : '编辑仅支持单条记录，请只勾选一条',
           }
         } else {
-          result[name] = { handler: (row) => void modal.openEdit(row ?? {}) }
+          result[name] = {
+            handler: (row) => {
+              activeOperation.value = action
+              void modal.openEdit(row ?? {})
+            },
+          }
         }
         break
       case 'delete': {
         const extras = crud?.actionExtras?.delete
-        const deleteApi = crud?.deleteApi
+        const deleteApi = actionDeleteApi(action) ?? crud?.deleteApi
         if (!deleteApi) {
-          console.warn(`[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi`)
+          console.warn(
+            `[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi 或动作级 submit.api`
+          )
           break
         }
         // 批量通道的跳过规则:优先 skipWhen,兼容把禁用规则写在 disabledWhen 上的旧配置
@@ -390,8 +546,8 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
                     .map((row) => rowName(row))
                     .join('、')
                   const label = rows.length > 3 ? `${names} 等 ${rows.length} 条` : names
-                  return extras.confirmMessage!
-                    .replace('{name}', label)
+                  return extras
+                    .confirmMessage!.replace('{name}', label)
                     .replace('{Resource}', resourceName.value)
                 }
               : undefined,
@@ -413,15 +569,18 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
       case 'batch-delete': {
         const extras = crud?.actionExtras?.batchDelete
         const actionGuard = compileRowRule(action.skipWhen ?? action.disabledWhen)
-        if (!crud?.deleteApi && !crud?.batchDeleteApi) {
+        const actionBatchDelete = actionBatchDeleteApi(action)
+        const deleteApi = actionDeleteApi(action) ?? crud?.deleteApi
+        const batchDeleteApi = actionBatchDelete ?? crud?.batchDeleteApi
+        if (!deleteApi && !batchDeleteApi) {
           console.warn(
-            `[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi 或 crud.batchDeleteApi`
+            `[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi、crud.batchDeleteApi 或动作级 submit.api`
           )
           break
         }
         result[name] = buildBatchDeleteHandler(ctx, {
-          deleteApi: crud?.deleteApi,
-          batchDeleteApi: crud?.batchDeleteApi,
+          deleteApi,
+          batchDeleteApi,
           getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
           clearSelection: () => listRef.value?.clearSelection(),
           idOf: (row) => String(row?.[rowKey] ?? ''),
@@ -536,41 +695,63 @@ const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefin
 })
 
 /**
- * 读取 dialog_json.formKey 指向的弹窗字段定义。
- * 提交仍由本组件的 useCrudModal + crud_json + 宿主 crud 完成，这里只换字段来源。
+ * 预载页面可能用到的全部弹窗表单:
+ * dialog_json.formKey + 所有 create/edit 动作的 formKey。
+ * 一次拉齐后,新增/编辑切换动作时只换 definition,不再打开弹窗才发请求。
  */
-async function loadDialogForm() {
-  dialogFormDefinition.value = null
-  dialogFormError.value = ''
-  const formKey = dialogFormKey.value
-  if (!formKey) {
-    return
+async function preloadDialogForms(page: CrudPageConfig) {
+  const keys = new Set<string>()
+  if (page.dialog.formKey) {
+    keys.add(page.dialog.formKey)
   }
-  dialogFormLoading.value = true
-  try {
-    const definition = await formConfigStore.getDefinition(formKey)
-    if (!definition) {
-      dialogFormError.value = `弹窗表单「${formKey}」不存在或已停用，请到「表单配置」检查`
-      return
+  for (const action of page.actions) {
+    if (action.actionType === 'create' || action.actionType === 'edit') {
+      const formKey = action.formKey?.trim()
+      if (formKey) {
+        keys.add(formKey)
+      }
     }
-    if (definition.mode !== 'dialog') {
-      dialogFormError.value = `表单「${formKey}」不是「列表弹窗」模式，请到「表单配置」检查`
-      return
-    }
-    const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
-    dialogFormDefinition.value = toFormPageConfig(parsed)
-  } catch (error) {
-    dialogFormError.value = toMessage(error, '弹窗表单加载失败')
-  } finally {
-    dialogFormLoading.value = false
   }
+  await Promise.all(
+    [...keys].map(async (formKey) => {
+      if (dialogFormDefinitions.value[formKey] || dialogFormLoadingKeys.value.has(formKey)) {
+        return
+      }
+      dialogFormLoadingKeys.value = new Set([...dialogFormLoadingKeys.value, formKey])
+      try {
+        const definition = await formConfigStore.getDefinition(formKey)
+        if (!definition) {
+          dialogFormErrors.value[formKey] =
+            `弹窗表单「${formKey}」不存在或已停用，请到「表单配置」检查`
+          return
+        }
+        if (definition.mode !== 'dialog') {
+          dialogFormErrors.value[formKey] =
+            `表单「${formKey}」不是「列表弹窗」模式，请到「表单配置」检查`
+          return
+        }
+        const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
+        dialogFormDefinitions.value[formKey] = toFormPageConfig(parsed)
+        const nextErrors = { ...dialogFormErrors.value }
+        delete nextErrors[formKey]
+        dialogFormErrors.value = nextErrors
+      } catch (error) {
+        dialogFormErrors.value[formKey] = toMessage(error, '弹窗表单加载失败')
+      } finally {
+        const next = new Set(dialogFormLoadingKeys.value)
+        next.delete(formKey)
+        dialogFormLoadingKeys.value = next
+      }
+    })
+  )
 }
 
 async function loadShellConfig() {
   try {
     const summary = await listConfigStore.getOf(props.resourceCode)
-    config.value = parsePageConfig(summary)
-    await loadDialogForm()
+    const parsed = parsePageConfig(summary)
+    config.value = parsed
+    await preloadDialogForms(parsed)
   } catch {
     // 配置解析失败:页面壳/弹窗用默认值,ConfigurableList 自行展示配置错误
     config.value = null

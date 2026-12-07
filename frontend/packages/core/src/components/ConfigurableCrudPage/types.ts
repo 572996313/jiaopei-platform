@@ -115,15 +115,7 @@ export interface CrudConfig {
 }
 
 /** 声明式行规则算子:只做白名单比较,不执行任意表达式 */
-export type CrudRowRuleOp =
-  | 'eq'
-  | 'ne'
-  | 'in'
-  | 'notIn'
-  | 'empty'
-  | 'notEmpty'
-  | 'truthy'
-  | 'falsy'
+export type CrudRowRuleOp = 'eq' | 'ne' | 'in' | 'notIn' | 'empty' | 'notEmpty' | 'truthy' | 'falsy'
 
 export interface CrudRowRule {
   /** 行数据字段名 */
@@ -145,14 +137,57 @@ export type CrudActionType =
   | 'form'
   | 'custom'
 
+/**
+ * 动作级弹窗外壳:create/edit 可单独覆盖页面级 dialog_json。
+ * 未配置的键回落到 dialog_json,实现「同一页面不同按钮用不同标题/宽度/文案」。
+ */
+export interface ActionDialogConfig {
+  /** 动作级标题,支持 {name} 占位符 */
+  title?: string
+  /** 动作级弹窗宽度,如 720px */
+  width?: string
+  /** 提交按钮文案 */
+  submitText?: string
+  /** 取消按钮文案 */
+  cancelText?: string
+  /** 成功提示,支持 {name} 占位符;新增/编辑共用 */
+  successMessage?: string
+  /** 提交成功后是否刷新列表;缺省沿用 dialog_json */
+  reloadAfterSubmit?: boolean
+}
+
+/**
+ * 动作级提交覆盖:显式声明该按钮调哪个接口、用什么方法、提交哪些字段。
+ * 未配置时回落到宿主 crud 与 crud_json 的默认约定;配置后以动作级为准。
+ */
+export interface ActionSubmitConfig {
+  /** 完整站内相对路径,如 /system/config 或 /system/config/{id};必须已经含接口前缀 */
+  api?: string
+  /** HTTP 方法;缺省按动作类型:create=POST、edit=PUT、delete=DELETE、batch-delete=POST */
+  method?: 'POST' | 'PUT' | 'DELETE'
+  /** 请求体字段策略,仅 create/edit 使用 */
+  payload?: CrudPayloadRuleConfig
+  /** 批量删除请求体里 id 数组字段名,仅 batch-delete 使用;缺省 ids */
+  idsField?: string
+}
+
 /** 动作配置:列表按钮配置原样 + 阶段 A 扩展 actionType */
 export interface CrudActionConfigExt extends ListActionConfig {
   /** 内置动作类型,缺省 custom;引擎按类型给默认 handler,宿主可覆写 */
   actionType?: CrudActionType
-  /** actionType=form 时引用的 sys_form_config.form_key */
+  /**
+   * 打开哪张表单:
+   * - create/edit: sys_form_config 中 mode=dialog 的表单;
+   * - form: 其他模式的独立表单。
+   * 为空时 create/edit 回落到 dialog_json.formKey。
+   */
   formKey?: string
   /** actionType=form 时附加给表单的静态参数(供 params.* 表达式使用) */
   formParams?: Record<string, unknown>
+  /** create/edit 的动作级弹窗外壳覆盖 */
+  dialog?: ActionDialogConfig
+  /** create/edit/delete/batch-delete 的动作级提交覆盖 */
+  submit?: ActionSubmitConfig
   /** 行按钮显隐规则;返回 false 时不渲染该行按钮 */
   visibleWhen?: CrudRowRule
   /** 行按钮禁用规则;返回 true 时该行按钮置灰 */

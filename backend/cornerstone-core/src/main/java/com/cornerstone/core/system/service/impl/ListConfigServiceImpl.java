@@ -77,6 +77,14 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 按钮样式,与 Element Plus button type 对齐 */
     private static final Set<String> ACTION_BUTTON_TYPES = Set.of("primary", "default", "text", "danger");
 
+    /** 按钮内置动作类型:与前端 CrudActionType 对齐 */
+    private static final Set<String> ACTION_TYPES = Set.of(
+        "create", "edit", "delete", "batch-delete", "toggle-status",
+        "reset-password", "assign-roles", "form", "custom");
+
+    /** 动作级提交支持的 HTTP 方法(前端 request 层只有这几种,不支持 PATCH) */
+    private static final Set<String> ACTION_SUBMIT_METHODS = Set.of("POST", "PUT", "DELETE");
+
     /** 通用 CRUD 配置只支持 REST 约定;非 REST 页面继续由宿主代码接入 */
     private static final String CRUD_API_MODE_REST = "rest";
 
@@ -493,6 +501,18 @@ public class ListConfigServiceImpl implements ListConfigService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 buttonType 不支持：" + buttonType + ",可选值 " + ACTION_BUTTON_TYPES);
             }
+            String actionType = optionalText(action, "actionType");
+            if (actionType != null && !ACTION_TYPES.contains(actionType)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 actionType 不支持：" + actionType + ",可选值 " + ACTION_TYPES);
+            }
+            Object formKey = action.get("formKey");
+            if (formKey != null && (!(formKey instanceof String text) || text.isBlank())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 formKey 必须是非空字符串");
+            }
+            validateActionDialog(action.get("dialog"), where + " 的 dialog");
+            validateActionSubmit(action.get("submit"), where + " 的 submit");
             validateRowRule(action.get("visibleWhen"), where + " 的 visibleWhen");
             validateRowRule(action.get("disabledWhen"), where + " 的 disabledWhen");
             validateRowRule(action.get("skipWhen"), where + " 的 skipWhen");
@@ -502,6 +522,61 @@ public class ListConfigServiceImpl implements ListConfigService {
                     where + " 的 skippedLabel 必须是非空字符串");
             }
         }
+    }
+
+    /**
+     * 校验动作级弹窗外壳:每个键都必须是对应类型,空字符串不允许。
+     * 未配置(null)表示回落到页面级 dialog_json,不是错误。
+     */
+    private void validateActionDialog(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> dialog = requireObject(raw, where);
+        for (String key : List.of("title", "width", "submitText", "cancelText", "successMessage")) {
+            Object value = dialog.get(key);
+            if (value != null && (!(value instanceof String text) || text.isBlank())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + "." + key + " 必须是非空字符串");
+            }
+        }
+        Object reloadAfterSubmit = dialog.get("reloadAfterSubmit");
+        if (reloadAfterSubmit != null && !(reloadAfterSubmit instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + ".reloadAfterSubmit 必须是布尔值 true/false");
+        }
+    }
+
+    /**
+     * 校验动作级提交覆盖:api 必须是站内相对路径、method 在支持列表内、
+     * payload 字段策略与 crud_json 同一口径。未配置表示回落到资源默认接口。
+     */
+    private void validateActionSubmit(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> submit = requireObject(raw, where);
+        Object api = submit.get("api");
+        if (api != null) {
+            if (!(api instanceof String path) || path.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + ".api 必须是非空字符串");
+            }
+            validateApiPath(path, where + ".api");
+        }
+        String method = optionalText(submit, "method");
+        if (method != null) {
+            if (method.isBlank() || !ACTION_SUBMIT_METHODS.contains(method)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + ".method 不支持：" + method + ",可选值 " + ACTION_SUBMIT_METHODS);
+            }
+        }
+        String idsField = optionalText(submit, "idsField");
+        if (idsField != null && idsField.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + ".idsField 不能为空字符串");
+        }
+        validatePayloadRule(submit.get("payload"), where + ".payload");
     }
 
     /**

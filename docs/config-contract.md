@@ -17,10 +17,11 @@
 - 弹窗表单 —— `dialog_json.formKey` 引用「表单配置」`sys_form_config` 中 `mode=dialog` 的表单
   （字段 / 布局 / 校验在表单配置维护，列表配置不再内嵌表单字段）
 - 页面壳(说明 / 空态 / 分页模式 / 默认排序 / 查询协议) —— `page_json`
-- 弹窗壳(宽度 / 标题 / 按钮文案 / 成功提示 / 提交后刷新) —— `dialog_json`
+- 弹窗壳(宽度 / 标题 / 按钮文案 / 成功提示 / 提交后刷新) —— `dialog_json`(页面默认)，可按动作覆盖
 - 按钮动作类型(决定默认点击行为) —— `actions_json[].actionType`
+- **按钮级表单 / 弹窗外壳 / 提交接口** —— `actions_json[].formKey` / `dialog` / `submit`
 - **行级规则(显隐 / 禁用 / 批量删除跳过)** —— `actions_json[].visibleWhen / disabledWhen / skipWhen`
-- **通用 REST 接口与 payload 策略** —— `crud_json`
+- **通用 REST 接口与 payload 策略** —— `crud_json`(资源默认，动作级可覆盖)
 
 已配置化能力的详细说明见前端组件的类型定义:
 `frontend/packages/core/src/components/ConfigurableCrudPage/types.ts`。
@@ -175,14 +176,17 @@
 | `create` | 打开内置新增弹窗(调 `buildInitial` create 分支 + `createApi`) |
 | `edit` | 打开内置编辑弹窗(回填选中行 + `updateApi`) |
 | `delete` | 确认框 → `deleteApi` → reload |
+| `batch-delete` | 确认框 → `batchDeleteApi`（无则逐条 `deleteApi`）→ reload |
 | `toggle-status` | 确认框(文案随状态切换)→ `toggleStatusApi` → reload |
 | `reset-password` | 宿主 `extraActions` 实现(需展示新密码 alert) |
 | `assign-roles` | 宿主 `extraActions` 实现(业务专属弹窗) |
+| `form` | 按 `formKey` 打开 `FormSurface` 独立表单（非 `mode=dialog`） |
 | `custom` | 默认;完全由宿主 `extraActions` 提供 handler |
 
 > 阶段 A 兜底:后端未把 `actionType` 入配置时,前端按动作名/文案**推断**
 > (见 `types.ts` 的 `inferActionType`),保证零配置也能正确接线;后端加列后
-> 该推断仅作为未显式声明时的兜底。宿主 `extraActions` 始终优先于任何默认行为。
+> 该推断仅作为未显式声明时的兜底。管理页会显示推断结果并提示显式选择。
+> 宿主 `extraActions` 始终优先于任何默认行为。
 
 示例:
 
@@ -194,7 +198,71 @@
 ]
 ```
 
-### 4.1 行级规则(visibleWhen / disabledWhen / skipWhen)
+### 4.1 动作级表单 / 弹窗外壳 / 提交接口
+
+页面模型是「页面 = 列表视图 + 操作」：`columns_json` / `query_json` / `page_json`
+描述视图，`actions_json[]` 描述每个操作。`create` / `edit` 动作可以各自声明：
+
+| 字段 | 适用动作 | 说明 |
+|---|---|---|
+| `formKey` | `create` / `edit` / `form` | 该按钮打开哪张表单。`create/edit` 必须是 `mode=dialog`；`form` 必须是其他模式。留空时 `create/edit` 回落到 `dialog_json.formKey` |
+| `dialog` | `create` / `edit` | 动作级弹窗外壳覆盖：`title` / `width` / `submitText` / `cancelText` / `successMessage` / `reloadAfterSubmit` |
+| `submit` | `create` / `edit` / `delete` / `batch-delete` | 动作级提交覆盖：`api` / `method` / `payload` / `idsField` |
+
+`submit` 结构：
+
+```json
+{
+  "api": "/system/config/{id}",
+  "method": "PUT",
+  "payload": {
+    "fields": ["configKey", "configValue", "displayName"],
+    "trim": ["displayName"],
+    "emptyToNull": ["description"]
+  },
+  "idsField": "ids"
+}
+```
+
+- `api` 必须是完整站内相对路径（以 `/` 开头，不能含 `://`、`..`、`?`、`#`）；`edit` / `delete` 可用 `{id}` 占位。
+- `method` 只支持 `POST` / `PUT` / `DELETE`；缺省按动作类型：`create=POST`、`edit=PUT`、`delete=DELETE`、`batch-delete=POST`。
+- `payload` 与 `crud_json.payload` 同一口径（先 `fields` 裁剪，再 `trim`，最后 `emptyToNull`），仅 `create/edit` 使用。
+- `idsField` 仅 `batch-delete` 使用，缺省 `ids`。
+
+解析优先级（显式配置优先，避免“配了不生效”）：
+
+1. 表单：`action.formKey` → `dialog_json.formKey` → 旧 `form_json`（本版本兜底）。
+2. 弹窗外壳：`action.dialog.*` → `dialog_json.*` → 内置默认。
+3. 提交接口：`action.submit.*` → 宿主 `CrudPageOptions` → `crud_json` 的 REST 默认约定。
+   动作一旦显式配置 `submit.api`，该按钮不再走宿主/资源默认接口；宿主仍保留
+   `beforeSubmit` / `buildInitial` / `onOpenReset` 等钩子。
+
+新增/编辑示例（两张不同的表单、两个不同的接口）：
+
+```json
+[
+  {
+    "action": "config-create",
+    "label": "新增参数",
+    "position": "toolbar",
+    "actionType": "create",
+    "formKey": "system-configs:create",
+    "dialog": { "title": "新增参数", "width": "680px", "successMessage": "参数已创建" },
+    "submit": { "api": "/system/config", "method": "POST" }
+  },
+  {
+    "action": "config-edit",
+    "label": "编辑",
+    "position": "row",
+    "actionType": "edit",
+    "formKey": "system-configs:edit",
+    "dialog": { "title": "编辑参数", "width": "680px", "successMessage": "参数已更新" },
+    "submit": { "api": "/system/config/{id}", "method": "PUT" }
+  }
+]
+```
+
+### 4.2 行级规则(visibleWhen / disabledWhen / skipWhen)
 
 按钮配置除了 `actionType`，还可以用一组**声明式行规则**替代宿主守卫代码：
 
@@ -242,19 +310,25 @@
   `ListConfigUpdateRequest` 均已加 `pageJson` / `dialogJson` / `crudJson` 字段。
 - Service:`ListConfigServiceImpl` 在 create/update 时对三者做「JSON 对象」轻校验
   (空值跳过)，校验 `dialog_json.formKey`（若存在必须是非空字符串），并校验
-  `actions_json[].visibleWhen / disabledWhen / skipWhen` 的行规则结构
+  `actions_json[]` 的 `actionType` / `formKey` / `dialog` / `submit` 结构
+  （`actionType` 词表、`submit.api` 站内相对路径、`method` 词表、`payload` 字段数组）
+  与 `visibleWhen / disabledWhen / skipWhen` 的行规则结构
   (操作符、`eq/ne` 的 value、`in/notIn` 的数组)，然后赋值、`toView` 透传。
+  `actions_json` 中未知的高级键不会被重建丢弃，原样保存。
 - 表单配置引用:`FormConfigServiceImpl` 的删除/停用引用扫描同时检查
   `actions_json[].formKey` 与 `dialog_json.formKey`，被列表弹窗引用的表单不允许删除。
 - 列表配置接口(`GET /api/system/list-configs/code/{resourceCode}`)原样返回
-  `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素也允许
-  `actionType` / `visibleWhen` / `disabledWhen` / `skipWhen` / `skippedLabel`。
-- 管理页:「列表配置」编辑弹窗的「弹窗」页签改为选择 `formKey`（只列 `mode=dialog`
-  表单，可跳转「表单配置」维护）；不再提供内嵌「弹窗表单」编辑页签。另有「接口与提交」
-  页签，可视化维护 `crud_json` 的 api / payload（含字段候选下拉，可手动输入未登记字段）；
-  「JSON 编辑」页签仍保留 `页面壳配置 pageJson` / `弹窗壳配置 dialogJson` /
-  `通用 CRUD 配置 crudJson` 编辑框，供高级键或整段粘贴。可视化保存会在原始 JSON 上
-  覆盖已知键，编辑器还不认识的键原样保留。
+  `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素额外支持
+  `actionType` / `formKey` / `dialog` / `submit` / `visibleWhen` /
+  `disabledWhen` / `skipWhen` / `skippedLabel`。
+- 管理页:编辑弹窗按「列表视图 / 操作 / JSON 编辑」组织。
+  「列表视图」下分「表格列 / 查询条件 / 页面显示」；「操作」下分「操作按钮 /
+  默认弹窗 / 资源默认接口」。「操作按钮」每行展开后可显式选择 `actionType`、
+  该按钮的 `formKey`、动作级弹窗外壳与提交接口；「默认弹窗」维护动作未覆盖时的
+  `dialog_json` 默认值；「资源默认接口」维护 `crud_json` 的 api / payload
+  （含字段候选下拉，可手动输入未登记字段）。另有「JSON 编辑」页签保留
+  `pageJson` / `dialogJson` / `crudJson` 编辑框，供高级键或整段粘贴。可视化保存
+  会在原始 JSON 上覆盖已知键，编辑器还不认识的键原样保留。
 
 > 注意:种子 UPDATE 仅对新装库自动执行;已有库需执行对应迁移后字段才会补上。
 > 置空(NULL/空串)时前端回退默认壳/默认 CRUD,不影响现有页面。
