@@ -76,6 +76,36 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item
+          v-if="row.actionType === 'form'"
+          label="表单键 formKey(在「表单配置」页维护)"
+        >
+          <el-select
+            v-model="row.formKey"
+            size="small"
+            filterable
+            allow-create
+            clearable
+            :loading="optionLoading"
+            placeholder="选择启用中的表单，或直接输入 formKey"
+            class="full-width"
+            @focus="ensureOptions"
+          >
+            <el-option-group
+              v-for="group in formOptionGroups"
+              :key="group.label"
+              :label="group.label"
+            >
+              <el-option
+                v-for="item in group.items"
+                :key="item.formKey"
+                :label="`${item.formKey}（${item.formName}·${modeLabel(item.mode)}）`"
+                :value="item.formKey"
+              />
+            </el-option-group>
+          </el-select>
+          <div v-if="optionError" class="field-hint">{{ optionError }}</div>
+        </el-form-item>
       </div>
     </template>
 
@@ -96,7 +126,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { permissionGroups } from '@cornerstone/core/constants/permissionLabels'
+import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
+import type { FormConfigOption } from '@cornerstone/core/api/system'
 import TableEditorShell from './TableEditorShell.vue'
 import {
   ACTION_BUTTON_TYPE_OPTIONS,
@@ -110,6 +143,60 @@ const modelValue = defineModel<ActionRow[]>({ required: true })
 /** 全部权限码(按分组),供 permission 下拉选择 */
 const permissionOptions = permissionGroups().flatMap((group) => group.items)
 
+const formOptions = ref<FormConfigOption[]>([])
+const optionLoading = ref(false)
+const optionLoaded = ref(false)
+const optionError = ref('')
+
+const FORM_MODE_LABELS: Record<string, string> = {
+  create: '新增',
+  edit: '编辑',
+  view: '详情',
+  action: '动作',
+}
+
+function modeLabel(mode: string) {
+  return FORM_MODE_LABELS[mode] ?? mode
+}
+
+/**
+ * 表单候选只含启用中的表单，接口仅需登录；
+ * 失败（网络/权限）不阻断编辑器，下拉仍可手输 formKey 兜底。
+ */
+async function ensureOptions() {
+  if (optionLoaded.value || optionLoading.value) {
+    return
+  }
+  optionLoading.value = true
+  optionError.value = ''
+  try {
+    formOptions.value = await fetchFormConfigOptions()
+    optionLoaded.value = true
+  } catch {
+    optionError.value = '表单候选加载失败，可直接输入 formKey'
+  } finally {
+    optionLoading.value = false
+  }
+}
+
+const formOptionGroups = computed(() => {
+  const groups = new Map<string, { label: string; items: FormConfigOption[] }>()
+  for (const item of formOptions.value) {
+    if (!item.formKey) {
+      continue
+    }
+    const label = item.resourceCode ? `资源：${item.resourceCode}` : '跨资源表单'
+    const group = groups.get(label) ?? { label, items: [] }
+    group.items.push(item)
+    groups.set(label, group)
+  }
+  return [...groups.values()]
+})
+
+onMounted(() => {
+  void ensureOptions()
+})
+
 function createRow(): ActionRow {
   return {
     action: '',
@@ -118,6 +205,8 @@ function createRow(): ActionRow {
     buttonType: undefined,
     permission: undefined,
     actionType: undefined,
+    formKey: undefined,
+    formParams: undefined,
   }
 }
 </script>

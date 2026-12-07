@@ -77,6 +77,7 @@ import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
+import { useFormSurfaceStore } from '@cornerstone/core/stores/formSurface'
 import { useCrudModal } from '@cornerstone/core/composables/useCrudModal'
 import { toMessage as defaultToMessage } from '@cornerstone/core/utils/error'
 import type {
@@ -109,6 +110,7 @@ const props = defineProps<{
 const bare = computed(() => props.bare === true)
 
 const listConfigStore = useListConfigStore()
+const formSurface = useFormSurfaceStore()
 const slots = useSlots()
 
 /** 列表每次取数后转发给宿主(如把本页学员记进名称缓存) */
@@ -358,6 +360,34 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           rowGuard: extras?.disabled,
           skippedLabel: extras?.skippedLabel,
         })
+        break
+      }
+      case 'form': {
+        const formKey = action.formKey
+        if (!formKey) {
+          console.warn(`[ConfigurableCrudPage] 动作 "${name}" 配置为 form，但缺少 formKey`)
+          break
+        }
+        result[name] = {
+          handler: (row, rows) => {
+            // 行内动作直接用当前行；工具栏动作在恰好勾选 1 行时也带上该行，
+            // 这样「工具栏详情/编辑」与行内点击拿到的是同一份 row.* 数据
+            const targetRow = row ?? (rows?.length === 1 ? rows[0] : undefined)
+            formSurface.open({
+              formKey,
+              row: targetRow,
+              params: {
+                ...(props.crud?.fixedParams ?? {}),
+                ...(action.formParams ?? {}),
+              },
+              // 表单里的 optionsLoader 优先用宿主的表单上下文，缺省回落到列表上下文
+              context: props.formContext ?? props.listContext,
+              onSuccess: async () => {
+                await reload()
+              },
+            })
+          },
+        }
         break
       }
       case 'toggle-status': {

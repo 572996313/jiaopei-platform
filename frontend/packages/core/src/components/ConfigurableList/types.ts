@@ -323,8 +323,11 @@ export type FormFieldType =
    */
   | 'custom'
 
-/** 表单模式:新增 / 编辑 */
-export type FormMode = 'create' | 'edit'
+/**
+ * 表单模式:新增 / 编辑 / 只读 / 业务动作。
+ * view 只用于通用详情的字段显隐判断；ConfigurableForm 只消费 create/edit/action。
+ */
+export type FormMode = 'create' | 'edit' | 'view' | 'action'
 
 /** 弹窗表单中单个字段的配置(结构进配置,联动/复杂渲染走代码钩子/注册表) */
 export interface FormFieldConfig {

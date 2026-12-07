@@ -1071,7 +1071,13 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       {
         field: 'actionType',
         meaning: '点击后默认行为(不填自动推断)',
-        values: 'create / edit / delete / toggle-status / reset-password / assign-roles / custom',
+        values:
+          'create / edit / delete / toggle-status / reset-password / assign-roles / form / custom',
+      },
+      {
+        field: 'formKey',
+        meaning: 'actionType=form 时打开的表单键',
+        values: '在「表单配置」页维护，如 system-operlogs:detail',
       },
     ],
   },

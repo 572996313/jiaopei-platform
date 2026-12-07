@@ -441,6 +441,9 @@
 
     <!-- ============ 全部功能：可拖可缩的大面板，收藏也在这里点 ============ -->
     <AllPagesDialog v-model="allPagesOpen" />
+
+    <!-- 通用表单运行时：sys_form_config 里的详情/审批/跨资源表单都从这里打开 -->
+    <ConfigurableFormSurfaceHost />
   </div>
 </template>
 
@@ -462,6 +465,7 @@ import {
 } from '@element-plus/icons-vue'
 import AllPagesDialog from './AllPagesDialog.vue'
 import NavSearchPalette from './NavSearchPalette.vue'
+import ConfigurableFormSurfaceHost from '@cornerstone/core/components/ConfigurableFormSurface/index.vue'
 import UserAvatar from '@cornerstone/core/components/UserAvatar.vue'
 import UserProfileDialog from '@cornerstone/core/components/UserProfileDialog.vue'
 import {

@@ -67,12 +67,17 @@ export type CrudActionType =
   | 'toggle-status'
   | 'reset-password'
   | 'assign-roles'
+  | 'form'
   | 'custom'
 
 /** 动作配置:列表按钮配置原样 + 阶段 A 扩展 actionType */
 export interface CrudActionConfigExt extends ListActionConfig {
   /** 内置动作类型,缺省 custom;引擎按类型给默认 handler,宿主可覆写 */
   actionType?: CrudActionType
+  /** actionType=form 时引用的 sys_form_config.form_key */
+  formKey?: string
+  /** actionType=form 时附加给表单的静态参数(供 params.* 表达式使用) */
+  formParams?: Record<string, unknown>
 }
 
 /** 解析后的列表配置(与 ConfigurableList 内部 parseConfig 一致的结构) */

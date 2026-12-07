@@ -92,6 +92,14 @@ public class CoreActionCatalogContributor implements ActionCatalogContributor {
             linked("system_list_configs", "list-config-delete", "system_list_configs",
                 "system:list-config:manage", "删除列表配置", "删除后回退默认展示", 40),
 
+            // 通用表单配置
+            linked("system_form_configs", "form-config-create", "system_form_configs",
+                "system:form-config:manage", "新增表单配置", "创建详情、审批或跨资源表单", 10),
+            linked("system_form_configs", "form-config-edit", "system_form_configs",
+                "system:form-config:manage", "编辑表单配置", "修改字段、数据来源与提交方式", 20),
+            linked("system_form_configs", "form-config-delete", "system_form_configs",
+                "system:form-config:manage", "删除表单配置", "删除后引用它的页面动作无法打开", 30),
+
             // 数据源配置
             linked("system_data_sources", "data-source-create", "system_data_sources",
                 "system:data-source:manage", "新增数据源", "配置下拉选项的数据来源", 10),

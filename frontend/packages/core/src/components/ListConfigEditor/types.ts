@@ -72,6 +72,10 @@ export interface ActionRow {
   buttonType?: string
   permission?: string
   actionType?: string
+  /** actionType=form 时引用的 sys_form_config.form_key */
+  formKey?: string
+  /** actionType=form 时附加给表单的静态参数，供 params.* 表达式使用 */
+  formParams?: Record<string, unknown>
 }
 
 /** 弹窗表单字段(formJson.fields 每项) */
@@ -236,6 +240,7 @@ export const ACTION_TYPE_OPTIONS = [
   { value: 'toggle-status', label: 'toggle-status(启/停切换)' },
   { value: 'reset-password', label: 'reset-password(重置密码)' },
   { value: 'assign-roles', label: 'assign-roles(分配角色)' },
+  { value: 'form', label: 'form(打开表单配置)' },
   { value: 'custom', label: 'custom(由页面代码实现,默认)' },
 ]
 
@@ -571,6 +576,8 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         buttonType: readString(obj, 'buttonType'),
         permission: readString(obj, 'permission'),
         actionType: readString(obj, 'actionType'),
+        formKey: readString(obj, 'formKey'),
+        formParams: isRecord(obj.formParams) ? { ...obj.formParams } : undefined,
       }
     })
   } catch {
@@ -601,6 +608,12 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         }
         if (row.actionType && row.actionType.trim()) {
           item.actionType = row.actionType.trim()
+        }
+        if (row.formKey && row.formKey.trim()) {
+          item.formKey = row.formKey.trim()
+        }
+        if (row.formParams && Object.keys(row.formParams).length > 0) {
+          item.formParams = row.formParams
         }
         return item
       })

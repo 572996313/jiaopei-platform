@@ -13,7 +13,11 @@
     <!-- 未配置表单:提示先到列表配置里填写表单配置 -->
     <el-empty
       v-else-if="!formConfig"
-      :description="`资源「${resourceCode}」未配置表单,请先在「列表配置」中填写 form_json`"
+      :description="
+        resourceCode
+          ? `资源「${resourceCode}」未配置表单，请先在「列表配置」中填写 form_json`
+          : '表单定义为空，请检查表单配置'
+      "
       :image-size="80"
     />
 
@@ -184,9 +188,14 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    /** 列表配置资源编码,如 system-users */
-    resourceCode: string
-    /** 当前模式:create=新增 / edit=编辑 */
+    /** 列表配置资源编码,如 system-users；提供 definition 时可不传 */
+    resourceCode?: string
+    /**
+     * 直接给表单定义（来自 sys_form_config），此时不走列表配置 store。
+     * 通用表单弹窗/抽屉由 FormSurface 用这份定义渲染。
+     */
+    definition?: FormPageConfig
+    /** 当前模式:create=新增 / edit=编辑 / action=业务动作；view 由 ConfigurableDetail 承担 */
     mode: FormMode
     /** 编辑回填初始值(键与 field 对应,缺省用字段 defaultValue) */
     initial?: Record<string, any>
@@ -200,6 +209,8 @@ const props = withDefaults(
     gridColumns?: number
   }>(),
   {
+    resourceCode: '',
+    definition: undefined,
     context: undefined,
     onFieldChange: undefined,
     disabled: false,
@@ -374,26 +385,36 @@ function parseFormJson(
   }
 }
 
+/** 预热字典与表单 optionsLoader 引用的配置化数据源（宿主未注入的编码） */
+async function preloadFormAssets(config: FormPageConfig) {
+  const dictTypes = config.fields
+    .filter((field) => field.type === 'dict-select' && field.dictType)
+    .map((field) => field.dictType as string)
+  if (dictTypes.length) {
+    await dictStore.ensureLoaded(dictTypes)
+  }
+  const loaderCodes = config.fields
+    .map((field) => field.optionsLoader)
+    .filter((code): code is string => Boolean(code))
+  if (loaderCodes.length) {
+    await dataSourceStore.preloadCodes(loaderCodes)
+  }
+}
+
 async function loadConfig() {
   configError.value = ''
   try {
-    const summary = await listConfigStore.getOf(props.resourceCode)
-    formConfig.value = parseFormJson(summary.formJson, props.resourceCode)
-    // 预热字典
+    // 通用表单定义优先：sys_form_config 不依赖列表配置行
+    if (props.definition) {
+      formConfig.value = props.definition
+    } else if (props.resourceCode) {
+      const summary = await listConfigStore.getOf(props.resourceCode)
+      formConfig.value = parseFormJson(summary.formJson, props.resourceCode)
+    } else {
+      formConfig.value = null
+    }
     if (formConfig.value) {
-      const dictTypes = formConfig.value.fields
-        .filter((field) => field.type === 'dict-select' && field.dictType)
-        .map((field) => field.dictType as string)
-      if (dictTypes.length) {
-        await dictStore.ensureLoaded(dictTypes)
-      }
-      // 预热表单 optionsLoader 引用的配置化数据源(宿主未注入的编码)
-      const loaderCodes = formConfig.value.fields
-        .map((field) => field.optionsLoader)
-        .filter((code): code is string => Boolean(code))
-      if (loaderCodes.length) {
-        await dataSourceStore.preloadCodes(loaderCodes)
-      }
+      await preloadFormAssets(formConfig.value)
     }
     initModel()
     notifyFieldHooks()
@@ -449,7 +470,18 @@ function setFieldValue(field: string, value: unknown, notify = false) {
 watch(
   () => props.resourceCode,
   () => {
-    void loadConfig()
+    // 直接给了 definition 时，resourceCode 只是展示名，不触发列表配置加载
+    if (!props.definition) {
+      void loadConfig()
+    }
+  }
+)
+watch(
+  () => props.definition,
+  () => {
+    if (props.definition) {
+      void loadConfig()
+    }
   }
 )
 watch(

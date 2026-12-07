@@ -285,6 +285,14 @@ function text(value: unknown): string {
 }
 
 /**
+ * 按渲染器名字取实现:先查底座内置表,再回退到业务模块经 registerListRenderer 登记的渲染器。
+ * 列表单元格与只读详情共用同一份解析规则,避免两处各维护一张名字表。
+ */
+export function resolveListRenderer(name: string): CustomRenderer | undefined {
+  return customRenderers[name] ?? getListRenderer(name)
+}
+
+/**
  * 按列配置渲染单元格:renderer 优先,其次按 type 分派,缺省纯文本。
  * renderer 先查底座内置表,再回退到业务模块经 registerListRenderer 登记的渲染器;
  * 模块未装配时名字查不到,该列按原始值走通用渲染,不报错。
@@ -295,7 +303,7 @@ export function renderCell(
   context?: RenderContext
 ): VNode {
   if (column.renderer) {
-    const renderer = customRenderers[column.renderer] ?? getListRenderer(column.renderer)
+    const renderer = resolveListRenderer(column.renderer)
     if (renderer) {
       return renderer(row, column, context)
     }

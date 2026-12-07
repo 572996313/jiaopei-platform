@@ -147,6 +147,7 @@ export function useSystemPermissions() {
     canWriteInstitution: auth.hasPermission('tenant:write'),
     canManageDicts: auth.hasPermission('system:dict:manage'),
     canManageListConfigs: auth.hasPermission('system:list-config:manage'),
+    canManageFormConfigs: auth.hasPermission('system:form-config:manage'),
     canManageDataSources: auth.hasPermission('system:data-source:manage'),
     canManageAuthProviders: auth.hasPermission('system:auth-provider:manage'),
     canManageInvitations: auth.hasPermission('system:invitation:manage'),

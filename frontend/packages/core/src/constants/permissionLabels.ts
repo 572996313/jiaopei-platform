@@ -22,6 +22,7 @@ const basePermissionLabels: PermissionLabelItem[] = [
   { code: 'system:config:read', label: '参数查看', group: '系统管理' },
   { code: 'system:config:write', label: '参数维护', group: '系统管理' },
   { code: 'system:list-config:manage', label: '列表配置维护', group: '系统管理' },
+  { code: 'system:form-config:manage', label: '表单配置维护', group: '系统管理' },
   { code: 'system:operlog:read', label: '操作日志查看', group: '系统管理' },
   { code: 'system:data-source:manage', label: '数据源配置维护', group: '系统管理' },
   { code: 'system:auth-provider:manage', label: '第三方登录配置', group: '系统管理' },
