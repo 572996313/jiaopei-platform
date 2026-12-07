@@ -160,8 +160,8 @@ async function loadCandidates() {
     const result = await fetchSystemUserPage({
       institutionId: institutionId.value || undefined,
       page: 1,
-      // 全站分页上限 100（core PageQuery 的 @Max），传 200 会被直接拒成"每页条数不能超过 100"，
-      // 候选人列表永远加载不出来。超过 100 个账号时靠搜索缩小范围，不要靠调大 pageSize。
+      // 这里一次拉 100 条只是候选账号的筛选口径；全站分页上限是 1000（core PageQuery 的 @Max），
+      // 超过 100 个账号时仍建议靠搜索缩小范围，不要靠调大 pageSize。
       pageSize: 100,
     })
     const assigned = new Set(preferences.value.map((item) => item.userId))

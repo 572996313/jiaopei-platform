@@ -108,7 +108,7 @@ public class AnnouncementController {
     public ApiResponse<PageResult<MyAnnouncementView>> myPage(
         @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") Integer page,
         @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1")
-        @Max(value = 100, message = "每页条数不能超过 100") Integer pageSize,
+        @Max(value = 1000, message = "每页条数不能超过 1000") Integer pageSize,
         @RequestParam(defaultValue = "false") Boolean unreadOnly) {
         return ApiResponse.success("收件箱已加载",
             announcementService.pageMine(page, pageSize, Boolean.TRUE.equals(unreadOnly)));

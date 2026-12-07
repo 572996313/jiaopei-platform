@@ -280,7 +280,7 @@
             />
           </el-form-item>
           <el-form-item label="每页条数" class="meta-item meta-small">
-            <el-input-number v-model="listConfigForm.pageSize" :min="1" :max="100" />
+            <el-input-number v-model="listConfigForm.pageSize" :min="1" :max="1000" />
           </el-form-item>
           <el-form-item label="状态" class="meta-item meta-small">
             <el-select v-model="listConfigForm.status">

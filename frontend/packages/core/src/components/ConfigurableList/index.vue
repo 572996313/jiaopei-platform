@@ -1198,7 +1198,7 @@ defineExpose({
         v-model:page-size="pageSize"
         class="configurable-list-pagination"
         :total="total"
-        :page-sizes="[20, 50, 100]"
+        :page-sizes="[20, 50, 100, 200, 500, 1000]"
         layout="total, sizes, prev, pager, next, jumper"
         @current-change="onPageChange"
         @size-change="onSizeChange"

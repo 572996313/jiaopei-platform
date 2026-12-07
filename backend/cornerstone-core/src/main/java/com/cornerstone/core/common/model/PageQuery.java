@@ -14,9 +14,9 @@ public class PageQuery {
     @Min(value = 1, message = "页码不能小于 1")
     private Integer page = 1;
 
-    @Schema(description = "每页条数,1-100", defaultValue = "10")
+    @Schema(description = "每页条数,1-1000", defaultValue = "10")
     @Min(value = 1, message = "每页条数不能小于 1")
-    @Max(value = 100, message = "每页条数不能超过 100")
+    @Max(value = 1000, message = "每页条数不能超过 1000")
     private Integer pageSize = 10;
 
     @Schema(description = "排序字段,取值见各接口说明;不传则用该接口的默认排序")

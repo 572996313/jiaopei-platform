@@ -23,7 +23,7 @@ public record ListConfigCreateRequest(
     @NotBlank(message = "接口路径不能为空") @Size(max = 128, message = "接口路径长度不能超过128个字符")
     @Schema(description = "分页查询接口路径,如 /system/users/page") String endpoint,
 
-    @NotNull(message = "默认每页条数不能为空") @Min(value = 1, message = "默认每页条数不能小于1") @Max(value = 100, message = "默认每页条数不能超过100")
+    @NotNull(message = "默认每页条数不能为空") @Min(value = 1, message = "默认每页条数不能小于1") @Max(value = 1000, message = "默认每页条数不能超过1000")
     @Schema(description = "默认每页条数") Integer pageSize,
 
     @NotBlank(message = "列配置不能为空") @Schema(description = "列配置 JSON 数组") String columnsJson,

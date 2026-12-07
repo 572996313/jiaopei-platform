@@ -308,7 +308,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         AuthenticatedUser user = AuthContext.requireUser();
         Long institutionId = institutionOf(user);
         int safePage = Math.max(page, 1);
-        int safeSize = Math.min(Math.max(pageSize, 1), 100);
+        int safeSize = Math.min(Math.max(pageSize, 1), 1000);
         Long total = receiverMapper.countMyAnnouncements(user.userId(), institutionId, unreadOnly);
         long nullTotal = nullToZero(total);
         if (nullTotal == 0) {
