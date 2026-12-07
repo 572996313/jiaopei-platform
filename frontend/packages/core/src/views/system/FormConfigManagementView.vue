@@ -1,34 +1,49 @@
 <template>
   <section class="education-page">
     <article class="panel-card education-panel">
+      <!-- 主操作按钮单独放上面一行，查询条件在下面一行，两者不混排 -->
       <div class="table-toolbar form-config-toolbar">
-        <div class="form-config-filters">
-          <el-input
-            v-model="filters.keyword"
-            placeholder="搜索表单键 / 名称"
-            clearable
-            class="filter-keyword"
-            @keyup.enter="load"
-            @clear="load"
-          />
-          <el-input
-            v-model="filters.resourceCode"
-            placeholder="资源编码"
-            clearable
-            class="filter-resource"
-            @keyup.enter="load"
-            @clear="load"
-          />
-          <el-select v-model="filters.mode" placeholder="全部模式" clearable class="filter-mode" @change="load">
-            <el-option v-for="item in MODE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-          <el-select v-model="filters.status" placeholder="全部状态" clearable class="filter-status" @change="load">
-            <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-          <el-button @click="load">查询</el-button>
-          <el-button text @click="resetFilters">重置</el-button>
-        </div>
         <div class="form-config-actions">
+          <template v-if="permissions.canManageFormConfigs">
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button :disabled="!currentRow" @click="editCurrent">编辑</el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button :disabled="!currentRow" @click="previewCurrent">预览</el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-dropdown
+                  trigger="click"
+                  :disabled="!currentRow"
+                  @command="handleCurrentCommand"
+                >
+                  <el-button :disabled="!currentRow">更多</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="copy">复制</el-dropdown-item>
+                      <el-dropdown-item command="usages">使用处</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </span>
+            </el-tooltip>
+            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+              <span>
+                <el-button
+                  type="danger"
+                  plain
+                  :disabled="!currentRow"
+                  @click="deleteCurrent"
+                  >删除</el-button
+                >
+              </span>
+            </el-tooltip>
+          </template>
           <el-button @click="helpVisible = true">帮助</el-button>
           <el-button
             v-if="permissions.canManageFormConfigs"
@@ -39,6 +54,33 @@
           </el-button>
           <el-button :icon="Refresh" circle :loading="loading" @click="load" />
         </div>
+      </div>
+
+      <div class="table-filters form-config-filters">
+        <el-input
+          v-model="filters.keyword"
+          placeholder="搜索表单键 / 名称"
+          clearable
+          class="filter-keyword"
+          @keyup.enter="load"
+          @clear="load"
+        />
+        <el-input
+          v-model="filters.resourceCode"
+          placeholder="资源编码"
+          clearable
+          class="filter-resource"
+          @keyup.enter="load"
+          @clear="load"
+        />
+        <el-select v-model="filters.mode" placeholder="全部模式" clearable class="filter-mode" @change="load">
+          <el-option v-for="item in MODE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+        <el-select v-model="filters.status" placeholder="全部状态" clearable class="filter-status" @change="load">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+        <el-button @click="load">查询</el-button>
+        <el-button text @click="resetFilters">重置</el-button>
       </div>
 
       <el-alert
@@ -56,9 +98,11 @@
           border
           row-key="id"
           highlight-current-row
+          :current-row-key="currentRowId || undefined"
           v-loading="loading"
           :height="height"
           empty-text="暂无表单配置"
+          @current-change="handleCurrentChange"
         >
           <el-table-column prop="formKey" label="表单键" min-width="220" fixed="left" show-overflow-tooltip>
             <template #default="{ row }">
@@ -102,29 +146,6 @@
           </el-table-column>
           <el-table-column label="更新时间" width="170">
             <template #default="{ row }">{{ row.updatedAt ? formatDateTime(row.updatedAt) : '-' }}</template>
-          </el-table-column>
-          <el-table-column
-            v-if="permissions.canManageFormConfigs"
-            label="操作"
-            width="238"
-            fixed="right"
-          >
-            <template #default="{ row }">
-              <div class="system-operation-group">
-                <el-button text type="primary" @click="openEdit(row)">编辑</el-button>
-                <el-button text @click="openPreview(row)">预览</el-button>
-                <el-dropdown trigger="click" @command="handleRowCommand($event, row)">
-                  <el-button text type="primary">更多</el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="copy">复制</el-dropdown-item>
-                      <el-dropdown-item command="usages">使用处</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-                <el-button text type="danger" @click="handleDelete(row)">删除</el-button>
-              </div>
-            </template>
           </el-table-column>
         </el-table>
       </TableFillBox>
@@ -370,6 +391,11 @@ const statusLabelMap = useStatusLabelMap()
 const formConfigStore = useFormConfigStore()
 
 const records = ref<FormConfigSummary[]>([])
+/** 表格当前行：编辑/预览/复制/使用处/删除都作用在它身上，操作统一放工具栏 */
+const currentRowId = ref<string | null>(null)
+const currentRow = computed(
+  () => records.value.find((row) => row.id === currentRowId.value) ?? null
+)
 const loading = ref(false)
 const pageError = ref('')
 const filters = reactive({
@@ -503,6 +529,10 @@ async function load() {
       mode: filters.mode || undefined,
       status: filters.status || undefined,
     })
+    // 刷新后原选中行可能已被过滤或删除，避免工具栏操作作用在已不存在的行
+    if (currentRowId.value && !records.value.some((row) => row.id === currentRowId.value)) {
+      currentRowId.value = null
+    }
   } catch (error) {
     pageError.value = toMessage(error, '表单配置加载失败')
   } finally {
@@ -591,6 +621,36 @@ function handleRowCommand(command: string, row: FormConfigSummary) {
     openCopy(row)
   } else if (command === 'usages') {
     void openUsages(row)
+  }
+}
+
+function handleCurrentChange(row: FormConfigSummary | null) {
+  currentRowId.value = row?.id ?? null
+}
+
+function handleCurrentCommand(command: string) {
+  const row = currentRow.value
+  if (!row) {
+    return
+  }
+  handleRowCommand(command, row)
+}
+
+function editCurrent() {
+  if (currentRow.value) {
+    openEdit(currentRow.value)
+  }
+}
+
+function previewCurrent() {
+  if (currentRow.value) {
+    openPreview(currentRow.value)
+  }
+}
+
+function deleteCurrent() {
+  if (currentRow.value) {
+    void handleDelete(currentRow.value)
   }
 }
 
@@ -712,6 +772,9 @@ async function handleDelete(row: FormConfigSummary) {
   }
   try {
     await deleteFormConfig(row.id)
+    if (currentRowId.value === row.id) {
+      currentRowId.value = null
+    }
     formConfigStore.invalidate(row.formKey)
     ElMessage.success('表单配置已删除')
     await load()
@@ -744,7 +807,7 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
 }
 
