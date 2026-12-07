@@ -208,6 +208,12 @@ export interface ListPageConfig {
    */
   selectable: boolean
   /**
+   * 是否走 conditions 查询协议(读 page_json.queryConditions),缺省 false。
+   * 打开后本次取数的所有筛选项(含 eq)统一并入 conditions JSON,区间控件拆成 gte/lte 两条;
+   * 后端必须已接入 QueryConditionSupport 或实体 @QueryField 注解,否则条件会被静默忽略。
+   */
+  queryConditions: boolean
+  /**
    * 页面默认排序(读 page_json.defaultSort),按数组顺序生效,第一项是主排序。
    * 空表示交给后端注解/框架默认序。
    */
@@ -249,6 +255,26 @@ export function parseListSelectable(pageJson: string | null | undefined): boolea
     const parsed: unknown = JSON.parse(pageJson)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return (parsed as { selectable?: unknown }).selectable === true
+    }
+  } catch {
+    // page_json 非法:按关闭处理,配置管理页会提示修正
+  }
+  return false
+}
+
+/**
+ * 解析 page_json 的查询协议开关:缺省 false(平铺参数)。
+ * 只有显式配成 true 才走 conditions——类型写错/JSON 非法一律按关闭处理,
+ * 避免后端未接入时把条件静默吞掉。
+ */
+export function parseListQueryConditions(pageJson: string | null | undefined): boolean {
+  if (!pageJson || !pageJson.trim()) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(pageJson)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return (parsed as { queryConditions?: unknown }).queryConditions === true
     }
   } catch {
     // page_json 非法:按关闭处理,配置管理页会提示修正

@@ -17,7 +17,11 @@ import type {
   ListDefaultSortConfig,
   QueryFieldConfig,
 } from '../ConfigurableList/types'
-import { parseDefaultSort, parseListPaged } from '../ConfigurableList/types'
+import {
+  parseDefaultSort,
+  parseListPaged,
+  parseListQueryConditions,
+} from '../ConfigurableList/types'
 
 /** 页面壳配置(存 page_json):空态等描述性文案(页头 h1 已取菜单名,卡片不再渲染标题/计数) */
 export interface PageShellConfig {
@@ -30,6 +34,11 @@ export interface PageShellConfig {
    * false = 全量模式:接口直接返回数组,前端本地排序、隐藏分页器(班型/教室这类小档案)。
    */
   paged?: boolean
+  /**
+   * 是否走 conditions 查询协议(读 page_json.queryConditions),缺省 false。
+   * 只有后端分页接口接入 QueryConditionSupport 或实体 @QueryField 注解才可打开。
+   */
+  queryConditions?: boolean
   /**
    * 页面默认排序(读 page_json.defaultSort),可多列、按数组顺序生效。
    * 前端显式下发(single 用 sortField/sortOrder,多列用 sorts),优先级高于后端实体注解的默认序;
@@ -231,6 +240,7 @@ export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
   description: '',
   emptyText: '暂无数据',
   paged: true,
+  queryConditions: false,
   defaultSort: null,
 }
 
@@ -277,6 +287,7 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
     description: page.description || '',
     emptyText: page.emptyText || DEFAULT_PAGE_SHELL.emptyText,
     paged: parseListPaged(raw),
+    queryConditions: parseListQueryConditions(raw),
     defaultSort: parseDefaultSort(raw),
   }
 }

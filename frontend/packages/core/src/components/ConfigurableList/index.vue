@@ -31,7 +31,12 @@ import type {
   QueryFieldConfig,
   QueryOption,
 } from './types'
-import { parseDefaultSort, parseListPaged, parseListSelectable } from './types'
+import {
+  parseDefaultSort,
+  parseListPaged,
+  parseListQueryConditions,
+  parseListSelectable,
+} from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -54,7 +59,8 @@ const props = withDefaults(
     note?: string
     /**
      * 是否把本次取数的所有筛选项（含 eq）并入 conditions JSON；区间控件拆成 gte/lte 两条。
-     * 默认关闭：只有后端接口接入了 QueryConditionSupport 或实体 @QueryField 注解才能打开，
+     * 不传：读 page_json.queryConditions（缺省 false）；显式传 false：强制关闭，覆盖配置。
+     * 只有后端接口接入了 QueryConditionSupport 或实体 @QueryField 注解才能打开，
      * 否则条件会被静默忽略（配了不生效）。关闭时保持原有平铺参数行为。
      */
     queryConditions?: boolean
@@ -75,7 +81,6 @@ const props = withDefaults(
     emptyText: '暂无数据',
     note: '',
     rowKey: 'id',
-    queryConditions: false,
     fixedParams: () => ({}),
   }
 )
@@ -103,6 +108,13 @@ const configError = ref('')
 const paged = computed(() => config.value?.paged ?? true)
 /** 是否渲染多选勾选框(page_json.selectable,缺省关闭) */
 const selectable = computed(() => config.value?.selectable === true)
+/**
+ * 查询协议开关:宿主显式传入的 prop 优先(兼容仍有页面内写死的场景),
+ * 否则读 page_json.queryConditions。必须在列表自己的配置加载后判断,避免首屏取数抢跑。
+ */
+const useQueryConditions = computed(
+  () => props.queryConditions ?? config.value?.queryConditions ?? false
+)
 
 /** 帮助弹窗:把 page_json.description 这类常驻说明收进去 */
 const helpVisible = ref(false)
@@ -233,6 +245,8 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
     pageSize: summary.pageSize,
     paged: parseListPaged(summary.pageJson),
     selectable: parseListSelectable(summary.pageJson),
+    // 查询协议开关也放在 page_json:列表自己的配置加载完成后再取数,不存在与壳配置的竞态
+    queryConditions: parseListQueryConditions(summary.pageJson),
     // 页面默认排序只认 page_json.defaultSort;配了就在进页面时显式下发,
     // 优先级高于后端实体注解的默认序(前端维护的以前端为主)。
     defaultSort: parseDefaultSort(summary.pageJson),
@@ -296,9 +310,9 @@ function initQueryModel(pageConfig: ListPageConfig) {
       queryModel[modelKeyOf(field)] = null
       continue
     }
-    // in 走多选，模型必须是数组；宿主未打开 queryConditions 时按原样平铺，模型仍是字符串
+    // in 走多选，模型必须是数组；未打开 queryConditions 时按原样平铺，模型仍是字符串
     queryModel[modelKeyOf(field)] =
-      props.queryConditions && field.operator === 'in' ? [] : (field.defaultValue ?? '')
+      useQueryConditions.value && field.operator === 'in' ? [] : (field.defaultValue ?? '')
   }
 }
 
@@ -367,10 +381,10 @@ function buildQueryParams(): Record<string, unknown> {
       params.aggregates = JSON.stringify(aggregateItems)
     }
   }
-  // 宿主打开 queryConditions 后，本次取数的所有筛选项（含 eq）统一并入 conditions JSON：
+  // 打开 queryConditions 后，本次取数的所有筛选项（含 eq）统一并入 conditions JSON：
   // 后端接入注解化查询后只认这一套协议，eq 再走平铺参数会静默失效。
   // 未打开的页面保持原有平铺参数行为，向后兼容。
-  const useConditions = props.queryConditions
+  const useConditions = useQueryConditions.value
   const conditionEntries: Parameters<typeof buildConditions>[0] = []
   const fields = config.value?.queryFields ?? []
   for (const [key, value] of Object.entries(queryModel)) {
@@ -1003,7 +1017,7 @@ defineExpose({
             v-else-if="field.type === 'select'"
             v-model="queryModel[modelKeyOf(field)]"
             class="configurable-list-control"
-            :multiple="queryConditions && field.operator === 'in'"
+            :multiple="useQueryConditions && field.operator === 'in'"
             :placeholder="field.placeholder || '请选择'"
             clearable
           >
@@ -1016,7 +1030,9 @@ defineExpose({
           </el-select>
           <!-- 字典多选走页面内 el-select：共享 DictSelect 只支持单选，不改它的模型以免波及其它页面 -->
           <el-select
-            v-else-if="field.type === 'dict-select' && queryConditions && field.operator === 'in'"
+            v-else-if="
+              field.type === 'dict-select' && useQueryConditions && field.operator === 'in'
+            "
             v-model="queryModel[modelKeyOf(field)]"
             class="configurable-list-control"
             multiple

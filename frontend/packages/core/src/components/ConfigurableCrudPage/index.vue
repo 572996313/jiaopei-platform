@@ -19,7 +19,7 @@
         :actions="resolvedActions"
         :empty-text="config?.page.emptyText ?? '暂无数据'"
         :note="config?.page.description ?? ''"
-        :query-conditions="crud?.queryConditions ?? false"
+        :query-conditions="crud?.queryConditions"
         :fixed-params="crud?.fixedParams ?? {}"
         :row-selectable="rowSelectable"
         :actions-width="crud?.actionsWidth ?? 0"

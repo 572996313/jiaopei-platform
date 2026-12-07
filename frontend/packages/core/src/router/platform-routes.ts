@@ -95,9 +95,12 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/MenuManagementView.vue'),
   },
   {
+    // 系统参数有宿主 CRUD（API / payload / 内置参数禁删），定义在 resourcePageDefinitions.ts；
+    // 路由仍只指向通用模板。
     path: 'system/config',
     name: 'system-config',
-    component: () => import('@cornerstone/core/views/system/ConfigManagementView.vue'),
+    component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
+    props: { resourceCode: 'system-configs' },
   },
   {
     path: 'system/dicts',
@@ -165,8 +168,11 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/NavigationView.vue'),
   },
   {
+    // 操作日志是零宿主逻辑的纯配置页：列 / 筛选 / 详情全部来自配置，
+    // 直接复用通用模板，资源编码用静态 props 传入（比 route.meta 类型安全）。
     path: 'system/operlogs',
     name: 'system-operlogs',
-    component: () => import('@cornerstone/core/views/system/OperLogView.vue'),
+    component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
+    props: { resourceCode: 'system-operlogs' },
   },
 ]

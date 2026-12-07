@@ -1,0 +1,43 @@
+<template>
+  <!--
+    通用配置化列表页模板。
+    零宿主逻辑的页面（列 / 筛选 / 按钮 / 表单 / 详情全部由 sys_list_config 与
+    sys_form_config 驱动）直接复用本模板，路由用静态 props 传入 resourceCode 即可，
+    不再为每个页面维护一个只写 resource-code 的薄 .vue。
+
+    有业务实现的页面（API、buildInitial/payload、extraActions、上下文等）在
+    resourcePageDefinitions.ts 登记；路由仍然只指向这个模板。
+  -->
+  <ConfigurableCrudPage
+    :resource-code="resourceCode"
+    :crud="crud"
+    :form-context="formContext"
+    :list-context="listContext"
+  />
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import { resourcePageDefinitions } from './resourcePageDefinitions'
+
+const props = defineProps<{
+  /** 列表配置资源编码，对应 sys_list_config.resource_code */
+  resourceCode: string
+}>()
+
+const definition = computed(() => resourcePageDefinitions[props.resourceCode])
+
+/** 支持静态对象与工厂函数：需要跟随机构/校区变化的页面用函数形式 */
+const crud = computed(() => {
+  const value = definition.value?.crud
+  return typeof value === 'function' ? value() : value
+})
+
+const formContext = computed(() => definition.value?.formContext?.())
+const listContext = computed(() => definition.value?.listContext?.())
+
+onMounted(() => {
+  void definition.value?.onMounted?.()
+})
+</script>

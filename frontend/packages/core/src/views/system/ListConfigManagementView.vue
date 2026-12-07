@@ -1136,6 +1136,11 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         values: 'true / false(缺省 true)',
       },
       {
+        field: 'queryConditions',
+        meaning: '筛选是否统一走 conditions 协议(后端须已接入 QueryConditionSupport 或 @QueryField 注解)',
+        values: 'true / false(缺省 false)',
+      },
+      {
         field: 'defaultSort',
         meaning: '页面默认排序,可多列、按数组顺序生效;前端进页面时显式下发,覆盖后端注解默认序',
         values:

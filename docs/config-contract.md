@@ -28,6 +28,7 @@
 | description | string | 否 | 空 | 表格上方一行说明,只写「怎么生效」这一类 |
 | emptyText | string | 否 | 暂无数据 | 表格空态文案 |
 | paged | boolean | 否 | true | 是否分页取数;`false`=全量数组接口,前端本地排序并隐藏分页器 |
+| queryConditions | boolean | 否 | false | 是否走 `conditions` 查询协议;打开后所有筛选项(含 `eq`)并入 `conditions` JSON,区间控件拆成 `gte`/`lte` 两条。后端接口必须已接入 `QueryConditionSupport` 或实体 `@QueryField` 注解,否则条件会被静默忽略 |
 | defaultSort | object / array | 否 | 无 | 页面默认排序。单个对象 `{"field":"createdAt","order":"desc"}` 为单列(旧形状),数组 `[{"field":"status","order":"asc"},{"field":"createdAt","order":"desc"}]` 为多列,按数组顺序生效(第一项是主排序),最多 5 列。每项 `field` 必须同时是 `columns_json` 里 `sortable=true` 的列(保存时交叉校验,且同一字段不能重复)和后端接口排序白名单内的字段;`order` 取 `asc`/`desc`,缺省 `asc`。前端进页面时显式下发:单列走 `sortField/sortOrder`,多列走 `sorts`(JSON 数组字符串),优先级高于后端实体 `@QueryField(defaultSort=...)` 与框架默认序 |
 
 页面主标题不在此配置:页头 `h1` 取的就是菜单节点名(`sys_menu.menuName`),卡片再写一遍属于重复展示。
@@ -47,6 +48,24 @@
   ]
 }
 ```
+
+### 1.1 页面模板与资源定义
+
+页面路由统一指向 `views/ConfigurableListPage.vue`，用静态 props 传 `resourceCode`：
+
+```ts
+{
+  path: 'system/operlogs',
+  name: 'system-operlogs',
+  component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
+  props: { resourceCode: 'system-operlogs' },
+}
+```
+
+- **零宿主逻辑页**（如操作日志）：列 / 筛选 / 按钮 / 表单 / 详情全部来自配置，不需要登记任何代码。
+- **有宿主实现的页**（如系统参数）：把 API、payload、内置动作守卫、表单上下文登记在
+  `views/resourcePageDefinitions.ts`，路由仍然只指向同一个模板。
+- `fixedParams`（机构/校区范围）属于安全边界，不作为 `page_json` 配置项，仍由资源定义按当前范围计算。
 
 ## 2. `dialog_json`(弹窗壳)
 

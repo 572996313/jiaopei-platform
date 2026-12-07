@@ -21,6 +21,14 @@
             加一个 actionType=batch-delete 的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
+        <el-form-item label="查询协议 queryConditions" class="full-span toggle-item">
+          <el-switch v-model="page.queryConditions" />
+          <span class="field-hint"
+            >开启后本次取数的所有筛选项(含等值)统一走 conditions JSON,时间区间拆成 gte/lte
+            两条。只有后端分页接口已接入 QueryConditionSupport 或实体 @QueryField 注解才能打开,
+            否则条件会被后端静默忽略(表现为「配了筛选不生效」)</span
+          >
+        </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
           <div class="sort-editor">
             <div v-for="(row, index) in sorts" :key="index" class="sort-row">

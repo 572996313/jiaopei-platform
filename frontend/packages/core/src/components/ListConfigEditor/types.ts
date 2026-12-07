@@ -125,6 +125,12 @@ export interface PageShellState {
    */
   selectable: boolean
   /**
+   * 是否走 conditions 查询协议,缺省关闭。
+   * 打开后所有筛选项(含 eq)并入 conditions JSON;后端接口必须已接入
+   * QueryConditionSupport 或实体 @QueryField 注解,否则条件会被静默忽略。
+   */
+  queryConditions: boolean
+  /**
    * 页面默认排序,可多列、按数组顺序生效(第一行是主排序)。空数组=不配,
    * 由后端实体注解/框架默认序兜底。只允许选 columns 里 sortable=true 的列,
    * 后端保存时交叉校验;最多 5 列。
@@ -775,6 +781,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     emptyText: '暂无数据',
     paged: true,
     selectable: false,
+    queryConditions: false,
     sorts: [] as PageSortRow[],
   }
   if (!json || !json.trim()) {
@@ -811,6 +818,7 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
       paged: readBool(parsed, 'paged') ?? true,
       selectable: readBool(parsed, 'selectable') ?? false,
+      queryConditions: readBool(parsed, 'queryConditions') ?? false,
       sorts,
     }
   } catch {
@@ -833,6 +841,10 @@ export function pageShellToJson(state: PageShellState): string | null {
   // 同上:只有打开多选才写键,存量配置保存后不增生 selectable
   if (state.selectable === true) {
     item.selectable = true
+  }
+  // 查询协议同理:只有显式打开才写键,避免给平铺参数的旧配置增生 queryConditions
+  if (state.queryConditions === true) {
+    item.queryConditions = true
   }
   // 默认排序:没有有效行时不落键;有行就写数组(单列也写数组,前端与后端都兼容旧的对象形状)
   const sorts = (state.sorts ?? [])
@@ -929,6 +941,7 @@ export function createBlankFormState(): ListConfigFormState {
       emptyText: '暂无数据',
       paged: true,
       selectable: false,
+      queryConditions: false,
       sorts: [],
     },
     dialog: {

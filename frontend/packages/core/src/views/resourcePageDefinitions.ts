@@ -1,13 +1,16 @@
-<template>
-  <ConfigurableCrudPage
-    resource-code="system-configs"
-    :form-context="configFormContext"
-    :crud="configCrud"
-  />
-</template>
-
-<script setup lang="ts">
-import { computed, onMounted } from 'vue'
+/**
+ * 通用配置化列表页（ConfigurableListPage.vue）的资源定义表。
+ *
+ * 零宿主逻辑的页面（如操作日志）不需要在这里登记，路由直接传 resourceCode 即可；
+ * 有业务实现的页面把 crud / 上下文 / 预加载收敛到这里，路由仍然只指向同一个模板，
+ * 不再为每个页面维护一层只做转发的 .vue。
+ *
+ * 只放「配置装不下」的宿主能力：API 调用、payload 组装、内置动作守卫。
+ * fixedParams 这类安全边界仍应由定义表按当前机构/校区计算。
+ *
+ * 当前只有底座页面，先集中在一个文件；接入业务模块后按模块拆成
+ * 「模块 index.ts 导出 definitions、模板合并」的形式，避免本文件膨胀成 god file。
+ */
 import {
   batchDeleteSystemConfigs,
   createSystemConfig,
@@ -15,20 +18,14 @@ import {
   updateSystemConfig,
 } from '@cornerstone/core/api/system'
 import type { SystemConfigSummary } from '@cornerstone/core/api/system'
-import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
-import { ensureStatusDictLoaded, trimToUndefined, useStatusOptions } from './shared'
+import { ensureStatusDictLoaded, trimToUndefined, useStatusOptions } from './system/shared'
 
+/** 状态字典加载完成前也先给兜底选项，避免弹窗首次打开时下拉为空 */
 const statusOptions = useStatusOptions()
 
-/** 表单 optionsLoader 数据源(状态下拉) */
-const configFormContext = computed<RenderContext>(() => ({
-  statusOptions: statusOptions.value,
-}))
-
 const configCrud: CrudPageOptions = {
-  resourceName: '系统参数',
   buildInitial: (mode, row) => {
     if (mode === 'edit' && row) {
       const config = row as SystemConfigSummary
@@ -55,7 +52,8 @@ const configCrud: CrudPageOptions = {
       defaultValue: '',
       isSystem: false,
       sortOrder: 0,
-      status: statusOptions.value[0]?.value || 'active',
+      // 固定启用:状态字典的首项可能是 pending_activation 等其它状态,不能拿首项兜底
+      status: 'active',
     }
   },
   buildCreatePayload: (form) => ({
@@ -95,7 +93,22 @@ const configCrud: CrudPageOptions = {
   },
 }
 
-onMounted(() => {
-  void ensureStatusDictLoaded()
-})
-</script>
+export interface ResourcePageDefinition {
+  /** 宿主侧 CRUD 实现；静态对象或读取响应式范围参数的工厂函数 */
+  crud?: CrudPageOptions | (() => CrudPageOptions)
+  /** 表单 optionsLoader 数据源 */
+  formContext?: () => RenderContext
+  /** 列表渲染上下文（机构名称映射、查询下拉数据源等） */
+  listContext?: () => RenderContext
+  /** 页面挂载后的预热（如状态字典加载） */
+  onMounted?: () => void | Promise<void>
+}
+
+/** 资源编码 → 页面定义;未登记的页面按零宿主逻辑处理 */
+export const resourcePageDefinitions: Record<string, ResourcePageDefinition> = {
+  'system-configs': {
+    crud: configCrud,
+    formContext: (): RenderContext => ({ statusOptions: statusOptions.value }),
+    onMounted: () => ensureStatusDictLoaded(),
+  },
+}
