@@ -42,7 +42,8 @@ public class SystemUserController {
         return ApiResponse.success("用户列表已加载", systemUserService.listUsers());
     }
 
-    @Operation(summary = "用户分页列表", description = "支持关键字(账号/显示名称/手机号)、状态、机构筛选")
+    @Operation(summary = "用户分页列表",
+            description = "支持关键字(账号/显示名称/手机号)、状态、机构、部门(含下级)与注册来源筛选")
     @GetMapping("/page")
     @RequiresPermission("system:user:manage")
     public ApiResponse<PageResult<UserView>> page(@Valid @ParameterObject UserPageQuery query) {

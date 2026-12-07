@@ -16,6 +16,8 @@ export interface SystemUserSummary {
   remark?: string | null
   roleIds: string[]
   roleCodes: string[]
+  /** 注册来源：ADMIN(后台创建) / WECHAT_MINIAPP(小程序自助注册) / INVITATION_CODE(邀请码注册) */
+  registerSource?: string | null
 }
 
 export interface SystemRoleSummary {
@@ -403,6 +405,12 @@ export interface SystemUserPageParams extends PageParams {
   keyword?: string
   status?: string
   institutionId?: string
+  /** 部门 ID，后端按 dept_path 展开下级部门 */
+  departmentId?: string
+  /** 只看未分配部门的账号；与 departmentId 互斥，优先级更高 */
+  unassignedDepartment?: boolean
+  /** 注册来源：小程序账号页固定传 WECHAT_MINIAPP */
+  registerSource?: string
 }
 
 export function fetchSystemUserPage(params: SystemUserPageParams) {

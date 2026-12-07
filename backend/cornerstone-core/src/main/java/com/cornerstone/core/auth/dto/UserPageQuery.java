@@ -18,6 +18,23 @@ public class UserPageQuery extends PageQuery {
     @Schema(description = "机构 ID,精确匹配")
     private Long institutionId;
 
+    /**
+     * 部门 ID,含下级部门(按 dept_path 前缀展开)。
+     *
+     * <p>左树点部门节点时的筛选口径:点父部门要看到挂在子部门的账号,否则部门树形同虚设。
+     * 子树在 SQL 里按当前路径展开,部门被移动后立即生效。</p>
+     */
+    @Schema(description = "部门 ID,含下级部门")
+    private Long departmentId;
+
+    /** 「未分配部门」节点:只看 department_id 为空的账号,与 departmentId 互斥(优先本开关) */
+    @Schema(description = "只看未分配部门的账号")
+    private Boolean unassignedDepartment;
+
+    /** 注册来源(ADMIN/WECHAT_MINIAPP/INVITATION_CODE),小程序账号页固定传 WECHAT_MINIAPP */
+    @Schema(description = "注册来源", allowableValues = {"ADMIN", "WECHAT_MINIAPP", "INVITATION_CODE"})
+    private String registerSource;
+
     public String getKeyword() {
         return keyword;
     }
@@ -40,5 +57,29 @@ public class UserPageQuery extends PageQuery {
 
     public void setInstitutionId(Long institutionId) {
         this.institutionId = institutionId;
+    }
+
+    public Long getDepartmentId() {
+        return departmentId;
+    }
+
+    public void setDepartmentId(Long departmentId) {
+        this.departmentId = departmentId;
+    }
+
+    public Boolean getUnassignedDepartment() {
+        return unassignedDepartment;
+    }
+
+    public void setUnassignedDepartment(Boolean unassignedDepartment) {
+        this.unassignedDepartment = unassignedDepartment;
+    }
+
+    public String getRegisterSource() {
+        return registerSource;
+    }
+
+    public void setRegisterSource(String registerSource) {
+        this.registerSource = registerSource;
     }
 }

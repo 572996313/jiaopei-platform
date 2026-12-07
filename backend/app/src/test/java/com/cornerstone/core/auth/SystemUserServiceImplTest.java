@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.domain.UserRoleRelEntity;
+import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.auth.event.UserAccountDeregisteredEvent;
@@ -31,6 +32,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -204,6 +206,60 @@ class SystemUserServiceImplTest {
         List<UserView> views = service.listUsers();
         assertNull(views.get(0).departmentName());
         assertEquals("教务部", views.get(1).departmentName());
+    }
+
+    @Test
+    void pageUsersFiltersUnassignedDepartmentWithIsNull() {
+        authenticate(1L, 1L, Set.of("PLATFORM_ADMIN"));
+        when(userAccountMapper.selectPage(any(), any())).thenReturn(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10));
+
+        UserPageQuery query = new UserPageQuery();
+        query.setUnassignedDepartment(true);
+        service.pageUsers(query);
+
+        String sql = capturePageWrapperSql();
+        // 「未分配部门」是独立节点,只看 department_id 为空,不能退化成「全部部门」
+        assertTrue(sql.contains("department_id IS NULL"), sql);
+        assertFalse(sql.contains("dept_path"), sql);
+    }
+
+    @Test
+    void pageUsersFiltersDepartmentSubtree() {
+        authenticate(1L, 1L, Set.of("PLATFORM_ADMIN"));
+        when(userAccountMapper.selectPage(any(), any())).thenReturn(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10));
+
+        UserPageQuery query = new UserPageQuery();
+        query.setDepartmentId(30L);
+        service.pageUsers(query);
+
+        String sql = capturePageWrapperSql();
+        // 点父部门要连带下级部门:按 dept_path 子树展开,而不是等值匹配
+        assertTrue(sql.contains("sys_department"), sql);
+        assertTrue(sql.contains("dept_path"), sql);
+        assertTrue(sql.contains("id = 30"), sql);
+    }
+
+    @Test
+    void pageUsersFiltersRegisterSource() {
+        authenticate(1L, 1L, Set.of("PLATFORM_ADMIN"));
+        when(userAccountMapper.selectPage(any(), any())).thenReturn(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10));
+
+        UserPageQuery query = new UserPageQuery();
+        query.setRegisterSource("wechat_miniapp");
+        service.pageUsers(query);
+
+        String sql = capturePageWrapperSql();
+        // 大小写按枚举口径归一,避免前端传小写就筛不到
+        assertTrue(sql.contains("register_source"), sql);
+        assertTrue(sql.contains("WECHAT_MINIAPP"), sql);
+    }
+
+    /** 取 pageUsers 实际拼给 selectPage 的 WHERE 片段 */
+    private String capturePageWrapperSql() {
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserAccountEntity>> captor =
+            org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class);
+        verify(userAccountMapper).selectPage(any(), captor.capture());
+        return captor.getValue().getSqlSegment() + " " + captor.getValue().getParamNameValuePairs();
     }
 
     private UserAccountEntity account(Long id, Long institutionId, String username, String status) {

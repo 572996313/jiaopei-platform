@@ -31,6 +31,7 @@ import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.core.tenant.service.support.DepartmentScopeGuard;
 import com.cornerstone.core.tenant.service.support.OrgScopeGuard;
+import com.cornerstone.core.tenant.service.support.TenantTreeSql;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -106,6 +107,11 @@ public class SystemUserServiceImpl implements SystemUserService {
             OrgScopeGuard.assertFilterable(query.getInstitutionId(), "用户");
             wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
+        applyDepartmentFilter(wrapper, query);
+        String registerSource = normalize(query.getRegisterSource());
+        if (registerSource != null && !registerSource.isBlank()) {
+            wrapper.eq(QUERY.column("registerSource"), registerSource.toUpperCase());
+        }
         QUERY.apply(wrapper, query);
         applyDataScope(wrapper);
 
@@ -115,15 +121,25 @@ public class SystemUserServiceImpl implements SystemUserService {
     }
 
     /**
-     * 把组织与部门两个维度的范围叠加到用户查询上。
+     * 左树部门节点的筛选口径。
      *
-     * <p>组织维度始终生效：未配置时它会把查询钉在本机构，不能因为「没配置」就不加条件——
-     * 底座自己的用户列表没有别处的机构收口，少一个条件就是跨租户读全表。</p>
+     * <p>「未分配部门」是独立节点,只看 {@code department_id IS NULL};选了具体部门则含下级部门
+     * (按 {@code dept_path} 前缀展开)——点父部门要能看到挂在子部门的账号,否则部门树形同虚设。</p>
      *
-     * <p>部门维度只在真的配置过时才叠加。企业级不会出现在登录快照里（合并时折算成「不限制」），
-     * 所以「未配置」与「显式企业级」在这里都是缺席；若也叠加，它会把查询钉回本机构，
-     * 反而把组织维度放宽出来的下级机构子树又收窄回去。</p>
+     * <p>部门子树与组织/部门范围在 SQL 里求交:选了范围外的部门只会得到空结果,失败方向是收紧,
+     * 不需要像机构那样前置 403。子树片段只拼服务端解析出的 {@code Long},不存在注入面。</p>
      */
+    private void applyDepartmentFilter(QueryWrapper<UserAccountEntity> wrapper, UserPageQuery query) {
+        if (Boolean.TRUE.equals(query.getUnassignedDepartment())) {
+            wrapper.isNull(QUERY.column("departmentId"));
+            return;
+        }
+        if (query.getDepartmentId() != null) {
+            wrapper.inSql(QUERY.column("departmentId"),
+                TenantTreeSql.departmentSubtreeSql(query.getDepartmentId()));
+        }
+    }
+
     private void applyDataScope(LambdaQueryWrapper<UserAccountEntity> wrapper) {
         OrgScopeGuard.apply(wrapper, UserAccountEntity::getInstitutionId);
         if (DepartmentScopeGuard.assignment() != null) {
@@ -372,7 +388,8 @@ public class SystemUserServiceImpl implements SystemUserService {
             entity.getRemark(),
             roleIds,
             roleCodes,
-            departmentName
+            departmentName,
+            entity.getRegisterSource()
         );
     }
 

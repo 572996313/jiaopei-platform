@@ -394,6 +394,6 @@ class UserAccountImportServiceImplTest {
     private UserView userView(Long id, UserCreateRequest request) {
         return new UserView(id, request.institutionId(), request.departmentId(), request.username(),
             request.displayName(), request.phone(), request.status(), true, null, request.remark(),
-            List.of(), List.of(), null);
+            List.of(), List.of(), null, null);
     }
 }

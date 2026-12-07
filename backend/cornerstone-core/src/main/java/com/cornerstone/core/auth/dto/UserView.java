@@ -17,6 +17,13 @@ public record UserView(
     List<Long> roleIds,
     List<String> roleCodes,
     /** 所属部门名称；未挂部门时为 null，供列表直接展示，免去前端再查一次 */
-    String departmentName
+    String departmentName,
+    /**
+     * 注册来源(ADMIN/WECHAT_MINIAPP/INVITATION_CODE)。
+     *
+     * <p>用户管理页据此区分「后台账号」与「小程序账号」两个页签,并决定可用的行操作:
+     * 小程序账号没有后台口令,「重置密码」等后台动作对它没有意义。</p>
+     */
+    String registerSource
 ) {
 }
