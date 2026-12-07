@@ -171,6 +171,43 @@ export interface DialogShellState {
   reloadAfterSubmit: boolean
 }
 
+/** 通用 CRUD 的 payload 字段策略(payload.create / payload.update) */
+export interface CrudPayloadRuleState {
+  /** 只提交这些字段;空数组=不裁剪 */
+  fields: string[]
+  /** 提交前去首尾空格的字段 */
+  trim: string[]
+  /** 空串转 null 的字段 */
+  emptyToNull: string[]
+}
+
+/** 通用 CRUD 配置(crudJson):REST 接口与 payload 策略 */
+export interface CrudState {
+  /** 请求模式,目前仅 rest */
+  mode: string
+  /** 接口根路径;留空=分页接口去掉末尾 /page */
+  base: string
+  /** 行主键字段,缺省 id */
+  idField: string
+  /** 新增路径;留空=base */
+  createPath: string
+  /** 编辑路径,支持 {id};留空=base/{id} */
+  updatePath: string
+  /** 删除路径,支持 {id};留空=base/{id} */
+  deletePath: string
+  /** 批量删除路径;留空=/batch-delete */
+  batchDeletePath: string
+  /** 批量删除 body 里 id 数组的字段名;留空=ids */
+  batchDeleteIdsField: string
+  create: CrudPayloadRuleState
+  update: CrudPayloadRuleState
+  /**
+   * 解析时的原始 JSON。保存时在它上面覆盖已知键,用于保留本编辑器还不认识的
+   * 高级键(避免可视化保存静默丢配置)。
+   */
+  raw?: Record<string, unknown> | null
+}
+
 /** 整份配置的可视化状态(供 ListConfigManagementView 持有) */
 export interface ListConfigFormState {
   columns: ColumnRow[]
@@ -179,6 +216,7 @@ export interface ListConfigFormState {
   form: FormConfigState
   page: PageShellState
   dialog: DialogShellState
+  crud: CrudState
 }
 
 /* ---------------- 可选项常量(与后端 ListConfigServiceImpl 校验集一一对齐) ---------------- */
@@ -970,6 +1008,188 @@ export function dialogShellToJson(state: DialogShellState): string | null {
   return Object.keys(item).length === 0 ? null : JSON.stringify(item)
 }
 
+/* ----- 通用 CRUD(crudJson) ----- */
+
+/** 读取嵌套 JSON 对象;非对象返回 null,避免把数组/字符串当对象展开 */
+function readNestedRecord(
+  obj: Record<string, unknown>,
+  key: string
+): Record<string, unknown> | null {
+  const value = obj[key]
+  return isRecord(value) ? value : null
+}
+
+function parseCrudPayloadRule(raw: unknown): CrudPayloadRuleState {
+  const obj = isRecord(raw) ? raw : {}
+  return {
+    fields: readStringArray(obj, 'fields') ?? [],
+    trim: readStringArray(obj, 'trim') ?? [],
+    emptyToNull: readStringArray(obj, 'emptyToNull') ?? [],
+  }
+}
+
+export function createBlankCrudState(): CrudState {
+  return {
+    mode: 'rest',
+    base: '',
+    idField: 'id',
+    createPath: '',
+    updatePath: '',
+    deletePath: '',
+    batchDeletePath: '',
+    batchDeleteIdsField: 'ids',
+    create: { fields: [], trim: [], emptyToNull: [] },
+    update: { fields: [], trim: [], emptyToNull: [] },
+    raw: null,
+  }
+}
+
+export function parseCrud(json: string | null | undefined): CrudState {
+  const fallback = createBlankCrudState()
+  if (!json || !json.trim()) {
+    return fallback
+  }
+  try {
+    const parsed: unknown = JSON.parse(json)
+    if (!isRecord(parsed)) {
+      return fallback
+    }
+    const api = readNestedRecord(parsed, 'api') ?? {}
+    const payload = readNestedRecord(parsed, 'payload') ?? {}
+    const createEndpoint = readNestedRecord(api, 'create') ?? {}
+    const updateEndpoint = readNestedRecord(api, 'update') ?? {}
+    const deleteEndpoint = readNestedRecord(api, 'delete') ?? {}
+    const batchDelete = readNestedRecord(api, 'batchDelete') ?? {}
+    return {
+      mode: readString(api, 'mode') ?? 'rest',
+      base: readString(api, 'base') ?? '',
+      idField: readString(api, 'idField') ?? 'id',
+      createPath: readString(createEndpoint, 'path') ?? '',
+      updatePath: readString(updateEndpoint, 'path') ?? '',
+      deletePath: readString(deleteEndpoint, 'path') ?? '',
+      batchDeletePath: readString(batchDelete, 'path') ?? '',
+      batchDeleteIdsField: readString(batchDelete, 'idsField') ?? 'ids',
+      create: parseCrudPayloadRule(payload.create),
+      update: parseCrudPayloadRule(payload.update),
+      // 保留原始对象:保存时只覆盖已知键,未知高级键原样带回去
+      raw: parsed,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** 写入非空字符串;空值删除键,让缺省语义保持「不配置」 */
+function assignOrDelete(target: Record<string, unknown>, key: string, value: string | undefined) {
+  const trimmed = value?.trim()
+  if (trimmed) {
+    target[key] = trimmed
+  } else {
+    delete target[key]
+  }
+}
+
+/** 写入非空字符串数组;空数组删除键,避免提交 [] 让后端误以为「裁剪到零字段」 */
+function assignArrayOrDelete(
+  target: Record<string, unknown>,
+  key: string,
+  values: string[] | undefined
+) {
+  const cleaned = (values ?? []).map((item) => item.trim()).filter(Boolean)
+  if (cleaned.length) {
+    target[key] = cleaned
+  } else {
+    delete target[key]
+  }
+}
+
+/** 从原始对象克隆一层,保留编辑器不认识的键 */
+function cloneRecord(source: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(source)) as Record<string, unknown>
+}
+
+export function crudToJson(state: CrudState): string | null {
+  const root: Record<string, unknown> = state.raw ? cloneRecord(state.raw) : {}
+  const api: Record<string, unknown> = isRecord(root.api) ? { ...root.api } : {}
+
+  // mode 目前只支持 rest:不写默认值,保留原 JSON 里显式写的 mode
+  if (state.mode && state.mode.trim() && state.mode.trim() !== 'rest') {
+    api.mode = state.mode.trim()
+  }
+  assignOrDelete(api, 'base', state.base)
+  const idField = state.idField.trim()
+  if (idField && idField !== 'id') {
+    api.idField = idField
+  } else {
+    delete api.idField
+  }
+
+  const endpoints: Array<[string, string]> = [
+    ['create', state.createPath],
+    ['update', state.updatePath],
+    ['delete', state.deletePath],
+  ]
+  for (const [key, path] of endpoints) {
+    const endpoint: Record<string, unknown> = isRecord(api[key])
+      ? { ...(api[key] as Record<string, unknown>) }
+      : {}
+    assignOrDelete(endpoint, 'path', path)
+    if (Object.keys(endpoint).length) {
+      api[key] = endpoint
+    } else {
+      delete api[key]
+    }
+  }
+
+  const batchDelete: Record<string, unknown> = isRecord(api.batchDelete)
+    ? { ...(api.batchDelete as Record<string, unknown>) }
+    : {}
+  assignOrDelete(batchDelete, 'path', state.batchDeletePath)
+  const idsField = state.batchDeleteIdsField.trim()
+  if (idsField && idsField !== 'ids') {
+    batchDelete.idsField = idsField
+  } else {
+    delete batchDelete.idsField
+  }
+  if (Object.keys(batchDelete).length) {
+    api.batchDelete = batchDelete
+  } else {
+    delete api.batchDelete
+  }
+
+  if (Object.keys(api).length) {
+    root.api = api
+  } else {
+    delete root.api
+  }
+
+  const payload: Record<string, unknown> = isRecord(root.payload) ? { ...root.payload } : {}
+  const payloadRules: Array<[string, CrudPayloadRuleState]> = [
+    ['create', state.create],
+    ['update', state.update],
+  ]
+  for (const [key, source] of payloadRules) {
+    const rule: Record<string, unknown> = isRecord(payload[key])
+      ? { ...(payload[key] as Record<string, unknown>) }
+      : {}
+    assignArrayOrDelete(rule, 'fields', source.fields)
+    assignArrayOrDelete(rule, 'trim', source.trim)
+    assignArrayOrDelete(rule, 'emptyToNull', source.emptyToNull)
+    if (Object.keys(rule).length) {
+      payload[key] = rule
+    } else {
+      delete payload[key]
+    }
+  }
+  if (Object.keys(payload).length) {
+    root.payload = payload
+  } else {
+    delete root.payload
+  }
+
+  return Object.keys(root).length ? JSON.stringify(root) : null
+}
+
 /** 新配置的默认示例(自带 1 列 + 1 查询 + 空按钮,让新手照着改) */
 export function createBlankFormState(): ListConfigFormState {
   return {
@@ -998,5 +1218,6 @@ export function createBlankFormState(): ListConfigFormState {
       updateMessage: '',
       reloadAfterSubmit: true,
     },
+    crud: createBlankCrudState(),
   }
 }

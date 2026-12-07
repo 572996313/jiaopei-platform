@@ -233,9 +233,10 @@
 - 列表配置接口(`GET /api/system/list-configs/code/{resourceCode}`)原样返回
   `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素也允许
   `actionType` / `visibleWhen` / `disabledWhen` / `skipWhen` / `skippedLabel`。
-- 管理页:「列表配置」编辑弹窗的「JSON 编辑」页签新增
+- 管理页:「列表配置」编辑弹窗新增「接口与提交」页签，可视化维护 `crud_json` 的
+  api / payload（含字段候选下拉，可手动输入未登记字段）；「JSON 编辑」页签仍保留
   `页面壳配置 pageJson` / `弹窗壳配置 dialogJson` / `通用 CRUD 配置 crudJson` 编辑框，
-  保存即落库、立即生效；`crudJson` 以原始 JSON 文本保存，避免可视化编辑器重建时丢键。
+  供高级键或整段粘贴。可视化保存会在原始 JSON 上覆盖已知键，编辑器还不认识的键原样保留。
 
 > 注意:种子 UPDATE 仅对新装库自动执行;已有库需执行对应迁移后字段才会补上。
 > 置空(NULL/空串)时前端回退默认壳/默认 CRUD,不影响现有页面。

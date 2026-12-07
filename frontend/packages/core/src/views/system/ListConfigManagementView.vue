@@ -343,6 +343,17 @@
             />
           </el-tab-pane>
 
+          <el-tab-pane label="接口与提交" name="crud">
+            <div class="editor-block-desc tab-pane-desc">
+              新增/编辑/删除调哪个接口、提交哪些字段;留空按 REST 默认约定,多数页面不用改。
+            </div>
+            <CrudEditor
+              v-model="formState.crud"
+              :columns="formState.columns"
+              :form-fields="formState.form.fields"
+            />
+          </el-tab-pane>
+
           <el-tab-pane label="JSON 编辑" name="json">
             <JsonModePanel
               v-model:columns="jsonText.columns"
@@ -540,17 +551,20 @@ import QueryEditor from '@cornerstone/core/components/ListConfigEditor/QueryEdit
 import ActionEditor from '@cornerstone/core/components/ListConfigEditor/ActionEditor.vue'
 import FormEditor from '@cornerstone/core/components/ListConfigEditor/FormEditor.vue'
 import ShellEditor from '@cornerstone/core/components/ListConfigEditor/ShellEditor.vue'
+import CrudEditor from '@cornerstone/core/components/ListConfigEditor/CrudEditor.vue'
 import JsonModePanel from '@cornerstone/core/components/ListConfigEditor/JsonModePanel.vue'
 import {
   OPTIONS_LOADER_OPTIONS,
   actionsToJson,
   columnsToJson,
   createBlankFormState,
+  crudToJson,
   dialogShellToJson,
   formToJson,
   pageShellToJson,
   parseActions,
   parseColumns,
+  parseCrud,
   parseDialogShell,
   parseForm,
   parsePageShell,
@@ -859,8 +873,10 @@ async function loadMenuCatalog() {
   }
 }
 
-/** 当前激活的编辑分区:columns/query/actions/form/shell/json */
-const activeEditTab = ref<'columns' | 'query' | 'actions' | 'form' | 'shell' | 'json'>('columns')
+/** 当前激活的编辑分区:columns/query/actions/form/shell/crud/json */
+const activeEditTab = ref<
+  'columns' | 'query' | 'actions' | 'form' | 'shell' | 'crud' | 'json'
+>('columns')
 /** 可视化状态(表单模式的工作副本;JSON 模式是权威数据) */
 const formState = ref<ListConfigFormState>(createBlankFormState())
 /** JSON 文本(提交数据的权威来源;form → json 切换时由 formState 序列化) */
@@ -1335,6 +1351,7 @@ function serializeFormStateToJson(state: ListConfigFormState) {
   jsonText.form = formToJson(state.form) ?? ''
   jsonText.page = pageShellToJson(state.page) ?? ''
   jsonText.dialog = dialogShellToJson(state.dialog) ?? ''
+  jsonText.crud = crudToJson(state.crud) ?? ''
 }
 
 /** 由 JSON 文本解析为可视化状态(切表单模式前调用,调用方需确保 JSON 合法) */
@@ -1345,6 +1362,7 @@ function parseJsonToFormState() {
   formState.value.form = parseForm(jsonText.form)
   formState.value.page = parsePageShell(jsonText.page)
   formState.value.dialog = parseDialogShell(jsonText.dialog)
+  formState.value.crud = parseCrud(jsonText.crud)
 }
 
 /** 校验 jsonText 全部字段合法,返回 JSON 内容;非法则抛错 */
@@ -1398,6 +1416,7 @@ function loadFormStateFromKeys(
   formState.value.form = parseForm(formJson)
   formState.value.page = parsePageShell(pageJson)
   formState.value.dialog = parseDialogShell(dialogJson)
+  formState.value.crud = parseCrud(crudJson)
 }
 
 /**
@@ -1487,7 +1506,7 @@ function onEditTabChange(tab: string | number) {
   try {
     validateJsonText()
     parseJsonToFormState()
-    activeEditTab.value = next as 'columns' | 'query' | 'actions' | 'form' | 'shell'
+    activeEditTab.value = next as 'columns' | 'query' | 'actions' | 'form' | 'shell' | 'crud'
   } catch (error) {
     listConfigFormError.value = toMessage(error, '切回表单分区失败,请先修正 JSON')
     activeEditTab.value = 'json'
