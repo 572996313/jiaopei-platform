@@ -33,6 +33,8 @@ export function buildDeleteHandler(
   ctx: BuiltActionContext,
   options: {
     deleteApi: (id: string) => Promise<unknown>
+    /** 取行主键(rowKey 可能不是 id,如文件是 fileId);缺省取 row.id */
+    idOf?: (row: Record<string, any>) => string
     disabled?: (row?: Record<string, any>) => boolean
     confirmTitle?: string
     /** 确认正文模板,{name} 为行展示名,{Resource} 为资源名 */
@@ -54,7 +56,8 @@ export function buildDeleteHandler(
         return
       }
       try {
-        await options.deleteApi(String(row?.id))
+        const id = options.idOf ? options.idOf(row!) : String(row?.id)
+        await options.deleteApi(id)
         ElMessage.success(
           (options.successMessage ? options.successMessage(row) : '') || `${ctx.resourceName}已删除`
         )

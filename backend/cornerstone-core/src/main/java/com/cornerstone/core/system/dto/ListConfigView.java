@@ -16,6 +16,7 @@ public record ListConfigView(
     @Schema(description = "弹窗表单配置 JSON(fields 数组),为空表示未配置表单") String formJson,
     @Schema(description = "页面壳配置 JSON(description/emptyText),页面标题取菜单名、条数由分页器承担,为空时前端回退默认壳") String pageJson,
     @Schema(description = "弹窗壳配置 JSON(width/createTitle/editTitle/submitText/cancelText/createMessage/updateMessage/reloadAfterSubmit),为空时前端回退默认弹窗") String dialogJson,
+    @Schema(description = "通用 CRUD 配置 JSON(api/payload),为空时由宿主代码接管 CRUD") String crudJson,
     @Schema(description = "状态(active=启用,disabled=停用)") String status,
     @Schema(description = "备注") String remark
 ) {

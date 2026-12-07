@@ -64,6 +64,13 @@ export interface QueryRow {
   optionsLoader?: string
 }
 
+/** 声明式行规则(actions[].visibleWhen/disabledWhen/skipWhen) */
+export interface ActionRuleRow {
+  field: string
+  op: string
+  value?: unknown
+}
+
 /** 按钮配置(actionsJson 每项) */
 export interface ActionRow {
   action: string
@@ -76,6 +83,14 @@ export interface ActionRow {
   formKey?: string
   /** actionType=form 时附加给表单的静态参数，供 params.* 表达式使用 */
   formParams?: Record<string, unknown>
+  /** 行按钮显隐规则 */
+  visibleWhen?: ActionRuleRow
+  /** 行按钮禁用规则 */
+  disabledWhen?: ActionRuleRow
+  /** 批量删除跳过规则 */
+  skipWhen?: ActionRuleRow
+  /** 被跳过行的原因短语 */
+  skippedLabel?: string
 }
 
 /** 弹窗表单字段(formJson.fields 每项) */
@@ -325,6 +340,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readString(obj: Record<string, unknown>, key: string): string | undefined {
   const value = obj[key]
   return typeof value === 'string' && value ? value : undefined
+}
+
+/** 读取声明式行规则;结构不完整时按未配置处理,避免编辑器保存出空规则 */
+function readActionRule(value: unknown): ActionRuleRow | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+  const field = typeof value.field === 'string' ? value.field.trim() : ''
+  const op = typeof value.op === 'string' ? value.op.trim() : ''
+  if (!field || !op) {
+    return undefined
+  }
+  return { field, op, value: value.value }
 }
 
 function readNumber(obj: Record<string, unknown>, key: string): number | undefined {
@@ -584,6 +612,10 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         actionType: readString(obj, 'actionType'),
         formKey: readString(obj, 'formKey'),
         formParams: isRecord(obj.formParams) ? { ...obj.formParams } : undefined,
+        visibleWhen: readActionRule(obj.visibleWhen),
+        disabledWhen: readActionRule(obj.disabledWhen),
+        skipWhen: readActionRule(obj.skipWhen),
+        skippedLabel: readString(obj, 'skippedLabel'),
       }
     })
   } catch {
@@ -620,6 +652,18 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         }
         if (row.formParams && Object.keys(row.formParams).length > 0) {
           item.formParams = row.formParams
+        }
+        if (row.visibleWhen) {
+          item.visibleWhen = row.visibleWhen
+        }
+        if (row.disabledWhen) {
+          item.disabledWhen = row.disabledWhen
+        }
+        if (row.skipWhen) {
+          item.skipWhen = row.skipWhen
+        }
+        if (row.skippedLabel && row.skippedLabel.trim()) {
+          item.skippedLabel = row.skippedLabel.trim()
         }
         return item
       })

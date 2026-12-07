@@ -33,6 +33,8 @@ public record ListConfigUpdateRequest(
 
     @Schema(description = "弹窗壳配置 JSON(width/createTitle/editTitle/submitText/cancelText/createMessage/updateMessage/reloadAfterSubmit),为空时前端回退默认弹窗") String dialogJson,
 
+    @Schema(description = "通用 CRUD 配置 JSON(api/payload),为空时由宿主代码接管 CRUD") String crudJson,
+
     @NotBlank(message = "状态不能为空") @Size(max = 32, message = "状态长度不能超过32个字符")
     @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"}) String status,
 

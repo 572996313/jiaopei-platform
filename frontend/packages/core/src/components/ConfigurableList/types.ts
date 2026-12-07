@@ -108,7 +108,8 @@ export interface ActionHandler {
    * 工具栏按钮显隐:返回 false 时该工具栏按钮不渲染(缺省 true)。
    * 与行级 visible 分开是因为两者语义不同:行级谓词读的是行状态,工具栏按钮没有行,
    * 若共用 visible 会让 `visible: (row) => row?.status === 'draft'` 这类行谓词把工具栏按钮全藏掉。
-   * 显隐只放代码侧(宿主 ActionHandler),不放配置:列表配置编辑器保存时会丢掉未识别的键。
+   * 行级显隐/禁用可由 actions_json 的 visibleWhen/disabledWhen 声明;
+   * 工具栏显隐仍只放代码侧(宿主 ActionHandler),因为它读的不是行状态。
    */
   toolbarVisible?: () => boolean
   disabled?: (row?: Record<string, any>) => boolean

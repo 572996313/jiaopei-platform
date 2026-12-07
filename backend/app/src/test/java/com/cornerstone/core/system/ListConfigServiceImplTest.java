@@ -37,6 +37,7 @@ class ListConfigServiceImplTest {
             null,
             "{\"selectable\":\"yes\"}",
             null,
+            null,
             "active",
             null);
 

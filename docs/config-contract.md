@@ -1,23 +1,26 @@
 # 页面可配置化 — 配置契约
 
-> 本文档是「配置驱动 CRUD 页面」的**配置结构规范**。阶段 A(纯前端)已让前端能读取
-> 下列字段且后端未加列时走默认行为;阶段 B 已补齐后端存储与透传,**`page_json` /
-> `dialog_json` 已可配置落库并在「列表配置」管理页编辑生效**。
-> 后端缺列、前端走默认的兼容期已结束;字段置空仍回到默认行为,不影响现有页面。
+> 本文档是「配置驱动 CRUD 页面」的**配置结构规范**。前端能读取下列字段;后端
+> `sys_list_config` 已为 `columns_json` / `query_json` / `actions_json` / `form_json` /
+> `page_json` / `dialog_json` / `crud_json` 建列并透传,可在「列表配置」管理页编辑生效。
+> 字段置空仍回到默认行为,不影响现有页面;配置装不下的能力才由
+> `views/resourcePageDefinitions.ts` 的宿主扩展接管。
 
 ## 目标
 
 把「每个页面写死的部分」收敛成前端可读、后端可存的配置。前端的 `ConfigurableCrudPage`
 组件消费 `sys_list_config` 的一条资源配置,并按 `resourceCode` 装配:
 
-- 列表列 / 查询区 / 按钮渲染 —— 已有(`columns_json` / `query_json` / `actions_json`)
-- 弹窗表单 —— 已有(`form_json`)
-- **页面壳(标题 / 计数 / 空态 / 描述)** —— 新增 `page_json`
-- **弹窗壳(宽度 / 标题 / 按钮文案 / 成功提示 / 提交后刷新)** —— 新增 `dialog_json`
-- **按钮动作类型(决定默认点击行为)** —— 新增 `actions[].actionType`
+- 列表列 / 查询区 / 按钮渲染 —— `columns_json` / `query_json` / `actions_json`
+- 弹窗表单 —— `form_json`
+- 页面壳(说明 / 空态 / 分页模式 / 默认排序 / 查询协议) —— `page_json`
+- 弹窗壳(宽度 / 标题 / 按钮文案 / 成功提示 / 提交后刷新) —— `dialog_json`
+- 按钮动作类型(决定默认点击行为) —— `actions_json[].actionType`
+- **行级规则(显隐 / 禁用 / 批量删除跳过)** —— `actions_json[].visibleWhen / disabledWhen / skipWhen`
+- **通用 REST 接口与 payload 策略** —— `crud_json`
 
 已配置化能力的详细说明见前端组件的类型定义:
-`frontend/src/components/ConfigurableCrudPage/types.ts`。
+`frontend/packages/core/src/components/ConfigurableCrudPage/types.ts`。
 
 ---
 
@@ -62,9 +65,13 @@
 }
 ```
 
-- **零宿主逻辑页**（如操作日志）：列 / 筛选 / 按钮 / 表单 / 详情全部来自配置，不需要登记任何代码。
-- **有宿主实现的页**（如系统参数）：把 API、payload、内置动作守卫、表单上下文登记在
-  `views/resourcePageDefinitions.ts`，路由仍然只指向同一个模板。
+- **零宿主逻辑页**（如操作日志、系统参数）：列 / 筛选 / 按钮 / 表单 / 详情 / 接口 /
+  payload / 行规则全部来自配置，不需要登记任何代码。
+- **有宿主实现的页**：只有当能力装不进配置时才把扩展登记在
+  `views/resourcePageDefinitions.ts`——如 `fixedParams`（机构/校区安全范围）、
+  跨字段校验、自定义多表/工作区弹窗、复杂业务动作、表单 `optionsLoader` 的业务数据源上下文。
+  常规 REST 接口、字段裁剪、trim、空串转 null、内置参数跳过都走 `crud_json` / `actions_json`，
+  不再为这类逻辑写宿主代码。路由始终只指向同一个模板。
 - `fixedParams`（机构/校区范围）属于安全边界，不作为 `page_json` 配置项，仍由资源定义按当前范围计算。
 
 ## 2. `dialog_json`(弹窗壳)
@@ -94,7 +101,61 @@
 }
 ```
 
-## 3. `actions_json[].actionType`(按钮动作类型)
+## 3. `crud_json`(通用 CRUD 接口与 payload)
+
+描述页面「怎么调接口、提交哪些字段」；为空时由宿主 `CrudPageOptions` 接管。
+`api.mode` 目前只支持 `rest`，按 REST 约定拼接：
+
+| 操作 | 默认请求 |
+|---|---|
+| 新增 | `POST {base}` |
+| 编辑 | `PUT {base}/{id}` |
+| 删除 | `DELETE {base}/{id}` |
+| 批量删除 | `POST {base}/batch-delete`，body `{"ids":[...]}` |
+
+| 字段 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| api.mode | string | 否 | `rest` | 目前仅支持 `rest` |
+| api.base | string | 否 | `endpoint` 去掉末尾 `/page` | REST 根路径，必须相对 `/api`，以 `/` 开头 |
+| api.idField | string | 否 | `id` | 行主键字段名；批量删除从这里取 id |
+| api.create.path / update.path / delete.path | string | 否 | 见上表 | 覆盖默认路径；`update`/`delete` 支持 `{id}` 占位 |
+| api.batchDelete.path | string | 否 | `/batch-delete` | 批量删除路径 |
+| api.batchDelete.idsField | string | 否 | `ids` | 批量删除 body 里 id 数组的字段名 |
+| payload.create.fields | string[] | 否 | 不裁剪 | 新增时只提交这些字段 |
+| payload.create.trim | string[] | 否 | 不去空格 | 提交前对这些字段去首尾空格 |
+| payload.create.emptyToNull | string[] | 否 | 不转换 | 这些字段的空串转成 `null` |
+| payload.update.* | 同上 | 否 | 同上 | 编辑时的字段策略 |
+
+> 路径只接受站内相对路径：含 `://`、`..`、`?`、`#` 或反斜杠的配置会被前端拒绝；
+> 后端保存时也会校验 `api.base` 等 path 的形态。`fields` 里的字段不存在时不会凭空虚造，
+> 只是不提交。
+
+示例（系统参数）：
+
+```json
+{
+  "api": {
+    "mode": "rest",
+    "base": "/system/config",
+    "idField": "id",
+    "batchDelete": { "path": "/batch-delete", "idsField": "ids" }
+  },
+  "payload": {
+    "create": {
+      "fields": ["configKey", "configValue", "valueType", "configGroup", "displayName", "description", "defaultValue", "isSystem", "sortOrder", "status"],
+      "trim": ["configKey", "configGroup", "displayName"],
+      "emptyToNull": ["description", "defaultValue"]
+    },
+    "update": {
+      "fields": ["configValue", "displayName", "description", "sortOrder", "status"],
+      "trim": ["displayName"],
+      "emptyToNull": ["description"]
+    }
+  }
+}
+```
+
+## 4. `actions_json[].actionType`(按钮动作类型)
 
 在既有按钮配置(`action` / `label` / `position` / `buttonType` / `permission`)基础上,
 新增枚举字段 `actionType`,决定点击按钮的**默认行为**:
@@ -123,34 +184,67 @@
 ]
 ```
 
-## 4. 后端存储(已实现,迁移 V25)
+### 4.1 行级规则(visibleWhen / disabledWhen / skipWhen)
 
-`sys_list_config` 已增加两列并透传给前端:
+按钮配置除了 `actionType`，还可以用一组**声明式行规则**替代宿主守卫代码：
 
-- `page_json : TEXT NULL` — 页面壳配置 JSON(`AFTER form_json`)
-- `dialog_json : TEXT NULL` — 弹窗壳配置 JSON(`AFTER page_json`)
+| 字段 | 作用范围 | 说明 |
+|---|---|---|
+| `visibleWhen` | `position=row` | 条件不成立时该行不渲染按钮 |
+| `disabledWhen` | `position=row` | 条件成立时该行按钮置灰 |
+| `skipWhen` | 工具栏动作（尤其 `actionType=batch-delete`） | 命中的行被跳过；批量删除时若全部命中则不发请求 |
+| `skippedLabel` | 与 `skipWhen` 搭配 | 跳过原因文案，如「系统内置参数」，用于提示与确认框 |
+
+规则对象：
+
+```json
+{ "field": "isSystem", "op": "eq", "value": true }
+```
+
+| 操作符 op | value 要求 | 含义 |
+|---|---|---|
+| `eq` / `ne` | 需要 `value` | 等于 / 不等于 |
+| `in` / `notIn` | `value` 必须是数组 | 在 / 不在集合内 |
+| `empty` / `notEmpty` | 不需要 | 空（`null`/`undefined`/空串）/ 非空 |
+| `truthy` / `falsy` | 不需要 | 真值 / 假值（兼容 `1`、`"1"`、`"true"`） |
+
+后端保存时会校验字段名与操作符；前端按行数据实时求值。宿主代码里的
+`visible` / `disabled` / `toolbarDisabled` 仍然优先，行规则只补齐「配置能表达」的那部分。
+
+## 5. 后端存储(已实现)
+
+`sys_list_config` 已增加并透传以下配置列：
+
+- `page_json : TEXT NULL` — 页面壳配置 JSON（`AFTER form_json`，迁移 V25）
+- `dialog_json : TEXT NULL` — 弹窗壳配置 JSON（`AFTER page_json`，迁移 V25）
+- `crud_json : TEXT NULL` — 通用 CRUD 配置 JSON（`AFTER dialog_json`，教培 V161 / core V150）
 
 对应后端改动:
 
 - 迁移:`backend/app/src/main/resources/db/migration/V25__add_list_config_page_and_dialog_json.sql`
-  (含三个内置资源 system-users / system-roles / system-configs 的种子壳配置)。
+  (含三个内置资源 system-users / system-roles / system-configs 的种子壳配置);
+  `V161__add_list_config_crud_json.sql`(双轨 core `V150`)加 `crud_json`，并为系统参数种子
+  REST 接口、payload 字段策略、`skipWhen` 行规则，把状态表单字段改为 `dict-select`。
 - 实体 / DTO:`ListConfigEntity`、`ListConfigView`、`ListConfigCreateRequest`、
-  `ListConfigUpdateRequest` 均已加 `pageJson` / `dialogJson` 字段。
-- Service:`ListConfigServiceImpl` 在 create/update 时对二者做「JSON 对象」轻校验
-  (空值跳过),并赋值、`toView` 透传。
+  `ListConfigUpdateRequest` 均已加 `pageJson` / `dialogJson` / `crudJson` 字段。
+- Service:`ListConfigServiceImpl` 在 create/update 时对三者做「JSON 对象」轻校验
+  (空值跳过)，并校验 `actions_json[].visibleWhen / disabledWhen / skipWhen` 的行规则结构
+  (操作符、`eq/ne` 的 value、`in/notIn` 的数组)，然后赋值、`toView` 透传。
 - 列表配置接口(`GET /api/system/list-configs/code/{resourceCode}`)原样返回
-  `pageJson` / `dialogJson`,`actions_json` 数组元素也允许 `actionType` 字段。
-- 管理页:「列表配置」编辑弹窗已新增 `页面壳配置 pageJson` / `弹窗壳配置 dialogJson`
-  两个 JSON 编辑框(仿 formJson),保存即落库、立即生效。
+  `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素也允许
+  `actionType` / `visibleWhen` / `disabledWhen` / `skipWhen` / `skippedLabel`。
+- 管理页:「列表配置」编辑弹窗的「JSON 编辑」页签新增
+  `页面壳配置 pageJson` / `弹窗壳配置 dialogJson` / `通用 CRUD 配置 crudJson` 编辑框，
+  保存即落库、立即生效；`crudJson` 以原始 JSON 文本保存，避免可视化编辑器重建时丢键。
 
-> 注意:种子 UPDATE 仅对新装库自动执行;已有库需执行一次 V25 迁移后,
-> `page_json` / `dialog_json` 字段才会补上。置空(NULL/空串)时前端回退默认壳,不影响现有页面。
+> 注意:种子 UPDATE 仅对新装库自动执行;已有库需执行对应迁移后字段才会补上。
+> 置空(NULL/空串)时前端回退默认壳/默认 CRUD,不影响现有页面。
 
 ---
 
-## 5. 预留(本次不实现,仅定结构,阶段 B/C 再扩展)
+## 6. 预留(本次不实现,仅定结构,阶段 B/C 再扩展)
 
-### 5.1 数据源配置(`optionsConfig` 预留)
+### 6.1 数据源配置(`optionsConfig` 预留)
 让 select/下拉的选项数据源从「代码注册表」逐步收敛为「配置声明」:
 
 ```json
@@ -161,7 +255,7 @@
 }
 ```
 
-### 5.2 联动规则(`onChange` 升级为声明式)
+### 6.2 联动规则(`onChange` 升级为声明式)
 当前 `onChange` 只是「代码里函数名」的暗号对接,后续升级为声明式联动:
 
 ```json
@@ -174,7 +268,7 @@
 }
 ```
 
-### 5.3 校验规则扩展(`rules` 支持更多类型)
+### 6.3 校验规则扩展(`rules` 支持更多类型)
 当前 `rules` 仅支持 `required`,后续扩展:
 
 ```json
@@ -187,22 +281,22 @@
 }
 ```
 
-### 5.4 插件注册表(`renderers.ts` / `optionLoaders` / 动作引擎)
+### 6.4 插件注册表(`renderers.ts` / `optionLoaders` / 动作引擎)
 把「列渲染 / 选项加载 / 按钮动作」收口成可注册的插件表,任何新能力通过注册即用;
 这是后续「通用插件」的地基,属**代码架构**,不入配置库。
 
 ---
 
-## 6. 当前实现范围(阶段 A 前端 + 阶段 B 后端已闭环)
+## 7. 当前实现范围
 
-- 前端新增 `ConfigurableCrudPage`(页面壳 + 弹窗壳 + 内置动作 + 提交流程)与
-  `useCrudModal`;三个系统页(系统参数/角色/用户)迁移为配置驱动消费,
-  净减约 300 行重复样板,全部特有逻辑保持。
-- 新增 `page_json` / `dialog_json` / `actionType` 前端 schema 与解析(向后兼容,
-  后端未加字段时按默认行为运行)。
-- 列表组件 `ConfigurableList` 新增 `emptyText` 空态支持;`ListConfigSummary`
-  新增可选 `pageJson` / `dialogJson` 字段。
-- **阶段 B 闭环**:后端迁移 V25 加列并为内置资源补种子;实体/DTO/Service 透传;
-  「列表配置」管理页新增两个 JSON 编辑框,配置保存即生效(改标题/描述/弹窗文案/宽度
-  不再需要改代码)。**下一步路线**:教务/组织域规模化迁移、配置可视化编辑器、
-  路由/菜单配置化,属阶段 B~E,另见路线图。
+- 前端 `ConfigurableCrudPage`(页面壳 + 弹窗壳 + 内置动作 + 提交流程 + 配置化 CRUD)与
+  `useCrudModal`;系统参数/角色/用户等页面迁移为配置驱动消费。
+- `page_json` / `dialog_json` / `crud_json` / `actionType` / 行规则的前端 schema 与解析
+  (向后兼容：未配置时按默认行为运行)。
+- 列表组件 `ConfigurableList` 支持 `emptyText` 空态；`ListConfigSummary` 透传
+  `pageJson` / `dialogJson` / `crudJson`。
+- **系统参数已是零宿主逻辑页**：API 调用、payload 字段裁剪/trim/空串转 null、
+  系统内置参数删除跳过全部由 `crud_json` + `actions_json.skipWhen` 表达，
+  `resourcePageDefinitions.ts` 中不再登记 `system-configs`。
+- **下一步路线**：教务/组织域规模化迁移、配置可视化编辑器、路由/菜单配置化，
+  属阶段 B~E，另见路线图。

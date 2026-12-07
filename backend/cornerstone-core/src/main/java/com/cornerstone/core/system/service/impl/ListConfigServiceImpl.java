@@ -77,6 +77,17 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 按钮样式,与 Element Plus button type 对齐 */
     private static final Set<String> ACTION_BUTTON_TYPES = Set.of("primary", "default", "text", "danger");
 
+    /** 通用 CRUD 配置只支持 REST 约定;非 REST 页面继续由宿主代码接入 */
+    private static final String CRUD_API_MODE_REST = "rest";
+
+    /** 行规则算子:与前端 configCrud.ts 的 compileRowRule 保持一致 */
+    private static final Set<String> ROW_RULE_OPERATORS = Set.of(
+        "eq", "ne", "in", "notIn", "empty", "notEmpty", "truthy", "falsy");
+
+    /** 行规则算子提示(固定顺序,避免 Set 迭代顺序导致报错文案漂移) */
+    private static final String ROW_RULE_OPERATOR_HINT =
+        "eq、ne、in、notIn、empty、notEmpty、truthy、falsy";
+
     /**
      * 表单控件类型(与前端 ConfigurableForm 控件枚举对齐)。
      * date=日期选择(值格式 YYYY-MM-DD);custom=复合控件,由宿主用 #field-xxx 具名插槽渲染
@@ -136,6 +147,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
+        validateCrud(request.crudJson());
         assertUniqueResourceCode(request.resourceCode());
         String menuCode = normalizeMenuCode(request.menuCode());
         validateMenuCode(menuCode);
@@ -152,6 +164,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setFormJson(request.formJson());
         entity.setPageJson(request.pageJson());
         entity.setDialogJson(request.dialogJson());
+        entity.setCrudJson(request.crudJson());
         entity.setStatus(request.status());
         entity.setRemark(request.remark());
         try {
@@ -173,6 +186,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
+        validateCrud(request.crudJson());
         String menuCode = normalizeMenuCode(request.menuCode());
         // 菜单没变就不复查存在性:菜单被删后,其余字段仍应能保存(界面会提示该菜单已不存在)
         if (!java.util.Objects.equals(menuCode, entity.getMenuCode())) {
@@ -189,6 +203,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setFormJson(request.formJson());
         entity.setPageJson(request.pageJson());
         entity.setDialogJson(request.dialogJson());
+        entity.setCrudJson(request.crudJson());
         entity.setStatus(request.status());
         entity.setRemark(request.remark());
         listConfigMapper.updateById(entity);
@@ -478,6 +493,43 @@ public class ListConfigServiceImpl implements ListConfigService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 buttonType 不支持：" + buttonType + ",可选值 " + ACTION_BUTTON_TYPES);
             }
+            validateRowRule(action.get("visibleWhen"), where + " 的 visibleWhen");
+            validateRowRule(action.get("disabledWhen"), where + " 的 disabledWhen");
+            validateRowRule(action.get("skipWhen"), where + " 的 skipWhen");
+            Object skippedLabel = action.get("skippedLabel");
+            if (skippedLabel != null && (!(skippedLabel instanceof String text) || text.isBlank())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 skippedLabel 必须是非空字符串");
+            }
+        }
+    }
+
+    /**
+     * 校验声明式行规则:field 必填、op 在固定词表内,in/notIn 的 value 必须是数组,
+     * eq/ne 必须显式给 value(允许 null)。规则只做白名单比较,不执行任意表达式。
+     */
+    private void validateRowRule(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> rule = requireObject(raw, where);
+        requireText(rule, "field", where);
+        String op = optionalText(rule, "op");
+        if (op == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 缺少必填字段 op,可选值 " + ROW_RULE_OPERATOR_HINT);
+        }
+        if (!ROW_RULE_OPERATORS.contains(op)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 op 不支持：" + op + ",可选值 " + ROW_RULE_OPERATOR_HINT);
+        }
+        if (("in".equals(op) || "notIn".equals(op)) && !(rule.get("value") instanceof List<?>)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 op=" + op + " 时 value 必须是数组");
+        }
+        if (("eq".equals(op) || "ne".equals(op)) && !rule.containsKey("value")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的 op=" + op + " 时必须提供 value");
         }
     }
 
@@ -653,6 +705,107 @@ public class ListConfigServiceImpl implements ListConfigService {
         parseObject(dialogJson, "弹窗壳配置 dialogJson");
     }
 
+    /**
+     * 校验通用 CRUD 配置 crud_json:整体必须是 JSON 对象。
+     * api 只支持 rest 约定,base/端点 path 必须是以 / 开头的站内相对路径;
+     * payload 的 fields/trim/emptyToNull 必须是非空字符串数组。
+     * 为空(null/空白)表示该资源仍由宿主代码接管 CRUD,不校验。
+     */
+    private void validateCrud(String crudJson) {
+        if (crudJson == null || crudJson.isBlank()) {
+            return;
+        }
+        Map<String, Object> crud = parseObject(crudJson, "通用 CRUD 配置 crudJson");
+        Object rawApi = crud.get("api");
+        if (rawApi != null) {
+            Map<String, Object> api = requireObject(rawApi, "通用 CRUD 配置 crudJson.api");
+            String mode = optionalText(api, "mode");
+            if (mode != null && !CRUD_API_MODE_REST.equals(mode)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "通用 CRUD 配置 crudJson.api.mode 只支持 rest,当前值：" + mode);
+            }
+            String base = optionalText(api, "base");
+            if (base != null) {
+                validateApiPath(base, "通用 CRUD 配置 crudJson.api.base");
+            }
+            String idField = optionalText(api, "idField");
+            if (idField != null && idField.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "通用 CRUD 配置 crudJson.api.idField 不能为空字符串");
+            }
+            validateCrudEndpoint(api.get("create"), "crudJson.api.create");
+            validateCrudEndpoint(api.get("update"), "crudJson.api.update");
+            validateCrudEndpoint(api.get("delete"), "crudJson.api.delete");
+            validateCrudEndpoint(api.get("batchDelete"), "crudJson.api.batchDelete");
+        }
+        Object rawPayload = crud.get("payload");
+        if (rawPayload != null) {
+            Map<String, Object> payload = requireObject(rawPayload, "通用 CRUD 配置 crudJson.payload");
+            validatePayloadRule(payload.get("create"), "crudJson.payload.create");
+            validatePayloadRule(payload.get("update"), "crudJson.payload.update");
+        }
+    }
+
+    private void validateCrudEndpoint(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> endpoint = requireObject(raw, "通用 CRUD 配置 " + where);
+        String path = optionalText(endpoint, "path");
+        if (path != null) {
+            validateApiPath(path, "通用 CRUD 配置 " + where + ".path");
+        }
+        String idsField = optionalText(endpoint, "idsField");
+        if (idsField != null && idsField.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "通用 CRUD 配置 " + where + ".idsField 不能为空字符串");
+        }
+    }
+
+    private void validatePayloadRule(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> rule = requireObject(raw, "通用 CRUD 配置 " + where);
+        validateStringList(rule.get("fields"), "通用 CRUD 配置 " + where + ".fields");
+        validateStringList(rule.get("trim"), "通用 CRUD 配置 " + where + ".trim");
+        validateStringList(rule.get("emptyToNull"), "通用 CRUD 配置 " + where + ".emptyToNull");
+    }
+
+    private void validateStringList(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + " 必须是数组");
+        }
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 每一项都必须是非空字符串");
+            }
+        }
+    }
+
+    /** API 路径必须是站内相对路径,禁止协议、上跳、查询串与锚点 */
+    private void validateApiPath(String path, String where) {
+        if (!path.startsWith("/") || path.contains("://") || path.contains("..")
+            || path.contains("?") || path.contains("#")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 必须是以 / 开头的站内相对路径,且不能包含 ..、协议、查询串或锚点");
+        }
+    }
+
+    /** JSON 对象读取:非对象直接按配置错误拒绝,避免前端拿到半截配置 */
+    private Map<String, Object> requireObject(Object raw, String where) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + " 必须是 JSON 对象");
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) map;
+        return result;
+    }
+
     private Map<String, Object> parseObject(String json, String name) {
         try {
             Object parsed = objectMapper.readValue(json, new TypeReference<>() {
@@ -702,6 +855,7 @@ public class ListConfigServiceImpl implements ListConfigService {
             entity.getFormJson(),
             entity.getPageJson(),
             entity.getDialogJson(),
+            entity.getCrudJson(),
             entity.getStatus(),
             entity.getRemark()
         );

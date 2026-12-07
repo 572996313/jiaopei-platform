@@ -92,6 +92,21 @@
         为资源名占位符)、reloadAfterSubmit(布尔,提交后是否刷新列表)。
       </div>
     </el-form-item>
+    <el-form-item label="通用 CRUD 配置 crudJson">
+      <el-input
+        v-model="crud"
+        type="textarea"
+        :rows="10"
+        placeholder='{"api":{"mode":"rest","base":"/system/config","idField":"id","batchDelete":{"path":"/batch-delete","idsField":"ids"}},"payload":{"create":{"fields":["configKey","configValue"],"trim":["configKey"]}}}'
+      />
+      <div class="education-context-text">
+        可选,常规 CRUD 页面的接口与 payload 策略;空表示由宿主代码接管。
+        api.mode 目前只支持 rest:base 缺省取 endpoint 去掉 /page,按 POST base、PUT/DELETE
+        base/{id}、POST base/batch-delete 约定拼接;非标准接口用 create/update/delete/batchDelete.path
+        覆盖。payload.create/update 支持 fields(只提交这些字段)、trim(去首尾空格)、emptyToNull(空串转
+        null)。行规则写在按钮配置里:visibleWhen/disabledWhen/skipWhen + skippedLabel。
+      </div>
+    </el-form-item>
   </div>
 </template>
 
@@ -105,6 +120,7 @@ const actions = defineModel<string>('actions', { required: true })
 const form = defineModel<string>('form', { required: true })
 const page = defineModel<string>('page', { required: true })
 const dialog = defineModel<string>('dialog', { required: true })
+const crud = defineModel<string>('crud', { required: true })
 
 /** 帮助文案里的渲染器名字 = 底座内置 + 已装配业务模块登记的 */
 const rendererNames = computed(() =>

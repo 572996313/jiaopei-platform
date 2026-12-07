@@ -351,6 +351,7 @@
               v-model:form="jsonText.form"
               v-model:page="jsonText.page"
               v-model:dialog="jsonText.dialog"
+              v-model:crud="jsonText.crud"
             />
           </el-tab-pane>
         </el-tabs>
@@ -870,6 +871,7 @@ const jsonText = reactive({
   form: '',
   page: '',
   dialog: '',
+  crud: '',
 })
 
 const listConfigForm = reactive({
@@ -1365,7 +1367,11 @@ function validateJsonText() {
   if (dialogJson) {
     validateJsonObject(dialogJson, '弹窗壳配置 dialogJson')
   }
-  return { columnsJson, queryJson, actionsJson, formJson, pageJson, dialogJson }
+  const crudJson = jsonText.crud.trim() || null
+  if (crudJson) {
+    validateJsonObject(crudJson, '通用 CRUD 配置 crudJson')
+  }
+  return { columnsJson, queryJson, actionsJson, formJson, pageJson, dialogJson, crudJson }
 }
 
 /* ---------------- 打开 / 切换 / 复制 ---------------- */
@@ -1376,7 +1382,8 @@ function loadFormStateFromKeys(
   actionsJson: string | null,
   formJson: string | null,
   pageJson: string | null,
-  dialogJson: string | null
+  dialogJson: string | null,
+  crudJson: string | null
 ) {
   jsonText.columns = prettyJson(columnsJson)
   jsonText.query = prettyJson(queryJson)
@@ -1384,6 +1391,7 @@ function loadFormStateFromKeys(
   jsonText.form = formJson ? prettyJson(formJson) : ''
   jsonText.page = pageJson ? prettyJson(pageJson) : ''
   jsonText.dialog = dialogJson ? prettyJson(dialogJson) : ''
+  jsonText.crud = crudJson ? prettyJson(crudJson) : ''
   formState.value.columns = parseColumns(columnsJson)
   formState.value.query = parseQuery(queryJson)
   formState.value.actions = parseActions(actionsJson)
@@ -1410,6 +1418,7 @@ function openCreateListConfigDialog(presetMenuCode?: string) {
   const blank = createBlankFormState()
   formState.value = blank
   serializeFormStateToJson(blank)
+  jsonText.crud = ''
   listConfigFormError.value = ''
   listConfigDialogVisible.value = true
   // 上一次弹窗留下的红框不能带给新一次填写
@@ -1433,7 +1442,8 @@ function openEditListConfigDialog(row: ListConfigSummary) {
     row.actionsJson ?? null,
     row.formJson ?? null,
     row.pageJson ?? null,
-    row.dialogJson ?? null
+    row.dialogJson ?? null,
+    row.crudJson ?? null
   )
   listConfigFormError.value = ''
   listConfigDialogVisible.value = true
@@ -1457,7 +1467,8 @@ function copyFromExisting() {
     source.actionsJson ?? null,
     source.formJson ?? null,
     source.pageJson ?? null,
-    source.dialogJson ?? null
+    source.dialogJson ?? null,
+    source.crudJson ?? null
   )
   ElMessage.success(`已复制「${source.resourceName}」的配置,改完记得重新起资源编码`)
 }
@@ -1503,6 +1514,7 @@ async function submitListConfig() {
     formJson: string | null
     pageJson: string | null
     dialogJson: string | null
+    crudJson: string | null
   }
   try {
     payload = validateJsonText()
@@ -1525,6 +1537,7 @@ async function submitListConfig() {
       formJson: payload.formJson,
       pageJson: payload.pageJson,
       dialogJson: payload.dialogJson,
+      crudJson: payload.crudJson,
       status: listConfigForm.status,
       remark: trimToUndefined(listConfigForm.remark),
     }

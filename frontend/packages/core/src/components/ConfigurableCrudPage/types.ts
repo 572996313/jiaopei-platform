@@ -67,6 +67,67 @@ export interface DialogShellConfig {
   reloadAfterSubmit?: boolean
 }
 
+/** 通用 CRUD 配置(存 crud_json):REST 接口约定与 payload 字段策略 */
+export interface CrudApiEndpointConfig {
+  /** 相对 base 的路径,可含 {id} 占位符;缺省见各端点 */
+  path?: string
+}
+
+export interface CrudApiConfig {
+  /** 目前只支持 rest;缺省按 rest 处理 */
+  mode?: 'rest'
+  /** 资源基路径,缺省取 endpoint 去掉末尾 /page;必须是以 / 开头的站内相对路径 */
+  base?: string
+  /** 行主键字段名,缺省 id;批量删除按此取值 */
+  idField?: string
+  create?: CrudApiEndpointConfig
+  update?: CrudApiEndpointConfig
+  delete?: CrudApiEndpointConfig
+  batchDelete?: CrudApiEndpointConfig & {
+    /** 批量删除请求体里的 id 数组字段名,缺省 ids */
+    idsField?: string
+  }
+}
+
+/** payload 字段策略:先按 fields 裁剪,再 trim,最后空串转 null */
+export interface CrudPayloadRuleConfig {
+  /** 只提交这些字段;缺省提交全部表单字段 */
+  fields?: string[]
+  /** 需要 trim 的字符串字段 */
+  trim?: string[]
+  /** trim 后为空串则转 null 的字段;非空值也会 trim */
+  emptyToNull?: string[]
+}
+
+export interface CrudPayloadConfig {
+  create?: CrudPayloadRuleConfig
+  update?: CrudPayloadRuleConfig
+}
+
+export interface CrudConfig {
+  api?: CrudApiConfig
+  payload?: CrudPayloadConfig
+}
+
+/** 声明式行规则算子:只做白名单比较,不执行任意表达式 */
+export type CrudRowRuleOp =
+  | 'eq'
+  | 'ne'
+  | 'in'
+  | 'notIn'
+  | 'empty'
+  | 'notEmpty'
+  | 'truthy'
+  | 'falsy'
+
+export interface CrudRowRule {
+  /** 行数据字段名 */
+  field: string
+  op: CrudRowRuleOp
+  /** eq/ne 必填;in/notIn 必须是数组;其余算子忽略 */
+  value?: unknown
+}
+
 /** 按钮的内置动作类型:引擎据此选择默认处理;custom 表示完全由宿主覆写 */
 export type CrudActionType =
   | 'create'
@@ -87,6 +148,14 @@ export interface CrudActionConfigExt extends ListActionConfig {
   formKey?: string
   /** actionType=form 时附加给表单的静态参数(供 params.* 表达式使用) */
   formParams?: Record<string, unknown>
+  /** 行按钮显隐规则;返回 false 时不渲染该行按钮 */
+  visibleWhen?: CrudRowRule
+  /** 行按钮禁用规则;返回 true 时该行按钮置灰 */
+  disabledWhen?: CrudRowRule
+  /** 批量删除跳过规则;返回 true 的行不会进入请求体 */
+  skipWhen?: CrudRowRule
+  /** 被跳过行的原因短语,如「系统内置参数」 */
+  skippedLabel?: string
 }
 
 /** 解析后的列表配置(与 ConfigurableList 内部 parseConfig 一致的结构) */
@@ -113,6 +182,8 @@ export interface CrudPageConfig {
   dialog: Required<DialogShellConfig>
   /** 动作配置(actions_json 原样 + actionType 扩展) */
   actions: CrudActionConfigExt[]
+  /** 通用 CRUD 配置(读 crud_json),为空表示由宿主代码接管 */
+  crud: CrudConfig | null
   /** 原始 ListConfigSummary,保留供插件读取未解析字段 */
   raw: ListConfigSummary
 }
@@ -328,6 +399,22 @@ export function parseDialogShell(raw: string | null | undefined): Required<Dialo
   }
 }
 
+/** 解析 crud_json:结构非法时按未配置处理,页面继续走宿主代码或默认行为 */
+export function parseCrudConfig(raw: string | null | undefined): CrudConfig | null {
+  if (!raw || !raw.trim()) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (isPlainObject(parsed)) {
+      return parsed as CrudConfig
+    }
+  } catch {
+    // crud_json 非法:按未配置处理,配置管理页会提示修正
+  }
+  return null
+}
+
 /** 解析 actions_json:给每个动作补 actionType(缺省 custom),返回空数组当未配置处理 */
 export function parseActions(actions: ListActionConfig[] | undefined): CrudActionConfigExt[] {
   if (!Array.isArray(actions)) {
@@ -428,6 +515,7 @@ export function parsePageConfig(summary: ListConfigSummary): CrudPageConfig {
     page: parsePageShell(summary.pageJson),
     dialog: parseDialogShell(summary.dialogJson),
     actions: parseActions(Array.isArray(actions) ? (actions as ListActionConfig[]) : undefined),
+    crud: parseCrudConfig(summary.crudJson),
     raw: summary,
   }
 }

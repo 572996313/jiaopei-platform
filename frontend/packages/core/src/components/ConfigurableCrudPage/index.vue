@@ -19,11 +19,11 @@
         :actions="resolvedActions"
         :empty-text="config?.page.emptyText ?? '暂无数据'"
         :note="config?.page.description ?? ''"
-        :query-conditions="crud?.queryConditions"
-        :fixed-params="crud?.fixedParams ?? {}"
+        :query-conditions="activeCrud?.queryConditions"
+        :fixed-params="activeCrud?.fixedParams ?? {}"
         :row-selectable="rowSelectable"
-        :actions-width="crud?.actionsWidth ?? 0"
-        :row-key="crud?.rowKey ?? 'id'"
+        :actions-width="activeCrud?.actionsWidth ?? 0"
+        :row-key="activeCrud?.rowKey ?? 'id'"
         @loaded="emit('loaded', $event)"
       >
         <!-- 只转发宿主真正提供的行内扩展插槽。无条件声明 #row-extra 会让
@@ -86,8 +86,9 @@ import type {
 } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import { buildBatchDeleteHandler, buildDeleteHandler, buildToggleStatusHandler } from './actions'
+import { buildConfigCrud, compileRowRule } from './configCrud'
 import { parsePageConfig } from './types'
-import type { CrudPageConfig, CrudPageOptions } from './types'
+import type { CrudActionConfigExt, CrudPageConfig, CrudPageOptions } from './types'
 
 const props = defineProps<{
   /** 列表/表单配置资源编码,如 system-users */
@@ -128,8 +129,25 @@ const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)
 const formRef = ref<InstanceType<typeof ConfigurableForm> | null>(null)
 const config = ref<CrudPageConfig | null>(null)
 
+/** crud_json 的通用实现;没有配置时返回 undefined,页面继续走宿主或默认行为 */
+const configuredCrud = computed(() => (config.value ? buildConfigCrud(config.value) : undefined))
+
+/**
+ * 生效的 CRUD 实现:宿主 crud 逐字段覆盖配置化 CRUD。
+ * 这样宿主只需补「配置装不下」的那几项(如 fixedParams),不用把 API/payload 再抄一遍。
+ */
+const activeCrud = computed<CrudPageOptions | undefined>(() => {
+  if (!props.crud) {
+    return configuredCrud.value
+  }
+  if (!configuredCrud.value) {
+    return props.crud
+  }
+  return { ...configuredCrud.value, ...props.crud }
+})
+
 function toMessage(error: unknown, fallback: string): string {
-  const custom = props.crud?.toMessage
+  const custom = activeCrud.value?.toMessage
   return custom ? custom(error, fallback) : defaultToMessage(error, fallback)
 }
 
@@ -169,7 +187,7 @@ function rowName(row?: Record<string, any>): string {
 }
 
 const resourceName = computed(
-  () => props.crud?.resourceName || config.value?.list.resourceName || props.resourceCode
+  () => activeCrud.value?.resourceName || config.value?.list.resourceName || props.resourceCode
 )
 
 /** 弹窗标题:create/edit 文案各自替换 {name} 占位符 */
@@ -211,8 +229,8 @@ async function resetForm() {
 const modal = useCrudModal(() => ({
   resourceName: resourceName.value,
   onOpenReset: (mode, row) => {
-    if (props.crud?.onOpenReset) {
-      return props.crud.onOpenReset(mode, row)
+    if (activeCrud.value?.onOpenReset) {
+      return activeCrud.value.onOpenReset(mode, row)
     }
     // create 需显式 reset(触发字段联动钩子);edit 由 initial computed 变化触发表单重建
     if (mode === 'create') {
@@ -220,11 +238,11 @@ const modal = useCrudModal(() => ({
     }
     return undefined
   },
-  beforeSubmit: (form, mode) => props.crud?.beforeSubmit?.(form, mode) ?? null,
-  buildCreatePayload: (form) => props.crud?.buildCreatePayload?.(form) ?? form,
-  buildUpdatePayload: (form, row) => props.crud?.buildUpdatePayload?.(form, row) ?? form,
-  create: props.crud?.createApi,
-  update: props.crud?.updateApi,
+  beforeSubmit: (form, mode) => activeCrud.value?.beforeSubmit?.(form, mode) ?? null,
+  buildCreatePayload: (form) => activeCrud.value?.buildCreatePayload?.(form) ?? form,
+  buildUpdatePayload: (form, row) => activeCrud.value?.buildUpdatePayload?.(form, row) ?? form,
+  create: activeCrud.value?.createApi,
+  update: activeCrud.value?.updateApi,
   reload,
   toMessage,
   messages: {
@@ -243,7 +261,7 @@ function cancel() {
 /** 弹窗回填初值(create 由宿主给默认值,edit 回填选中行) */
 const initialForForm = computed(() => {
   const row = modal.selectedRow.value
-  return props.crud?.buildInitial?.(modal.mode.value, row) ?? (row ? { ...row } : {})
+  return activeCrud.value?.buildInitial?.(modal.mode.value, row) ?? (row ? { ...row } : {})
 })
 
 async function submit() {
@@ -253,22 +271,41 @@ async function submit() {
   )
 }
 
+/** 把 action 上的声明式行规则合并到 handler 的 visible/disabled 上 */
+function applyRowRules(handler: ActionHandler, action: CrudActionConfigExt): ActionHandler {
+  if (action.position !== 'row') {
+    return handler
+  }
+  const visible = compileRowRule(action.visibleWhen)
+  const disabled = compileRowRule(action.disabledWhen)
+  if (!visible && !disabled) {
+    return handler
+  }
+  return {
+    ...handler,
+    visible: (row) => (handler.visible?.(row) ?? true) && (visible?.(row) ?? true),
+    disabled: (row) => (handler.disabled?.(row) ?? false) || (disabled?.(row) ?? false),
+  }
+}
+
 /** 依据 actions_json 的 actionType 组装动作处理器;宿主 extraActions 优先覆盖 */
 const resolvedActions = computed<Record<string, ActionHandler>>(() => {
   const result: Record<string, ActionHandler> = {}
   const actions = config.value?.actions ?? []
+  const crud = activeCrud.value
+  const rowKey = crud?.rowKey ?? 'id'
   const ctx = {
     reload,
     toMessage,
     resourceName: resourceName.value,
-    formatRowName: props.crud?.formatRowName ?? rowName,
+    formatRowName: crud?.formatRowName ?? rowName,
   }
 
   for (const action of actions) {
     const name = action.action
-    const hostHandler = props.crud?.extraActions?.[name]
+    const hostHandler = crud?.extraActions?.[name]
     if (hostHandler) {
-      result[name] = hostHandler
+      result[name] = applyRowRules(hostHandler, action)
       continue
     }
     switch (action.actionType) {
@@ -298,19 +335,21 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         }
         break
       case 'delete': {
-        const extras = props.crud?.actionExtras?.delete
-        const deleteApi = props.crud?.deleteApi
+        const extras = crud?.actionExtras?.delete
+        const deleteApi = crud?.deleteApi
         if (!deleteApi) {
           console.warn(`[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi`)
           break
         }
+        // 批量通道的跳过规则:优先 skipWhen,兼容把禁用规则写在 disabledWhen 上的旧配置
+        const actionGuard = compileRowRule(action.skipWhen ?? action.disabledWhen)
         if (action.position === 'toolbar') {
           // 工具栏删除按勾选行走批量通道(一次确认);单行位置仍是行内确认删除
           result[name] = buildBatchDeleteHandler(ctx, {
             deleteApi,
             getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
             clearSelection: () => listRef.value?.clearSelection(),
-            idOf: (row) => String(row?.[props.crud?.rowKey ?? 'id'] ?? ''),
+            idOf: (row) => String(row?.[rowKey] ?? ''),
             confirmTitle: extras?.confirmTitle,
             // 行内单删的模板文案(如节次「被排课引用会被拒绝…」)在工具栏路径沿用,
             // 多选时把名称合成一段,不让批量确认丢掉这条关键提醒
@@ -326,12 +365,13 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
                     .replace('{Resource}', resourceName.value)
                 }
               : undefined,
-            rowGuard: extras?.disabled,
-            skippedLabel: extras?.disabled ? '不可删除记录' : undefined,
+            rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
+            skippedLabel: action.skippedLabel ?? (extras?.disabled ? '不可删除记录' : undefined),
           })
         } else {
           result[name] = buildDeleteHandler(ctx, {
             deleteApi,
+            idOf: (row) => String(row?.[rowKey] ?? ''),
             disabled: extras?.disabled,
             confirmTitle: extras?.confirmTitle,
             confirmMessage: extras?.confirmMessage,
@@ -341,24 +381,24 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         break
       }
       case 'batch-delete': {
-        const extras = props.crud?.actionExtras?.batchDelete
-        const rowKey = props.crud?.rowKey ?? 'id'
-        if (!props.crud?.deleteApi && !props.crud?.batchDeleteApi) {
+        const extras = crud?.actionExtras?.batchDelete
+        const actionGuard = compileRowRule(action.skipWhen ?? action.disabledWhen)
+        if (!crud?.deleteApi && !crud?.batchDeleteApi) {
           console.warn(
             `[ConfigurableCrudPage] 动作 "${name}" 需要 crud.deleteApi 或 crud.batchDeleteApi`
           )
           break
         }
         result[name] = buildBatchDeleteHandler(ctx, {
-          deleteApi: props.crud?.deleteApi,
-          batchDeleteApi: props.crud?.batchDeleteApi,
+          deleteApi: crud?.deleteApi,
+          batchDeleteApi: crud?.batchDeleteApi,
           getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
           clearSelection: () => listRef.value?.clearSelection(),
           idOf: (row) => String(row?.[rowKey] ?? ''),
           confirmTitle: extras?.confirmTitle,
           confirmMessage: extras?.confirmMessage,
-          rowGuard: extras?.disabled,
-          skippedLabel: extras?.skippedLabel,
+          rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
+          skippedLabel: action.skippedLabel ?? extras?.skippedLabel,
         })
         break
       }
@@ -377,7 +417,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
               formKey,
               row: targetRow,
               params: {
-                ...(props.crud?.fixedParams ?? {}),
+                ...(crud?.fixedParams ?? {}),
                 ...(action.formParams ?? {}),
               },
               // 表单里的 optionsLoader 优先用宿主的表单上下文，缺省回落到列表上下文
@@ -391,8 +431,8 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         break
       }
       case 'toggle-status': {
-        const extras = props.crud?.actionExtras?.toggleStatus
-        const toggleStatusApi = props.crud?.toggleStatusApi
+        const extras = crud?.actionExtras?.toggleStatus
+        const toggleStatusApi = crud?.toggleStatusApi
         if (!toggleStatusApi) {
           console.warn(`[ConfigurableCrudPage] 动作 "${name}" 需要 crud.toggleStatusApi`)
           break
@@ -415,10 +455,14 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           `[ConfigurableCrudPage] 动作 "${name}" 无内置 actionType,请通过 crud.extraActions 提供`
         )
     }
+    const built = result[name]
+    if (built) {
+      result[name] = applyRowRules(built, action)
+    }
   }
   // 宿主级工具栏显隐:内置处理器由引擎兜底生成,宿主拿不到,只能在这里统一套一层。
   // 只对工具栏按钮生效(行内按钮的显隐仍走 handler.visible(row)),且不覆盖宿主自定义的 toolbarVisible。
-  const gate = props.crud?.toolbarVisible
+  const gate = crud?.toolbarVisible
   if (gate) {
     for (const action of actions) {
       if (action.position !== 'toolbar') {
@@ -444,8 +488,8 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
  * 且系统内置行需要可勾选以便工具栏编辑,禁删由批量删除的 rowGuard 兜底。
  */
 const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefined>(() => {
-  if (props.crud?.rowSelectable) {
-    return props.crud.rowSelectable
+  if (activeCrud.value?.rowSelectable) {
+    return activeCrud.value.rowSelectable
   }
   const deleteAction = config.value?.actions.find(
     (action) => action.actionType === 'delete' && action.position !== 'toolbar'

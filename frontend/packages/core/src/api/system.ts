@@ -743,6 +743,8 @@ export interface ListConfigSummary {
   pageJson?: string | null
   /** 弹窗壳配置 JSON(阶段 A 扩展:后端加列后返回,缺省为 null) */
   dialogJson?: string | null
+  /** 通用 CRUD 配置 JSON(api/payload),为空表示由宿主代码接管 */
+  crudJson?: string | null
   status?: string | null
   remark?: string | null
 }
@@ -761,6 +763,8 @@ export interface ListConfigSavePayload {
   pageJson?: string | null
   /** 弹窗壳配置 JSON(缺省 null=未配置,弹窗按默认壳渲染) */
   dialogJson?: string | null
+  /** 通用 CRUD 配置 JSON(缺省 null=未配置,由宿主代码接管) */
+  crudJson?: string | null
   status: string
   remark?: string
 }
