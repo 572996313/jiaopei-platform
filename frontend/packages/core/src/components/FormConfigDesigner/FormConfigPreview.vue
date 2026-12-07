@@ -54,7 +54,7 @@
           v-else-if="config"
           ref="formRef"
           :definition="definition"
-          :mode="mode"
+          :mode="previewMode"
           :initial="sampleData"
           :grid-columns="config.gridColumns ?? 0"
         />
@@ -86,6 +86,7 @@ import type {
   FormSurfaceConfig,
 } from '@cornerstone/core/components/ConfigurableFormSurface/types'
 import type { FormConfigMode } from '@cornerstone/core/api/system'
+import type { FormMode } from '@cornerstone/core/components/ConfigurableList/types'
 import { isRecord, sampleDataForFields } from './types'
 
 const visible = defineModel<boolean>({ required: true })
@@ -120,6 +121,8 @@ const config = computed(() => parseResult.value.config)
 const error = computed(() => parseResult.value.error)
 
 const detailFields = computed(() => (config.value?.fields ?? []) as FormDetailFieldConfig[])
+/** dialog 模式只定义列表弹窗字段，预览按可编辑表单（编辑态）渲染 */
+const previewMode = computed<FormMode>(() => (props.mode === 'dialog' ? 'edit' : props.mode))
 const definition = computed(() =>
   config.value ? toFormPageConfig(config.value) : undefined
 )

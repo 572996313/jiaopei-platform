@@ -27,10 +27,11 @@
         />
 
         <div class="display-grid">
-          <el-form-item label="标题 title">
+          <!-- dialog 模式由列表弹窗壳决定标题与宽度，这里不展示无效配置 -->
+          <el-form-item v-if="mode !== 'dialog'" label="标题 title">
             <el-input v-model="draft.title" size="small" placeholder="缺省取表单名称" />
           </el-form-item>
-          <el-form-item label="宽度 width">
+          <el-form-item v-if="mode !== 'dialog'" label="宽度 width">
             <el-input v-model="draft.width" size="small" placeholder="如 640px；抽屉如 520px" />
           </el-form-item>
           <el-form-item label="标签宽度 labelWidth">
@@ -175,7 +176,7 @@
         </el-button>
       </el-tab-pane>
 
-      <el-tab-pane label="数据源" name="dataSource">
+      <el-tab-pane v-if="mode !== 'view' && mode !== 'dialog'" label="数据源" name="dataSource">
         <el-form label-position="top" class="designer-form">
           <el-form-item label="数据来源类型 dataSource.type">
             <el-radio-group v-model="draft.dataSource.type">
@@ -233,7 +234,7 @@
         </el-form>
       </el-tab-pane>
 
-      <el-tab-pane label="初始值" name="initial">
+      <el-tab-pane v-if="mode !== 'view' && mode !== 'dialog'" label="初始值" name="initial">
         <el-alert
           type="info"
           :closable="false"
@@ -248,7 +249,11 @@
         />
       </el-tab-pane>
 
-      <el-tab-pane v-if="mode !== 'view'" label="提交" name="submit">
+      <el-tab-pane
+        v-if="mode !== 'view' && mode !== 'dialog'"
+        label="提交"
+        name="submit"
+      >
         <el-alert
           v-if="requiredBranch"
           type="warning"
@@ -523,7 +528,14 @@ watch(
     if (key) {
       openBranches.value = [key]
     }
-    if (mode === 'view' && activeTab.value === 'submit') {
+    // dialog 模式只是列表弹窗的字段定义，数据源/初始值/提交都不参与运行时
+    const hiddenTabs =
+      mode === 'dialog'
+        ? ['submit', 'dataSource', 'initial']
+        : mode === 'view'
+          ? ['submit']
+          : []
+    if (hiddenTabs.includes(activeTab.value)) {
       activeTab.value = 'fields'
     }
   }

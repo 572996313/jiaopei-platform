@@ -1393,8 +1393,8 @@ export function deleteAuthProvider(id: string) {
   return requestDelete<void>(`/system/auth-providers/${id}`)
 }
 
-/** 通用表单模式：create 新增 / edit 编辑 / view 只读详情 / action 业务动作 */
-export type FormConfigMode = 'create' | 'edit' | 'view' | 'action'
+/** 通用表单模式：create 新增 / edit 编辑 / view 只读详情 / action 业务动作 / dialog 列表弹窗字段定义 */
+export type FormConfigMode = 'create' | 'edit' | 'view' | 'action' | 'dialog'
 
 /** 通用表单容器：dialog 弹窗 / drawer 抽屉 */
 export type FormConfigContainer = 'dialog' | 'drawer'

@@ -37,8 +37,10 @@ public class FormConfigServiceImpl implements FormConfigService {
     private static final String ACTIVE = "active";
     private static final String STATUS_DISABLED = "disabled";
     private static final String MODE_VIEW = "view";
+    /** 列表弹窗字段定义：只提供新增/编辑弹窗的字段与布局，提交仍由列表配置的 crud_json 承担 */
+    private static final String MODE_DIALOG = "dialog";
 
-    private static final Set<String> MODES = Set.of("create", "edit", "view", "action");
+    private static final Set<String> MODES = Set.of("create", "edit", "view", "action", MODE_DIALOG);
     private static final Set<String> CONTAINERS = Set.of("dialog", "drawer");
     private static final Set<String> STATUSES = Set.of(ACTIVE, STATUS_DISABLED);
     private static final Set<String> DATA_SOURCE_TYPES = Set.of("none", "row", "api");
@@ -154,15 +156,29 @@ public class FormConfigServiceImpl implements FormConfigService {
         if (!StringUtils.hasText(formKey)) {
             return List.of();
         }
-        // 用字符串列名而不是 Lambda：这里只取使用处需要的 6 列，避免把大字段全读出来
+        // 用字符串列名而不是 Lambda：这里只取使用处需要的几列，避免把大字段全读出来
         List<ListConfigEntity> configs = listConfigMapper.selectList(
             new QueryWrapper<ListConfigEntity>()
-                .select("id", "resource_code", "resource_name", "menu_code", "status", "actions_json")
-                .isNotNull("actions_json")
+                .select("id", "resource_code", "resource_name", "menu_code", "status",
+                    "actions_json", "dialog_json")
                 .orderByAsc("resource_code")
                 .orderByAsc("id"));
         List<FormConfigUsageView> usages = new ArrayList<>();
         for (ListConfigEntity config : configs) {
+            // 列表配置的 dialog_json.formKey 指向「新增/编辑弹窗」表单；
+            // 这条引用不走 actions_json，删除守卫必须同样扫描，否则会放过正在使用的弹窗表单。
+            if (matchesDialogFormKey(config.getDialogJson(), formKey)) {
+                usages.add(new FormConfigUsageView(
+                    config.getId(),
+                    config.getResourceCode(),
+                    config.getResourceName(),
+                    config.getMenuCode(),
+                    config.getStatus(),
+                    "dialog",
+                    "新增/编辑弹窗",
+                    "dialog",
+                    "create/edit"));
+            }
             if (!StringUtils.hasText(config.getActionsJson())) {
                 continue;
             }
@@ -197,6 +213,23 @@ public class FormConfigServiceImpl implements FormConfigService {
             }
         }
         return usages;
+    }
+
+    /** dialog_json.formKey 是否指向目标表单；损坏的 JSON 直接跳过，不阻断表单删除 */
+    private boolean matchesDialogFormKey(String dialogJson, String formKey) {
+        if (!StringUtils.hasText(dialogJson)) {
+            return false;
+        }
+        try {
+            JsonNode dialog = objectMapper.readTree(dialogJson);
+            if (dialog == null || !dialog.isObject()) {
+                return false;
+            }
+            JsonNode keyNode = dialog.get("formKey");
+            return keyNode != null && keyNode.isTextual() && formKey.equals(keyNode.asText());
+        } catch (JsonProcessingException exception) {
+            return false;
+        }
     }
 
     @Override
@@ -391,7 +424,9 @@ public class FormConfigServiceImpl implements FormConfigService {
         if (dataSource != null && !dataSource.isNull()) {
             validateDataSource(dataSource);
         }
-        if (!MODE_VIEW.equals(mode)) {
+        // dialog 模式只是列表新增/编辑弹窗的字段定义，提交由列表配置的 crud_json 负责，
+        // 不要求（也不校验）submit 分支。
+        if (!MODE_VIEW.equals(mode) && !MODE_DIALOG.equals(mode)) {
             validateSubmit(root.get("submit"), mode);
         }
     }

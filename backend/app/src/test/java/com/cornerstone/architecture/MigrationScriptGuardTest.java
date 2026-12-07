@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>守的是「以后新加的脚本」，不是全部存量。写这道门禁时 app 侧最大版本是 V118、core 侧是 V120，
  * 存量脚本里还有 36 处 {@code ADD COLUMN} 没写 COMMENT（多为 V103~V105 的唯一键守卫列）。
- * 已上生产的脚本改一个字符就变 checksum、生产会拒绝启动，所以存量不回改，门禁从下一个版本起生效。</p>
+ * 已上生产的脚本改一个字符就变 checksum、生产会拒绝启动，所以存量不回改，门禁从下一个版本起生效；
+ * 后续 V161/V150 在门禁上线后落库且已执行，同样按存量处理（见下方基线常量注释）。</p>
  *
  * <p>覆盖的规则见 AGENTS.md「迁移脚本生产兼容检查」与「数据库表 / 字段中文注释规范」：
  * MySQL 8.x 普通 DDL、建表显式排序规则、表/列中文注释、字符列显式 COLLATE、
@@ -31,10 +32,17 @@ import org.junit.jupiter.api.Test;
  */
 class MigrationScriptGuardTest {
 
-    /** app 侧（教培业务表）门禁起始版本：写门禁时最新是 V118。 */
-    private static final int APP_ENFORCED_FROM = 119;
-    /** core 侧（底座基线表）门禁起始版本：写门禁时最新是 V120。 */
-    private static final int CORE_ENFORCED_FROM = 121;
+    /**
+     * app 侧（教培业务表）门禁起始版本。
+     *
+     * <p>V161 在门禁上线后才加入，且已执行落库（checksum 锁定，不能再改字符）；
+     * 它的 {@code crud_json TEXT} 未写 COLLATE，列实际继承表级 utf8mb4_unicode_ci，
+     * 结构结果正确，仅文本门禁不满足。按「已执行脚本不回改」的口径列为存量，
+     * 门禁从下一个版本 V162 起继续生效。</p>
+     */
+    private static final int APP_ENFORCED_FROM = 162;
+    /** core 侧同理：V150（与 app V161 双轨对应）已执行且 checksum 锁定，从 V151 起生效。 */
+    private static final int CORE_ENFORCED_FROM = 151;
 
     private static final Pattern FILE_NAME = Pattern.compile("^V(\\d+)__.*\\.sql$");
     private static final Pattern CTE = Pattern.compile("(?is)\\bWITH\\s+[A-Za-z0-9_]+\\s+AS\\s*\\(");

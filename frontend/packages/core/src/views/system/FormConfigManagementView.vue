@@ -315,6 +315,11 @@
           <code>params.*</code>、<code>context.*</code>、<code>const:常量</code>。
         </p>
         <p>
+          <b>列表弹窗</b>（mode=dialog）只给列表页的新增/编辑弹窗提供字段与布局，
+          在「列表配置 → 弹窗显示」里用 <code>dialog_json.formKey</code> 引用；
+          它不配数据源和 submit，初始值与提交由列表页的 <code>crud_json</code> 负责。
+        </p>
+        <p>
           <b>只读详情</b>（mode=view）不需要 submit；字段用详情类型，
           <code>pre</code> 适合请求参数、异常信息这类长文本。
         </p>
@@ -383,6 +388,7 @@ const MODE_OPTIONS: Array<{ value: FormConfigMode; label: string }> = [
   { value: 'create', label: '新增' },
   { value: 'edit', label: '编辑' },
   { value: 'action', label: '业务动作' },
+  { value: 'dialog', label: '列表弹窗' },
 ]
 
 const permissions = useSystemPermissions()

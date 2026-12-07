@@ -325,16 +325,9 @@
             <ActionEditor v-model="formState.actions" />
           </el-tab-pane>
 
-          <el-tab-pane label="弹窗表单" name="form">
-            <div class="editor-block-desc tab-pane-desc">
-              新增/编辑弹窗里的输入项,不填则弹窗不可用,需先配置字段。
-            </div>
-            <FormEditor v-model="formState.form" />
-          </el-tab-pane>
-
           <el-tab-pane label="页面与弹窗" name="shell">
             <div class="editor-block-desc tab-pane-desc">
-              说明、空态、分页模式、默认排序与弹窗按钮文案,留空走默认。
+              说明、空态、分页模式、默认排序、弹窗表单选择与弹窗按钮文案,留空走默认。
             </div>
             <ShellEditor
               v-model:page="formState.page"
@@ -350,7 +343,7 @@
             <CrudEditor
               v-model="formState.crud"
               :columns="formState.columns"
-              :form-fields="formState.form.fields"
+              :form-fields="dialogFormFields"
             />
           </el-tab-pane>
 
@@ -359,7 +352,6 @@
               v-model:columns="jsonText.columns"
               v-model:query="jsonText.query"
               v-model:actions="jsonText.actions"
-              v-model:form="jsonText.form"
               v-model:page="jsonText.page"
               v-model:dialog="jsonText.dialog"
               v-model:crud="jsonText.crud"
@@ -538,6 +530,7 @@ import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
+import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import {
   createListConfig,
   deleteListConfig,
@@ -549,10 +542,10 @@ import type { ListConfigSummary, SystemMenuTreeNode } from '@cornerstone/core/ap
 import ColumnEditor from '@cornerstone/core/components/ListConfigEditor/ColumnEditor.vue'
 import QueryEditor from '@cornerstone/core/components/ListConfigEditor/QueryEditor.vue'
 import ActionEditor from '@cornerstone/core/components/ListConfigEditor/ActionEditor.vue'
-import FormEditor from '@cornerstone/core/components/ListConfigEditor/FormEditor.vue'
 import ShellEditor from '@cornerstone/core/components/ListConfigEditor/ShellEditor.vue'
 import CrudEditor from '@cornerstone/core/components/ListConfigEditor/CrudEditor.vue'
 import JsonModePanel from '@cornerstone/core/components/ListConfigEditor/JsonModePanel.vue'
+import { parseFormSurfaceConfig } from '@cornerstone/core/components/ConfigurableFormSurface/types'
 import {
   OPTIONS_LOADER_OPTIONS,
   actionsToJson,
@@ -560,17 +553,16 @@ import {
   createBlankFormState,
   crudToJson,
   dialogShellToJson,
-  formToJson,
   pageShellToJson,
   parseActions,
   parseColumns,
   parseCrud,
   parseDialogShell,
-  parseForm,
   parsePageShell,
   parseQuery,
   queryToJson,
   rendererChoices,
+  type FormFieldRow,
   type ListConfigFormState,
 } from '@cornerstone/core/components/ListConfigEditor/types'
 import {
@@ -586,6 +578,7 @@ import {
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
 
 const listConfigStore = useListConfigStore()
+const formConfigStore = useFormConfigStore()
 const dataSourceStore = useDataSourceStore()
 const permissions = useSystemPermissions()
 const statusOptions = useStatusOptions()
@@ -873,10 +866,8 @@ async function loadMenuCatalog() {
   }
 }
 
-/** 当前激活的编辑分区:columns/query/actions/form/shell/crud/json */
-const activeEditTab = ref<
-  'columns' | 'query' | 'actions' | 'form' | 'shell' | 'crud' | 'json'
->('columns')
+/** 当前激活的编辑分区:columns/query/actions/shell/crud/json */
+const activeEditTab = ref<'columns' | 'query' | 'actions' | 'shell' | 'crud' | 'json'>('columns')
 /** 可视化状态(表单模式的工作副本;JSON 模式是权威数据) */
 const formState = ref<ListConfigFormState>(createBlankFormState())
 /** JSON 文本(提交数据的权威来源;form → json 切换时由 formState 序列化) */
@@ -884,11 +875,41 @@ const jsonText = reactive({
   columns: '',
   query: '',
   actions: '',
-  form: '',
   page: '',
   dialog: '',
   crud: '',
 })
+
+/** 「接口与提交」页签的字段候选：来自当前选择的弹窗表单（字段维护已移到「表单配置」） */
+const dialogFormFields = ref<FormFieldRow[]>([])
+
+async function loadDialogFormFields() {
+  const key = formState.value.dialog.formKey?.trim()
+  dialogFormFields.value = []
+  if (!key) {
+    return
+  }
+  try {
+    const definition = await formConfigStore.getDefinition(key)
+    if (!definition) {
+      return
+    }
+    const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
+    dialogFormFields.value = parsed.fields.map((field) => ({
+      field: field.field,
+      label: field.label,
+      type: field.type,
+    }))
+  } catch {
+    // 表单加载失败不阻断列表配置编辑，字段候选留空，仍可手输
+    dialogFormFields.value = []
+  }
+}
+
+watch(
+  () => formState.value.dialog.formKey,
+  () => void loadDialogFormFields()
+)
 
 const listConfigForm = reactive({
   resourceCode: '',
@@ -1291,41 +1312,6 @@ function validateJsonArray(raw: string, name: string) {
   return trimmed
 }
 
-/** form_json 校验:JSON 对象 + 非空 fields 数组 + 每个字段 field/label/type 必填 */
-function validateFormObject(raw: string, name: string) {
-  const trimmed = raw.trim()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(trimmed)
-  } catch (error) {
-    throw new Error(toMessage(error, `${name} 不是合法的 JSON`))
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${name} 必须是 JSON 对象,如 {"fields":[...]}`)
-  }
-  const fields = (parsed as { fields?: unknown }).fields
-  if (!Array.isArray(fields) || fields.length === 0) {
-    throw new Error(`${name} 的 fields 必须是非空数组`)
-  }
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]
-    if (!field || typeof field !== 'object' || Array.isArray(field)) {
-      throw new Error(`${name} fields[${i}] 必须是 JSON 对象`)
-    }
-    const f = field as Record<string, unknown>
-    if (typeof f.field !== 'string' || !f.field.trim()) {
-      throw new Error(`${name} fields[${i}] 缺少必填字段 field`)
-    }
-    if (typeof f.label !== 'string' || !f.label.trim()) {
-      throw new Error(`${name} fields[${i}] 缺少必填字段 label`)
-    }
-    if (typeof f.type !== 'string' || !f.type.trim()) {
-      throw new Error(`${name} fields[${i}] 缺少必填字段 type`)
-    }
-  }
-  return trimmed
-}
-
 /** page_json / dialog_json 校验:JSON 对象(拒绝数组),结构权威校验在后端,此处只挡明显错误 */
 function validateJsonObject(raw: string, name: string) {
   const trimmed = raw.trim()
@@ -1348,7 +1334,6 @@ function serializeFormStateToJson(state: ListConfigFormState) {
   jsonText.columns = columnsToJson(state.columns)
   jsonText.query = queryToJson(state.query)
   jsonText.actions = actionsToJson(state.actions) ?? ''
-  jsonText.form = formToJson(state.form) ?? ''
   jsonText.page = pageShellToJson(state.page) ?? ''
   jsonText.dialog = dialogShellToJson(state.dialog) ?? ''
   jsonText.crud = crudToJson(state.crud) ?? ''
@@ -1359,10 +1344,10 @@ function parseJsonToFormState() {
   formState.value.columns = parseColumns(jsonText.columns)
   formState.value.query = parseQuery(jsonText.query)
   formState.value.actions = parseActions(jsonText.actions)
-  formState.value.form = parseForm(jsonText.form)
   formState.value.page = parsePageShell(jsonText.page)
   formState.value.dialog = parseDialogShell(jsonText.dialog)
   formState.value.crud = parseCrud(jsonText.crud)
+  void loadDialogFormFields()
 }
 
 /** 校验 jsonText 全部字段合法,返回 JSON 内容;非法则抛错 */
@@ -1372,10 +1357,6 @@ function validateJsonText() {
   const actionsJson = jsonText.actions.trim() || null
   if (actionsJson) {
     validateJsonArray(actionsJson, '按钮配置 actionsJson')
-  }
-  const formJson = jsonText.form.trim() || null
-  if (formJson) {
-    validateFormObject(formJson, '弹窗表单 formJson')
   }
   const pageJson = jsonText.page.trim() || null
   if (pageJson) {
@@ -1389,7 +1370,7 @@ function validateJsonText() {
   if (crudJson) {
     validateJsonObject(crudJson, '通用 CRUD 配置 crudJson')
   }
-  return { columnsJson, queryJson, actionsJson, formJson, pageJson, dialogJson, crudJson }
+  return { columnsJson, queryJson, actionsJson, pageJson, dialogJson, crudJson }
 }
 
 /* ---------------- 打开 / 切换 / 复制 ---------------- */
@@ -1398,7 +1379,6 @@ function loadFormStateFromKeys(
   columnsJson: string,
   queryJson: string,
   actionsJson: string | null,
-  formJson: string | null,
   pageJson: string | null,
   dialogJson: string | null,
   crudJson: string | null
@@ -1406,17 +1386,16 @@ function loadFormStateFromKeys(
   jsonText.columns = prettyJson(columnsJson)
   jsonText.query = prettyJson(queryJson)
   jsonText.actions = actionsJson ? prettyJson(actionsJson) : ''
-  jsonText.form = formJson ? prettyJson(formJson) : ''
   jsonText.page = pageJson ? prettyJson(pageJson) : ''
   jsonText.dialog = dialogJson ? prettyJson(dialogJson) : ''
   jsonText.crud = crudJson ? prettyJson(crudJson) : ''
   formState.value.columns = parseColumns(columnsJson)
   formState.value.query = parseQuery(queryJson)
   formState.value.actions = parseActions(actionsJson)
-  formState.value.form = parseForm(formJson)
   formState.value.page = parsePageShell(pageJson)
   formState.value.dialog = parseDialogShell(dialogJson)
   formState.value.crud = parseCrud(crudJson)
+  void loadDialogFormFields()
 }
 
 /**
@@ -1459,7 +1438,6 @@ function openEditListConfigDialog(row: ListConfigSummary) {
     row.columnsJson,
     row.queryJson,
     row.actionsJson ?? null,
-    row.formJson ?? null,
     row.pageJson ?? null,
     row.dialogJson ?? null,
     row.crudJson ?? null
@@ -1484,7 +1462,6 @@ function copyFromExisting() {
     source.columnsJson,
     source.queryJson,
     source.actionsJson ?? null,
-    source.formJson ?? null,
     source.pageJson ?? null,
     source.dialogJson ?? null,
     source.crudJson ?? null
@@ -1506,7 +1483,7 @@ function onEditTabChange(tab: string | number) {
   try {
     validateJsonText()
     parseJsonToFormState()
-    activeEditTab.value = next as 'columns' | 'query' | 'actions' | 'form' | 'shell' | 'crud'
+    activeEditTab.value = next as 'columns' | 'query' | 'actions' | 'shell' | 'crud'
   } catch (error) {
     listConfigFormError.value = toMessage(error, '切回表单分区失败,请先修正 JSON')
     activeEditTab.value = 'json'
@@ -1530,7 +1507,6 @@ async function submitListConfig() {
     columnsJson: string
     queryJson: string
     actionsJson: string | null
-    formJson: string | null
     pageJson: string | null
     dialogJson: string | null
     crudJson: string | null
@@ -1553,7 +1529,6 @@ async function submitListConfig() {
       columnsJson: payload.columnsJson,
       queryJson: payload.queryJson,
       actionsJson: payload.actionsJson,
-      formJson: payload.formJson,
       pageJson: payload.pageJson,
       dialogJson: payload.dialogJson,
       crudJson: payload.crudJson,

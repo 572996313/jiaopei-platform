@@ -46,4 +46,31 @@ class ListConfigServiceImplTest {
         assertTrue(exception.getMessage().contains("selectable"),
             "报错应指出 selectable 类型不对,实际:" + exception.getMessage());
     }
+
+    @Test
+    void createConfigRejectsNonStringDialogFormKey() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        ListConfigCreateRequest request = new ListConfigCreateRequest(
+            "test-dialog-key",
+            "弹窗表单键测试",
+            null,
+            "/system/test/page",
+            20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]",
+            "[]",
+            null,
+            null,
+            null,
+            "{\"formKey\":123}",
+            null,
+            "active",
+            null);
+
+        BusinessException exception =
+            assertThrows(BusinessException.class, () -> service.createConfig(request));
+        assertTrue(exception.getMessage().contains("formKey"),
+            "报错应指出 dialog_json.formKey 类型不对,实际:" + exception.getMessage());
+    }
 }

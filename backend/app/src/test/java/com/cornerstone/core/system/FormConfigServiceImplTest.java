@@ -149,6 +149,45 @@ class FormConfigServiceImplTest {
     }
 
     @Test
+    void createAcceptsDialogModeWithoutSubmit() {
+        FormConfigMapper mapper = mock(FormConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        FormConfigServiceImpl service = service(mapper);
+
+        String config = """
+            {
+              "labelWidth": "auto",
+              "gridColumns": 2,
+              "fields": [
+                {"field": "configKey", "label": "配置键", "type": "input", "required": true},
+                {"field": "status", "label": "状态", "type": "dict-select", "dictType": "common_status"}
+              ]
+            }
+            """;
+
+        FormConfigView view = service.createFormConfig(createRequest("dialog", config));
+
+        assertEquals("dialog", view.mode());
+    }
+
+    @Test
+    void findsUsageByListDialogFormKey() {
+        FormConfigMapper mapper = mock(FormConfigMapper.class);
+        when(mapper.selectById(5L)).thenReturn(formEntity(5L, "system-configs:dialog"));
+        ListConfigMapper listMapper = mock(ListConfigMapper.class);
+        ListConfigEntity config = listConfig(3L, "system-configs", "系统参数", null);
+        config.setDialogJson("{\"formKey\":\"system-configs:dialog\",\"width\":\"680px\"}");
+        when(listMapper.selectList(any())).thenReturn(List.of(config));
+
+        var usages = service(mapper, listMapper).findUsages(5L);
+
+        assertEquals(1, usages.size());
+        assertEquals("dialog", usages.get(0).action());
+        assertEquals("新增/编辑弹窗", usages.get(0).actionLabel());
+        assertEquals("system-configs", usages.get(0).resourceCode());
+    }
+
+    @Test
     void deleteRejectsReferencedForm() {
         FormConfigMapper mapper = mock(FormConfigMapper.class);
         when(mapper.selectById(5L)).thenReturn(formEntity(5L, "system-operlogs:detail"));

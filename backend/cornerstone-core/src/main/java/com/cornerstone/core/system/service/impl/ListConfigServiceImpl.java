@@ -702,7 +702,12 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (dialogJson == null || dialogJson.isBlank()) {
             return;
         }
-        parseObject(dialogJson, "弹窗壳配置 dialogJson");
+        Map<String, Object> dialog = parseObject(dialogJson, "弹窗壳配置 dialogJson");
+        Object formKey = dialog.get("formKey");
+        if (formKey != null && (!(formKey instanceof String text) || text.isBlank())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "弹窗壳配置 dialogJson 的 formKey 必须是非空字符串");
+        }
     }
 
     /**

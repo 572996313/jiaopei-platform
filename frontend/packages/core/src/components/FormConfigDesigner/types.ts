@@ -17,6 +17,7 @@ export const MODE_LABELS: Record<FormConfigMode, string> = {
   create: '新增',
   edit: '编辑',
   action: '业务动作',
+  dialog: '列表弹窗',
 }
 
 /** 可编辑表单字段类型，与后端 EDIT_FIELD_TYPES 对齐 */
@@ -122,9 +123,9 @@ export function fieldTypeOptions(mode: FormConfigMode): SelectOption[] {
   return mode === 'view' ? DETAIL_FIELD_TYPE_OPTIONS : EDIT_FIELD_TYPE_OPTIONS
 }
 
-/** 当前模式对应的提交分支；view 不需要提交 */
+/** 当前模式对应的提交分支；view/dialog 不需要提交 */
 export function branchKeyForMode(mode: FormConfigMode): 'create' | 'update' | 'action' | null {
-  if (mode === 'view') {
+  if (mode === 'view' || mode === 'dialog') {
     return null
   }
   return mode === 'create' ? 'create' : mode === 'edit' ? 'update' : 'action'
@@ -159,6 +160,21 @@ export function templateForMode(mode: FormConfigMode): string {
         fields: [
           { field: 'name', label: '名称', type: 'text', gridSpan: 1 },
           { field: 'remark', label: '备注', type: 'pre', gridSpan: 2 },
+        ],
+      },
+      null,
+      2
+    )
+  }
+  if (mode === 'dialog') {
+    return JSON.stringify(
+      {
+        labelWidth: 'auto',
+        labelPosition: 'right',
+        gridColumns: 2,
+        fields: [
+          { field: 'name', label: '名称', type: 'input', required: true, gridSpan: 1 },
+          { field: 'remark', label: '备注', type: 'textarea', gridSpan: 2 },
         ],
       },
       null,

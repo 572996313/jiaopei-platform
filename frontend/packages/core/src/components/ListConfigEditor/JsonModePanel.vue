@@ -45,22 +45,6 @@
         formKey(在「表单配置」页维护),点击后打开对应的详情/审批/跨资源表单。
       </div>
     </el-form-item>
-    <el-form-item label="弹窗表单 formJson">
-      <el-input
-        v-model="form"
-        type="textarea"
-        :rows="10"
-        placeholder='{"labelWidth":"auto","gridColumns":2,"fields":[{"field":"displayName","label":"显示名称","type":"input","required":true}]}'
-      />
-      <div class="education-context-text">
-        可选,描述该资源的"新增/编辑"弹窗;空表示未配置(列表页弹窗会提示先配置)。整体为 JSON
-        对象,fields 为非空数组; 每个字段 field/label/type 必填;type 可选
-        input/password/textarea/number/select/dict-select/switch/checkbox-group/radio/permission-groups;
-        select 可配 options 或 optionsLoader({{ loaderNames }});dict-select 需 dictType;
-        showOn/disabledOn 可选 create/edit;required 标必填;gridSpan 1(半行)/2(整行);onChange
-        填页面注册的联动钩子名。
-      </div>
-    </el-form-item>
     <el-form-item label="页面壳配置 pageJson">
       <el-input
         v-model="page"
@@ -86,8 +70,8 @@
       />
       <div class="education-context-text">
         可选,描述该资源"新增/编辑"弹窗的展示外壳;空表示未配置,弹窗走默认(640px 宽、"新增/编辑{name}"
-        标题)。
-        均为可选字段:width(弹窗宽度)、createTitle/editTitle(新增/编辑标题)、submitText/cancelText(底部按钮文案)、
+        标题)。formKey 指向「表单配置」里 mode=dialog 的表单,弹窗字段与布局在那里维护;留空表示继续使用旧的
+        form_json。 均为可选字段:formKey、width(弹窗宽度)、createTitle/editTitle(新增/编辑标题)、submitText/cancelText(底部按钮文案)、
         createMessage/updateMessage(成功提示,{name}
         为资源名占位符)、reloadAfterSubmit(布尔,提交后是否刷新列表)。
       </div>
@@ -112,12 +96,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { OPTIONS_LOADER_OPTIONS, rendererChoices } from './types'
+import { rendererChoices } from './types'
 
 const columns = defineModel<string>('columns', { required: true })
 const query = defineModel<string>('query', { required: true })
 const actions = defineModel<string>('actions', { required: true })
-const form = defineModel<string>('form', { required: true })
 const page = defineModel<string>('page', { required: true })
 const dialog = defineModel<string>('dialog', { required: true })
 const crud = defineModel<string>('crud', { required: true })
@@ -128,8 +111,6 @@ const rendererNames = computed(() =>
     .map((item) => item.value)
     .join('/')
 )
-
-const loaderNames = OPTIONS_LOADER_OPTIONS.map((item) => item.value).join('/')
 </script>
 
 <style scoped>

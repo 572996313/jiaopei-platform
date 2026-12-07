@@ -47,8 +47,13 @@ export interface PageShellConfig {
   defaultSort?: ListDefaultSortConfig[] | null
 }
 
-/** 弹窗壳配置(存 dialog_json):宽度 / 标题 / 按钮文案 / 提交后行为 */
+/** 弹窗壳配置(存 dialog_json):表单引用 / 宽度 / 标题 / 按钮文案 / 提交后行为 */
 export interface DialogShellConfig {
+  /**
+   * 新增/编辑弹窗引用的 sys_form_config.form_key(mode=dialog)。
+   * 配置后字段与布局从「表单配置」读取；为空时回退旧的 form_json。
+   */
+  formKey?: string
   /** 弹窗宽度,缺省 '640px' */
   width?: string
   /** 新增标题,缺省 '新增' */
@@ -316,6 +321,7 @@ export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
 }
 
 export const DEFAULT_DIALOG: Required<DialogShellConfig> = {
+  formKey: '',
   width: '640px',
   createTitle: '新增{name}',
   editTitle: '编辑{name}',
@@ -370,6 +376,7 @@ export function parseDialogShell(raw: string | null | undefined): Required<Dialo
     try {
       const obj: unknown = JSON.parse(raw)
       if (isPlainObject(obj)) {
+        dialog.formKey = readString(obj, 'formKey', '')
         dialog.width = readString(obj, 'width', '')
         dialog.createTitle = readString(obj, 'createTitle', '')
         dialog.editTitle = readString(obj, 'editTitle', '')
@@ -388,6 +395,7 @@ export function parseDialogShell(raw: string | null | undefined): Required<Dialo
     }
   }
   return {
+    formKey: dialog.formKey || DEFAULT_DIALOG.formKey,
     width: dialog.width || DEFAULT_DIALOG.width,
     createTitle: dialog.createTitle || DEFAULT_DIALOG.createTitle,
     editTitle: dialog.editTitle || DEFAULT_DIALOG.editTitle,

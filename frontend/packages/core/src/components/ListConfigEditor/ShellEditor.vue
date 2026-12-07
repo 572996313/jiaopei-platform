@@ -69,9 +69,36 @@
     <div class="block-card">
       <div class="block-card-head">
         <span class="block-card-title">弹窗显示(弹窗壳)</span>
-        <span class="block-card-sub">新增/编辑弹窗的宽度、标题、按钮文案</span>
+        <span class="block-card-sub">新增/编辑弹窗引用的表单、宽度、标题、按钮文案</span>
       </div>
       <div class="form-grid">
+        <el-form-item label="弹窗表单 formKey" class="full-span">
+          <div class="form-key-row">
+            <el-select
+              v-model="dialog.formKey"
+              size="small"
+              filterable
+              allow-create
+              clearable
+              :loading="formOptionLoading"
+              placeholder="选择「列表弹窗」模式的表单，或直接输入 formKey"
+              class="form-key-select"
+              @focus="ensureFormOptions"
+            >
+              <el-option
+                v-for="item in dialogFormOptions"
+                :key="item.formKey"
+                :label="`${item.formKey}（${item.formName}）`"
+                :value="item.formKey"
+              />
+            </el-select>
+            <el-button text type="primary" @click="openFormConfig">去表单配置维护</el-button>
+          </div>
+          <div class="field-hint">
+            新增/编辑弹窗的字段与布局在「表单配置」中维护；这里只选择用哪张表单。留空表示继续使用旧的
+            form_json。
+          </div>
+        </el-form-item>
         <el-form-item label="弹窗宽度 width">
           <el-input v-model="dialog.width" placeholder="如 680px" />
         </el-form-item>
@@ -103,11 +130,60 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
+import type { FormConfigOption } from '@cornerstone/core/api/system'
 import type { ColumnRow, DialogShellState, PageShellState } from './types'
 
 const page = defineModel<PageShellState>('page', { required: true })
-defineModel<DialogShellState>('dialog', { required: true })
+const dialog = defineModel<DialogShellState>('dialog', { required: true })
+const router = useRouter()
+
+const formOptions = ref<FormConfigOption[]>([])
+const formOptionLoading = ref(false)
+const formOptionLoaded = ref(false)
+
+/** 弹窗下拉只列 mode=dialog 的表单；当前引用已停用时仍保留在列表里，避免回显空白 */
+const dialogFormOptions = computed<FormConfigOption[]>(() => {
+  const list = formOptions.value.filter((item) => item.mode === 'dialog')
+  const current = dialog.value.formKey?.trim()
+  if (current && !list.some((item) => item.formKey === current)) {
+    return [
+      {
+        formKey: current,
+        formName: '当前引用（不在启用列表）',
+        mode: 'dialog',
+        container: 'dialog',
+      },
+      ...list,
+    ]
+  }
+  return list
+})
+
+async function ensureFormOptions() {
+  if (formOptionLoaded.value || formOptionLoading.value) {
+    return
+  }
+  formOptionLoading.value = true
+  try {
+    formOptions.value = await fetchFormConfigOptions()
+    formOptionLoaded.value = true
+  } catch {
+    // 接口失败不阻断编辑器，下拉仍允许手输 formKey
+  } finally {
+    formOptionLoading.value = false
+  }
+}
+
+function openFormConfig() {
+  void router.push({ name: 'system-form-configs' })
+}
+
+onMounted(() => {
+  void ensureFormOptions()
+})
 
 const props = defineProps<{
   /** 当前正在编辑的表格列:默认排序只能从已开 sortable 的列里选 */
@@ -172,3 +248,16 @@ function moveSort(index: number, delta: number) {
 </script>
 
 <style scoped src="./editor.css"></style>
+
+<style scoped>
+.form-key-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.form-key-select {
+  flex: 1;
+}
+</style>

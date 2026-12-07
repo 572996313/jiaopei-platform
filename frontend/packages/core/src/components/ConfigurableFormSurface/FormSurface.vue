@@ -166,7 +166,11 @@ const title = computed(() => config.value?.title || definition.value?.formName |
 const width = computed(
   () => config.value?.width || (container.value === 'drawer' ? '520px' : '640px')
 )
-const definitionMode = computed<FormMode>(() => definition.value?.mode ?? 'edit')
+const definitionMode = computed<FormMode>(() => {
+  const mode = definition.value?.mode
+  // dialog 只给列表新增/编辑弹窗用，不会走到这里；兜底按可编辑处理
+  return !mode || mode === 'dialog' ? 'edit' : mode
+})
 const formDefinition = computed(() =>
   config.value ? toFormPageConfig(config.value) : undefined
 )
@@ -232,6 +236,11 @@ async function load() {
     if (!loaded) {
       throw new Error(`表单「${props.entry.formKey}」不存在或已停用`)
     }
+    if (loaded.mode === 'dialog') {
+      throw new Error(
+        `表单「${props.entry.formKey}」是列表弹窗字段定义，只能从列表的新增/编辑按钮打开`
+      )
+    }
     definition.value = loaded
     const parsed = parseFormSurfaceConfig(loaded.configJson, loaded.formName)
     config.value = parsed
@@ -282,7 +291,7 @@ async function callApi(
 
 async function submit() {
   const mode = definition.value?.mode
-  if (!mode || mode === 'view' || !sourceReady.value) {
+  if (!mode || mode === 'view' || mode === 'dialog' || !sourceReady.value) {
     return
   }
   if (formRef.value && !(await formRef.value.validate())) {

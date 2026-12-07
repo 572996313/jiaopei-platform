@@ -45,10 +45,22 @@
         :closable="false"
         class="education-alert"
       />
+      <el-alert
+        v-if="dialogFormError"
+        :title="dialogFormError"
+        type="error"
+        show-icon
+        :closable="false"
+        class="education-alert"
+      />
+
+      <div v-if="dialogFormLoading" class="dialog-form-loading">表单加载中…</div>
 
       <ConfigurableForm
+        v-else-if="!dialogFormError"
         ref="formRef"
-        :resource-code="resourceCode"
+        :resource-code="dialogFormKey ? '' : resourceCode"
+        :definition="dialogFormDefinition ?? undefined"
         :mode="mode"
         :initial="initialForForm"
         :context="formContext"
@@ -63,7 +75,12 @@
 
       <template #footer>
         <el-button @click="cancel">{{ dialogSafe.cancelText }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">
+        <el-button
+          type="primary"
+          :loading="submitting"
+          :disabled="dialogFormLoading || Boolean(dialogFormError)"
+          @click="submit"
+        >
           {{ dialogSafe.submitText }}
         </el-button>
       </template>
@@ -77,12 +94,18 @@ import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
+import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useFormSurfaceStore } from '@cornerstone/core/stores/formSurface'
 import { useCrudModal } from '@cornerstone/core/composables/useCrudModal'
 import { toMessage as defaultToMessage } from '@cornerstone/core/utils/error'
+import {
+  parseFormSurfaceConfig,
+  toFormPageConfig,
+} from '@cornerstone/core/components/ConfigurableFormSurface/types'
 import type {
   ActionHandler,
   FormFieldConfig,
+  FormPageConfig,
 } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import { buildBatchDeleteHandler, buildDeleteHandler, buildToggleStatusHandler } from './actions'
@@ -111,6 +134,7 @@ const props = defineProps<{
 const bare = computed(() => props.bare === true)
 
 const listConfigStore = useListConfigStore()
+const formConfigStore = useFormConfigStore()
 const formSurface = useFormSurfaceStore()
 const slots = useSlots()
 
@@ -128,6 +152,12 @@ const emit = defineEmits<{
 const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)
 const formRef = ref<InstanceType<typeof ConfigurableForm> | null>(null)
 const config = ref<CrudPageConfig | null>(null)
+
+/** dialog_json.formKey 指向的弹窗字段定义；为空时回退旧的 form_json */
+const dialogFormKey = computed(() => config.value?.dialog.formKey || '')
+const dialogFormDefinition = ref<FormPageConfig | null>(null)
+const dialogFormLoading = ref(false)
+const dialogFormError = ref('')
 
 /** crud_json 的通用实现;没有配置时返回 undefined,页面继续走宿主或默认行为 */
 const configuredCrud = computed(() => (config.value ? buildConfigCrud(config.value) : undefined))
@@ -505,10 +535,42 @@ const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefin
     (handler.visible?.(row) ?? true) && !(handler.disabled?.(row) ?? false)
 })
 
+/**
+ * 读取 dialog_json.formKey 指向的弹窗字段定义。
+ * 提交仍由本组件的 useCrudModal + crud_json + 宿主 crud 完成，这里只换字段来源。
+ */
+async function loadDialogForm() {
+  dialogFormDefinition.value = null
+  dialogFormError.value = ''
+  const formKey = dialogFormKey.value
+  if (!formKey) {
+    return
+  }
+  dialogFormLoading.value = true
+  try {
+    const definition = await formConfigStore.getDefinition(formKey)
+    if (!definition) {
+      dialogFormError.value = `弹窗表单「${formKey}」不存在或已停用，请到「表单配置」检查`
+      return
+    }
+    if (definition.mode !== 'dialog') {
+      dialogFormError.value = `表单「${formKey}」不是「列表弹窗」模式，请到「表单配置」检查`
+      return
+    }
+    const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
+    dialogFormDefinition.value = toFormPageConfig(parsed)
+  } catch (error) {
+    dialogFormError.value = toMessage(error, '弹窗表单加载失败')
+  } finally {
+    dialogFormLoading.value = false
+  }
+}
+
 async function loadShellConfig() {
   try {
     const summary = await listConfigStore.getOf(props.resourceCode)
     config.value = parsePageConfig(summary)
+    await loadDialogForm()
   } catch {
     // 配置解析失败:页面壳/弹窗用默认值,ConfigurableList 自行展示配置错误
     config.value = null
@@ -546,5 +608,11 @@ defineExpose({
  */
 .configurable-crud-bare {
   display: contents;
+}
+
+.dialog-form-loading {
+  padding: 24px 0;
+  color: var(--el-text-color-secondary);
+  text-align: center;
 }
 </style>

@@ -15,7 +15,7 @@
       v-else-if="!formConfig"
       :description="
         resourceCode
-          ? `资源「${resourceCode}」未配置表单，请先在「列表配置」中填写 form_json`
+          ? `资源「${resourceCode}」未配置弹窗表单，请在「表单配置」中维护并回到「列表配置」选择`
           : '表单定义为空，请检查表单配置'
       "
       :image-size="80"

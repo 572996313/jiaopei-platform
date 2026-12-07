@@ -3,6 +3,8 @@
 > 本文档是「配置驱动 CRUD 页面」的**配置结构规范**。前端能读取下列字段;后端
 > `sys_list_config` 已为 `columns_json` / `query_json` / `actions_json` / `form_json` /
 > `page_json` / `dialog_json` / `crud_json` 建列并透传,可在「列表配置」管理页编辑生效。
+> `form_json` 已停用（仅作本版本回退兜底），弹窗表单统一改由 `dialog_json.formKey`
+> 指向「表单配置」里 `mode=dialog` 的表单。
 > 字段置空仍回到默认行为,不影响现有页面;配置装不下的能力才由
 > `views/resourcePageDefinitions.ts` 的宿主扩展接管。
 
@@ -12,7 +14,8 @@
 组件消费 `sys_list_config` 的一条资源配置,并按 `resourceCode` 装配:
 
 - 列表列 / 查询区 / 按钮渲染 —— `columns_json` / `query_json` / `actions_json`
-- 弹窗表单 —— `form_json`
+- 弹窗表单 —— `dialog_json.formKey` 引用「表单配置」`sys_form_config` 中 `mode=dialog` 的表单
+  （字段 / 布局 / 校验在表单配置维护，列表配置不再内嵌表单字段）
 - 页面壳(说明 / 空态 / 分页模式 / 默认排序 / 查询协议) —— `page_json`
 - 弹窗壳(宽度 / 标题 / 按钮文案 / 成功提示 / 提交后刷新) —— `dialog_json`
 - 按钮动作类型(决定默认点击行为) —— `actions_json[].actionType`
@@ -78,6 +81,7 @@
 
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
+| formKey | string | 否 | 空 | 引用 `sys_form_config` 中 `mode=dialog` 的表单 key，决定新增/编辑弹窗的字段与布局；留空时回退到旧的 `form_json`（本版本兼容，后续版本移除） |
 | width | string | 否 | `640px` | 弹窗宽度 |
 | createTitle | string | 否 | `新增{name}` | 新增标题,`{name}`=资源名 |
 | editTitle | string | 否 | `编辑{name}` | 编辑标题 |
@@ -91,6 +95,7 @@
 
 ```json
 {
+  "formKey": "system-configs:dialog",
   "width": "680px",
   "createTitle": "新增角色",
   "editTitle": "编辑角色",
@@ -100,6 +105,11 @@
   "reloadAfterSubmit": true
 }
 ```
+
+`mode=dialog` 的表单只描述字段与布局（`fields` / `layout`），不含 `dataSource` / `submit`：
+新增/编辑的取初始值与提交仍由列表页的 `crud_json` 和宿主 `CrudPageOptions`
+（`buildInitial` / `beforeSubmit` / `createApi` 等）负责。`FormSurface` 运行时会拒绝
+以 `actionType=form` 的方式直接打开 `mode=dialog` 表单。
 
 ## 3. `crud_json`(通用 CRUD 接口与 payload)
 
@@ -224,19 +234,27 @@
 - 迁移:`backend/app/src/main/resources/db/migration/V25__add_list_config_page_and_dialog_json.sql`
   (含三个内置资源 system-users / system-roles / system-configs 的种子壳配置);
   `V161__add_list_config_crud_json.sql`(双轨 core `V150`)加 `crud_json`，并为系统参数种子
-  REST 接口、payload 字段策略、`skipWhen` 行规则，把状态表单字段改为 `dict-select`。
+  REST 接口、payload 字段策略、`skipWhen` 行规则，把状态表单字段改为 `dict-select`;
+  `V162__move_list_config_form_to_form_config.sql`(双轨 core `V151`)把各资源 `form_json`
+  复制为 `sys_form_config` 的 `mode=dialog` 表单（`form_key = {resourceCode}:dialog`），
+  并回写 `dialog_json.formKey`。`form_json` 本版本保留作兜底，未清空。
 - 实体 / DTO:`ListConfigEntity`、`ListConfigView`、`ListConfigCreateRequest`、
   `ListConfigUpdateRequest` 均已加 `pageJson` / `dialogJson` / `crudJson` 字段。
 - Service:`ListConfigServiceImpl` 在 create/update 时对三者做「JSON 对象」轻校验
-  (空值跳过)，并校验 `actions_json[].visibleWhen / disabledWhen / skipWhen` 的行规则结构
+  (空值跳过)，校验 `dialog_json.formKey`（若存在必须是非空字符串），并校验
+  `actions_json[].visibleWhen / disabledWhen / skipWhen` 的行规则结构
   (操作符、`eq/ne` 的 value、`in/notIn` 的数组)，然后赋值、`toView` 透传。
+- 表单配置引用:`FormConfigServiceImpl` 的删除/停用引用扫描同时检查
+  `actions_json[].formKey` 与 `dialog_json.formKey`，被列表弹窗引用的表单不允许删除。
 - 列表配置接口(`GET /api/system/list-configs/code/{resourceCode}`)原样返回
   `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素也允许
   `actionType` / `visibleWhen` / `disabledWhen` / `skipWhen` / `skippedLabel`。
-- 管理页:「列表配置」编辑弹窗新增「接口与提交」页签，可视化维护 `crud_json` 的
-  api / payload（含字段候选下拉，可手动输入未登记字段）；「JSON 编辑」页签仍保留
-  `页面壳配置 pageJson` / `弹窗壳配置 dialogJson` / `通用 CRUD 配置 crudJson` 编辑框，
-  供高级键或整段粘贴。可视化保存会在原始 JSON 上覆盖已知键，编辑器还不认识的键原样保留。
+- 管理页:「列表配置」编辑弹窗的「弹窗」页签改为选择 `formKey`（只列 `mode=dialog`
+  表单，可跳转「表单配置」维护）；不再提供内嵌「弹窗表单」编辑页签。另有「接口与提交」
+  页签，可视化维护 `crud_json` 的 api / payload（含字段候选下拉，可手动输入未登记字段）；
+  「JSON 编辑」页签仍保留 `页面壳配置 pageJson` / `弹窗壳配置 dialogJson` /
+  `通用 CRUD 配置 crudJson` 编辑框，供高级键或整段粘贴。可视化保存会在原始 JSON 上
+  覆盖已知键，编辑器还不认识的键原样保留。
 
 > 注意:种子 UPDATE 仅对新装库自动执行;已有库需执行对应迁移后字段才会补上。
 > 置空(NULL/空串)时前端回退默认壳/默认 CRUD,不影响现有页面。

@@ -182,7 +182,8 @@ async function ensureOptions() {
 const formOptionGroups = computed(() => {
   const groups = new Map<string, { label: string; items: FormConfigOption[] }>()
   for (const item of formOptions.value) {
-    if (!item.formKey) {
+    if (!item.formKey || item.mode === 'dialog') {
+      // dialog 模式是列表新增/编辑弹窗的字段定义，不作为 actionType=form 的候选
       continue
     }
     const label = item.resourceCode ? `资源：${item.resourceCode}` : '跨资源表单'

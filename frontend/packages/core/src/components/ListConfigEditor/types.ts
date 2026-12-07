@@ -116,15 +116,6 @@ export interface FormFieldRow {
   onChange?: string
 }
 
-/** 弹窗表单整页(formJson) */
-export interface FormConfigState {
-  labelWidth?: string
-  /** 标签位置:right(默认)/top/left;单列长表单常用 top */
-  labelPosition?: string
-  gridColumns?: number
-  fields: FormFieldRow[]
-}
-
 /** 页面壳配置(pageJson):说明、空态、分页模式与默认排序——页头 h1 取菜单名,标题与计数已由界面承担,不再可配 */
 export interface PageShellState {
   description: string
@@ -161,6 +152,8 @@ export interface PageSortRow {
 
 /** 弹窗壳配置(dialogJson) */
 export interface DialogShellState {
+  /** 新增/编辑弹窗引用的 sys_form_config.form_key(mode=dialog)；为空时回退 form_json */
+  formKey: string
   width: string
   createTitle: string
   editTitle: string
@@ -213,7 +206,6 @@ export interface ListConfigFormState {
   columns: ColumnRow[]
   query: QueryRow[]
   actions: ActionRow[]
-  form: FormConfigState
   page: PageShellState
   dialog: DialogShellState
   crud: CrudState
@@ -303,21 +295,6 @@ export const ACTION_TYPE_OPTIONS = [
   { value: 'custom', label: 'custom(由页面代码实现,默认)' },
 ]
 
-export const FORM_FIELD_TYPE_OPTIONS = [
-  { value: 'input', label: 'input(单行输入)' },
-  { value: 'password', label: 'password(密码输入)' },
-  { value: 'textarea', label: 'textarea(多行文本)' },
-  { value: 'number', label: 'number(数字输入)' },
-  { value: 'select', label: 'select(下拉选择)' },
-  { value: 'dict-select', label: 'dict-select(字典下拉)' },
-  { value: 'switch', label: 'switch(开关)' },
-  { value: 'checkbox-group', label: 'checkbox-group(多选勾选)' },
-  { value: 'radio', label: 'radio(单选)' },
-  { value: 'date', label: 'date(日期选择)' },
-  { value: 'permission-groups', label: 'permission-groups(权限树勾选)' },
-  { value: 'custom', label: 'custom(复合控件,由页面插槽提供)' },
-]
-
 /** 底座自身概念的渲染器(机构、权限、密码态、文件、注册凭证) */
 const BASE_RENDERER_OPTIONS = [
   { value: 'institutionName', label: 'institutionName(机构名称)' },
@@ -362,11 +339,6 @@ export const OPTIONS_LOADER_OPTIONS = [
   { value: 'institutions', label: 'institutions(机构列表)' },
   { value: 'roles', label: 'roles(角色列表)' },
   { value: 'status', label: 'status(启用/停用)' },
-]
-
-export const GRID_SPAN_OPTIONS = [
-  { value: 1, label: '1(半行,默认)' },
-  { value: 2, label: '2(整行)' },
 ]
 
 /* ---------------- JSON ↔ 可视化状态转换 ---------------- */
@@ -708,153 +680,6 @@ export function actionsToJson(rows: ActionRow[]): string | null {
   )
 }
 
-/* ----- 弹窗表单 ----- */
-
-export function parseForm(json: string | null | undefined): FormConfigState {
-  const state: FormConfigState = { fields: [] }
-  if (!json || !json.trim()) {
-    return state
-  }
-  try {
-    const parsed: unknown = JSON.parse(json)
-    if (!isRecord(parsed)) {
-      return state
-    }
-    const labelWidth = parsed.labelWidth
-    if (typeof labelWidth === 'string' || typeof labelWidth === 'number') {
-      state.labelWidth = String(labelWidth)
-    }
-    const labelPosition = parsed.labelPosition
-    if (labelPosition === 'top' || labelPosition === 'right' || labelPosition === 'left') {
-      state.labelPosition = labelPosition
-    }
-    const gridColumns = readNumber(parsed, 'gridColumns')
-    if (gridColumns != null) {
-      state.gridColumns = gridColumns
-    }
-    if (Array.isArray(parsed.fields)) {
-      state.fields = parsed.fields.filter(isRecord).map((obj) => ({
-        field: obj.field ? String(obj.field) : '',
-        label: obj.label ? String(obj.label) : '',
-        type: typeof obj.type === 'string' ? obj.type : 'input',
-        placeholder: readString(obj, 'placeholder'),
-        tip: readString(obj, 'tip'),
-        gridSpan: readNumber(obj, 'gridSpan'),
-        showOn: readStringArray(obj, 'showOn'),
-        disabledOn: readStringArray(obj, 'disabledOn'),
-        options: readOptionPairs(obj.options),
-        optionsLoader: readString(obj, 'optionsLoader'),
-        dictType: readString(obj, 'dictType'),
-        required: readBool(obj, 'required'),
-        defaultValue:
-          obj.defaultValue === undefined || obj.defaultValue === null
-            ? undefined
-            : String(obj.defaultValue),
-        maxlength: readNumber(obj, 'maxlength'),
-        min: readNumber(obj, 'min'),
-        max: readNumber(obj, 'max'),
-        clearable: readBool(obj, 'clearable'),
-        rows: readNumber(obj, 'rows'),
-        onChange: readString(obj, 'onChange'),
-      }))
-    }
-  } catch {
-    // 忽略解析错误,由填报方在 JSON 模式下修正
-  }
-  return state
-}
-
-/** 按控件类型将可视化 defaultValue 字符串转回 JSON 里的原始类型 */
-function toJsonDefaultValue(raw: string | undefined, type: string): unknown {
-  if (raw === undefined || raw === null || raw === '') {
-    return undefined
-  }
-  if (type === 'number') {
-    const num = Number(raw)
-    return Number.isFinite(num) ? num : undefined
-  }
-  if (type === 'switch') {
-    return raw === 'true'
-  }
-  return raw
-}
-
-export function formToJson(state: FormConfigState): string | null {
-  if (state.fields.length === 0) {
-    return null
-  }
-  const form: Record<string, unknown> = {}
-  if (state.labelWidth && state.labelWidth.trim()) {
-    form.labelWidth = state.labelWidth.trim()
-  }
-  if (state.labelPosition && state.labelPosition.trim() && state.labelPosition !== 'right') {
-    form.labelPosition = state.labelPosition
-  }
-  if (state.gridColumns != null) {
-    form.gridColumns = state.gridColumns
-  }
-  form.fields = state.fields
-    .filter((field) => field.field.trim() || field.label.trim())
-    .map((field) => {
-      const item: Record<string, unknown> = {
-        field: field.field.trim(),
-        label: field.label.trim(),
-        type: field.type || 'input',
-      }
-      if (field.placeholder && field.placeholder.trim()) {
-        item.placeholder = field.placeholder.trim()
-      }
-      if (field.tip && field.tip.trim()) {
-        item.tip = field.tip.trim()
-      }
-      if (field.gridSpan != null && field.gridSpan !== 1) {
-        item.gridSpan = field.gridSpan
-      }
-      if (field.showOn && field.showOn.length > 0) {
-        item.showOn = field.showOn
-      }
-      if (field.disabledOn && field.disabledOn.length > 0) {
-        item.disabledOn = field.disabledOn
-      }
-      const options = optionPairsToJson(field.options)
-      if (options) {
-        item.options = options
-      } else if (field.optionsLoader && field.optionsLoader.trim()) {
-        item.optionsLoader = field.optionsLoader.trim()
-      }
-      if (field.dictType && field.dictType.trim()) {
-        item.dictType = field.dictType.trim()
-      }
-      if (field.required === true) {
-        item.required = true
-      }
-      const defaultValue = toJsonDefaultValue(field.defaultValue, field.type)
-      if (defaultValue !== undefined) {
-        item.defaultValue = defaultValue
-      }
-      if (field.maxlength != null) {
-        item.maxlength = field.maxlength
-      }
-      if (field.min != null) {
-        item.min = field.min
-      }
-      if (field.max != null) {
-        item.max = field.max
-      }
-      if (field.clearable === true) {
-        item.clearable = true
-      }
-      if (field.rows != null) {
-        item.rows = field.rows
-      }
-      if (field.onChange && field.onChange.trim()) {
-        item.onChange = field.onChange.trim()
-      }
-      return item
-    })
-  return JSON.stringify(form)
-}
-
 /* ----- 页面壳 / 弹窗壳 ----- */
 
 export function parsePageShell(json: string | null | undefined): PageShellState {
@@ -944,6 +769,7 @@ export function pageShellToJson(state: PageShellState): string | null {
 
 export function parseDialogShell(json: string | null | undefined): DialogShellState {
   const fallback = {
+    formKey: '',
     width: '640px',
     createTitle: '',
     editTitle: '',
@@ -962,6 +788,7 @@ export function parseDialogShell(json: string | null | undefined): DialogShellSt
       return { ...fallback }
     }
     return {
+      formKey: readString(parsed, 'formKey') ?? '',
       width: readString(parsed, 'width') ?? fallback.width,
       createTitle: readString(parsed, 'createTitle') ?? '',
       editTitle: readString(parsed, 'editTitle') ?? '',
@@ -981,6 +808,9 @@ export function parseDialogShell(json: string | null | undefined): DialogShellSt
 
 export function dialogShellToJson(state: DialogShellState): string | null {
   const item: Record<string, unknown> = {}
+  if (state.formKey && state.formKey.trim()) {
+    item.formKey = state.formKey.trim()
+  }
   if (state.width && state.width !== '640px') {
     item.width = state.width.trim()
   }
@@ -1199,7 +1029,6 @@ export function createBlankFormState(): ListConfigFormState {
     ],
     query: [{ field: 'keyword', label: '关键字', type: 'input', placeholder: '按名称搜索' }],
     actions: [],
-    form: { gridColumns: 2, fields: [] },
     page: {
       description: '',
       emptyText: '暂无数据',
@@ -1209,6 +1038,7 @@ export function createBlankFormState(): ListConfigFormState {
       sorts: [],
     },
     dialog: {
+      formKey: '',
       width: '640px',
       createTitle: '',
       editTitle: '',
