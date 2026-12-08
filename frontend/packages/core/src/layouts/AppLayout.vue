@@ -1,5 +1,9 @@
 <template>
-  <div class="app-shell" :class="shellClass">
+  <div
+    class="app-shell"
+    :class="[shellClass, { 'is-resizing': railResizing || recentResizing }]"
+    :style="{ '--nav-col': navColWidth }"
+  >
     <!-- ============ 横幅:全站唯一一条深色带,品牌 / 当前页 / 搜索 / 机构 / 账号 ============ -->
     <header class="shell-banner">
       <div class="banner-brand">
@@ -195,15 +199,43 @@
         不少菜单没配图标、图标长得一样，名字是唯一的辨识手段，所以用 0 延迟的 tooltip 而不是
         浏览器原生 title（原生要悬停一秒才出，客户等不到）。系统里还有什么，走列底那颗「全部功能」。
       -->
-      <aside v-else class="app-nav is-rail">
+      <aside
+        v-else
+        class="app-nav is-rail"
+        :class="{ 'is-labeled': railDisplay === 'label' }"
+      >
+        <!--
+          右缘的拖动把手：拖动改列宽，双击复位，左右方向键也能调。
+          把手绝对定位在 aside 内、压着右边框，不占网格列——否则最窄的 68px 图标列会被它撑宽。
+        -->
+        <div
+          class="rail-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整导航栏宽度"
+          :aria-valuenow="railWidth"
+          :aria-valuemin="railDisplay === 'label' ? RAIL_WIDTH_MIN_LABEL : RAIL_WIDTH_MIN_ICON"
+          :aria-valuemax="RAIL_WIDTH_MAX"
+          :aria-valuetext="`${railWidth} 像素`"
+          tabindex="0"
+          @pointerdown="onRailResizeStart"
+          @dblclick="resetRailWidth"
+          @keydown="onRailResizeKeydown"
+        />
         <nav class="rail-nav" @scroll.passive="railMenu = null">
-          <div v-if="recentRailPages.length" class="rail-group-items">
+          <div
+            v-if="recentRailPages.length"
+            ref="recentGroupRef"
+            class="rail-group-items rail-recent-group"
+            :style="recentGroupStyle"
+          >
             <div class="rail-section-label">常用</div>
             <el-tooltip
               v-for="page in recentRailPages"
               :key="page.to"
               v-bind="RAIL_TIP"
               :content="page.label"
+              :disabled="railDisplay === 'label'"
             >
               <RouterLink
                 :to="page.to"
@@ -213,11 +245,30 @@
                 @contextmenu.prevent="openRailMenu($event, page, 'recent')"
               >
                 <el-icon class="rail-icon"><component :is="page.icon || Document" /></el-icon>
+                <span v-if="railDisplay === 'label'" class="rail-label">{{ page.label }}</span>
               </RouterLink>
             </el-tooltip>
           </div>
 
-          <div v-if="recentRailPages.length" class="rail-group-gap" />
+          <!--
+            常用 / 收藏之间的短横线兼作竖向拖动把手：收藏多的人把常用压矮，收藏就都露出来了。
+            双击（或聚焦后回车）恢复按内容撑开。
+          -->
+          <div
+            v-if="recentRailPages.length"
+            class="rail-group-splitter"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖动调整常用区高度"
+            :aria-valuenow="railPreferences.recentHeight ?? recentGroupHeight"
+            :aria-valuemin="RAIL_RECENT_HEIGHT_MIN"
+            :aria-valuemax="RAIL_RECENT_HEIGHT_MAX"
+            :aria-valuetext="`${railPreferences.recentHeight ?? recentGroupHeight} 像素`"
+            tabindex="0"
+            @pointerdown="onRecentResizeStart"
+            @dblclick="resetRecentHeight"
+            @keydown="onRecentResizeKeydown"
+          />
 
           <div class="rail-group-items">
             <div class="rail-section-label">收藏</div>
@@ -246,7 +297,7 @@
               <el-tooltip
                 v-bind="RAIL_TIP"
                 :content="page.label"
-                :disabled="dragFavoriteIndex !== null"
+                :disabled="dragFavoriteIndex !== null || railDisplay === 'label'"
               >
                 <RouterLink
                   :to="page.to"
@@ -257,12 +308,14 @@
                   @contextmenu.prevent="openRailMenu($event, page, 'favorite')"
                 >
                   <el-icon class="rail-icon"><component :is="page.icon || Document" /></el-icon>
+                  <span v-if="railDisplay === 'label'" class="rail-label">{{ page.label }}</span>
                 </RouterLink>
               </el-tooltip>
             </div>
             <el-tooltip
               v-bind="RAIL_TIP"
               :content="favoriteRailPages.length ? '管理收藏' : '还没有收藏，点这里挑页面'"
+              :disabled="railDisplay === 'label'"
             >
               <button
                 type="button"
@@ -271,6 +324,7 @@
                 @click="allPagesOpen = true"
               >
                 <el-icon class="rail-icon"><Plus /></el-icon>
+                <span v-if="railDisplay === 'label'" class="rail-label">管理收藏</span>
               </button>
             </el-tooltip>
           </div>
@@ -281,7 +335,7 @@
           钉在滚动区之外，常用/收藏再多也不会把它挤出屏幕。
         -->
         <div class="rail-tail">
-          <el-tooltip v-bind="RAIL_TIP" content="全部功能">
+          <el-tooltip v-bind="RAIL_TIP" content="全部功能" :disabled="railDisplay === 'label'">
             <button
               type="button"
               class="rail-trigger"
@@ -289,6 +343,29 @@
               @click="allPagesOpen = true"
             >
               <el-icon class="rail-icon"><Grid /></el-icon>
+              <span v-if="railDisplay === 'label'" class="rail-label">全部功能</span>
+            </button>
+          </el-tooltip>
+          <!--
+            图标 / 文字切换：钉在列底、和「全部功能」同一档。文字模式下列宽才放得下名字，
+            所以切成文字时顺带把列宽撑到至少能容纳两三个字的宽度。
+          -->
+          <el-tooltip
+            v-bind="RAIL_TIP"
+            :content="railDisplay === 'label' ? '只显示图标' : '显示图标和文字'"
+            :disabled="railDisplay === 'label'"
+          >
+            <button
+              type="button"
+              class="rail-trigger rail-display-toggle"
+              :aria-label="railDisplay === 'label' ? '只显示图标' : '显示图标和文字'"
+              :aria-pressed="railDisplay === 'label'"
+              @click="toggleRailDisplay"
+            >
+              <el-icon class="rail-icon">
+                <component :is="railDisplay === 'label' ? Fold : Expand" />
+              </el-icon>
+              <span v-if="railDisplay === 'label'" class="rail-label">收起文字</span>
             </button>
           </el-tooltip>
         </div>
@@ -489,6 +566,8 @@ import {
   Check,
   Close,
   Document,
+  Expand,
+  Fold,
   Grid,
   Monitor,
   Moon,
@@ -1088,6 +1167,301 @@ function setNavMode(mode: NavMode) {
   window.localStorage.setItem(NAV_MODE_STORAGE_KEY, mode)
 }
 
+/** ================= 图标导航：列宽拖动 + 图标/文字切换 ================= */
+
+/**
+ * 窄栏的本机偏好（只存本机，不随账号同步，和菜单偏好同一口径）：
+ * - `iconWidth` / `labelWidth`：两种显示模式各记一档列宽，切换模式时直接换成目标档。
+ *   不是拿当前宽度去钳：拖到 200px 的图标栏切成文字不该被压回 132，切回来也不该丢掉 200。
+ *   图标模式 68~240px（44px 图标格 + 两侧留白），文字模式 132~240px（放得下四五个字的页名）；
+ * - `railDisplay`：`icon` 只显示图标（默认，窄栏的本意），`label` 图标 + 页名；
+ * - `recentHeight`：常用段的高度上限（px），`null` 表示按内容撑开。
+ *   收藏多的人不想让常用占满整列，在常用/收藏之间的短横线上拖一把就能压矮，常用在框内自己滚。
+ */
+type RailDisplay = 'icon' | 'label'
+
+interface RailPreferences {
+  railDisplay: RailDisplay
+  iconWidth: number
+  labelWidth: number
+  recentHeight: number | null
+}
+
+const RAIL_PREFS_STORAGE_KEY = 'cornerstone-rail-prefs'
+const RAIL_WIDTH_MIN_ICON = 68
+const RAIL_WIDTH_MIN_LABEL = 132
+/** 文字模式的默认档：132 只是下限（四五个字），168 才能让多数页名整行露出 */
+const RAIL_WIDTH_DEFAULT_LABEL = 168
+const RAIL_WIDTH_MAX = 240
+/** 常用段至少留一行图标 + 小标题，再矮就没法点了 */
+const RAIL_RECENT_HEIGHT_MIN = 72
+const RAIL_RECENT_HEIGHT_MAX = 600
+
+const defaultRailPreferences: RailPreferences = {
+  railDisplay: 'icon',
+  iconWidth: RAIL_WIDTH_MIN_ICON,
+  labelWidth: RAIL_WIDTH_DEFAULT_LABEL,
+  recentHeight: null,
+}
+
+/** 列宽按显示模式钳制：图标模式的 68px 放不下页名，文字模式的下限是 132px */
+function clampRailWidth(width: number, display: RailDisplay): number {
+  const min = display === 'label' ? RAIL_WIDTH_MIN_LABEL : RAIL_WIDTH_MIN_ICON
+  return Math.min(RAIL_WIDTH_MAX, Math.max(min, Math.round(width)))
+}
+
+function clampRecentHeight(height: number): number {
+  return Math.min(RAIL_RECENT_HEIGHT_MAX, Math.max(RAIL_RECENT_HEIGHT_MIN, Math.round(height)))
+}
+
+function readStoredRailPreferences(): RailPreferences {
+  if (typeof window === 'undefined') {
+    return { ...defaultRailPreferences }
+  }
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(RAIL_PREFS_STORAGE_KEY) || '{}'
+    ) as Partial<RailPreferences & { railWidth: number }>
+    const display = pickValue(
+      stored.railDisplay,
+      ['icon', 'label'] as const,
+      defaultRailPreferences.railDisplay
+    )
+    const readNumber = (value: unknown): number | null =>
+      typeof value === 'number' && Number.isFinite(value) ? value : null
+    // 旧版本只存一档 railWidth：归到当时所在模式的档位，另一档用默认值
+    const legacyWidth = readNumber(stored.railWidth)
+    const iconWidth = clampRailWidth(
+      readNumber(stored.iconWidth) ?? (display === 'icon' ? legacyWidth : null) ?? RAIL_WIDTH_MIN_ICON,
+      'icon'
+    )
+    const labelWidth = clampRailWidth(
+      readNumber(stored.labelWidth) ??
+        (display === 'label' ? legacyWidth : null) ??
+        RAIL_WIDTH_DEFAULT_LABEL,
+      'label'
+    )
+    const recentHeight = readNumber(stored.recentHeight)
+    return {
+      railDisplay: display,
+      iconWidth,
+      labelWidth,
+      recentHeight: recentHeight === null ? null : clampRecentHeight(recentHeight),
+    }
+  } catch {
+    return { ...defaultRailPreferences }
+  }
+}
+
+const railPreferences = ref<RailPreferences>(readStoredRailPreferences())
+const railDisplay = computed(() => railPreferences.value.railDisplay)
+/** 当前模式记着的那一档列宽 */
+const railWidth = computed(() =>
+  railDisplay.value === 'label' ? railPreferences.value.labelWidth : railPreferences.value.iconWidth
+)
+const railResizing = ref(false)
+const recentResizing = ref(false)
+/** 常用段容器，拖动起点要读它的实际高度（还没手动压过时 recentHeight 是 null） */
+const recentGroupRef = ref<HTMLElement | null>(null)
+/** 常用段的实测高度：没手动压过时偏好是 null，无障碍读数仍要给出当前值 */
+const recentGroupHeight = ref(0)
+
+/** 常用段的高度上限；null 时不设上限，按内容撑开 */
+const recentGroupStyle = computed(() =>
+  railPreferences.value.recentHeight === null
+    ? undefined
+    : { maxHeight: `${railPreferences.value.recentHeight}px` }
+)
+
+/**
+ * 量出常用段的实际高度给 `aria-valuenow` 用。没手动压过时是"按内容撑开"，
+ * 高度随常用页数量变化，只能靠 ResizeObserver 跟着更新。
+ */
+let recentGroupObserver: ResizeObserver | null = null
+watch(recentGroupRef, (el) => {
+  recentGroupObserver?.disconnect()
+  recentGroupObserver = null
+  if (!el) {
+    return
+  }
+  recentGroupHeight.value = Math.round(el.getBoundingClientRect().height)
+  recentGroupObserver = new ResizeObserver(() => {
+    recentGroupHeight.value = Math.round(el.getBoundingClientRect().height)
+  })
+  recentGroupObserver.observe(el)
+})
+
+/**
+ * 网格列宽。完整导航固定 232px（那一栏的内容宽度是设计好的，不开放拖动）；
+ * 图标导航用本机偏好里的宽度，`--nav-col` 在根元素上内联覆盖样式表里的默认值。
+ */
+const navColWidth = computed(() =>
+  navMode.value === 'rail' ? `${railWidth.value}px` : '232px'
+)
+
+watch(
+  railPreferences,
+  (prefs) => {
+    window.localStorage.setItem(RAIL_PREFS_STORAGE_KEY, JSON.stringify(prefs))
+  },
+  { deep: true }
+)
+
+/** 改当前模式的列宽，只写当前模式那一档 */
+function setRailWidth(width: number) {
+  const next = clampRailWidth(width, railDisplay.value)
+  railPreferences.value =
+    railDisplay.value === 'label'
+      ? { ...railPreferences.value, labelWidth: next }
+      : { ...railPreferences.value, iconWidth: next }
+}
+
+/** 切换图标/文字：列宽跟着换成目标模式记着的那一档（图标 68 / 文字 168 起） */
+function toggleRailDisplay() {
+  railPreferences.value = {
+    ...railPreferences.value,
+    railDisplay: railPreferences.value.railDisplay === 'label' ? 'icon' : 'label',
+  }
+}
+
+/** 双击把手：当前模式回到默认宽度（图标 68 / 文字 168），另一档不受影响 */
+function resetRailWidth() {
+  setRailWidth(railDisplay.value === 'label' ? RAIL_WIDTH_DEFAULT_LABEL : RAIL_WIDTH_MIN_ICON)
+}
+
+/**
+ * 拖动把手改列宽。用 pointer 事件而不是 mouse：触控板/触屏同一套代码。
+ * 监听挂在 window 上而不是把手上——指针拖出 10px 的命中区（甚至拖出窗口）时
+ * 仍能收到 pointermove / pointerup，不会出现"松了手列宽还在跟着鼠标走"。
+ * 指针捕获只是锦上添花：某些环境（合成事件、已释放的指针）会抛 NotFoundError，
+ * 拿不到就算了，window 监听已经把拖动兜住了。
+ * 拖动中给根元素挂 `is-resizing` 关掉列宽的过渡动画——带过渡拖起来是"追着鼠标跑"。
+ */
+let railResizeStartX = 0
+let railResizeStartWidth = 0
+
+function onRailResizeStart(event: PointerEvent) {
+  if (event.button !== 0) {
+    return
+  }
+  const handle = event.currentTarget as HTMLElement
+  try {
+    handle.setPointerCapture(event.pointerId)
+  } catch {
+    /* 没有可捕获的活动指针，靠下面的 window 监听照常拖 */
+  }
+  railResizeStartX = event.clientX
+  railResizeStartWidth = railWidth.value
+  railResizing.value = true
+  window.addEventListener('pointermove', onRailResizeMove)
+  window.addEventListener('pointerup', onRailResizeEnd)
+  window.addEventListener('pointercancel', onRailResizeEnd)
+  event.preventDefault()
+}
+
+function onRailResizeMove(event: PointerEvent) {
+  if (!railResizing.value) {
+    return
+  }
+  setRailWidth(railResizeStartWidth + (event.clientX - railResizeStartX))
+}
+
+function onRailResizeEnd() {
+  window.removeEventListener('pointermove', onRailResizeMove)
+  window.removeEventListener('pointerup', onRailResizeEnd)
+  window.removeEventListener('pointercancel', onRailResizeEnd)
+  railResizing.value = false
+}
+
+/** 键盘可调：把手可聚焦，左右方向键 ±8px（Shift 加速到 24px），回车/空格复位 */
+function onRailResizeKeydown(event: KeyboardEvent) {
+  const step = event.shiftKey ? 24 : 8
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    const delta = event.key === 'ArrowLeft' ? -step : step
+    setRailWidth(railWidth.value + delta)
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    resetRailWidth()
+  }
+}
+
+/** 双击分隔线 / 键盘回车：常用段恢复按内容撑开 */
+function resetRecentHeight() {
+  railPreferences.value = { ...railPreferences.value, recentHeight: null }
+}
+
+/**
+ * 常用 / 收藏之间的短横线是竖向拖动把手：往上拖压矮常用，往下拖放开。
+ * 常用段本身 `overflow-y: auto`，压矮后在里面自己滚，收藏永远够得着。
+ * 拖动起点取容器的实际高度而不是偏好值——还没手动压过时偏好是 null（按内容撑开），
+ * 这时得先从 DOM 量出当前撑开的高度，否则第一拖会从 0 开始跳。
+ */
+let recentResizeStartY = 0
+let recentResizeStartHeight = 0
+
+function onRecentResizeStart(event: PointerEvent) {
+  if (event.button !== 0) {
+    return
+  }
+  const handle = event.currentTarget as HTMLElement
+  try {
+    handle.setPointerCapture(event.pointerId)
+  } catch {
+    /* 同右缘把手：没有可捕获的指针也不影响 window 监听兜底 */
+  }
+  recentResizeStartY = event.clientY
+  recentResizeStartHeight =
+    recentGroupRef.value?.getBoundingClientRect().height ??
+    railPreferences.value.recentHeight ??
+    RAIL_RECENT_HEIGHT_MIN
+  recentResizing.value = true
+  window.addEventListener('pointermove', onRecentResizeMove)
+  window.addEventListener('pointerup', onRecentResizeEnd)
+  window.addEventListener('pointercancel', onRecentResizeEnd)
+  event.preventDefault()
+}
+
+function onRecentResizeMove(event: PointerEvent) {
+  if (!recentResizing.value) {
+    return
+  }
+  railPreferences.value = {
+    ...railPreferences.value,
+    recentHeight: clampRecentHeight(recentResizeStartHeight + (event.clientY - recentResizeStartY)),
+  }
+}
+
+function onRecentResizeEnd() {
+  window.removeEventListener('pointermove', onRecentResizeMove)
+  window.removeEventListener('pointerup', onRecentResizeEnd)
+  window.removeEventListener('pointercancel', onRecentResizeEnd)
+  recentResizing.value = false
+}
+
+/** 键盘可调：上下方向键 ±16px（Shift 48px），回车/空格恢复按内容撑开 */
+function onRecentResizeKeydown(event: KeyboardEvent) {
+  const step = event.shiftKey ? 48 : 16
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    const base =
+      railPreferences.value.recentHeight ??
+      recentGroupRef.value?.getBoundingClientRect().height ??
+      RAIL_RECENT_HEIGHT_MIN
+    railPreferences.value = {
+      ...railPreferences.value,
+      recentHeight: clampRecentHeight(base + (event.key === 'ArrowUp' ? -step : step)),
+    }
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    resetRecentHeight()
+  }
+}
+
 /**
  * 窄栏的 常用 + 收藏。
  *
@@ -1363,6 +1737,11 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleDocumentKeydown)
+  // 拖动中切走页面时 window 上的监听要一并摘掉，否则会一直跟着指针改列宽/常用高度
+  onRailResizeEnd()
+  onRecentResizeEnd()
+  recentGroupObserver?.disconnect()
+  recentGroupObserver = null
 })
 
 /** ================= 顶栏用户操作 ================= */

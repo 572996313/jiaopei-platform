@@ -210,7 +210,11 @@ body {
   transition: grid-template-columns 0.2s ease;
 }
 
-/* 完整导航 232px;图标导航 68px(宽表多出来的横向空间主要给内容区) */
+/*
+ * 完整导航 232px；图标导航默认 68px（宽表多出来的横向空间主要给内容区）。
+ * 图标导航的列宽可拖动（68~240px），实际值由 AppLayout 在根元素上内联覆盖 --nav-col，
+ * 这里的 68px 只是首屏/无偏好时的默认档。
+ */
 .app-shell.is-full {
   --nav-col: 232px;
 }
@@ -251,6 +255,51 @@ body {
   align-items: center;
   padding: 14px 0;
   overflow: visible;
+}
+
+/*
+ * 图标导航右缘的拖动把手：压着右边框、绝对定位，不占列宽（列宽由 --nav-col 决定）。
+ * 命中区 10px 宽（视觉上只有 2px 的亮线），鼠标进去才显出金色把手；
+ * 键盘聚焦时整条高亮，和列表页的焦点口径一致。
+ */
+.rail-resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.rail-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 34px;
+  border-radius: 2px;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  transition: background 0.15s;
+}
+
+.rail-resizer:hover::after,
+.rail-resizer:focus-visible::after,
+.app-shell.is-resizing .rail-resizer::after {
+  background: var(--brand-gold-deep);
+}
+
+.rail-resizer:focus-visible {
+  outline: none;
+}
+
+/* 拖动中不要过渡：带 0.2s 动画的列宽拖起来是"追着鼠标跑" */
+.app-shell.is-resizing .shell-body {
+  transition: none;
+  user-select: none;
 }
 
 /* 横幅左段:角标 + 产品名 */
@@ -2572,18 +2621,61 @@ body.is-dialog-resizing * {
 .rail-tail {
   flex: 0 0 auto;
   display: flex;
-  justify-content: center;
+  /* 列底有两颗入口（全部功能 / 图标文字切换），68px 宽放不下并排，始终竖排 */
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
-/* 常用 / 收藏两段的分隔短横线 */
-.rail-group-gap {
+/*
+ * 常用段：高度上限由偏好 recentHeight 内联给出（null 时不设上限、按内容撑开）。
+ * 压矮后在框内自己滚——收藏多的人宁可常用少露几个，也要让收藏够得着。
+ * `overscroll-behavior: contain` 防止滚到尽头把整列（.rail-nav）一起带着滚。
+ */
+.rail-recent-group {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/*
+ * 常用 / 收藏之间的分隔线兼竖向拖动把手：视觉上还是那条 22px 短横线，
+ * 命中区上下各放宽到 6px，指针进去短横线变成金色、光标变 row-resize。
+ */
+.rail-group-splitter {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 13px;
+  margin: 4px 0;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.rail-group-splitter::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
   width: 22px;
   height: 1px;
-  margin: 10px 0;
   background: var(--border);
+  transform: translate(-50%, -50%);
+  transition: background 0.15s;
+}
+
+.rail-group-splitter:hover::after,
+.rail-group-splitter:focus-visible::after,
+.app-shell.is-resizing .rail-group-splitter::after {
+  background: var(--brand-gold-deep);
+}
+
+.rail-group-splitter:focus-visible {
+  outline: none;
 }
 
 .rail-group-items {
@@ -2695,6 +2787,63 @@ body.is-dialog-resizing * {
 
 .rail-drag-item.is-drop-after::after {
   bottom: -3px;
+}
+
+/* ================= 图标导航：图标 + 文字模式 ================= */
+
+/*
+ * 文字模式（.is-labeled）下每个入口从 44px 方块变成"图标 + 页名"的整行，
+ * 列宽由右缘把手拖（132~240px），页名过长就省略——名字是唯一辨识手段，
+ * 所以省略号保留、绝不留空。
+ */
+.app-nav.is-rail.is-labeled .rail-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: calc(100% - 16px);
+  height: 40px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+/* 图标不许被页名挤扁：flex 项默认会缩 */
+.app-nav.is-rail.is-labeled .rail-icon {
+  flex: 0 0 auto;
+}
+
+.rail-label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 段落小标题在文字模式下跟着左对齐，不再挤在列中央 */
+.app-nav.is-rail.is-labeled .rail-section-label {
+  width: 100%;
+  padding: 6px 12px 2px;
+}
+
+/* 选中态的左侧金条要贴着列缘，文字模式下仍是同一记号 */
+.app-nav.is-rail.is-labeled .rail-trigger.is-active::before {
+  left: -8px;
+}
+
+/* 列底两颗入口（全部功能 / 收起文字）在文字模式下与普通入口同宽同高 */
+.app-nav.is-rail.is-labeled .rail-tail {
+  align-items: center;
+}
+
+/* 切换按钮的图标在两种模式下方向相反，给出和普通入口一样的 hover 反馈即可 */
+.rail-trigger.rail-display-toggle {
+  color: var(--text-faint);
+}
+
+.rail-trigger.rail-display-toggle:hover {
+  color: var(--accent);
 }
 
 /*
