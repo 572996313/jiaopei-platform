@@ -58,24 +58,37 @@
 
 ### 1.1 页面模板与资源定义
 
-页面路由统一指向 `views/ConfigurableListPage.vue`，用静态 props 传 `resourceCode`：
+页面入口支持两种维护方式，都在「菜单管理」里选：
 
-```ts
-{
-  path: 'system/operlogs',
-  name: 'system-operlogs',
-  component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
-  props: { resourceCode: 'system-operlogs' },
-}
+| 方式 | `component` 存什么 | 页面怎么渲染 |
+|---|---|---|
+| **自定义组件**（原方式，默认） | 组件路径/标识，原样保存 | 由代码静态路由承载，和以前完全一样 |
+| **低代码配置** | 前端组件**注册键** + `props_json` 参数 | 由 `views/MenuDrivenPage.vue` 按注册表渲染 |
+
+低代码配置的一行示例（`menu_type = 'menu'`）：
+
+```sql
+-- path       = '/system/operlogs'
+-- component  = 'configurable-list'
+-- props_json = '{"resourceCode":"system-operlogs"}'
 ```
 
+低代码页由兜底路由 `:pathMatch(.*)*`（`views/MenuDrivenPage.vue`）承接：用当前用户**已授权**的
+菜单树按 `path` 精确匹配节点，再按 `component` 到 `router/page-components.ts` 的注册表取组件，
+按注册表声明的 `props` 从 `props_json` 过滤后传入。静态路由按路径打分优先，所以两种方式可以共存：
+没迁移的页继续用自定义 + 静态路由；迁完删掉静态路由即可。**不强制所有页面都用低代码。**
+
+- **新增零代码列表页 = 新增菜单节点**：在「列表配置」建好资源，再到「菜单管理」新建页面节点
+  （路径自定），「前端组件」切到「低代码配置」→ 选「通用配置化列表页」→ 把「列表配置」选成
+  刚才的资源即可，无需改路由文件。
 - **零宿主逻辑页**（如操作日志、系统参数）：列 / 筛选 / 按钮 / 表单 / 详情 / 接口 /
-  payload / 行规则全部来自配置，不需要登记任何代码。
+  payload / 行规则全部来自配置，不需要登记任何代码。这两页已作为首批迁到菜单驱动（V164）。
 - **有宿主实现的页**：只有当能力装不进配置时才把扩展登记在
   `views/resourcePageDefinitions.ts`——如 `fixedParams`（机构/校区安全范围）、
   跨字段校验、自定义多表/工作区弹窗、复杂业务动作、表单 `optionsLoader` 的业务数据源上下文。
   常规 REST 接口、字段裁剪、trim、空串转 null、内置参数跳过都走 `crud_json` / `actions_json`，
-  不再为这类逻辑写宿主代码。路由始终只指向同一个模板。
+  不再为这类逻辑写宿主代码。这类页仍需一条静态路由指向该模板；菜单里保持「自定义组件」
+  （或选低代码时菜单管理会提示该路径已由静态路由承载）。
 - `fixedParams`（机构/校区范围）属于安全边界，不作为 `page_json` 配置项，仍由资源定义按当前范围计算。
 
 ## 2. `dialog_json`(弹窗壳)

@@ -9,6 +9,7 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
+import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
@@ -133,6 +134,19 @@ public class ListConfigServiceImpl implements ListConfigService {
                 .orderByAsc(ListConfigEntity::getResourceCode))
             .stream()
             .map(this::toView)
+            .toList();
+    }
+
+    @Override
+    public List<ListConfigOptionView> listOptions() {
+        // 只查下拉需要的四列：菜单编辑器不需要列表配置的 JSON 大字段
+        return listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
+                .select(ListConfigEntity::getResourceCode, ListConfigEntity::getResourceName,
+                    ListConfigEntity::getMenuCode, ListConfigEntity::getStatus)
+                .orderByAsc(ListConfigEntity::getResourceCode))
+            .stream()
+            .map(entity -> new ListConfigOptionView(entity.getResourceCode(), entity.getResourceName(),
+                entity.getMenuCode(), entity.getStatus()))
             .toList();
     }
 

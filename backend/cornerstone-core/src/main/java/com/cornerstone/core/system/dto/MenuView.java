@@ -10,6 +10,7 @@ public record MenuView(
     String menuType,
     String path,
     String component,
+    String propsJson,
     String permissionCode,
     String icon,
     Integer sortNo,

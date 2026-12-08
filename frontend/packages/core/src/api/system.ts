@@ -37,6 +37,8 @@ export interface SystemMenuTreeNode {
   menuType: string
   path?: string | null
   component?: string | null
+  /** 前端组件参数 JSON（键由前端组件注册表定义，如 {"resourceCode":"system-operlogs"}） */
+  propsJson?: string | null
   permissionCode?: string | null
   icon?: string | null
   sortNo?: number | null
@@ -53,6 +55,7 @@ export interface SystemMenuCreatePayload {
   menuType: string
   path?: string
   component?: string
+  propsJson?: string
   permissionCode?: string
   icon?: string
   sortNo?: number
@@ -67,6 +70,7 @@ export interface SystemMenuUpdatePayload {
   menuType: string
   path?: string
   component?: string
+  propsJson?: string
   permissionCode?: string
   icon?: string
   sortNo?: number
@@ -179,12 +183,7 @@ export interface SystemRoleUpdatePayload {
 /** 数据范围档位码：ALL=企业级；ORG_AND_BELOW=企业及以下级；DEPT=部门级；
  *  DEPT_AND_BELOW=部门及以下级；SELF=个人级；CUSTOM=自定义 */
 export type RoleDataScopeLevelCode =
-  | 'ALL'
-  | 'ORG_AND_BELOW'
-  | 'DEPT'
-  | 'DEPT_AND_BELOW'
-  | 'SELF'
-  | 'CUSTOM'
+  'ALL' | 'ORG_AND_BELOW' | 'DEPT' | 'DEPT_AND_BELOW' | 'SELF' | 'CUSTOM'
 
 export interface RoleDataScopeUpdatePayload {
   dimensionKey: string
@@ -594,9 +593,7 @@ export function fetchRoleDataScopeSchemes() {
 }
 
 export function fetchRoleDataScopeDimensions() {
-  return requestGet<RoleDataScopeDimensionInfo[]>(
-    '/system/role-data-scope-schemes/dimensions'
-  )
+  return requestGet<RoleDataScopeDimensionInfo[]>('/system/role-data-scope-schemes/dimensions')
 }
 
 export function createRoleDataScopeScheme(payload: RoleDataScopeSchemePayload) {
@@ -606,10 +603,9 @@ export function createRoleDataScopeScheme(payload: RoleDataScopeSchemePayload) {
 }
 
 export function updateRoleDataScopeScheme(id: string, payload: RoleDataScopeSchemePayload) {
-  return requestPut<RoleDataScopeScheme>(
-    `/system/role-data-scope-schemes/${id}`,
-    payload
-  ).then(normalizeRoleDataScopeScheme)
+  return requestPut<RoleDataScopeScheme>(`/system/role-data-scope-schemes/${id}`, payload).then(
+    normalizeRoleDataScopeScheme
+  )
 }
 
 export function deleteRoleDataScopeScheme(id: string) {
@@ -727,6 +723,14 @@ export function deleteSystemDictItem(id: string) {
   return requestDelete<void>(`/system/dicts/items/${id}`)
 }
 
+/** 菜单编辑器「通用列表页」资源编码下拉项 */
+export interface ListConfigOption {
+  resourceCode: string
+  resourceName: string
+  menuCode?: string | null
+  status?: string | null
+}
+
 export interface ListConfigSummary {
   id: string
   resourceCode: string
@@ -780,6 +784,14 @@ export function fetchListConfigByCode(resourceCode: string) {
   return requestGet<ListConfigSummary>(
     `/system/list-configs/code/${encodeURIComponent(resourceCode)}`
   ).then(normalizeListConfig)
+}
+
+/**
+ * 菜单编辑器里的列表配置下拉：登录即可读，只返回编码/名称/归属/状态。
+ * 菜单管理与列表配置管理的权限口径不同，不能复用需要 manage 权限的列表接口。
+ */
+export function fetchListConfigOptions() {
+  return requestGet<ListConfigOption[]>('/system/list-configs/options')
 }
 
 export function fetchListConfigs() {

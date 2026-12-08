@@ -33,8 +33,10 @@ public class SystemMenuEntity extends BaseEntity {
     private String menuType;
     @Schema(description = "前端路由路径")
     private String path;
-    @Schema(description = "前端组件路径")
+    @Schema(description = "前端组件注册键(菜单驱动路由使用;历史值可能是组件路径)")
     private String component;
+    @Schema(description = "前端组件参数(JSON对象,键由前端组件注册表定义)")
+    private String propsJson;
     @Schema(description = "权限码(按钮节点承载API权限)")
     private String permissionCode;
     @Schema(description = "图标名称")

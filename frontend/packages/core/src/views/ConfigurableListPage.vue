@@ -2,11 +2,12 @@
   <!--
     通用配置化列表页模板。
     零宿主逻辑的页面（列 / 筛选 / 按钮 / 表单 / 详情全部由 sys_list_config 与
-    sys_form_config 驱动）直接复用本模板，路由用静态 props 传入 resourceCode 即可，
+    sys_form_config 驱动）直接复用本模板：菜单驱动页由 MenuDrivenPage 按注册键渲染并
+    传入 resourceCode；尚未迁移的页仍可由静态路由 props 传入 resourceCode。
     不再为每个页面维护一个只写 resource-code 的薄 .vue。
 
     有业务实现的页面（API、buildInitial/payload、extraActions、上下文等）在
-    resourcePageDefinitions.ts 登记；路由仍然只指向这个模板。
+    resourcePageDefinitions.ts 登记；静态路由仍然只指向这个模板（菜单驱动页同样复用）。
   -->
   <ConfigurableCrudPage
     :resource-code="resourceCode"

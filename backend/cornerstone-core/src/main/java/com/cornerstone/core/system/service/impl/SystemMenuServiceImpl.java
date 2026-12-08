@@ -21,6 +21,9 @@ import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.ActionCatalogService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import com.cornerstone.core.system.service.SystemMenuService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -45,6 +48,9 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private static final String TYPE_CATALOG = "catalog";
     private static final String TYPE_MENU = "menu";
 
+    /** 前端组件参数(props_json)最大长度,与 sys_menu.props_json 列宽、请求 DTO 保持一致 */
+    private static final int PROPS_JSON_MAX_LENGTH = 1000;
+
     private final SystemMenuMapper menuMapper;
     private final SystemRoleMenuMapper roleMenuMapper;
     private final RoleMapper roleMapper;
@@ -56,17 +62,21 @@ public class SystemMenuServiceImpl implements SystemMenuService {
      * 这里再直接注回 AuthApplicationService 会让容器启动报 circular reference。
      */
     private final ObjectProvider<AuthApplicationService> authApplicationService;
+    /** 校验 props_json 是合法 JSON 对象；具体键由前端组件注册表定义，后端不认识 */
+    private final ObjectMapper objectMapper;
 
     public SystemMenuServiceImpl(SystemMenuMapper menuMapper, SystemRoleMenuMapper roleMenuMapper,
                                  RoleMapper roleMapper, ActionCatalogService actionCatalogService,
                                  RoleDataScopeService roleDataScopeService,
-                                 ObjectProvider<AuthApplicationService> authApplicationService) {
+                                 ObjectProvider<AuthApplicationService> authApplicationService,
+                                 ObjectMapper objectMapper) {
         this.menuMapper = menuMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.roleMapper = roleMapper;
         this.actionCatalogService = actionCatalogService;
         this.roleDataScopeService = roleDataScopeService;
         this.authApplicationService = authApplicationService;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -102,6 +112,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setMenuType(normalize(request.menuType()));
         entity.setPath(normalize(request.path()));
         entity.setComponent(normalize(request.component()));
+        entity.setPropsJson(normalizePropsJson(request.propsJson()));
         entity.setPermissionCode(normalize(request.permissionCode()));
         entity.setIcon(normalize(request.icon()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
@@ -109,6 +120,9 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setStatus(defaultStatus(request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
+        validateMenuPath(entity.getPath());
+        assertUniqueMenuPath(PORTAL_ADMIN, entity.getMenuType(), entity.getPath(), null);
+        validatePropsJson(entity.getPropsJson());
         try {
             menuMapper.insert(entity);
         } catch (DuplicateKeyException exception) {
@@ -129,12 +143,17 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setMenuType(normalize(request.menuType()));
         entity.setPath(normalize(request.path()));
         entity.setComponent(normalize(request.component()));
+        entity.setPropsJson(normalizePropsJson(request.propsJson()));
         entity.setPermissionCode(normalize(request.permissionCode()));
         entity.setIcon(normalize(request.icon()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setVisible(request.visible() == null ? Boolean.TRUE : request.visible());
         entity.setStatus(normalize(request.status()));
         entity.setRemark(request.remark());
+        validateMenuPath(entity.getPath());
+        String portal = entity.getPortal() == null ? PORTAL_ADMIN : entity.getPortal();
+        assertUniqueMenuPath(portal, entity.getMenuType(), entity.getPath(), id);
+        validatePropsJson(entity.getPropsJson());
         menuMapper.updateById(entity);
         // 改权限码或停用节点会改变持有者的权限快照；底座此前没覆盖这条路径，
         // 不踢会话会让旧权限在令牌过期前继续可用（AGENTS「安全与数据一致性约定」第 2 条）。
@@ -394,6 +413,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             entity.getMenuType(),
             entity.getPath(),
             entity.getComponent(),
+            entity.getPropsJson(),
             entity.getPermissionCode(),
             entity.getIcon(),
             entity.getSortNo(),
@@ -516,5 +536,70 @@ public class SystemMenuServiceImpl implements SystemMenuService {
 
     private String normalize(String value) {
         return value == null ? null : value.trim();
+    }
+
+    private String normalizePropsJson(String propsJson) {
+        String normalized = normalize(propsJson);
+        return normalized == null || normalized.isBlank() ? null : normalized;
+    }
+
+    /**
+     * props_json 的键由前端组件注册表定义，后端只保证它是合法的 JSON 对象，
+     * 避免前端解析时炸掉；不校验具体键，新增组件模板不需要改后端。
+     */
+    private void validatePropsJson(String propsJson) {
+        if (propsJson == null) {
+            return;
+        }
+        if (propsJson.length() > PROPS_JSON_MAX_LENGTH) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "组件参数长度不能超过" + PROPS_JSON_MAX_LENGTH + "个字符");
+        }
+        try {
+            JsonNode node = objectMapper.readTree(propsJson);
+            if (node == null || !node.isObject()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "组件参数必须是 JSON 对象");
+            }
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "组件参数必须是合法的 JSON 对象");
+        }
+    }
+
+    /**
+     * 页面路径会被前端兜底路由直接用于匹配菜单节点，必须是站内绝对路径；
+     * 查询串、锚点、反斜杠、目录穿越都不属于页面地址，提前拦掉。
+     */
+    private void validateMenuPath(String path) {
+        if (path == null) {
+            return;
+        }
+        if (!path.startsWith("/")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "页面路径必须以 / 开头：" + path);
+        }
+        if (path.contains("..") || path.contains("?") || path.contains("#") || path.contains("://")
+            || path.contains("\\")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "页面路径不能包含 ..、?、#、:// 或反斜杠：" + path);
+        }
+        if (path.chars().anyMatch(Character::isWhitespace)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "页面路径不能包含空格：" + path);
+        }
+    }
+
+    /**
+     * 同一端内的页面路径唯一：前端按路径匹配菜单节点，重路径会让后注册的页面永远进不去。
+     */
+    private void assertUniqueMenuPath(String portal, String menuType, String path, Long selfId) {
+        if (!TYPE_MENU.equals(menuType) || path == null) {
+            return;
+        }
+        LambdaQueryWrapper<SystemMenuEntity> wrapper = new LambdaQueryWrapper<SystemMenuEntity>()
+            .eq(SystemMenuEntity::getPortal, portal)
+            .eq(SystemMenuEntity::getMenuType, TYPE_MENU)
+            .eq(SystemMenuEntity::getPath, path)
+            .ne(selfId != null, SystemMenuEntity::getId, selfId);
+        Long duplicated = menuMapper.selectCount(wrapper);
+        if (duplicated != null && duplicated > 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "页面路径已被其他菜单使用：" + path);
+        }
     }
 }

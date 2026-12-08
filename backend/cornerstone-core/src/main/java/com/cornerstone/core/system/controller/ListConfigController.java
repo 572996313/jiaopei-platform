@@ -5,6 +5,7 @@ import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
+import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.dto.MenuView;
@@ -52,6 +53,13 @@ public class ListConfigController {
             throw new BusinessException(ResultCode.NOT_FOUND, "列表配置不存在或未启用：" + resourceCode);
         }
         return ApiResponse.success("列表配置已加载", view);
+    }
+
+    @Operation(summary = "获取列表配置下拉选项",
+        description = "供「菜单管理」选择通用列表页绑定的资源编码;仅需登录,不返回 JSON 配置")
+    @GetMapping("/options")
+    public ApiResponse<List<ListConfigOptionView>> options() {
+        return ApiResponse.success("列表配置选项已加载", listConfigService.listOptions());
     }
 
     @GetMapping

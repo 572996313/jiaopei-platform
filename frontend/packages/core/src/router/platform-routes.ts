@@ -95,14 +95,6 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/MenuManagementView.vue'),
   },
   {
-    // 系统参数有宿主 CRUD（API / payload / 内置参数禁删），定义在 resourcePageDefinitions.ts；
-    // 路由仍只指向通用模板。
-    path: 'system/config',
-    name: 'system-config',
-    component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
-    props: { resourceCode: 'system-configs' },
-  },
-  {
     path: 'system/dicts',
     name: 'system-dicts',
     component: () => import('@cornerstone/core/views/system/DictManagementView.vue'),
@@ -168,11 +160,11 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/NavigationView.vue'),
   },
   {
-    // 操作日志是零宿主逻辑的纯配置页：列 / 筛选 / 详情全部来自配置，
-    // 直接复用通用模板，资源编码用静态 props 传入（比 route.meta 类型安全）。
-    path: 'system/operlogs',
-    name: 'system-operlogs',
-    component: () => import('@cornerstone/core/views/ConfigurableListPage.vue'),
-    props: { resourceCode: 'system-operlogs' },
+    // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
+    // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
+    // 操作日志 / 系统参数已迁到该机制（见 V164），后续零代码列表页不再新增静态路由。
+    path: ':pathMatch(.*)*',
+    name: 'menu-page',
+    component: () => import('@cornerstone/core/views/MenuDrivenPage.vue'),
   },
 ]

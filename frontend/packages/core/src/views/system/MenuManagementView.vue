@@ -224,11 +224,84 @@
             />
           </el-form-item>
           <el-form-item label="前端组件">
+            <el-radio-group
+              v-model="componentMode"
+              :disabled="menuForm.menuType === 'button'"
+              @change="onComponentModeChange"
+            >
+              <el-radio-button value="custom">自定义组件</el-radio-button>
+              <el-radio-button value="configurable">低代码配置</el-radio-button>
+            </el-radio-group>
             <el-input
+              v-if="componentMode === 'custom'"
               v-model="menuForm.component"
               :disabled="menuForm.menuType === 'button'"
-              placeholder="如 system/users"
+              placeholder="如 system/users（按原方式由代码静态路由承载）"
+              style="width: 100%; margin-top: 8px"
             />
+            <el-select
+              v-else
+              v-model="menuForm.component"
+              :disabled="menuForm.menuType === 'button'"
+              filterable
+              clearable
+              placeholder="选择已登记的前端组件模板"
+              style="width: 100%; margin-top: 8px"
+              @change="onComponentChange"
+            >
+              <el-option
+                v-for="item in componentOptions"
+                :key="item.key"
+                :label="item.label"
+                :value="item.key"
+              >
+                <span class="menu-component-option">
+                  <span>{{ item.label }}</span>
+                  <span class="menu-component-option-desc">{{ item.description }}</span>
+                </span>
+              </el-option>
+            </el-select>
+            <div
+              v-if="componentHint"
+              class="menu-component-hint"
+              :class="{ 'is-warning': componentMode === 'configurable' && pathHasStaticRoute }"
+            >
+              {{ componentHint }}
+            </div>
+          </el-form-item>
+          <el-form-item
+            v-for="prop in componentPropDefinitions"
+            :key="prop.name"
+            :label="prop.label"
+            :required="prop.required"
+          >
+            <el-select
+              v-if="prop.source === 'list-config'"
+              v-model="menuForm.props[prop.name]"
+              filterable
+              clearable
+              allow-create
+              default-first-option
+              :loading="listConfigOptionsLoading"
+              :placeholder="prop.placeholder || '选择列表配置'"
+              style="width: 100%"
+              @focus="ensureListConfigOptions"
+            >
+              <el-option
+                v-for="item in listConfigOptions"
+                :key="item.resourceCode"
+                :label="`${item.resourceCode}（${item.resourceName}）`"
+                :value="item.resourceCode"
+              />
+            </el-select>
+            <el-input
+              v-else
+              v-model="menuForm.props[prop.name]"
+              :placeholder="prop.placeholder || `填写 ${prop.label}`"
+            />
+            <div class="menu-component-hint">
+              保存后由页面组件作为参数接收；参数键由前端组件注册表定义，后端只校验 JSON 格式。
+            </div>
           </el-form-item>
           <el-form-item label="图标">
             <el-select
@@ -297,15 +370,21 @@ import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import {
   createSystemMenu,
   deleteSystemMenu,
+  fetchListConfigOptions,
   fetchSystemMenusTree,
   updateSystemMenu,
 } from '@cornerstone/core/api/system'
-import type { SystemMenuTreeNode } from '@cornerstone/core/api/system'
+import type { ListConfigOption, SystemMenuTreeNode } from '@cornerstone/core/api/system'
+import {
+  findPageComponentDefinition,
+  listPageComponentOptions,
+} from '@cornerstone/core/router/page-components'
 import {
   MENU_ICON_OPTIONS,
   normalizeMenuIconKey,
@@ -399,6 +478,8 @@ const menuForm = reactive({
   menuType: 'menu',
   path: '',
   component: '',
+  /** 前端组件参数（如通用列表页的 resourceCode），提交时序列化为 propsJson */
+  props: {} as Record<string, string>,
   permissionCode: '',
   icon: '',
   sortNo: 0,
@@ -406,6 +487,150 @@ const menuForm = reactive({
   status: 'active',
   remark: '',
 })
+
+/* ---------------- 菜单驱动路由：前端组件与参数 ---------------- */
+
+const router = useRouter()
+
+/**
+ * 前端组件两种维护方式：
+ * - custom：保持原先的自定义写法，组件路径原样保存，页面由代码静态路由承载；
+ * - configurable：选注册表里的低代码模板并填写参数，由 MenuDrivenPage 渲染。
+ * 不强制所有页面都用低代码。
+ */
+const componentMode = ref<'custom' | 'configurable'>('custom')
+
+function inferComponentMode(component?: string | null): 'custom' | 'configurable' {
+  return findPageComponentDefinition(component) ? 'configurable' : 'custom'
+}
+
+/** 切换维护方式时清掉不属于新方式的值，避免把注册键当路径、或把路径当注册键保存 */
+function onComponentModeChange() {
+  if (componentMode.value === 'configurable') {
+    if (menuForm.component && !findPageComponentDefinition(menuForm.component)) {
+      menuForm.component = ''
+    }
+    void ensureListConfigOptions()
+  } else if (findPageComponentDefinition(menuForm.component)) {
+    menuForm.component = ''
+  }
+  menuForm.props = {}
+}
+
+const componentOptions = computed(() => {
+  const registered = listPageComponentOptions()
+  const current = menuForm.component?.trim()
+  // 历史值（如 system/users）不在注册表里时保留回显，避免编辑时看起来被清空
+  if (current && !registered.some((item) => item.key === current)) {
+    return [
+      {
+        key: current,
+        label: `当前值（未注册）：${current}`,
+        description: '历史组件路径或已下线的注册键，需重新选择',
+      },
+      ...registered,
+    ]
+  }
+  return registered
+})
+
+const selectedComponentDefinition = computed(() => findPageComponentDefinition(menuForm.component))
+
+const componentPropDefinitions = computed(() =>
+  menuForm.menuType === 'menu' && componentMode.value === 'configurable'
+    ? (selectedComponentDefinition.value?.props ?? [])
+    : []
+)
+
+/** 有静态路由的路径以代码路由为准：组件设置要等该页迁移后再生效 */
+const staticRoutePaths = new Set(
+  router
+    .getRoutes()
+    .filter((record) => record.name !== 'menu-page' && !record.path.includes(':'))
+    .map((record) => record.path)
+)
+
+function normalizeMenuPath(path: string) {
+  const trimmed = path.trim()
+  return trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : trimmed
+}
+
+const pathHasStaticRoute = computed(() => {
+  if (menuForm.menuType !== 'menu') {
+    return false
+  }
+  const path = normalizeMenuPath(menuForm.path || '')
+  return Boolean(path) && staticRoutePaths.has(path)
+})
+
+const componentHint = computed(() => {
+  if (menuForm.menuType !== 'menu') {
+    return ''
+  }
+  if (componentMode.value === 'custom') {
+    if (pathHasStaticRoute.value) {
+      return '该路径由代码静态路由承载，自定义组件按原方式使用，无需低代码配置。'
+    }
+    if (menuForm.component?.trim()) {
+      return '自定义组件只作为标识保存；该路径还没有静态路由，需要开发者在路由文件中登记后页面才能访问。'
+    }
+    return '留空表示该页面由代码静态路由承载；零代码页面请切到「低代码配置」。'
+  }
+  if (pathHasStaticRoute.value) {
+    return '该路径目前由代码静态路由承载，低代码配置要等该页迁移为菜单驱动后才生效。'
+  }
+  if (!menuForm.component?.trim()) {
+    return '请选择前端组件模板；选「通用配置化列表页」后还要绑定列表配置。'
+  }
+  if (!selectedComponentDefinition.value) {
+    return '该组件键未在前端注册表中登记，页面会显示「组件未注册」，请重新选择。'
+  }
+  return selectedComponentDefinition.value.description
+})
+
+const listConfigOptions = ref<ListConfigOption[]>([])
+const listConfigOptionsLoading = ref(false)
+const listConfigOptionsLoaded = ref(false)
+
+/** 列表配置下拉登录即可读，失败不阻断保存，仍可手输资源编码 */
+async function ensureListConfigOptions() {
+  if (listConfigOptionsLoaded.value || listConfigOptionsLoading.value) {
+    return
+  }
+  listConfigOptionsLoading.value = true
+  try {
+    listConfigOptions.value = await fetchListConfigOptions()
+    listConfigOptionsLoaded.value = true
+  } catch {
+    listConfigOptions.value = []
+  } finally {
+    listConfigOptionsLoading.value = false
+  }
+}
+
+/** 切换组件时清空旧参数，避免把上一个模板的键带过去 */
+function onComponentChange() {
+  menuForm.props = {}
+}
+
+function parsePropsJson(raw?: string | null): Record<string, string> {
+  if (!raw?.trim()) {
+    return {}
+  }
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {}
+    }
+    const result: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      result[key] = value == null ? '' : String(value)
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
 
 const menuRules: FormRules = {
   // 编码只在新建时填写，编辑态输入框禁用且必带回显值，统一规则即可通过
@@ -647,6 +872,9 @@ function openCreateMenuDialog() {
   menuForm.menuType = parentScope?.nodeType === 'menu' ? 'button' : 'menu'
   menuForm.path = ''
   menuForm.component = ''
+  menuForm.props = {}
+  // 默认走自定义，保持原有习惯；要用低代码模板时用户自己切换
+  componentMode.value = 'custom'
   menuForm.permissionCode = ''
   menuForm.icon = ''
   menuForm.sortNo = 0
@@ -668,6 +896,12 @@ function openEditMenuDialog(node: SystemMenuTreeNode) {
   menuForm.menuType = node.menuType
   menuForm.path = node.path || ''
   menuForm.component = node.component || ''
+  menuForm.props = parsePropsJson(node.propsJson)
+  // 历史行按组件值判断：注册键回显低代码模式，其余（含原先的自定义路径）保持自定义
+  componentMode.value = inferComponentMode(node.component)
+  if (componentMode.value === 'configurable') {
+    void ensureListConfigOptions()
+  }
   menuForm.permissionCode = node.permissionCode || ''
   menuForm.icon = normalizeMenuIconKey(node.icon) || ''
   menuForm.sortNo = node.sortNo ?? 0
@@ -709,6 +943,21 @@ async function submitMenu() {
     return
   }
 
+  // 组件参数是动态字段，el-form 的静态 rules 覆盖不到，这里按注册表补必填校验
+  const missingProps = componentPropDefinitions.value.filter(
+    (prop) => prop.required && !menuForm.props[prop.name]?.trim()
+  )
+  if (missingProps.length) {
+    menuFormError.value = `请填写组件参数：${missingProps.map((prop) => prop.label).join('、')}`
+    return
+  }
+
+  // 只有低代码模式提交组件参数；自定义模式保持原先只存组件路径的行为，顺带清掉历史参数
+  const propsJson =
+    componentMode.value === 'configurable' && Object.keys(menuForm.props).length > 0
+      ? JSON.stringify(menuForm.props)
+      : undefined
+
   menuSubmitting.value = true
   menuFormError.value = ''
   try {
@@ -720,6 +969,7 @@ async function submitMenu() {
         menuType: menuForm.menuType,
         path: trimToUndefined(menuForm.path),
         component: trimToUndefined(menuForm.component),
+        propsJson,
         permissionCode: trimToUndefined(menuForm.permissionCode),
         icon: trimToUndefined(menuForm.icon),
         sortNo: menuForm.sortNo ?? 0,
@@ -735,6 +985,7 @@ async function submitMenu() {
         menuType: menuForm.menuType,
         path: trimToUndefined(menuForm.path),
         component: trimToUndefined(menuForm.component),
+        propsJson,
         permissionCode: trimToUndefined(menuForm.permissionCode),
         icon: trimToUndefined(menuForm.icon),
         sortNo: menuForm.sortNo ?? 0,
@@ -785,6 +1036,7 @@ onMounted(async () => {
   await Promise.allSettled([
     ensureStatusDictLoaded(),
     ensurePermissionOptionsLoaded(),
+    ensureListConfigOptions(),
     loadMenuTree(),
   ])
 })
@@ -803,6 +1055,30 @@ watch(
 </script>
 
 <style scoped>
+/* ---------------- 前端组件选择 ---------------- */
+.menu-component-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.menu-component-option-desc {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.menu-component-hint {
+  width: 100%;
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.menu-component-hint.is-warning {
+  color: var(--el-color-warning);
+}
+
 /* ---------------- 左树 + 右侧列表 ---------------- */
 
 /* 与列表配置页同款：左树固定宽、右栏吃掉剩余高度，表格滚动交给 TableFillBox */

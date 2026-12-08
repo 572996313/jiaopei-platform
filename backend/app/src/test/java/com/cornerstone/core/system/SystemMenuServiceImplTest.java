@@ -5,8 +5,10 @@ import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
+import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
+import com.cornerstone.core.system.dto.MenuCreateRequest;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
@@ -14,6 +16,7 @@ import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.ActionCatalogService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import com.cornerstone.core.system.service.impl.SystemMenuServiceImpl;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +29,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -45,7 +49,8 @@ class SystemMenuServiceImplTest {
         AuthApplicationService authApplicationService = mock(AuthApplicationService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
-            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService));
+            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService),
+            new ObjectMapper());
 
         RoleEntity role = new RoleEntity();
         role.setId(1L);
@@ -81,7 +86,8 @@ class SystemMenuServiceImplTest {
         ActionCatalogService actionCatalogService = mock(ActionCatalogService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, actionCatalogService,
-            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService));
+            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService),
+            new ObjectMapper());
 
         RoleEntity role = new RoleEntity();
         role.setId(1L);
@@ -124,7 +130,8 @@ class SystemMenuServiceImplTest {
             mock(RoleMapper.class),
             mock(ActionCatalogService.class),
             mock(RoleDataScopeService.class),
-            authApplicationServiceProvider(mock(AuthApplicationService.class))
+            authApplicationServiceProvider(mock(AuthApplicationService.class)),
+            new ObjectMapper()
         );
         SystemMenuEntity root = menu(1L, null, "root", 1);
         SystemMenuEntity child = menu(2L, 1L, "child", 2);
@@ -135,6 +142,68 @@ class SystemMenuServiceImplTest {
     }
 
     @Test
+    void createMenuRejectsRelativePagePath() {
+        SystemMenuServiceImpl service = newMenuService(mock(SystemMenuMapper.class));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createMenu(menuCreateRequest("system/demo", null, null)));
+
+        assertTrue(exception.getMessage().contains("必须以 / 开头"));
+    }
+
+    @Test
+    void createMenuRejectsPropsJsonThatIsNotObject() {
+        SystemMenuServiceImpl service = newMenuService(mock(SystemMenuMapper.class));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createMenu(menuCreateRequest("/demo", "configurable-list", "[]")));
+
+        assertTrue(exception.getMessage().contains("JSON 对象"));
+    }
+
+    @Test
+    void createMenuRejectsDuplicatedPagePath() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        when(menuMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createMenu(menuCreateRequest("/demo", "configurable-list", null)));
+
+        assertTrue(exception.getMessage().contains("已被其他菜单使用"));
+    }
+
+    @Test
+    void createMenuStoresPropsJson() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+
+        service.createMenu(menuCreateRequest("/demo", "configurable-list",
+            "{\"resourceCode\":\"demo-list\"}"));
+
+        ArgumentCaptor<SystemMenuEntity> captor = ArgumentCaptor.forClass(SystemMenuEntity.class);
+        verify(menuMapper).insert(captor.capture());
+        assertEquals("{\"resourceCode\":\"demo-list\"}", captor.getValue().getPropsJson());
+    }
+
+    private SystemMenuServiceImpl newMenuService(SystemMenuMapper menuMapper) {
+        return new SystemMenuServiceImpl(
+            menuMapper,
+            mock(SystemRoleMenuMapper.class),
+            mock(RoleMapper.class),
+            mock(ActionCatalogService.class),
+            mock(RoleDataScopeService.class),
+            authApplicationServiceProvider(mock(AuthApplicationService.class)),
+            new ObjectMapper());
+    }
+
+    private MenuCreateRequest menuCreateRequest(String path, String component, String propsJson) {
+        // parentId, menuCode, menuName, menuType, path, component, propsJson, ...
+        return new MenuCreateRequest(null, "demo_menu", "演示页面", "menu", path, component, propsJson,
+            null, null, 0, true, "active", null);
+    }
+
+    @Test
     void currentUserMenusFiltersByPortal() {
         SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
         SystemRoleMenuMapper roleMenuMapper = mock(SystemRoleMenuMapper.class);
@@ -142,7 +211,8 @@ class SystemMenuServiceImplTest {
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
             mock(RoleDataScopeService.class),
-            authApplicationServiceProvider(mock(AuthApplicationService.class)));
+            authApplicationServiceProvider(mock(AuthApplicationService.class)),
+            new ObjectMapper());
 
         // 家长端用户:角色 MINIAPP_PARENT → role id 102 → 已授权菜单 id 210
         RoleEntity role = new RoleEntity();
