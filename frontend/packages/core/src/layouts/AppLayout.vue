@@ -116,7 +116,7 @@
                     type="button"
                     class="nav-item nav-toggle"
                     :class="{ 'is-active': isNavItemActive(item), 'is-open': isGroupOpen(item) }"
-                    @click="toggleGroup(item.key)"
+                    @click="toggleGroup(item)"
                   >
                     <el-icon v-if="item.icon" class="nav-item-icon"
                       ><component :is="item.icon"
@@ -125,24 +125,49 @@
                     <el-icon class="nav-caret"><ArrowDown /></el-icon>
                   </button>
                   <div v-show="isGroupOpen(item)" class="nav-children">
-                    <template v-for="(child, idx) in visibleChildren(item)" :key="child.key">
+                    <div
+                      v-for="childGroup in visibleChildGroups(item)"
+                      :key="childGroup.key"
+                      class="nav-subgroup"
+                      :class="{
+                        'is-open': isSubGroupOpen(item, childGroup),
+                        'has-active': subgroupHasActive(childGroup),
+                      }"
+                    >
+                      <button
+                        v-if="showSubgroupHeader(item, childGroup)"
+                        type="button"
+                        class="nav-subgroup-toggle"
+                        :aria-expanded="isSubGroupOpen(item, childGroup)"
+                        @click="toggleSubGroup(item, childGroup)"
+                      >
+                        <span class="nav-subgroup-name">{{ childGroup.label }}</span>
+                        <span class="nav-subgroup-count">{{ childGroup.pages.length }}</span>
+                        <span
+                          class="nav-subgroup-dot"
+                          title="当前页在此分组"
+                          aria-hidden="true"
+                        ></span>
+                        <el-icon class="nav-subgroup-caret"><ArrowDown /></el-icon>
+                      </button>
                       <div
-                        v-if="child.groupLabel && child.groupLabel !== prevGroupLabel(item, idx)"
-                        class="nav-child-group-title"
+                        v-show="!showSubgroupHeader(item, childGroup) || isSubGroupOpen(item, childGroup)"
+                        class="nav-children nav-subgroup-children"
                       >
-                        {{ child.groupLabel }}
+                        <RouterLink
+                          v-for="child in childGroup.pages"
+                          :key="child.key"
+                          :to="child.to"
+                          class="nav-item nav-child-item"
+                          :class="{ 'is-active': isChildActive(child) }"
+                        >
+                          <el-icon v-if="child.icon" class="nav-item-icon nav-item-icon-sub"
+                            ><component :is="child.icon"
+                          /></el-icon>
+                          <span class="nav-item-label">{{ child.label }}</span>
+                        </RouterLink>
                       </div>
-                      <RouterLink
-                        :to="child.to"
-                        class="nav-item nav-child-item"
-                        :class="{ 'is-active': isChildActive(child) }"
-                      >
-                        <el-icon v-if="child.icon" class="nav-item-icon nav-item-icon-sub"
-                          ><component :is="child.icon"
-                        /></el-icon>
-                        <span class="nav-item-label">{{ child.label }}</span>
-                      </RouterLink>
-                    </template>
+                    </div>
                   </div>
                 </div>
                 <RouterLink
@@ -448,7 +473,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type Component,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -481,6 +514,7 @@ import {
   useNavModel,
   type SearchablePage,
   type SidebarChildDefinition,
+  type SidebarChildGroup,
   type SidebarDefinition,
 } from '@cornerstone/core/composables/use-nav-model'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
@@ -608,6 +642,7 @@ const {
   searchablePages,
   pageByPath,
   resolveVisibleChildren,
+  resolveVisibleChildGroups,
   hasVisibleChild,
   displayLabel,
   isGroupTitleRedundant,
@@ -906,6 +941,9 @@ function isChildActive(child: SidebarChildDefinition) {
 /** 完整模式:可展开父菜单的展开态,策略由「菜单偏好-组展开策略」控制 */
 const openGroups = ref(new Set<string>())
 
+/** 宽栏二级目录的分组展开态；key 为 `${顶层项 key}::${二级目录 key}` */
+const openSubGroups = ref(new Set<string>())
+
 function routeMatchesItem(item: { prefixes: string[] }) {
   return item.prefixes.some((prefix) => pathMatchesPrefix(route.path, prefix))
 }
@@ -917,7 +955,8 @@ function isGroupOpen(item: SidebarDefinition) {
   return openGroups.value.has(item.key)
 }
 
-function toggleGroup(key: string) {
+function toggleGroup(item: SidebarDefinition) {
+  const key = item.key
   const next = new Set(openGroups.value)
   if (next.has(key)) {
     next.delete(key)
@@ -931,31 +970,100 @@ function toggleGroup(key: string) {
   openGroups.value = next
 }
 
+function subGroupKey(item: SidebarDefinition, group: SidebarChildGroup) {
+  return `${item.key}::${group.key}`
+}
+
+function visibleChildGroups(item: SidebarDefinition) {
+  return resolveVisibleChildGroups(item)
+}
+
+/** 二级目录多于一个时才显示组头：单组直接平铺，不凭空多一层 */
+function showSubgroupHeaders(item: SidebarDefinition) {
+  return visibleChildGroups(item).length > 1
+}
+
+/**
+ * 直属页面组（label 为空）没有组名可显示：不加折叠头、常驻展开，
+ * 否则会在二级目录中间冒出一个只有数字角标的空按钮。
+ */
+function showSubgroupHeader(item: SidebarDefinition, group: SidebarChildGroup) {
+  return showSubgroupHeaders(item) && Boolean(group.label)
+}
+
+function isSubGroupOpen(item: SidebarDefinition, group: SidebarChildGroup) {
+  return openSubGroups.value.has(subGroupKey(item, group))
+}
+
+function subgroupHasActive(group: SidebarChildGroup) {
+  return group.pages.some((child) => isChildActive(child))
+}
+
+function toggleSubGroup(item: SidebarDefinition, group: SidebarChildGroup) {
+  const key = subGroupKey(item, group)
+  const next = new Set(openSubGroups.value)
+
+  if (next.has(key)) {
+    next.delete(key)
+    openSubGroups.value = next
+    return
+  }
+
+  if (menuPreferences.value.groupExpand === 'smart') {
+    // 与顶层一致：smart 下手风琴，展开一组收起同项的其余组
+    for (const entry of visibleChildGroups(item)) {
+      next.delete(subGroupKey(item, entry))
+    }
+  }
+  next.add(key)
+  openSubGroups.value = next
+}
+
+/**
+ * 路由/菜单/偏好变化时同步二级分组：
+ * - smart：只展开当前页所在组（不在任何组里时展开第一组）；
+ * - classic：保证当前组展开，不收起用户自己展开的其他组；
+ * - manual：保持用户手动状态。
+ */
+function syncSubGroupOpenState() {
+  const mode = menuPreferences.value.groupExpand
+  if (mode === 'manual') {
+    return
+  }
+  const next = mode === 'smart' ? new Set<string>() : new Set(openSubGroups.value)
+  const validKeys = new Set<string>()
+  for (const item of sidebarDefinitions.value) {
+    const groups = visibleChildGroups(item)
+    if (!groups.length) {
+      continue
+    }
+    for (const group of groups) {
+      validKeys.add(subGroupKey(item, group))
+    }
+    const target = groups.find((group) => subgroupHasActive(group)) ?? groups[0]
+    next.add(subGroupKey(item, target))
+  }
+  // 菜单改过之后清掉已经不存在的 key，避免 Set 越攒越大
+  openSubGroups.value = new Set([...next].filter((key) => validKeys.has(key)))
+}
+
 /** smart 模式下 openGroups 是展开态唯一来源:路由切换/菜单树就绪时只展开当前页所在组 */
 watch(
   [() => route.path, () => auth.currentMenus, () => menuPreferences.value.groupExpand],
   () => {
-    if (menuPreferences.value.groupExpand !== 'smart') {
-      return
+    if (menuPreferences.value.groupExpand === 'smart') {
+      const activeParent = sidebarDefinitions.value.find(
+        (item) => hasVisibleChild(item) && routeMatchesItem(item)
+      )
+      openGroups.value = activeParent ? new Set([activeParent.key]) : new Set()
     }
-    const activeParent = sidebarDefinitions.value.find(
-      (item) => hasVisibleChild(item) && routeMatchesItem(item)
-    )
-    openGroups.value = activeParent ? new Set([activeParent.key]) : new Set()
+    syncSubGroupOpenState()
   },
   { immediate: true }
 )
 
 function visibleChildren(item: SidebarDefinition) {
   return resolveVisibleChildren(item)
-}
-
-/** 分组小标题判定:与上一个子项的目录名不同才显示标题 */
-function prevGroupLabel(item: SidebarDefinition, idx: number) {
-  if (idx === 0) {
-    return ''
-  }
-  return resolveVisibleChildren(item)[idx - 1]?.groupLabel ?? ''
 }
 
 /** ================= 导航模式(完整 / 图标窄栏) ================= */

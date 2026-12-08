@@ -60,8 +60,69 @@ export interface SidebarChildDefinition {
   groupLabel?: string
 }
 
+/**
+ * 宽栏里的一组页面：一个二级目录(catalog)的页面，或者顶层目录的直属页面。
+ *
+ * 只服务侧边栏渲染——分组边界要保留，才能折叠；搜索与「全部功能」仍然用
+ * `adaptMenuChildren` 的扁平投影，两边同源于同一棵 `sys_menu`。
+ */
+export interface SidebarChildGroup {
+  /** 二级目录的 menuCode；直属页面组固定为 `__direct__` */
+  key: string
+  /** 二级目录名；直属页面组为空串 */
+  label: string
+  pages: SidebarChildDefinition[]
+}
+
 /** 顶层导航项结构由扩展点定义，业务模块经 registerNavItems 登记，底座不写死业务路由 */
 export type SidebarDefinition = NavItemDefinition
+
+/**
+ * 顶层节点的渲染展开：一个「子节点全是目录」的目录壳（如系统设置）不单独成组，
+ * 而是把它的子目录提升为顶层组。
+ *
+ * 为什么不在侧栏里保留这层壳：全站只有这一个组要再点一层，展开后还要多出一种
+ * 「二级目录行」样式，和其他组的平铺页面不一致。提升之后每种分组都只有一层页面，
+ * 交互与样式统一；层级关系仍来自同一棵 `sys_menu`，没有第二份导航数据。
+ *
+ * `order` 留在父目录那一档（父序号 + 子序号/1000），拆开后仍排在原位置，
+ * 不会因为子目录自己写的是 10/20 而蹿到业务组前面；壳里再套壳就继续往下拆。
+ */
+function expandCatalogShell(
+  nodes: SystemMenuTreeNode[],
+  baseOrder?: number
+): Array<{ node: SystemMenuTreeNode; order: number }> {
+  const result: Array<{ node: SystemMenuTreeNode; order: number }> = []
+  for (const node of nodes) {
+    const order = baseOrder ?? node.sortNo ?? 100
+    const children = (node.children || []).filter((child) => child.menuType !== 'button')
+    const unwrap =
+      node.menuType === 'catalog' &&
+      children.length > 0 &&
+      children.every((child) => child.menuType === 'catalog')
+    if (!unwrap) {
+      result.push({ node, order })
+      continue
+    }
+    for (const child of children) {
+      result.push(...expandCatalogShell([child], order + (child.sortNo ?? 0) / 1000))
+    }
+  }
+  return result
+}
+
+/** 后端菜单节点 → 可点击页面项（目录节点由调用方下钻，不在这里转换） */
+function adaptMenuPage(node: SystemMenuTreeNode): SidebarChildDefinition {
+  const path = node.path as string
+  return {
+    key: node.menuCode,
+    to: path,
+    label: node.menuName,
+    title: node.menuName,
+    prefixes: [path],
+    icon: resolveMenuIcon(node.icon),
+  }
+}
 
 /** 后端菜单节点 → 侧边栏子项结构(名称/顺序/图标来自 sys_menu,可后台配置) */
 export function adaptMenuChildren(
@@ -75,20 +136,64 @@ export function adaptMenuChildren(
       if (node.menuType === 'catalog') {
         walk(node.children || [], node.menuName)
       } else if (node.menuType === 'menu' && node.path) {
-        flat.push({
-          key: node.menuCode,
-          to: node.path as string,
-          label: node.menuName,
-          title: node.menuName,
-          prefixes: [node.path as string],
-          icon: resolveMenuIcon(node.icon),
-          groupLabel: currentGroup,
-        })
+        flat.push({ ...adaptMenuPage(node), groupLabel: currentGroup })
       }
     }
   }
   walk(nodes, groupLabel)
   return flat
+}
+
+/** 收集一个目录下的所有页面（再深的目录也拍平进这一组，宽栏最多保持 3 层） */
+function collectMenuPages(nodes: SystemMenuTreeNode[]): SidebarChildDefinition[] {
+  const pages: SidebarChildDefinition[] = []
+  const walk = (list: SystemMenuTreeNode[]) => {
+    for (const node of list) {
+      if (node.menuType === 'catalog') {
+        walk(node.children || [])
+      } else if (node.menuType === 'menu' && node.path) {
+        pages.push(adaptMenuPage(node))
+      }
+    }
+  }
+  walk(nodes)
+  return pages
+}
+
+/**
+ * 后端菜单节点 → 宽栏的「二级目录分组」。
+ *
+ * 与 `adaptMenuChildren` 的区别：这里保留目录边界，供侧边栏折叠；
+ * 直属页面(不在任何二级目录下的)合成一个 label 为空的组，渲染时不加组头。
+ * 空目录不返回，避免侧边栏出现一个点开没内容的组。
+ */
+export function adaptMenuGroups(nodes: SystemMenuTreeNode[]): SidebarChildGroup[] {
+  const groups: SidebarChildGroup[] = []
+  let directPages: SidebarChildDefinition[] = []
+
+  const flushDirect = () => {
+    if (directPages.length) {
+      groups.push({ key: '__direct__', label: '', pages: directPages })
+      directPages = []
+    }
+  }
+
+  for (const node of nodes) {
+    if (node.menuType === 'catalog') {
+      flushDirect()
+      const pages = collectMenuPages(node.children || [])
+      if (pages.length) {
+        groups.push({ key: node.menuCode, label: node.menuName, pages })
+      }
+      continue
+    }
+    if (node.menuType === 'menu' && node.path) {
+      directPages.push(adaptMenuPage(node))
+    }
+  }
+
+  flushDirect()
+  return groups
 }
 
 /** 当前用户菜单树里 code 对应的节点(含目录与菜单) */
@@ -153,6 +258,21 @@ export function useNavModel() {
     return []
   }
 
+  /**
+   * 宽栏渲染用：保留二级目录边界的子项分组。数据同样来自当前用户菜单树，
+   * 目录未授权时返回空数组；搜索/「全部功能」仍走上面的扁平投影。
+   */
+  function resolveVisibleChildGroups(item: SidebarDefinition): SidebarChildGroup[] {
+    if (item.menuCatalogCode) {
+      const catalog = findMenuNode(auth.currentMenus, item.menuCatalogCode)
+      if (!catalog) {
+        return []
+      }
+      return adaptMenuGroups(catalog.children || [])
+    }
+    return []
+  }
+
   function hasVisibleChild(item: SidebarDefinition) {
     return resolveVisibleChildren(item).length > 0
   }
@@ -167,7 +287,7 @@ export function useNavModel() {
     // 登记项的图标只作为"菜单节点没配图"时的回落，顺序与名称一概不从代码取
     const contributed = contributedNavItems()
     const list: SidebarDefinition[] = []
-    for (const node of auth.currentMenus || []) {
+    for (const { node, order } of expandCatalogShell(auth.currentMenus || [])) {
       if (node.menuType === 'button' || !node.menuCode) {
         continue
       }
@@ -189,7 +309,7 @@ export function useNavModel() {
             FALLBACK_GROUP_ICON,
           group: groupKey,
           groupLabel: node.menuName,
-          groupOrder: node.sortNo ?? 100,
+          groupOrder: order,
           prefixes: pagePaths,
           menuCatalogCode: node.menuCode,
         })
@@ -209,7 +329,7 @@ export function useNavModel() {
           FALLBACK_GROUP_ICON,
         group: groupKey,
         groupLabel: node.menuName,
-        groupOrder: node.sortNo ?? 100,
+        groupOrder: order,
         prefixes: [node.path],
         menuCode: node.menuCode,
       })
@@ -364,6 +484,7 @@ export function useNavModel() {
     searchablePages,
     pageByPath,
     resolveVisibleChildren,
+    resolveVisibleChildGroups,
     hasVisibleChild,
     displayLabel,
     isGroupTitleRedundant,

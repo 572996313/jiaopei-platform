@@ -566,12 +566,74 @@ body {
   font-size: 13px;
 }
 
-/* 二级目录小标题(系统设置下的 机构与权限/低代码配置/系统运维 分组) */
-.nav-child-group-title {
-  padding: 10px 12px 4px 22px;
+/* 二级目录分组(系统设置下的 机构与权限/配置中心/平台诊断…)：可折叠，收起只占一行 */
+.nav-subgroup {
+  display: block;
+}
+
+.nav-subgroup-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px 6px 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nav-ink-dim);
+  font-family: inherit;
   font-size: 11px;
   letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.nav-subgroup-toggle:hover {
+  color: var(--accent);
+  background: var(--nav-tint);
+}
+
+.nav-subgroup-name {
+  font-weight: 700;
+}
+
+.nav-subgroup-count {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--tint-bg);
   color: var(--nav-ink-dim);
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 收起的组里正装着当前页：留一颗金点，别让当前位置"消失" */
+.nav-subgroup-dot {
+  display: none;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand-gold-deep);
+}
+
+.nav-subgroup.has-active:not(.is-open) .nav-subgroup-dot {
+  display: inline-block;
+}
+
+.nav-subgroup-caret {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--nav-ink-dim);
+  transition: transform 0.18s ease;
+}
+
+.nav-subgroup.is-open .nav-subgroup-caret {
+  transform: rotate(180deg);
 }
 
 .nav-child-item .nav-item-icon-sub {
