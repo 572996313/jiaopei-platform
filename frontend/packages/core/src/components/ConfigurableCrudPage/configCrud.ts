@@ -199,6 +199,46 @@ export function buildConfigCrud(page: CrudPageConfig): CrudPageOptions | undefin
       }),
   }
 
+  const status = api.status
+  if (status) {
+    const statusPath = endpointPath(status.path, '/{id}/status')
+    if (statusPath === null) {
+      console.warn(
+        `[ConfigurableCrudPage] 资源 ${page.resourceCode} 的 crud_json.api.status.path 不是合法的站内路径，已忽略启停配置`
+      )
+    } else {
+      const statusField =
+        typeof status.field === 'string' && status.field.trim() ? status.field.trim() : 'status'
+      const activeValue =
+        typeof status.activeValue === 'string' ? status.activeValue : 'active'
+      const inactiveValue =
+        typeof status.inactiveValue === 'string' ? status.inactiveValue : 'disabled'
+      const statusMethod =
+        typeof status.method === 'string' && status.method.toUpperCase() === 'POST' ? 'POST' : 'PUT'
+      options.toggleStatusApi = (row, targetStatus) => {
+        const id = row?.[idField]
+        const next =
+          targetStatus ??
+          (row?.[statusField] === activeValue ? inactiveValue : activeValue)
+        const url = joinUrl(
+          base,
+          statusPath.replace('{id}', encodeURIComponent(String(id ?? '')))
+        )
+        const body = { [statusField]: next }
+        return statusMethod === 'POST' ? requestPost(url, body) : requestPut(url, body)
+      }
+      options.actionExtras = {
+        ...(options.actionExtras ?? {}),
+        toggleStatus: {
+          ...(options.actionExtras?.toggleStatus ?? {}),
+          statusField,
+          activeValue,
+          inactiveValue,
+        },
+      }
+    }
+  }
+
   if (crud.payload?.create) {
     options.buildCreatePayload = (form) => buildPayloadByRule(form, crud.payload!.create!)
   }

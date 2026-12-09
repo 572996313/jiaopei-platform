@@ -145,6 +145,11 @@
 | api.create.path / update.path / delete.path | string | 否 | 见上表 | 覆盖默认路径；`update`/`delete` 支持 `{id}` 占位 |
 | api.batchDelete.path | string | 否 | `/batch-delete` | 批量删除路径 |
 | api.batchDelete.idsField | string | 否 | `ids` | 批量删除 body 里 id 数组的字段名 |
+| api.status.path | string | 否 | `/{id}/status` | 启停路径，支持 `{id}` 占位 |
+| api.status.method | string | 否 | `PUT` | 只支持 `PUT` / `POST` |
+| api.status.field | string | 否 | `status` | 状态字段名，同时用于提交 body 与行内状态判断 |
+| api.status.activeValue | string | 否 | `active` | 启用值 |
+| api.status.inactiveValue | string | 否 | `disabled` | 停用值 |
 | payload.create.fields | string[] | 否 | 不裁剪 | 新增时只提交这些字段 |
 | payload.create.trim | string[] | 否 | 不去空格 | 提交前对这些字段去首尾空格 |
 | payload.create.emptyToNull | string[] | 否 | 不转换 | 这些字段的空串转成 `null` |
@@ -153,6 +158,23 @@
 > 路径只接受站内相对路径：含 `://`、`..`、`?`、`#` 或反斜杠的配置会被前端拒绝；
 > 后端保存时也会校验 `api.base` 等 path 的形态。`fields` 里的字段不存在时不会凭空虚造，
 > 只是不提交。
+
+启停示例（配置后 `toggle-status` 不再需要宿主手写 `toggleStatusApi`）：
+
+```json
+{
+  "api": {
+    "base": "/system/dynamic/customer-follow",
+    "status": {
+      "path": "/{id}/status",
+      "method": "PUT",
+      "field": "status",
+      "activeValue": "active",
+      "inactiveValue": "disabled"
+    }
+  }
+}
+```
 
 示例（系统参数）：
 

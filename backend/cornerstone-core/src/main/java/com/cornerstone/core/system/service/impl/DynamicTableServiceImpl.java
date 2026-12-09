@@ -1,0 +1,174 @@
+package com.cornerstone.core.system.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.cornerstone.core.auth.context.AuthContext;
+import com.cornerstone.core.common.api.ResultCode;
+import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.domain.entity.DynamicTableEntity;
+import com.cornerstone.core.system.dto.DynamicColumnView;
+import com.cornerstone.core.system.dto.DynamicTableAvailableView;
+import com.cornerstone.core.system.dto.DynamicTableCreateRequest;
+import com.cornerstone.core.system.dto.DynamicTableStatusRequest;
+import com.cornerstone.core.system.dto.DynamicTableUpdateRequest;
+import com.cornerstone.core.system.dto.DynamicTableView;
+import com.cornerstone.core.system.mapper.DynamicTableMapper;
+import com.cornerstone.core.system.service.DynamicSchemaService;
+import com.cornerstone.core.system.service.DynamicTableService;
+import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 动态单表登记维护。
+ *
+ * <p>登记动作本身就是白名单写入：只有登记过的物理表，通用数据接口才认。
+ * 表编码与物理表名创建后不可修改——前者被接口路径引用，后者换了等于换一张表。</p>
+ */
+@Service
+public class DynamicTableServiceImpl implements DynamicTableService {
+
+    private static final String STATUS_ACTIVE = "active";
+    private static final String STATUS_DISABLED = "disabled";
+
+    private final DynamicTableMapper dynamicTableMapper;
+    private final DynamicSchemaService dynamicSchemaService;
+
+    public DynamicTableServiceImpl(DynamicTableMapper dynamicTableMapper,
+                                   DynamicSchemaService dynamicSchemaService) {
+        this.dynamicTableMapper = dynamicTableMapper;
+        this.dynamicSchemaService = dynamicSchemaService;
+    }
+
+    @Override
+    public List<DynamicTableView> list() {
+        return dynamicTableMapper.selectList(
+                new LambdaQueryWrapper<DynamicTableEntity>()
+                    .orderByDesc(DynamicTableEntity::getCreatedAt)
+                    .orderByDesc(DynamicTableEntity::getId))
+            .stream()
+            .map(this::toView)
+            .toList();
+    }
+
+    @Override
+    public List<DynamicTableAvailableView> availableTables() {
+        Set<String> registered = new LinkedHashSet<>();
+        for (DynamicTableEntity entity : dynamicTableMapper.selectList(null)) {
+            registered.add(entity.getPhysicalTable());
+        }
+        return dynamicSchemaService.listTables(registered);
+    }
+
+    @Override
+    public List<DynamicColumnView> columns(Long id) {
+        DynamicTableEntity entity = require(id);
+        return dynamicSchemaService.schema(entity.getPhysicalTable()).columns();
+    }
+
+    @Override
+    @Transactional
+    public DynamicTableView create(DynamicTableCreateRequest request) {
+        String tableCode = request.tableCode().trim();
+        String physicalTable = request.physicalTable().trim();
+
+        if (dynamicTableMapper.selectCount(new LambdaQueryWrapper<DynamicTableEntity>()
+            .eq(DynamicTableEntity::getTableCode, tableCode)) > 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "表编码已存在：" + tableCode);
+        }
+        if (dynamicTableMapper.selectCount(new LambdaQueryWrapper<DynamicTableEntity>()
+            .eq(DynamicTableEntity::getPhysicalTable, physicalTable)) > 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "物理表已登记：" + physicalTable);
+        }
+
+        // 登记前先跑一遍结构校验：表不存在、缺必备列、事件时间列不可空都直接拒绝
+        dynamicSchemaService.schema(physicalTable);
+
+        DynamicTableEntity entity = new DynamicTableEntity();
+        entity.setTableCode(tableCode);
+        entity.setPhysicalTable(physicalTable);
+        entity.setTableName(request.tableName().trim());
+        entity.setStatus(STATUS_ACTIVE);
+        entity.setRemark(request.remark());
+        Long userId = AuthContext.requireUser().userId();
+        entity.setCreatedBy(userId);
+        entity.setUpdatedBy(userId);
+        dynamicTableMapper.insert(entity);
+        return toView(entity);
+    }
+
+    @Override
+    @Transactional
+    public DynamicTableView update(Long id, DynamicTableUpdateRequest request) {
+        DynamicTableEntity entity = require(id);
+        dynamicTableMapper.update(null, new LambdaUpdateWrapper<DynamicTableEntity>()
+            .eq(DynamicTableEntity::getId, id)
+            .set(DynamicTableEntity::getTableName, request.tableName().trim())
+            .set(DynamicTableEntity::getRemark, request.remark())
+            .set(DynamicTableEntity::getUpdatedBy, AuthContext.requireUser().userId())
+            .set(DynamicTableEntity::getUpdatedAt, LocalDateTime.now()));
+        entity = require(id);
+        return toView(entity);
+    }
+
+    @Override
+    @Transactional
+    public DynamicTableView updateStatus(Long id, DynamicTableStatusRequest request) {
+        require(id);
+        String status = request.status().trim();
+        if (!STATUS_ACTIVE.equals(status) && !STATUS_DISABLED.equals(status)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "状态只能是 active 或 disabled");
+        }
+        dynamicTableMapper.update(null, new LambdaUpdateWrapper<DynamicTableEntity>()
+            .eq(DynamicTableEntity::getId, id)
+            .set(DynamicTableEntity::getStatus, status)
+            .set(DynamicTableEntity::getUpdatedBy, AuthContext.requireUser().userId())
+            .set(DynamicTableEntity::getUpdatedAt, LocalDateTime.now()));
+        return toView(require(id));
+    }
+
+    @Override
+    @Transactional
+    public void delete(Long id) {
+        DynamicTableEntity entity = require(id);
+        // 登记表是配置元数据，物理删除：逻辑删墓碑会占住 (table_code, deleted) 唯一键，
+        // 同一编码删一次后就再也登记不回来。
+        if (dynamicTableMapper.physicalDeleteById(id) == 0) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "动态表登记不存在");
+        }
+        dynamicSchemaService.evict(entity.getPhysicalTable());
+    }
+
+    private DynamicTableEntity require(Long id) {
+        DynamicTableEntity entity = dynamicTableMapper.selectById(id);
+        if (entity == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "动态表登记不存在");
+        }
+        return entity;
+    }
+
+    private DynamicTableView toView(DynamicTableEntity entity) {
+        Integer columnCount = null;
+        String schemaError = null;
+        try {
+            columnCount = dynamicSchemaService.schema(entity.getPhysicalTable()).columns().size();
+        } catch (BusinessException ex) {
+            // 登记后物理表被改坏/删掉时，列表仍要能打开并显示原因，不能让整页 500
+            schemaError = ex.getMessage();
+        }
+        return new DynamicTableView(
+            entity.getId(),
+            entity.getTableCode(),
+            entity.getPhysicalTable(),
+            entity.getTableName(),
+            entity.getStatus(),
+            entity.getRemark(),
+            columnCount,
+            schemaError,
+            entity.getCreatedAt(),
+            entity.getUpdatedAt());
+    }
+}

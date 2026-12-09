@@ -232,6 +232,7 @@
 | `payload.create/update.fields` | 只提交列出的字段 | `["displayName","status"]` |
 | `payload.create/update.trim` | 提交前去首尾空格 | `["displayName"]` |
 | `payload.create/update.emptyToNull` | 空串转成 null | `["description"]` |
+| `api.status` | 启停接口；配了之后「启用/停用」按钮不需要页面代码 | `{"path":"/{id}/status","field":"status"}` |
 
 > 系统参数页的 `crudJson` 就是完整示例,可复制参考。留空表示由页面代码接管。
 

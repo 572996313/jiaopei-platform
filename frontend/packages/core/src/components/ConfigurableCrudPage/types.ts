@@ -92,6 +92,22 @@ export interface CrudApiConfig {
     /** 批量删除请求体里的 id 数组字段名,缺省 ids */
     idsField?: string
   }
+  /**
+   * 启停接口配置。提供后 `toggle-status` 动作由引擎直接调接口,
+   * 不再需要宿主在 CrudPageOptions.toggleStatusApi 里手写。
+   */
+  status?: {
+    /** 相对 base 的路径,可含 {id} 占位符;缺省 /{id}/status */
+    path?: string
+    /** 请求方法,缺省 PUT */
+    method?: 'PUT' | 'POST'
+    /** 状态字段名,缺省 status */
+    field?: string
+    /** 启用值,缺省 active */
+    activeValue?: string
+    /** 停用值,缺省 disabled */
+    inactiveValue?: string
+  }
 }
 
 /** payload 字段策略:先按 fields 裁剪,再 trim,最后空串转 null */
