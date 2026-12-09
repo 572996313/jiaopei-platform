@@ -356,12 +356,13 @@
   `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素额外支持
   `actionType` / `formKey` / `dialog` / `submit` / `visibleWhen` /
   `disabledWhen` / `skipWhen` / `skippedLabel`。
-- 管理页:编辑弹窗按「列表视图 / 操作 / JSON 编辑」组织。
-  「列表视图」下分「表格列 / 查询条件 / 页面显示」；「操作」下分「操作按钮 /
-  默认弹窗 / 资源默认接口」。「操作按钮」每行展开后可显式选择 `actionType`、
-  该按钮的 `formKey`、动作级弹窗外壳与提交接口；「默认弹窗」维护动作未覆盖时的
-  `dialog_json` 默认值；「资源默认接口」维护 `crud_json` 的 api / payload
-  （含字段候选下拉，可手动输入未登记字段）。另有「JSON 编辑」页签保留
+- 管理页:编辑弹窗按「表格列 / 查询条件 / 页面设置 / 操作 / JSON 编辑」组织。
+  「表格列」是左列清单 + 右属性面板,常用属性直接可见,不再使用展开行;
+  「页面设置」维护 `page_json` 的分页、多选、查询协议、默认排序与文案;
+  「操作」每个动作一张卡片,卡片内直接维护按钮、`formKey`、动作级弹窗外壳与提交接口。
+  「操作」最下方的「高级：页面默认值」维护动作未覆盖时的 `dialog_json` 默认值与
+  `crud_json` 的 api / payload（含字段候选下拉，可手动输入未登记字段）；启停接口
+  `crud_json.api.status` 放在「启用/停用」卡片里维护。另有「JSON 编辑」页签保留
   `pageJson` / `dialogJson` / `crudJson` 编辑框，供高级键或整段粘贴。可视化保存
   会在原始 JSON 上覆盖已知键，编辑器还不认识的键原样保留。
 

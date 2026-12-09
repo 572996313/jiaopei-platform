@@ -78,6 +78,21 @@
   line-height: 1.4;
 }
 
+.settings-section-title {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: #234c77;
+}
+
+.settings-section-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
 /* ---------- 页面默认排序(ShellEditor,可多行) ---------- */
 
 .sort-editor {
@@ -193,3 +208,349 @@
 .te-col-mid {
   min-width: 160px;
 }
+
+/* ---------- 表格列:左清单 + 右属性面板 ---------- */
+
+.column-editor {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+}
+
+.column-list {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-block);
+  background: rgba(35, 76, 119, 0.03);
+}
+
+.column-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.column-list-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #234c77;
+}
+
+.column-list-body {
+  max-height: 58vh;
+  overflow: auto;
+}
+
+.column-list-empty {
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.column-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.column-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.column-item:last-child {
+  border-bottom: none;
+}
+
+.column-item:hover {
+  background: rgba(35, 76, 119, 0.05);
+}
+
+.column-item.is-active {
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 3px 0 0 var(--el-color-primary);
+}
+
+.column-order-input {
+  width: 52px;
+  flex: none;
+}
+
+.column-order-input :deep(.el-input__inner) {
+  text-align: center;
+}
+
+.column-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.column-item-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 3px;
+}
+
+.column-item-prop {
+  overflow: hidden;
+  font-size: 12px;
+  color: #94a3b8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-item-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.column-item-flag {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--tint-bg);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--tint-ink);
+}
+
+.column-item-ops {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.column-item-ops .el-button {
+  padding: 2px 4px;
+}
+
+.column-detail {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-block);
+  background: rgba(35, 76, 119, 0.03);
+}
+
+.column-detail-empty {
+  min-height: 260px;
+  align-content: center;
+  justify-content: center;
+}
+
+.column-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.column-detail-head-main {
+  min-width: 0;
+}
+
+.column-detail-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: #234c77;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-detail-body {
+  display: grid;
+  gap: 10px;
+}
+
+.detail-section {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-block);
+}
+
+.detail-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #234c77;
+}
+
+/* ---------- 操作:一个动作一张卡片 ---------- */
+
+.action-editor {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.action-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.action-editor-title {
+  margin-right: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #234c77;
+}
+
+.action-add-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.action-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-block);
+  background: rgba(35, 76, 119, 0.03);
+}
+
+.action-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: rgba(35, 76, 119, 0.05);
+  cursor: pointer;
+}
+
+.action-card-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.action-card-index {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tint-bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tint-ink);
+}
+
+.action-card-title {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.action-card-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: #94a3b8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-card-head-ops {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.action-card-head-ops .el-button {
+  padding: 2px 4px;
+}
+
+.action-card-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.action-section {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-block);
+}
+
+.action-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.action-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #234c77;
+}
+
+.action-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-editor-empty {
+  padding: 24px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-block);
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .column-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .column-list-body {
+    max-height: 36vh;
+  }
+}
+

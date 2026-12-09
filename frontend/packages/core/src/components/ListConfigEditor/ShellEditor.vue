@@ -3,25 +3,17 @@
     <!-- 页面壳 pageJson -->
     <div v-if="showPage" class="block-card">
       <div class="block-card-head">
-        <span class="block-card-title">页面显示(页面壳)</span>
+        <span class="block-card-title">页面设置</span>
         <span class="block-card-sub"
-          >说明、空态文案、分页模式与默认排序(页面标题取菜单名,不在此配置)</span
+          >分页、多选、查询协议、默认排序与页面文案(页面标题取菜单名,不在此配置)</span
         >
       </div>
       <div class="form-grid">
+        <div class="settings-section-title full-span">数据加载</div>
         <el-form-item label="分页模式 paged" class="full-span toggle-item">
           <el-switch v-model="page.paged" />
           <span class="field-hint"
             >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器</span
-          >
-        </el-form-item>
-        <el-form-item label="可多选 selectable" class="full-span toggle-item">
-          <el-switch v-model="page.selectable" />
-          <span class="field-hint"
-            >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行 (编辑需恰好 1
-            行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「按钮」里 加一个
-            actionType=batch-delete
-            的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
         <el-form-item label="查询协议 queryConditions" class="full-span toggle-item">
@@ -30,6 +22,17 @@
             >开启后本次取数的所有筛选项(含等值)统一走 conditions JSON,时间区间拆成 gte/lte
             两条。只有后端分页接口已接入 QueryConditionSupport 或实体 @QueryField 注解才能打开,
             否则条件会被后端静默忽略(表现为「配了筛选不生效」)</span
+          >
+        </el-form-item>
+
+        <div class="settings-section-title full-span">表格行为</div>
+        <el-form-item label="可多选 selectable" class="full-span toggle-item">
+          <el-switch v-model="page.selectable" />
+          <span class="field-hint"
+            >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行 (编辑需恰好 1
+            行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「操作」里 加一个
+            actionType=batch-delete
+            的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
@@ -65,6 +68,8 @@
             </span>
           </div>
         </el-form-item>
+
+        <div class="settings-section-title full-span">页面文案</div>
         <el-form-item label="标题下方说明 description" class="full-span">
           <el-input v-model="page.description" placeholder="只写「怎么生效」这类说明(选填)" />
         </el-form-item>
@@ -77,9 +82,9 @@
     <!-- 弹窗壳 dialogJson -->
     <div v-if="showDialog" class="block-card">
       <div class="block-card-head">
-        <span class="block-card-title">默认弹窗(页面级 dialog_json)</span>
+        <span class="block-card-title">默认弹窗（高级兜底）</span>
         <span class="block-card-sub"
-          >动作没有单独指定表单/标题/宽度时使用；单个按钮的覆盖在「操作 → 操作按钮」里配</span
+          >动作卡片没有单独指定表单/标题/宽度时使用；单个动作的覆盖在「操作 → 对应卡片」里配</span
         >
       </div>
       <div class="form-grid">
