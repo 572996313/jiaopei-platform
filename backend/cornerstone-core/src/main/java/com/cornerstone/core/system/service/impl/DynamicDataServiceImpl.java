@@ -26,6 +26,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -110,8 +111,76 @@ public class DynamicDataServiceImpl implements DynamicDataService {
             "SELECT COUNT(*) FROM " + quote(context.table().getPhysicalTable()) + where.sql(),
             Long.class, where.args().toArray());
 
-        List<Map<String, Object>> records = rows.stream().map(this::normalizeRow).toList();
-        return new PageResult<>(records, total == null ? 0 : total, pageNo, pageSize);
+        List<Map<String, Object>> records = rows.stream()
+            .map(row -> normalizeRow(context.schema(), row))
+            .toList();
+        return new PageResult<>(records, total == null ? 0 : total, pageNo, pageSize,
+            aggregates(context, where, query.get("aggregates")));
+    }
+
+    /**
+     * 表尾统计：按与分页查询相同的筛选条件，对全部记录另发一条聚合 SQL。
+     *
+     * <p>只接受配置列里的字段名（经表结构白名单解析）和 sum/avg 两种方式，
+     * 且字段必须是数值列；不认识的字段、非法操作符直接 400，绝不把请求参数拼进 SQL。
+     * 未请求聚合时返回 null，响应里省略 aggregates，存量调用方不受影响。</p>
+     */
+    private Map<String, Object> aggregates(TableContext context, QueryParts where, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        JsonNode array;
+        try {
+            array = JSON.readTree(raw);
+        } catch (JsonProcessingException ex) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "aggregates 参数不是合法的 JSON 数组");
+        }
+        if (!array.isArray() || array.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "aggregates 参数必须是 JSON 数组");
+        }
+        if (array.size() > 5) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "aggregates 最多支持 5 个统计字段");
+        }
+
+        DynamicSchema schema = context.schema();
+        List<String> selects = new ArrayList<>();
+        List<String> fields = new ArrayList<>();
+        List<String> aliases = new ArrayList<>();
+        for (int i = 0; i < array.size(); i++) {
+            JsonNode item = array.get(i);
+            String field = item.path("field").asText("").trim();
+            String op = item.path("op").asText("").trim().toLowerCase();
+            if (field.isEmpty()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "aggregates 第 " + (i + 1) + " 项缺少字段名");
+            }
+            if (!"sum".equals(op) && !"avg".equals(op)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "字段 " + field + " 的统计方式不支持：" + op + "，可选 sum、avg");
+            }
+            DynamicColumnView column = schema.resolve(field)
+                .orElseThrow(() -> new BusinessException(ResultCode.BAD_REQUEST,
+                    "不支持的聚合字段：" + field));
+            if (!"number".equals(column.dataType())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "字段 " + field + " 不是数值列，不能做表尾统计");
+            }
+            String alias = "agg_" + i;
+            selects.add(op.toUpperCase() + "(" + quote(column.columnName()) + ") AS " + alias);
+            fields.add(field);
+            aliases.add(alias);
+        }
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+            "SELECT " + String.join(", ", selects)
+                + " FROM " + quote(context.table().getPhysicalTable()) + where.sql(),
+            where.args().toArray());
+        Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.get(0);
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (int i = 0; i < fields.size(); i++) {
+            // 键用请求里的字段名（与列表列 prop 对齐），值取服务端生成的别名列
+            result.put(fields.get(i), row.get(aliases.get(i)));
+        }
+        return result;
     }
 
     @Override
@@ -121,7 +190,7 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         if (row == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在：" + id);
         }
-        return normalizeRow(row);
+        return normalizeRow(context.schema(), row);
     }
 
     // ------------------------------------------------------------------ 写入
@@ -647,12 +716,33 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         return "`" + identifier + "`";
     }
 
-    private Map<String, Object> normalizeRow(Map<String, Object> row) {
+    private Map<String, Object> normalizeRow(DynamicSchema schema, Map<String, Object> row) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : row.entrySet()) {
-            result.put(DynamicSchemaServiceImpl.toCamel(entry.getKey()), normalizeValue(entry.getValue()));
+            Object value = normalizeValue(entry.getValue());
+            // JSON 列在库里是字符串;接口返回数组/对象,前端 type=tags 等才能直接消费
+            if (value instanceof String text && isJsonColumn(schema, entry.getKey())) {
+                value = parseJsonOrKeep(text);
+            }
+            result.put(DynamicSchemaServiceImpl.toCamel(entry.getKey()), value);
         }
         return result;
+    }
+
+    private boolean isJsonColumn(DynamicSchema schema, String columnName) {
+        return schema.columns().stream().anyMatch(column ->
+            column.columnName().equalsIgnoreCase(columnName)
+                && column.columnType() != null
+                && column.columnType().toLowerCase(Locale.ROOT).startsWith("json"));
+    }
+
+    /** 解析失败保留原字符串:库里的 JSON 列理论上一定合法,解析失败时不让整条记录 500。 */
+    private Object parseJsonOrKeep(String text) {
+        try {
+            return JSON.convertValue(JSON.readTree(text), Object.class);
+        } catch (JsonProcessingException | IllegalArgumentException ex) {
+            return text;
+        }
     }
 
     private Object normalizeValue(Object value) {

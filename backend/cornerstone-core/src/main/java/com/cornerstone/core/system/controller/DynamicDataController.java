@@ -40,7 +40,9 @@ public class DynamicDataController {
 
     @GetMapping("/page")
     @Operation(summary = "动态表分页查询",
-        description = "支持 page/pageSize、keyword、字段等值、字段Gte/字段Lte、sortField/sortOrder 或 sorts")
+        description = "支持 page/pageSize、keyword、字段等值、字段Gte/字段Lte、sortField/sortOrder 或 sorts、"
+            + "aggregates（表尾统计，JSON 数组如 [{\"field\":\"amount\",\"op\":\"sum\"}]，"
+            + "按当前筛选条件统计全部记录）")
     public ApiResponse<PageResult<Map<String, Object>>> page(@PathVariable String tableCode,
                                                              @RequestParam Map<String, String> params) {
         return ApiResponse.success("动态表数据已加载", dynamicDataService.page(tableCode, params));

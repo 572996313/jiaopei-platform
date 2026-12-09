@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -128,6 +129,66 @@ class DynamicDataServiceImplTest {
     }
 
     @Test
+    void pageComputesAggregatesOverAllFilteredRows() {
+        when(jdbcTemplate.queryForList(anyString(), any(Object[].class)))
+            .thenReturn(List.of(Map.of("id", 1L, "name", "张三", "age", 18)),
+                List.of(Map.of("agg_0", 54L)));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class)))
+            .thenReturn(2L);
+
+        PageResult<Map<String, Object>> page = service.page("demo", Map.of(
+            "keyword", "张",
+            "aggregates", "[{\"field\":\"age\",\"op\":\"sum\"}]"));
+
+        assertEquals(54L, page.aggregates().get("age"));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate, times(2)).queryForList(sql.capture(), any(Object[].class));
+        String aggregateSql = sql.getAllValues().get(1);
+        // 聚合与分页共用同一套筛选条件,但不带排序和分页
+        assertTrue(aggregateSql.startsWith("SELECT SUM(`age`) AS agg_0 FROM `demo_table`"));
+        assertTrue(aggregateSql.contains("`deleted` = 0"));
+        assertFalse(aggregateSql.contains("LIMIT"));
+        assertFalse(aggregateSql.contains("ORDER BY"));
+    }
+
+    @Test
+    void pageParsesJsonColumnIntoArray() {
+        when(jdbcTemplate.queryForList(anyString(), any(Object[].class)))
+            .thenReturn(List.of(Map.of("id", 1L, "tags", "[\"重点\",\"续费\"]")));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class)))
+            .thenReturn(1L);
+
+        PageResult<Map<String, Object>> page = service.page("demo", Map.of());
+
+        assertEquals(List.of("重点", "续费"), page.records().get(0).get("tags"));
+    }
+
+    @Test
+    void pageRejectsAggregateOnTextField() {
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> service.page("demo", Map.of(
+                "aggregates", "[{\"field\":\"name\",\"op\":\"sum\"}]")));
+        assertTrue(ex.getMessage().contains("不是数值列"));
+    }
+
+    @Test
+    void pageRejectsUnknownAggregateField() {
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> service.page("demo", Map.of(
+                "aggregates", "[{\"field\":\"unknown\",\"op\":\"sum\"}]")));
+        assertTrue(ex.getMessage().contains("不支持的聚合字段"));
+    }
+
+    @Test
+    void pageRejectsUnsupportedAggregateOp() {
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> service.page("demo", Map.of(
+                "aggregates", "[{\"field\":\"age\",\"op\":\"max\"}]")));
+        assertTrue(ex.getMessage().contains("统计方式不支持"));
+    }
+
+    @Test
     void pageRejectsUnknownFilterField() {
         BusinessException ex = assertThrows(BusinessException.class,
             () -> service.page("demo", Map.of("unknown", "x")));
@@ -176,12 +237,35 @@ class DynamicDataServiceImplTest {
         columns.add(column("status", "text", false, false));
         columns.add(column("name", "text", false, false));
         columns.add(column("age", "number", true, false));
+        columns.add(jsonColumn("tags"));
         for (String name : List.of("created_at", "created_by", "updated_at", "updated_by",
             "enabled_at", "enabled_by", "disabled_at", "disabled_by",
             "deleted", "deleted_at", "deleted_by")) {
             columns.add(column(name, name.endsWith("_at") ? "datetime" : "number", true, false));
         }
         return new DynamicSchema("demo_table", columns);
+    }
+
+    private static DynamicColumnView jsonColumn(String name) {
+        return new DynamicColumnView(
+            name,
+            DynamicSchemaServiceImpl.toCamel(name),
+            name,
+            "text",
+            "json",
+            true,
+            false,
+            false,
+            false,
+            null,
+            null,
+            null,
+            false,
+            true,
+            false,
+            true,
+            true,
+            true);
     }
 
     private static DynamicColumnView column(String name, String dataType,

@@ -1,5 +1,7 @@
 # 动态单表接口使用指南
 
+> 想从头到尾做一个完整功能？看实战教程：[`低代码实战教程-客户跟进.md`](低代码实战教程-客户跟进.md)。
+
 一套通用后端接口，按 `tableCode` 对「管理员先建好的物理表」做基础 CRUD、分页、批量删除和启停。
 不运行期建表、不改列；业务字段在接口运行期从 `INFORMATION_SCHEMA.COLUMNS` 读取。
 
@@ -63,7 +65,8 @@ CREATE TABLE `demo_customer_follow` (
 
 ## 二、登记接口
 
-需要权限码 `system:dynamic-table:manage`。
+需要权限码 `system:dynamic-table:manage`。页面入口：**低代码配置 → 动态表登记**，
+可下拉选物理表、查看字段结构、启停和删除登记；下面是对应的 HTTP 接口。
 登记只写 `sys_dynamic_table` 映射，不动物理表。
 
 | 方法 | 路径 | 说明 |
@@ -116,9 +119,13 @@ CREATE TABLE `demo_customer_follow` (
 | `字段名Gte` / `字段名Lte` | 数值/日期/时间区间，例如 `amountGte=100`、`nextFollowDateLte=2026-12-31` |
 | `sortField` + `sortOrder` | 单列排序，`sortOrder=asc/desc`，缺省按 `created_at DESC, id DESC` |
 | `sorts` | 多列排序 JSON 数组，例如 `[{"field":"amount","order":"desc"}]`，最多 5 列 |
+| `aggregates` | 表尾统计 JSON 数组，例如 `[{"field":"amount","op":"sum"}]`；按当前筛选条件对全部记录另算，与分页无关；字段必须是数值列，`op` 只支持 `sum` / `avg`，最多 5 项 |
 
 字段名可用数据库列名（`follow_type`）或驼峰（`followType`），解析后只认 `INFORMATION_SCHEMA` 里的真实列；
 不认识的字段直接返回 400，不会拼进 SQL。
+
+分页响应里的 `aggregates` 是表尾统计（键为请求的字段名）；未请求聚合时该字段不返回。
+列表配置给列配了 `aggregate` 后会自动带上这个参数，并在表尾显示「合计 / 平均」。
 
 新增/编辑请求体只放业务字段：
 

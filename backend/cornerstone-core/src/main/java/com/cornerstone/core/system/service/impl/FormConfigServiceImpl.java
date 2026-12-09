@@ -49,7 +49,7 @@ public class FormConfigServiceImpl implements FormConfigService {
     /** 可编辑表单的控件类型，与前端 ConfigurableForm 对齐 */
     private static final Set<String> EDIT_FIELD_TYPES = Set.of(
         "input", "password", "textarea", "number", "select", "dict-select", "switch",
-        "checkbox-group", "radio", "permission-groups", "date", "custom");
+        "checkbox-group", "radio", "permission-groups", "date", "tags", "custom");
 
     /** 只读详情的字段类型，与前端 ConfigurableDetail 对齐 */
     private static final Set<String> VIEW_FIELD_TYPES = Set.of(

@@ -149,6 +149,7 @@ export function useSystemPermissions() {
     canManageListConfigs: auth.hasPermission('system:list-config:manage'),
     canManageFormConfigs: auth.hasPermission('system:form-config:manage'),
     canManageDataSources: auth.hasPermission('system:data-source:manage'),
+    canManageDynamicTables: auth.hasPermission('system:dynamic-table:manage'),
     canManageAuthProviders: auth.hasPermission('system:auth-provider:manage'),
     canManageInvitations: auth.hasPermission('system:invitation:manage'),
     canManageCodeRules: auth.hasPermission('system:code-rule:manage'),

@@ -1,7 +1,7 @@
 # 通用表单配置使用教程
 
 > 目标读者：需要在页面里维护新增/编辑弹窗、详情、审批、跨资源编辑等表单的产品 / 运营 / 实施同学。
-> 入口：**系统设置 → 低代码配置 → 表单配置**。
+> 入口：**低代码配置 → 表单配置**。
 > 本文讲清楚三件事：表单配置怎么维护、页面动作怎么引用、出问题时怎么查。
 
 ---
@@ -120,7 +120,7 @@
 |---|---|
 | 字段名 field | 与后端 DTO 字段一致；重复字段名会被本地校验拦下 |
 | 标签 label | 界面显示的中文 |
-| 控件类型 type | 只读模式用 `text/pre/json/datetime/date/number/boolean/tags/map/dict/renderer/custom`；可编辑用 `input/password/textarea/number/select/dict-select/switch/checkbox-group/radio/permission-groups/date/custom` |
+| 控件类型 type | 只读模式用 `text/pre/json/datetime/date/number/boolean/tags/map/dict/renderer/custom`；可编辑用 `input/password/textarea/number/select/dict-select/switch/checkbox-group/radio/permission-groups/date/tags/custom` |
 | 必填 | 仅可编辑表单；只读表单没有这一列 |
 | 跨列 gridSpan | 在栅格中占几列（1~4） |
 | 类型专属配置 | 字典编码、渲染器、`optionsLoader`、占位提示等按类型显示 |

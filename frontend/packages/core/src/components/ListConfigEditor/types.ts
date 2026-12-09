@@ -194,6 +194,20 @@ export interface CrudPayloadRuleState {
   emptyToNull: string[]
 }
 
+/** 启用/停用接口配置(crudJson.api.status);空串表示沿用默认值 */
+export interface CrudStatusState {
+  /** 相对 base 的路径,支持 {id};留空=/{id}/status */
+  path: string
+  /** 请求方法 PUT / POST;留空=PUT */
+  method: string
+  /** 请求体里的状态字段名;留空=status */
+  field: string
+  /** 启用时提交的值;留空=active */
+  activeValue: string
+  /** 停用时提交的值;留空=disabled */
+  inactiveValue: string
+}
+
 /** 通用 CRUD 配置(crudJson):REST 接口与 payload 策略 */
 export interface CrudState {
   /** 请求模式,目前仅 rest */
@@ -212,6 +226,8 @@ export interface CrudState {
   batchDeletePath: string
   /** 批量删除 body 里 id 数组的字段名;留空=ids */
   batchDeleteIdsField: string
+  /** 启用/停用接口;全部留空表示未配置,启停动作不可用 */
+  status: CrudStatusState
   create: CrudPayloadRuleState
   update: CrudPayloadRuleState
   /**
@@ -317,20 +333,26 @@ export const ACTION_TYPE_OPTIONS = [
 
 /** 底座自身概念的渲染器(机构、权限、密码态、文件、注册凭证) */
 const BASE_RENDERER_OPTIONS = [
+  // 常规展示：不限业务，先放前面
+  { value: 'amountCurrency', label: 'amountCurrency(金额,千分位 ¥)' },
+  { value: 'phoneLink', label: 'phoneLink(手机号,可点击拨号)' },
   { value: 'institutionName', label: 'institutionName(机构名称)' },
   { value: 'permissionTags', label: 'permissionTags(权限标签组)' },
   { value: 'passwordStatus', label: 'passwordStatus(密码状态标签)' },
+  // 系统内置业务：注册凭证
   { value: 'invitationCode', label: 'invitationCode(凭证码 + 复制)' },
   { value: 'invitationKind', label: 'invitationKind(凭证类型标签)' },
   { value: 'invitationTarget', label: 'invitationTarget(角色 / 目标账号)' },
   { value: 'invitationUsage', label: 'invitationUsage(用量 已用/上限)' },
   { value: 'invitationExpires', label: 'invitationExpires(有效期,空=长期)' },
   { value: 'invitationAvailability', label: 'invitationAvailability(可用性标签)' },
+  // 系统内置业务：文件
   { value: 'fileThumbnail', label: 'fileThumbnail(文件缩略图)' },
   { value: 'fileExtension', label: 'fileExtension(文件扩展名标签)' },
   { value: 'fileSize', label: 'fileSize(文件大小)' },
   { value: 'fileBizType', label: 'fileBizType(业务绑定,空=未绑定)' },
   { value: 'fileUploader', label: 'fileUploader(上传人)' },
+  // 系统内置业务：操作日志
   { value: 'operLogPortal', label: 'operLogPortal(操作日志-端口)' },
   { value: 'operLogActionType', label: 'operLogActionType(操作日志-类型)' },
   { value: 'operLogOperator', label: 'operLogOperator(操作日志-操作人)' },
@@ -929,6 +951,7 @@ export function createBlankCrudState(): CrudState {
     deletePath: '',
     batchDeletePath: '',
     batchDeleteIdsField: 'ids',
+    status: { path: '', method: '', field: '', activeValue: '', inactiveValue: '' },
     create: { fields: [], trim: [], emptyToNull: [] },
     update: { fields: [], trim: [], emptyToNull: [] },
     raw: null,
@@ -951,6 +974,7 @@ export function parseCrud(json: string | null | undefined): CrudState {
     const updateEndpoint = readNestedRecord(api, 'update') ?? {}
     const deleteEndpoint = readNestedRecord(api, 'delete') ?? {}
     const batchDelete = readNestedRecord(api, 'batchDelete') ?? {}
+    const status = readNestedRecord(api, 'status') ?? {}
     return {
       mode: readString(api, 'mode') ?? 'rest',
       base: readString(api, 'base') ?? '',
@@ -960,6 +984,13 @@ export function parseCrud(json: string | null | undefined): CrudState {
       deletePath: readString(deleteEndpoint, 'path') ?? '',
       batchDeletePath: readString(batchDelete, 'path') ?? '',
       batchDeleteIdsField: readString(batchDelete, 'idsField') ?? 'ids',
+      status: {
+        path: readString(status, 'path') ?? '',
+        method: readString(status, 'method') ?? '',
+        field: readString(status, 'field') ?? '',
+        activeValue: readString(status, 'activeValue') ?? '',
+        inactiveValue: readString(status, 'inactiveValue') ?? '',
+      },
       create: parseCrudPayloadRule(payload.create),
       update: parseCrudPayloadRule(payload.update),
       // 保留原始对象:保存时只覆盖已知键,未知高级键原样带回去
@@ -1046,6 +1077,25 @@ export function crudToJson(state: CrudState): string | null {
     api.batchDelete = batchDelete
   } else {
     delete api.batchDelete
+  }
+
+  const status: Record<string, unknown> = isRecord(api.status)
+    ? { ...(api.status as Record<string, unknown>) }
+    : {}
+  assignOrDelete(status, 'path', state.status.path)
+  const statusMethod = state.status.method.trim().toUpperCase()
+  if (statusMethod) {
+    status.method = statusMethod
+  } else {
+    delete status.method
+  }
+  assignOrDelete(status, 'field', state.status.field)
+  assignOrDelete(status, 'activeValue', state.status.activeValue)
+  assignOrDelete(status, 'inactiveValue', state.status.inactiveValue)
+  if (Object.keys(status).length) {
+    api.status = status
+  } else {
+    delete api.status
   }
 
   if (Object.keys(api).length) {

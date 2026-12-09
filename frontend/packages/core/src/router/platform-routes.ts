@@ -135,6 +135,11 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/DataSourceManagementView.vue'),
   },
   {
+    path: 'system/dynamic-tables',
+    name: 'system-dynamic-tables',
+    component: () => import('@cornerstone/core/views/system/DynamicTableManagementView.vue'),
+  },
+  {
     path: 'system/auth-providers',
     name: 'system-auth-providers',
     component: () => import('@cornerstone/core/views/system/AuthProviderManagementView.vue'),

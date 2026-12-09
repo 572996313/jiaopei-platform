@@ -1204,7 +1204,7 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         field: 'type',
         meaning: '控件类型',
         values:
-          'input / password / textarea / number / select / dict-select / switch / checkbox-group / radio / permission-groups',
+          'input / password / textarea / number / select / dict-select / switch / checkbox-group / radio / permission-groups / date / tags / custom',
       },
       { field: 'placeholder', meaning: '输入提示', values: '如 请输入姓名' },
       { field: 'tip', meaning: '字段下方的辅助说明', values: '可空' },

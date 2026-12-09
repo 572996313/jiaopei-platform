@@ -48,6 +48,43 @@
       </div>
     </div>
 
+    <!-- 启用/停用接口 status -->
+    <div class="block-card">
+      <div class="block-card-head">
+        <span class="block-card-title">启用/停用接口(status)</span>
+        <span class="block-card-sub"
+          >配置后 actionType=toggle-status 的按钮才可用；地址 = base + path，留空沿用默认值</span
+        >
+      </div>
+      <div class="form-grid">
+        <el-form-item label="启停路径 status.path" class="full-span">
+          <el-input v-model="crud.status.path" placeholder="留空=/{id}/status" />
+        </el-form-item>
+        <el-form-item label="请求方法 method">
+          <el-select v-model="crud.status.method" clearable placeholder="留空=PUT">
+            <el-option value="PUT" label="PUT" />
+            <el-option value="POST" label="POST" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态字段 field">
+          <el-input v-model="crud.status.field" placeholder="留空=status" />
+        </el-form-item>
+        <el-form-item label="启用值 activeValue">
+          <el-input v-model="crud.status.activeValue" placeholder="留空=active" />
+        </el-form-item>
+        <el-form-item label="停用值 inactiveValue">
+          <el-input v-model="crud.status.inactiveValue" placeholder="留空=disabled" />
+        </el-form-item>
+        <div class="empty-item" />
+        <el-form-item label="请求体" class="full-span">
+          <span class="field-hint"
+            >请求体只带一个状态字段，如 field=status、启用值=active 时提交 {"status":"active"}；
+            路径同样必须是站内相对路径，可用 {id} 占位。</span
+          >
+        </el-form-item>
+      </div>
+    </div>
+
     <!-- 提交字段 payload -->
     <div class="block-card">
       <div class="block-card-head">

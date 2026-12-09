@@ -33,6 +33,7 @@ export const EDIT_FIELD_TYPE_OPTIONS: SelectOption[] = [
   { value: 'radio', label: 'radio（单选）' },
   { value: 'permission-groups', label: 'permission-groups（权限树）' },
   { value: 'date', label: 'date（日期）' },
+  { value: 'tags', label: 'tags（标签组，回车添加）' },
   { value: 'custom', label: 'custom（页面插槽）' },
 ]
 

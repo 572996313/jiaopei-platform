@@ -344,6 +344,8 @@ export type FormFieldType =
   | 'radio'
   | 'permission-groups'
   | 'date'
+  /** 标签组:回车添加,值以数组提交(对应列表列 type=tags 的数据口径) */
+  | 'tags'
   /**
    * 复合控件:引擎不内置渲染,落到 v-else 的 #field-<name> 具名插槽,由宿主提供控件
    * (如学员学号要用带编号规则建议号的 CodeInput)。

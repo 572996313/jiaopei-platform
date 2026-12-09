@@ -99,12 +99,13 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /**
      * 表单控件类型(与前端 ConfigurableForm 控件枚举对齐)。
-     * date=日期选择(值格式 YYYY-MM-DD);custom=复合控件,由宿主用 #field-xxx 具名插槽渲染
+     * date=日期选择(值格式 YYYY-MM-DD);tags=标签组(值以数组提交);
+     * custom=复合控件,由宿主用 #field-xxx 具名插槽渲染
      * (如学员学号要带编号规则建议号,普通输入框装不下)。
      */
     private static final Set<String> FORM_FIELD_TYPES = Set.of(
         "input", "password", "textarea", "number", "select", "dict-select",
-        "switch", "checkbox-group", "radio", "permission-groups", "date", "custom");
+        "switch", "checkbox-group", "radio", "permission-groups", "date", "tags", "custom");
 
     /**
      * 表单控件类型的中文可选值提示。报错文案不用 FORM_FIELD_TYPES 直接拼接:
@@ -112,7 +113,7 @@ public class ListConfigServiceImpl implements ListConfigService {
      */
     private static final String FORM_FIELD_TYPE_HINT =
         "input、password、textarea、number、select、dict-select、switch、"
-            + "checkbox-group、radio、permission-groups、date、custom";
+            + "checkbox-group、radio、permission-groups、date、tags、custom";
 
     /** 表单显示/禁用模式取值 */
     private static final Set<String> FORM_MODES = Set.of("create", "edit");
@@ -831,6 +832,7 @@ public class ListConfigServiceImpl implements ListConfigService {
             validateCrudEndpoint(api.get("update"), "crudJson.api.update");
             validateCrudEndpoint(api.get("delete"), "crudJson.api.delete");
             validateCrudEndpoint(api.get("batchDelete"), "crudJson.api.batchDelete");
+            validateCrudStatus(api.get("status"));
         }
         Object rawPayload = crud.get("payload");
         if (rawPayload != null) {
@@ -853,6 +855,36 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (idsField != null && idsField.isBlank()) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "通用 CRUD 配置 " + where + ".idsField 不能为空字符串");
+        }
+    }
+
+    /**
+     * 校验启停接口配置:path 同样是站内相对路径,method 只认 PUT/POST,
+     * field/activeValue/inactiveValue 要么不配,配了就不能是空串。
+     * 不配 status 表示该资源没有启停动作,不报错。
+     */
+    private void validateCrudStatus(Object raw) {
+        if (raw == null) {
+            return;
+        }
+        String where = "通用 CRUD 配置 crudJson.api.status";
+        Map<String, Object> status = requireObject(raw, where);
+        String path = optionalText(status, "path");
+        if (path != null) {
+            validateApiPath(path, where + ".path");
+        }
+        String method = optionalText(status, "method");
+        if (method != null && !method.isBlank()
+            && !"PUT".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + ".method 只支持 PUT 或 POST,当前值：" + method);
+        }
+        for (String key : List.of("field", "activeValue", "inactiveValue")) {
+            String value = optionalText(status, key);
+            if (value != null && value.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + "." + key + " 不能为空字符串");
+            }
         }
     }
 

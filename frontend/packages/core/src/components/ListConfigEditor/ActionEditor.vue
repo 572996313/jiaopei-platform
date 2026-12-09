@@ -82,6 +82,14 @@
           </div>
         </el-form-item>
 
+        <div
+          v-if="effectiveType(row) === 'toggle-status'"
+          class="field-hint full-span"
+        >
+          启停按钮不需要在这里配请求地址：接口统一在「资源默认接口 → 启用/停用接口(status)」里配置；
+          这里只决定按钮文案、位置与权限。留空未配 status 时，点击不会有动作。
+        </div>
+
         <el-form-item
           v-if="needsDialogForm(row)"
           label="弹窗表单 formKey（新增/编辑用）"

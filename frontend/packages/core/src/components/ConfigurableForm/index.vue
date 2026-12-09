@@ -106,6 +106,21 @@
             @change="handleFieldChange(field, model[field.field])"
           />
 
+          <!-- tags:标签组,输入后回车添加,值以数组提交(JSON 列可直接存) -->
+          <el-select
+            v-else-if="field.type === 'tags'"
+            v-model="model[field.field]"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            :reserve-keyword="false"
+            :placeholder="field.placeholder || '输入后回车添加'"
+            :disabled="isDisabled(field)"
+            class="configurable-form-control"
+            @change="handleFieldChange(field, model[field.field])"
+          />
+
           <!-- switch -->
           <el-switch
             v-else-if="field.type === 'switch'"
@@ -308,6 +323,7 @@ function defaultFor(field: FormFieldConfig): unknown {
   switch (field.type) {
     case 'checkbox-group':
     case 'permission-groups':
+    case 'tags':
       return []
     case 'switch':
       return false
@@ -330,7 +346,10 @@ function initModel() {
   }
   const initial = props.initial ?? {}
   for (const field of formConfig.value.fields) {
-    model[field.field] = field.field in initial ? initial[field.field] : defaultFor(field)
+    const fallback = defaultFor(field)
+    const raw = field.field in initial ? initial[field.field] : fallback
+    // 数组类控件(tags/多选)拿到 null 时补空数组,否则 el-select multiple 的 v-model 会告警
+    model[field.field] = raw == null && Array.isArray(fallback) ? [] : raw
   }
 }
 

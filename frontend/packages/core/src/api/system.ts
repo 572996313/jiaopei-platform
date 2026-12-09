@@ -1035,6 +1035,104 @@ export function deleteDataSource(id: string) {
   return requestDelete<void>(`/system/data-sources/${id}`)
 }
 
+/** 动态单表登记（sys_dynamic_table）：物理表登记后，通用单表接口才可按 tableCode 访问 */
+export interface DynamicTableSummary {
+  id: string
+  tableCode: string
+  physicalTable: string
+  tableName: string
+  status: string
+  remark?: string | null
+  /** 物理表字段数；结构异常时为 null */
+  columnCount?: number | null
+  /** 物理表结构校验错误；正常时为 null */
+  schemaError?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+export interface DynamicTableAvailable {
+  tableName: string
+  tableComment?: string | null
+  registered: boolean
+}
+
+export interface DynamicTableColumn {
+  columnName: string
+  prop: string
+  label?: string | null
+  dataType: string
+  columnType?: string | null
+  nullable: boolean
+  primaryKey: boolean
+  autoIncrement: boolean
+  hasDefault: boolean
+  maxLength?: number | null
+  numericPrecision?: number | null
+  numericScale?: number | null
+  reserved: boolean
+  supported: boolean
+  searchable: boolean
+  sortable: boolean
+  filterable: boolean
+  writable: boolean
+}
+
+export interface DynamicTableCreatePayload {
+  tableCode: string
+  physicalTable: string
+  tableName: string
+  remark?: string
+}
+
+export interface DynamicTableUpdatePayload {
+  tableName: string
+  remark?: string
+}
+
+function normalizeDynamicTable(item: DynamicTableSummary): DynamicTableSummary {
+  return { ...item, id: String(item.id) }
+}
+
+export function fetchDynamicTables() {
+  return requestGet<DynamicTableSummary[]>('/system/dynamic-tables').then((items) =>
+    items.map(normalizeDynamicTable)
+  )
+}
+
+/** 当前库可登记的物理表（含已登记标记，用于登记弹窗过滤） */
+export function fetchAvailableDynamicTables() {
+  return requestGet<DynamicTableAvailable[]>('/system/dynamic-tables/available')
+}
+
+/** 按 INFORMATION_SCHEMA 实时读取登记表的字段结构 */
+export function fetchDynamicTableColumns(id: string) {
+  return requestGet<DynamicTableColumn[]>(`/system/dynamic-tables/${id}/columns`)
+}
+
+export function createDynamicTable(payload: DynamicTableCreatePayload) {
+  return requestPost<DynamicTableSummary>('/system/dynamic-tables', payload).then(
+    normalizeDynamicTable
+  )
+}
+
+export function updateDynamicTable(id: string, payload: DynamicTableUpdatePayload) {
+  return requestPut<DynamicTableSummary>(`/system/dynamic-tables/${id}`, payload).then(
+    normalizeDynamicTable
+  )
+}
+
+export function updateDynamicTableStatus(id: string, status: string) {
+  return requestPut<DynamicTableSummary>(`/system/dynamic-tables/${id}/status`, { status }).then(
+    normalizeDynamicTable
+  )
+}
+
+/** 只删登记，不删物理表和数据 */
+export function deleteDynamicTable(id: string) {
+  return requestDelete<void>(`/system/dynamic-tables/${id}`)
+}
+
 /** 按编码批量取启用的数据源定义(通用组件消费,仅需登录) */
 export function fetchDataSourceDefinitions(codes: string[]) {
   const unique = Array.from(new Set(codes.filter((code) => code && code.trim()))).join(',')

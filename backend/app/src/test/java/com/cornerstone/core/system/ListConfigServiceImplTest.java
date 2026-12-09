@@ -112,6 +112,62 @@ class ListConfigServiceImplTest {
             "报错应指出 submit.api 不是站内相对路径,实际:" + exception.getMessage());
     }
 
+    @Test
+    void createConfigRejectsUnsupportedStatusMethod() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(crudRequest(
+                "{\"api\":{\"base\":\"/system/test\",\"status\":{\"path\":\"/{id}/status\","
+                    + "\"method\":\"PATCH\"}}}")));
+        assertTrue(exception.getMessage().contains("method"),
+            "报错应指出 status.method 不支持,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsUnsafeStatusPath() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(crudRequest(
+                "{\"api\":{\"base\":\"/system/test\",\"status\":{\"path\":\"../status\"}}}")));
+        assertTrue(exception.getMessage().contains("status.path"),
+            "报错应指出 status.path 不是站内相对路径,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsBlankStatusField() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(crudRequest(
+                "{\"api\":{\"base\":\"/system/test\",\"status\":{\"field\":\"\"}}}")));
+        assertTrue(exception.getMessage().contains("status.field"),
+            "报错应指出 status.field 不能为空,实际:" + exception.getMessage());
+    }
+
+    /** 构造只关心 crudJson 的创建请求,其余字段给最小合法值 */
+    private ListConfigCreateRequest crudRequest(String crudJson) {
+        return new ListConfigCreateRequest(
+            "test-crud",
+            "CRUD 配置测试",
+            null,
+            "/system/test/page",
+            20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]",
+            "[]",
+            null,
+            null,
+            null,
+            null,
+            crudJson,
+            "active",
+            null);
+    }
+
     /** 构造只关心 actionsJson 的创建请求,其余字段给最小合法值 */
     private ListConfigCreateRequest actionRequest(String actionsJson) {
         return new ListConfigCreateRequest(

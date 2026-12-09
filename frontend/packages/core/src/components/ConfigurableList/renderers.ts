@@ -89,6 +89,40 @@ const customRenderers: Record<string, CustomRenderer> = {
     const needChange = Boolean(row.forceChangePassword || row.passwordResetRequired)
     return renderTag(needChange ? 'warning' : 'success', needChange ? '需强制改密' : '正常')
   },
+  /** 金额:千分位 + 两位小数,空值显示占位;与表尾统计搭配可直接看出合计口径 */
+  amountCurrency: (row, column) => {
+    const raw = row[column.prop]
+    if (raw === null || raw === undefined || raw === '') {
+      return h('span', { style: 'color:var(--el-text-color-placeholder)' }, '-')
+    }
+    const value = Number(raw)
+    if (!Number.isFinite(value)) {
+      return h('span', String(raw))
+    }
+    return h(
+      'span',
+      `¥ ${value.toLocaleString('zh-CN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`
+    )
+  },
+  /** 手机号:渲染成可点击拨号的链接,空值显示占位 */
+  phoneLink: (row, column) => {
+    const raw = row[column.prop]
+    if (raw === null || raw === undefined || raw === '') {
+      return h('span', { style: 'color:var(--el-text-color-placeholder)' }, '-')
+    }
+    const phone = String(raw)
+    return h(
+      'a',
+      {
+        href: `tel:${phone}`,
+        style: 'color:var(--el-color-primary);text-decoration:none',
+      },
+      phone
+    )
+  },
   /** 注册凭证码 + 复制按钮(凭证页专用;放底座是因为凭证本身是底座概念) */
   invitationCode: (row) => {
     const code = String(row.code ?? '')
