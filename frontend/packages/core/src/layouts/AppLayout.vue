@@ -6,16 +6,17 @@
   >
     <!-- ============ 横幅:全站唯一一条深色带,品牌 / 当前页 / 搜索 / 机构 / 账号 ============ -->
     <header class="shell-banner">
-      <div class="banner-brand">
+      <div class="banner-brand" :title="brandTagline">
         <span v-if="brandMark" class="banner-mark">{{ brandMark }}</span>
         <div class="banner-brand-text">
           <b>{{ brandName }}</b>
-          <span>{{ brandTagline }}</span>
+          <span v-if="bannerMode === 'classic' && brandTagline">{{ brandTagline }}</span>
         </div>
       </div>
 
       <div class="banner-ctx">
         <div class="banner-crumb">{{ crumbText }}</div>
+        <span v-if="bannerMode === 'light' && crumbText" class="banner-crumb-sep" aria-hidden="true">/</span>
         <h1 class="banner-title">{{ pageTitle }}</h1>
       </div>
 
@@ -24,14 +25,22 @@
         <component v-for="action in bannerActions" :is="action.component" :key="action.key" />
 
         <!-- 窄栏把二级页收进悬停浮层了,搜索是它的兜底入口,所以不做成可关掉的装饰 -->
-        <button type="button" class="banner-search" @click="searchOpen = true">
+        <button
+          type="button"
+          class="banner-search"
+          aria-label="搜页面（Ctrl K）"
+          title="搜页面（Ctrl K）"
+          @click="searchOpen = true"
+        >
           <el-icon><Search /></el-icon>
-          <span>搜页面</span>
-          <kbd>Ctrl K</kbd>
+          <template v-if="bannerMode === 'classic'">
+            <span>搜页面</span>
+            <kbd>Ctrl K</kbd>
+          </template>
         </button>
 
-        <!-- 外观三档,和登录页同一套(状态挂在 use-theme 上,这里只是第二个入口) -->
-        <div class="banner-theme" role="group" aria-label="页面外观">
+        <!-- 经典横幅保留原来的外观三档；轻量横幅把它收进「界面偏好」弹窗 -->
+        <div v-if="bannerMode === 'classic'" class="banner-theme" role="group" aria-label="页面外观">
           <button
             v-for="option in THEME_OPTIONS"
             :key="option.mode"
@@ -71,14 +80,14 @@
         <component v-for="chip in bannerChips" :is="chip.component" :key="chip.key" />
 
         <el-dropdown trigger="click" @command="handleUserCommand">
-          <div class="banner-chip banner-user">
+          <div class="banner-chip banner-user" :title="auth.displayName">
             <UserAvatar
               class="banner-user-avatar"
               :file-id="auth.currentUser?.avatarFileId"
               :name="auth.displayName"
-              :size="25"
+              :size="bannerMode === 'classic' ? 25 : 22"
             />
-            <div class="banner-user-info">
+            <div v-if="bannerMode === 'classic'" class="banner-user-info">
               <div class="banner-user-name">{{ auth.displayName }}</div>
               <div class="banner-user-meta">{{ roleSummary }}</div>
             </div>
@@ -87,18 +96,13 @@
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item disabled>
-                <span class="nav-mode-label">导航模式</span>
+                <div class="banner-user-menu-head">
+                  <b>{{ auth.displayName }}</b>
+                  <span>{{ roleSummary }}</span>
+                </div>
               </el-dropdown-item>
-              <el-dropdown-item command="nav-mode:full">
-                <el-icon v-if="navMode === 'full'" class="nav-mode-check"><Check /></el-icon>
-                <span>完整导航</span>
-              </el-dropdown-item>
-              <el-dropdown-item command="nav-mode:rail">
-                <el-icon v-if="navMode === 'rail'" class="nav-mode-check"><Check /></el-icon>
-                <span>图标导航</span>
-              </el-dropdown-item>
-              <el-dropdown-item command="profile" divided>个人信息</el-dropdown-item>
-              <el-dropdown-item command="menu-preferences">菜单偏好</el-dropdown-item>
+              <el-dropdown-item command="preferences" divided>界面偏好…</el-dropdown-item>
+              <el-dropdown-item command="profile">个人信息</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -520,9 +524,43 @@
       </template>
     </div>
 
-    <!-- ============ 菜单偏好设置 ============ -->
-    <el-dialog v-model="menuPreferencesVisible" title="菜单偏好" width="460px">
+    <!-- ============ 界面偏好：导航 / 横幅 / 主题 / 组展开策略 ============ -->
+    <el-dialog v-model="preferencesVisible" title="界面偏好" width="460px">
       <p class="menu-pref-tip">偏好仅保存在当前浏览器，不随账号同步。</p>
+      <div class="menu-pref-group">
+        <div class="menu-pref-label">导航模式</div>
+        <el-radio-group
+          :model-value="navMode"
+          class="menu-pref-options"
+          @update:model-value="setNavMode($event as NavMode)"
+        >
+          <el-radio value="rail">图标导航：左侧窄栏，把宽度留给宽表</el-radio>
+          <el-radio value="full">完整导航：左侧宽栏，展开分组看全貌</el-radio>
+        </el-radio-group>
+      </div>
+      <div class="menu-pref-group">
+        <div class="menu-pref-label">横幅</div>
+        <el-radio-group
+          :model-value="bannerMode"
+          class="menu-pref-options"
+          @update:model-value="setBannerMode($event as BannerMode)"
+        >
+          <el-radio value="light">轻量：44px，只留当前页与常用入口</el-radio>
+          <el-radio value="classic">经典：64px，恢复副标题、搜索框与外观控件</el-radio>
+        </el-radio-group>
+      </div>
+      <div class="menu-pref-group">
+        <div class="menu-pref-label">主题</div>
+        <el-radio-group
+          :model-value="themeMode"
+          class="menu-pref-options"
+          @update:model-value="setTheme($event as ThemeMode)"
+        >
+          <el-radio v-for="option in THEME_OPTIONS" :key="option.mode" :value="option.mode">
+            {{ option.label }}
+          </el-radio>
+        </el-radio-group>
+      </div>
       <div class="menu-pref-group">
         <div class="menu-pref-label">组展开策略（完整导航）</div>
         <el-radio-group v-model="menuPreferences.groupExpand" class="menu-pref-options">
@@ -534,7 +572,7 @@
         </el-radio-group>
       </div>
       <template #footer>
-        <el-button @click="menuPreferencesVisible = false">关闭</el-button>
+        <el-button @click="preferencesVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -563,7 +601,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ArrowDown,
-  Check,
   Close,
   Document,
   Expand,
@@ -644,6 +681,7 @@ onMounted(() => {
 })
 
 /** ================= 外观档位（明亮/夜晚/跟随系统） ================= */
+/** 轻量横幅把外观三档收进「界面偏好」弹窗；经典横幅仍保留横幅上的分段控件 */
 const { themeMode, setTheme, THEME_OPTIONS } = useTheme()
 
 const THEME_ICONS: Record<ThemeMode, Component> = {
@@ -652,7 +690,7 @@ const THEME_ICONS: Record<ThemeMode, Component> = {
   system: Monitor,
 }
 
-/** ================= 菜单偏好(本机 localStorage,不同操作习惯可自选) ================= */
+/** ================= 组展开策略(本机 localStorage,不同操作习惯可自选;在「界面偏好」弹窗里维护) ================= */
 
 /** 宽栏组展开策略:classic=路由命中强制展开(旧行为),smart=自动展开当前组+可收起+开一收其余+点侧栏外自动收起,manual=纯手动点击展开 */
 type GroupExpandMode = 'classic' | 'smart' | 'manual'
@@ -689,7 +727,7 @@ function readStoredMenuPreferences(): MenuPreferences {
 }
 
 const menuPreferences = ref<MenuPreferences>(readStoredMenuPreferences())
-const menuPreferencesVisible = ref(false)
+const preferencesVisible = ref(false)
 const profileDialogVisible = ref(false)
 const searchOpen = ref(false)
 /** 「全部功能」大面板：左侧窄栏看全貌的唯一入口，也是收藏页面的地方 */
@@ -830,7 +868,7 @@ watch(
   }
 )
 
-/** 本机页签偏好:与菜单偏好一样只存当前浏览器,不随账号同步 */
+/** 本机页签偏好:与界面偏好一样只存当前浏览器,不随账号同步 */
 watch(
   () => tabs.tabs,
   () => tabs.persist(),
@@ -1017,7 +1055,7 @@ function isChildActive(child: SidebarChildDefinition) {
   return child.prefixes.some((prefix) => pathMatchesPrefix(route.path, prefix))
 }
 
-/** 完整模式:可展开父菜单的展开态,策略由「菜单偏好-组展开策略」控制 */
+/** 完整模式:可展开父菜单的展开态,策略由「界面偏好-组展开策略」控制 */
 const openGroups = ref(new Set<string>())
 
 /** 宽栏二级目录的分组展开态；key 为 `${顶层项 key}::${二级目录 key}` */
@@ -1160,17 +1198,41 @@ function readStoredNavMode(): NavMode {
 
 const navMode = ref<NavMode>(readStoredNavMode())
 
-const shellClass = computed(() => (navMode.value === 'rail' ? 'is-rail' : 'is-full'))
+/** ================= 横幅模式(轻量 44px / 经典 64px) ================= */
+
+const BANNER_MODE_STORAGE_KEY = 'cornerstone-banner-mode'
+type BannerMode = 'light' | 'classic'
+
+/** 默认轻量横幅；经典横幅把原来的 64px 大横幅整套尺寸还回来，页签样式不变 */
+function readStoredBannerMode(): BannerMode {
+  if (typeof window === 'undefined') {
+    return 'light'
+  }
+  return window.localStorage.getItem(BANNER_MODE_STORAGE_KEY) === 'classic' ? 'classic' : 'light'
+}
+
+const bannerMode = ref<BannerMode>(readStoredBannerMode())
+
+const shellClass = computed(() => ({
+  'is-rail': navMode.value === 'rail',
+  'is-full': navMode.value === 'full',
+  'is-banner-classic': bannerMode.value === 'classic',
+}))
 
 function setNavMode(mode: NavMode) {
   navMode.value = mode
   window.localStorage.setItem(NAV_MODE_STORAGE_KEY, mode)
 }
 
+function setBannerMode(mode: BannerMode) {
+  bannerMode.value = mode
+  window.localStorage.setItem(BANNER_MODE_STORAGE_KEY, mode)
+}
+
 /** ================= 图标导航：列宽拖动 + 图标/文字切换 ================= */
 
 /**
- * 窄栏的本机偏好（只存本机，不随账号同步，和菜单偏好同一口径）：
+ * 窄栏的本机偏好（只存本机，不随账号同步，和组展开策略同一口径）：
  * - `iconWidth` / `labelWidth`：两种显示模式各记一档列宽，切换模式时直接换成目标档。
  *   不是拿当前宽度去钳：拖到 200px 的图标栏切成文字不该被压回 132，切回来也不该丢掉 200。
  *   图标模式 68~240px（44px 图标格 + 两侧留白），文字模式 132~240px（放得下四五个字的页名）；
@@ -1747,14 +1809,10 @@ onUnmounted(() => {
 /** ================= 顶栏用户操作 ================= */
 
 function handleUserCommand(command: string | number | object) {
-  if (command === 'nav-mode:full') {
-    setNavMode('full')
-  } else if (command === 'nav-mode:rail') {
-    setNavMode('rail')
+  if (command === 'preferences') {
+    preferencesVisible.value = true
   } else if (command === 'profile') {
     profileDialogVisible.value = true
-  } else if (command === 'menu-preferences') {
-    menuPreferencesVisible.value = true
   } else if (command === 'logout') {
     handleLogout()
   }

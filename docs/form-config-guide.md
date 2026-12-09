@@ -27,6 +27,13 @@
 
 ## 2. 管理页能做什么
 
+管理页左侧是按后台菜单结构归类的导航树：**顶级目录 → 菜单页面 → 该页面下的表单**。
+表单本身只存 `resourceCode`，菜单归属由同资源的列表配置反查得到；反查不到的表单
+（跨资源表单，或资源还没接入列表配置）统一放在「未关联资源的表单」节点下。
+树顶部可以搜索菜单名，节点右侧显示表单数量；选中节点后右侧表格只显示该范围内的表单，
+原有的关键字 / 资源编码 / 模式 / 状态筛选继续生效。左侧菜单树加载失败时，
+仍可通过「全部表单」平铺查看。
+
 | 操作 | 说明 |
 |---|---|
 | 新增 | 填表单键、名称、模式、容器，再可视化编辑字段与提交行为 |
@@ -221,7 +228,8 @@
 |---|---|---|
 | `GET /api/system/form-configs/definitions?keys=a,b` | 登录 | 运行时按 formKey 批量取启用定义 |
 | `GET /api/system/form-configs/options?keyword=` | 登录 | 列表配置编辑器的 formKey 下拉元数据 |
-| `GET /api/system/form-configs` | `system:form-config:manage` | 管理页列表 |
+| `GET /api/system/form-configs/menu-options` | `system:form-config:manage` | 管理页左树的菜单目录（后台端目录+页面，不含按钮） |
+| `GET /api/system/form-configs` | `system:form-config:manage` | 管理页列表（每条附带由 `resourceCode` 反查出的 `menuCode`） |
 | `POST /api/system/form-configs` | 同上 | 新增 |
 | `PUT /api/system/form-configs/{id}` | 同上 | 更新（带 version 乐观锁） |
 | `PUT /api/system/form-configs/{id}/status` | 同上 | 启停（只改状态） |

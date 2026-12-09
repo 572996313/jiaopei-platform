@@ -1417,6 +1417,8 @@ export interface FormConfigSummary {
   formName: string
   groupName?: string | null
   resourceCode?: string | null
+  /** 由 resourceCode 反查到的菜单编码，管理页左树按它归类；未挂菜单时为空 */
+  menuCode?: string | null
   mode: FormConfigMode
   container: FormConfigContainer
   configJson: string
@@ -1493,6 +1495,16 @@ export function fetchFormConfigs(params?: FormConfigListParams) {
     '/system/form-configs',
     params as Record<string, unknown> | undefined
   ).then((items) => items.map(normalizeFormConfig))
+}
+
+/**
+ * 表单配置页的菜单目录(后台端目录+页面,不含按钮)。
+ * 单独挂在 system:form-config:manage 权限下，不要求列表配置管理权限。
+ */
+export function fetchFormConfigMenuOptions() {
+  return requestGet<SystemMenuTreeNode[]>('/system/form-configs/menu-options').then((items) =>
+    items.map(normalizeMenu)
+  )
 }
 
 /** 按表单键批量取启用定义；未启用/不存在的键不会出现在返回 Map 里 */

@@ -9,7 +9,9 @@ import com.cornerstone.core.system.dto.FormConfigStatusRequest;
 import com.cornerstone.core.system.dto.FormConfigUpdateRequest;
 import com.cornerstone.core.system.dto.FormConfigUsageView;
 import com.cornerstone.core.system.dto.FormConfigView;
+import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.service.FormConfigService;
+import com.cornerstone.core.system.service.SystemMenuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,9 +34,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class FormConfigController {
 
     private final FormConfigService formConfigService;
+    private final SystemMenuService systemMenuService;
 
-    public FormConfigController(FormConfigService formConfigService) {
+    public FormConfigController(FormConfigService formConfigService,
+                                SystemMenuService systemMenuService) {
         this.formConfigService = formConfigService;
+        this.systemMenuService = systemMenuService;
     }
 
     @Operation(summary = "按表单键批量取运行时定义", description = "供通用组件消费，仅需登录，返回启用的表单定义")
@@ -53,6 +58,15 @@ public class FormConfigController {
     public ApiResponse<List<FormConfigOptionView>> options(
         @RequestParam(name = "keyword", required = false) String keyword) {
         return ApiResponse.success("表单选择项已加载", formConfigService.listFormOptions(keyword));
+    }
+
+    @GetMapping("/menu-options")
+    @RequiresPermission("system:form-config:manage")
+    @Operation(summary = "获取表单配置可归类的菜单结构",
+        description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;供表单配置页按菜单归类使用。"
+            + "与列表配置的 menu-options 分开挂权限,只有表单配置权限的角色也能加载左树")
+    public ApiResponse<List<MenuView>> menuOptions() {
+        return ApiResponse.success("菜单结构已加载", systemMenuService.listConfigMenuOptions());
     }
 
     @GetMapping

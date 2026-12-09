@@ -12,6 +12,7 @@
         class="banner-bell"
         :class="{ 'is-active': panelOpen }"
         aria-label="通知"
+        title="通知"
       >
         <el-badge :value="totalUnread" :max="99" :hidden="totalUnread === 0" type="danger">
           <el-icon><Bell /></el-icon>
@@ -533,18 +534,19 @@ function formatTime(value?: string | null) {
 </script>
 
 <style scoped>
-/* 顶栏控件：与 .banner-search 同一套深色带上的浅色玻璃质感 */
+/* 顶栏控件：与 .banner-search 同一套深色带上的浅色玻璃质感。
+   2026-12 横幅收紧到 44px 后收成 28px 图标按钮，文字交给 aria-label/title。 */
 .banner-bell {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 12px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 1px solid var(--banner-line);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--banner-glass);
   color: var(--banner-ink-dim);
-  font-size: 12.5px;
   cursor: pointer;
   transition:
     border-color 0.15s,
@@ -562,6 +564,24 @@ function formatTime(value?: string | null) {
 
 .banner-bell .el-icon {
   font-size: 16px;
+}
+
+.banner-bell span {
+  display: none;
+}
+
+/* 经典横幅（64px）下恢复文字标签与 34px 高度，和搜索框同一档 */
+:global(.app-shell.is-banner-classic .banner-bell) {
+  gap: 8px;
+  width: auto;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+:global(.app-shell.is-banner-classic .banner-bell span) {
+  display: inline;
 }
 
 /* 角标压在图标右上角，避免顶到胶囊边框 */

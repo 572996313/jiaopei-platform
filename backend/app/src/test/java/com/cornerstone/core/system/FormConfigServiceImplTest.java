@@ -16,6 +16,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -215,6 +216,28 @@ class FormConfigServiceImplTest {
         service(mapper, listMapper).deleteFormConfig(5L);
 
         verify(mapper).physicalDeleteById(5L);
+    }
+
+    @Test
+    void listAttachesMenuCodeFromListConfig() {
+        FormConfigMapper mapper = mock(FormConfigMapper.class);
+        FormConfigEntity linked = formEntity(1L, "system-users:dialog");
+        linked.setResourceCode("system-users");
+        FormConfigEntity crossResource = formEntity(2L, "system-operlogs:detail");
+        when(mapper.selectList(any())).thenReturn(List.of(linked, crossResource));
+
+        ListConfigMapper listMapper = mock(ListConfigMapper.class);
+        ListConfigEntity config = listConfig(10L, "system-users", "用户管理", null);
+        config.setMenuCode("system_users");
+        when(listMapper.selectList(any())).thenReturn(List.of(config));
+
+        List<FormConfigView> views = service(mapper, listMapper)
+            .listFormConfigs(null, null, null, null);
+
+        assertEquals(2, views.size());
+        assertEquals("system_users", views.get(0).menuCode());
+        // 跨资源表单没有列表配置可反查，落到「未关联」节点
+        assertNull(views.get(1).menuCode());
     }
 
     @Test

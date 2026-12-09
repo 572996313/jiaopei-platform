@@ -1,155 +1,258 @@
 <template>
-  <section class="education-page">
-    <article class="panel-card education-panel">
-      <!-- 主操作按钮单独放上面一行，查询条件在下面一行，两者不混排 -->
-      <div class="table-toolbar form-config-toolbar">
-        <div class="form-config-actions">
-          <template v-if="permissions.canManageFormConfigs">
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button :disabled="!currentRow" @click="editCurrent">编辑</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button :disabled="!currentRow" @click="previewCurrent">预览</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-dropdown
-                  trigger="click"
-                  :disabled="!currentRow"
-                  @command="handleCurrentCommand"
-                >
-                  <el-button :disabled="!currentRow">更多</el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="copy">复制</el-dropdown-item>
-                      <el-dropdown-item command="usages">使用处</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </span>
-            </el-tooltip>
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button
-                  type="danger"
-                  plain
-                  :disabled="!currentRow"
-                  @click="deleteCurrent"
-                  >删除</el-button
-                >
-              </span>
-            </el-tooltip>
-          </template>
-          <el-button @click="helpVisible = true">帮助</el-button>
-          <el-button
-            v-if="permissions.canManageFormConfigs"
-            type="primary"
-            @click="openCreate"
-          >
-            新增表单
-          </el-button>
-          <el-button :icon="Refresh" circle :loading="loading" @click="load" />
+  <section class="education-page form-config-page">
+    <div class="form-config-layout">
+      <!-- 左树：按后台菜单结构归类。绿色=该页面下有表单，灰色=还没有表单 -->
+      <aside class="panel-card form-config-tree-panel">
+        <div class="form-config-tree-head">
+          <span class="panel-title">菜单结构</span>
+          <el-tag v-if="!menuCatalogLoading" size="small" type="info" effect="plain">
+            {{ menuPageCount }} 个页面
+          </el-tag>
         </div>
-      </div>
-
-      <div class="table-filters form-config-filters">
         <el-input
-          v-model="filters.keyword"
-          placeholder="搜索表单键 / 名称"
+          v-model="menuFilterText"
+          class="form-config-menu-search"
+          placeholder="搜索菜单名称"
           clearable
-          class="filter-keyword"
-          @keyup.enter="load"
-          @clear="load"
         />
-        <el-input
-          v-model="filters.resourceCode"
-          placeholder="资源编码"
-          clearable
-          class="filter-resource"
-          @keyup.enter="load"
-          @clear="load"
+        <div class="form-config-legend">
+          <span><i class="legend-dot is-configured" />有表单</span>
+          <span><i class="legend-dot is-unconfigured" />无表单</span>
+        </div>
+        <div class="form-config-tree-scroll">
+          <el-tree
+            ref="menuTreeRef"
+            class="form-config-tree"
+            :data="menuTreeData"
+            node-key="key"
+            :props="{ label: 'name', children: 'children' }"
+            :filter-node-method="filterMenuNode"
+            :default-expanded-keys="expandedMenuKeys"
+            highlight-current
+            :expand-on-click-node="false"
+            @node-click="handleMenuNodeClick"
+          >
+            <template #default="{ data }">
+              <span
+                class="menu-tree-row"
+                :class="{
+                  'is-synthetic': data.synthetic,
+                  'is-empty-page': data.nodeType === 'menu' && data.configCount === 0,
+                }"
+              >
+                <span class="menu-tree-name">{{ data.name }}</span>
+                <el-tag
+                  v-if="data.nodeType === 'menu'"
+                  size="small"
+                  :type="data.configCount > 0 ? 'success' : 'info'"
+                  effect="plain"
+                  >{{ data.configCount > 0 ? `${data.configCount} 张` : '无表单' }}</el-tag
+                >
+                <span v-else class="menu-tree-count">{{ data.configCount || '' }}</span>
+              </span>
+            </template>
+          </el-tree>
+          <div v-if="menuCatalogFailed" class="form-config-tree-empty">
+            菜单结构加载失败，暂只能查看全部表单
+          </div>
+        </div>
+      </aside>
+
+      <article class="panel-card education-panel form-config-main">
+        <div class="form-config-scope-bar">
+          <span class="form-config-scope-title">{{ selectedScopeTitle }}</span>
+          <span class="muted">{{ scopedRecords.length }} 张表单{{ selectedScopeHint }}</span>
+        </div>
+        <!-- 主操作按钮单独放上面一行，查询条件在下面一行，两者不混排 -->
+        <div class="table-toolbar form-config-toolbar">
+          <div class="form-config-actions">
+            <template v-if="permissions.canManageFormConfigs">
+              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+                <span>
+                  <el-button :disabled="!currentRow" @click="editCurrent">编辑</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+                <span>
+                  <el-button :disabled="!currentRow" @click="previewCurrent">预览</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+                <span>
+                  <el-dropdown
+                    trigger="click"
+                    :disabled="!currentRow"
+                    @command="handleCurrentCommand"
+                  >
+                    <el-button :disabled="!currentRow">更多</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="copy">复制</el-dropdown-item>
+                        <el-dropdown-item command="usages">使用处</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </span>
+              </el-tooltip>
+              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
+                <span>
+                  <el-button type="danger" plain :disabled="!currentRow" @click="deleteCurrent"
+                    >删除</el-button
+                  >
+                </span>
+              </el-tooltip>
+            </template>
+            <el-button @click="helpVisible = true">帮助</el-button>
+            <el-button v-if="permissions.canManageFormConfigs" type="primary" @click="openCreate">
+              新增表单
+            </el-button>
+            <el-button :icon="Refresh" circle :loading="loading" @click="load" />
+          </div>
+        </div>
+
+        <div class="table-filters form-config-filters">
+          <el-input
+            v-model="filters.keyword"
+            placeholder="搜索表单键 / 名称"
+            clearable
+            class="filter-keyword"
+            @keyup.enter="load"
+            @clear="load"
+          />
+          <el-input
+            v-model="filters.resourceCode"
+            placeholder="资源编码"
+            clearable
+            class="filter-resource"
+            @keyup.enter="load"
+            @clear="load"
+          />
+          <el-select
+            v-model="filters.mode"
+            placeholder="全部模式"
+            clearable
+            class="filter-mode"
+            @change="load"
+          >
+            <el-option
+              v-for="item in MODE_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <el-select
+            v-model="filters.status"
+            placeholder="全部状态"
+            clearable
+            class="filter-status"
+            @change="load"
+          >
+            <el-option
+              v-for="item in statusOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <el-button @click="load">查询</el-button>
+          <el-button text @click="resetFilters">重置</el-button>
+        </div>
+
+        <el-alert
+          v-if="pageError"
+          :title="pageError"
+          type="error"
+          show-icon
+          :closable="false"
+          class="education-alert"
         />
-        <el-select v-model="filters.mode" placeholder="全部模式" clearable class="filter-mode" @change="load">
-          <el-option v-for="item in MODE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-        <el-select v-model="filters.status" placeholder="全部状态" clearable class="filter-status" @change="load">
-          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-        <el-button @click="load">查询</el-button>
-        <el-button text @click="resetFilters">重置</el-button>
-      </div>
 
-      <el-alert
-        v-if="pageError"
-        :title="pageError"
-        type="error"
-        show-icon
-        :closable="false"
-        class="education-alert"
-      />
-
-      <TableFillBox v-slot="{ height }">
-        <el-table
-          :data="records"
-          border
-          row-key="id"
-          highlight-current-row
-          :current-row-key="currentRowId || undefined"
-          v-loading="loading"
-          :height="height"
-          empty-text="暂无表单配置"
-          @current-change="handleCurrentChange"
-        >
-          <el-table-column prop="formKey" label="表单键" min-width="220" fixed="left" show-overflow-tooltip>
-            <template #default="{ row }">
-              <code class="form-key">{{ row.formKey }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column prop="formName" label="名称" min-width="140" show-overflow-tooltip />
-          <el-table-column prop="groupName" label="分组" width="100" show-overflow-tooltip />
-          <el-table-column prop="resourceCode" label="资源编码" min-width="150" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span v-if="row.resourceCode">{{ row.resourceCode }}</span>
-              <span v-else class="muted">跨资源</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="模式" width="90">
-            <template #default="{ row }">
-              <el-tag :type="modeTagType(row.mode)" size="small">{{ modeLabel(row.mode) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="容器" width="80">
-            <template #default="{ row }">{{ row.container === 'drawer' ? '抽屉' : '弹窗' }}</template>
-          </el-table-column>
-          <el-table-column label="字段数" width="80" align="right">
-            <template #default="{ row }">{{ fieldCount(row) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="92">
-            <template #default="{ row }">
-              <el-switch
-                v-if="permissions.canManageFormConfigs"
-                v-model="row.status"
-                active-value="active"
-                inactive-value="disabled"
-                size="small"
-                :loading="statusLoading[row.id]"
-                :before-change="() => beforeStatusChange(row)"
-              />
-              <el-tag v-else :type="statusTagType(row.status)" size="small">
-                {{ statusLabel(row.status, statusLabelMap) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="更新时间" width="170">
-            <template #default="{ row }">{{ row.updatedAt ? formatDateTime(row.updatedAt) : '-' }}</template>
-          </el-table-column>
-        </el-table>
-      </TableFillBox>
-    </article>
+        <TableFillBox v-slot="{ height }">
+          <el-table
+            :data="scopedRecords"
+            border
+            row-key="id"
+            highlight-current-row
+            :current-row-key="currentRowId || undefined"
+            v-loading="loading"
+            :height="height"
+            :empty-text="emptyScopeText"
+            @current-change="handleCurrentChange"
+          >
+            <el-table-column
+              prop="formKey"
+              label="表单键"
+              min-width="220"
+              fixed="left"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <code class="form-key">{{ row.formKey }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column prop="formName" label="名称" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="groupName" label="分组" width="100" show-overflow-tooltip />
+            <el-table-column
+              prop="resourceCode"
+              label="资源编码"
+              min-width="150"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span v-if="row.resourceCode">{{ row.resourceCode }}</span>
+                <span v-else class="muted">跨资源</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="所属菜单" min-width="130" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span v-if="menuNameOf(row.menuCode)">{{ menuNameOf(row.menuCode) }}</span>
+                <el-tag v-else-if="row.menuCode" size="small" type="warning" effect="plain"
+                  >菜单已删除</el-tag
+                >
+                <span v-else class="muted">未关联</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="模式" width="90">
+              <template #default="{ row }">
+                <el-tag :type="modeTagType(row.mode)" size="small">{{
+                  modeLabel(row.mode)
+                }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="容器" width="80">
+              <template #default="{ row }">{{
+                row.container === 'drawer' ? '抽屉' : '弹窗'
+              }}</template>
+            </el-table-column>
+            <el-table-column label="字段数" width="80" align="right">
+              <template #default="{ row }">{{ fieldCount(row) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="92">
+              <template #default="{ row }">
+                <el-switch
+                  v-if="permissions.canManageFormConfigs"
+                  v-model="row.status"
+                  active-value="active"
+                  inactive-value="disabled"
+                  size="small"
+                  :loading="statusLoading[row.id]"
+                  :before-change="() => beforeStatusChange(row)"
+                />
+                <el-tag v-else :type="statusTagType(row.status)" size="small">
+                  {{ statusLabel(row.status, statusLabelMap) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="更新时间" width="170">
+              <template #default="{ row }">{{
+                row.updatedAt ? formatDateTime(row.updatedAt) : '-'
+              }}</template>
+            </el-table-column>
+          </el-table>
+        </TableFillBox>
+      </article>
+    </div>
 
     <el-dialog
       v-model="dialogVisible"
@@ -191,15 +294,16 @@
             <el-input v-model="form.groupName" maxlength="64" placeholder="如 系统 / 教务" />
           </el-form-item>
           <el-form-item label="资源编码">
-            <el-input
-              v-model="form.resourceCode"
-              maxlength="64"
-              placeholder="跨资源表单可留空"
-            />
+            <el-input v-model="form.resourceCode" maxlength="64" placeholder="跨资源表单可留空" />
           </el-form-item>
           <el-form-item label="表单模式">
             <el-select v-model="form.mode" class="full-width" @change="onModeChange">
-              <el-option v-for="item in MODE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+              <el-option
+                v-for="item in MODE_OPTIONS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item label="容器">
@@ -210,7 +314,12 @@
           </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="form.status" class="full-width">
-              <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+              <el-option
+                v-for="item in statusOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item label="排序号">
@@ -224,7 +333,11 @@
             />
           </el-form-item>
           <el-form-item label="备注">
-            <el-input v-model="form.remark" maxlength="500" placeholder="说明这张表单用在哪个页面/动作" />
+            <el-input
+              v-model="form.remark"
+              maxlength="500"
+              placeholder="说明这张表单用在哪个页面/动作"
+            />
           </el-form-item>
         </div>
 
@@ -277,7 +390,9 @@
             </template>
           </el-table-column>
           <el-table-column label="位置" width="80">
-            <template #default="{ row }">{{ row.position === 'toolbar' ? '工具栏' : '行内' }}</template>
+            <template #default="{ row }">{{
+              row.position === 'toolbar' ? '工具栏' : '行内'
+            }}</template>
           </el-table-column>
           <el-table-column label="列表状态" width="90">
             <template #default="{ row }">
@@ -302,12 +417,13 @@
       <div class="form-config-help">
         <p>
           <b>表单键</b>全局唯一，格式为 <code>资源:用途</code>，建后不可改；列表动作在
-          <code>actions_json</code> 里用 <code>actionType=form</code> + <code>formKey</code> 引用它。
+          <code>actions_json</code> 里用 <code>actionType=form</code> +
+          <code>formKey</code> 引用它。
         </p>
         <p>
           <b>数据来源</b>：<code>dataSource.type</code> 可选
-          <code>none</code>（不取数）、<code>row</code>（直接用列表行）、
-          <code>api</code>（按 <code>api</code> + <code>path</code> 拉取，<code>map</code> 可把返回值映射成表单字段）。
+          <code>none</code>（不取数）、<code>row</code>（直接用列表行）、 <code>api</code>（按
+          <code>api</code> + <code>path</code> 拉取，<code>map</code> 可把返回值映射成表单字段）。
         </p>
         <p>
           <b>提交</b>：<code>submit.create / update / action</code> 分别对应新增、编辑、业务动作；
@@ -315,9 +431,9 @@
           <code>params.*</code>、<code>context.*</code>、<code>const:常量</code>。
         </p>
         <p>
-          <b>列表弹窗</b>（mode=dialog）只给列表页的新增/编辑弹窗提供字段与布局，
-          在「列表配置 → 弹窗显示」里用 <code>dialog_json.formKey</code> 引用；
-          它不配数据源和 submit，初始值与提交由列表页的 <code>crud_json</code> 负责。
+          <b>列表弹窗</b>（mode=dialog）只给列表页的新增/编辑弹窗提供字段与布局， 在「列表配置 →
+          弹窗显示」里用 <code>dialog_json.formKey</code> 引用； 它不配数据源和
+          submit，初始值与提交由列表页的 <code>crud_json</code> 负责。
         </p>
         <p>
           <b>只读详情</b>（mode=view）不需要 submit；字段用详情类型，
@@ -329,15 +445,17 @@
           可视化保存只改它认识的键，其余配置原样保留。
         </p>
         <p>
-          <b>预览</b>只渲染界面，不会调用数据源或提交接口；可编辑表单的示例数据只用于查看布局与校验效果。
+          <b>预览</b
+          >只渲染界面，不会调用数据源或提交接口；可编辑表单的示例数据只用于查看布局与校验效果。
         </p>
         <p>
           <b>启停与删除</b>：列表里可以直接启停；停用后引用它的页面动作打不开表单。
-          删除前会扫描所有列表配置的 <code>actions_json</code>，仍被引用时拒绝删除，「使用处」里能看到具体按钮。
+          删除前会扫描所有列表配置的
+          <code>actions_json</code>，仍被引用时拒绝删除，「使用处」里能看到具体按钮。
         </p>
         <p class="muted">
-          接口路径只允许站内相对路径（以 <code>/</code> 开头），不允许外链、<code>..</code> 或反斜杠。
-          目标接口自身仍会校验登录、权限与租户范围，表单配置只决定界面怎么展示与调用。
+          接口路径只允许站内相对路径（以 <code>/</code> 开头），不允许外链、<code>..</code>
+          或反斜杠。 目标接口自身仍会校验登录、权限与租户范围，表单配置只决定界面怎么展示与调用。
         </p>
       </div>
       <template #footer>
@@ -348,7 +466,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -359,6 +477,7 @@ import { templateForMode } from '@cornerstone/core/components/FormConfigDesigner
 import {
   createFormConfig,
   deleteFormConfig,
+  fetchFormConfigMenuOptions,
   fetchFormConfigs,
   fetchFormConfigUsages,
   updateFormConfig,
@@ -370,6 +489,7 @@ import type {
   FormConfigPayload,
   FormConfigSummary,
   FormConfigUsage,
+  SystemMenuTreeNode,
 } from '@cornerstone/core/api/system'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { formatDateTime } from '@cornerstone/core/components/ConfigurableList/renderers'
@@ -399,9 +519,6 @@ const formConfigStore = useFormConfigStore()
 const records = ref<FormConfigSummary[]>([])
 /** 表格当前行：编辑/预览/复制/使用处/删除都作用在它身上，操作统一放工具栏 */
 const currentRowId = ref<string | null>(null)
-const currentRow = computed(
-  () => records.value.find((row) => row.id === currentRowId.value) ?? null
-)
 const loading = ref(false)
 const pageError = ref('')
 const filters = reactive({
@@ -410,6 +527,268 @@ const filters = reactive({
   mode: '',
   status: '',
 })
+
+/* ---------------- 菜单归类左树 ---------------- */
+
+/**
+ * 左树节点。key 用 menu:<menuCode> 与 @@all/@@unlinked 前缀；
+ * 同一个菜单下可以挂多张表单，节点只需要一个键。
+ */
+interface FormConfigMenuNode {
+  key: string
+  name: string
+  menuCode?: string
+  nodeType?: 'catalog' | 'menu'
+  configCount: number
+  synthetic?: boolean
+  children?: FormConfigMenuNode[]
+}
+
+const menuCatalog = ref<SystemMenuTreeNode[]>([])
+const menuCatalogLoading = ref(false)
+const menuCatalogFailed = ref(false)
+const menuFilterText = ref('')
+const selectedMenuCode = ref('@@all')
+const menuTreeRef = ref<{
+  filter: (value: string) => void
+  setCurrentKey?: (key: string) => void
+} | null>(null)
+
+/** 菜单编码 → 该菜单下的表单数（只统计挂了菜单的表单） */
+const configCountByMenuCode = computed(() => {
+  const counts = new Map<string, number>()
+  for (const row of records.value) {
+    const code = row.menuCode?.trim()
+    if (code) {
+      counts.set(code, (counts.get(code) ?? 0) + 1)
+    }
+  }
+  return counts
+})
+
+/** 菜单编码 → 菜单名，表格「所属菜单」列与左树共用 */
+const menuLabelByCode = computed(() => {
+  const labels = new Map<string, string>()
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      labels.set(node.menuCode, node.menuName)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return labels
+})
+
+/** 后台页面节点总数：左树头部徽标 */
+const menuPageCount = computed(() => {
+  let count = 0
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.menuType === 'menu') {
+        count += 1
+      }
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return count
+})
+
+/**
+ * 默认展开的节点键。菜单目录是异步加载的，default-expand-all 只在初始挂载时生效，
+ * 数据晚到就只剩折叠状态；用响应式的 default-expanded-keys 才能在加载后自动展开。
+ */
+const expandedMenuKeys = computed(() => {
+  const keys: string[] = []
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      keys.push(`menu:${node.menuCode}`)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(menuCatalog.value)
+  return keys
+})
+
+/** 未挂菜单（或挂到已删除菜单）的表单：单独成一类，保证任何表单都不会在树里消失 */
+const unlinkedConfigs = computed(() =>
+  records.value.filter((row) => {
+    const code = row.menuCode?.trim()
+    return !code || !menuLabelByCode.value.has(code)
+  })
+)
+
+/** 目录节点选择时展开到其下所有页面：返回 menuCode → 后代页面编码 */
+const descendantCodesByMenu = computed(() => {
+  const map = new Map<string, string[]>()
+  const walk = (node: SystemMenuTreeNode): string[] => {
+    const codes: string[] = []
+    if (node.menuType === 'menu') {
+      codes.push(node.menuCode)
+    }
+    for (const child of node.children ?? []) {
+      codes.push(...walk(child))
+    }
+    map.set(node.menuCode, codes)
+    return codes
+  }
+  for (const node of menuCatalog.value) {
+    walk(node)
+  }
+  return map
+})
+
+const menuTreeData = computed<FormConfigMenuNode[]>(() => {
+  const build = (nodes: SystemMenuTreeNode[]): FormConfigMenuNode[] =>
+    nodes.map((node) => {
+      const children = node.children?.length ? build(node.children) : undefined
+      const own =
+        node.menuType === 'menu' ? (configCountByMenuCode.value.get(node.menuCode) ?? 0) : 0
+      const childCount = children?.reduce((sum, child) => sum + child.configCount, 0) ?? 0
+      return {
+        key: `menu:${node.menuCode}`,
+        name: node.menuName,
+        menuCode: node.menuCode,
+        nodeType: node.menuType === 'menu' ? 'menu' : 'catalog',
+        configCount: own + childCount,
+        children,
+      }
+    })
+  return [
+    {
+      key: '@@all',
+      name: '全部表单',
+      configCount: records.value.length,
+      synthetic: true,
+    },
+    ...build(menuCatalog.value),
+    {
+      key: '@@unlinked',
+      name: '未关联资源的表单',
+      configCount: unlinkedConfigs.value.length,
+      synthetic: true,
+    },
+  ]
+})
+
+const selectedMenuNode = computed<FormConfigMenuNode | null>(() => {
+  const find = (nodes: FormConfigMenuNode[]): FormConfigMenuNode | null => {
+    for (const node of nodes) {
+      if (node.key === selectedMenuCode.value) {
+        return node
+      }
+      const hit = node.children ? find(node.children) : null
+      if (hit) {
+        return hit
+      }
+    }
+    return null
+  }
+  return find(menuTreeData.value)
+})
+
+/** 左树选中的节点下的表单；「全部」直接返回整张列表 */
+const scopedRecords = computed(() => {
+  const key = selectedMenuCode.value
+  if (key === '@@all') {
+    return records.value
+  }
+  if (key === '@@unlinked') {
+    return unlinkedConfigs.value
+  }
+  const menuCode = selectedMenuNode.value?.menuCode
+  const codes = menuCode ? descendantCodesByMenu.value.get(menuCode) : undefined
+  if (!codes?.length) {
+    return []
+  }
+  const matched = new Set(codes)
+  return records.value.filter((row) => {
+    const code = row.menuCode?.trim()
+    return code ? matched.has(code) : false
+  })
+})
+
+/** 当前选中行只在左树范围内查找，避免工具栏操作作用到树里已经看不到的行 */
+const currentRow = computed(
+  () => scopedRecords.value.find((row) => row.id === currentRowId.value) ?? null
+)
+
+const selectedScopeTitle = computed(() => {
+  if (selectedMenuCode.value === '@@all') {
+    return '全部表单'
+  }
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '未关联资源的表单'
+  }
+  return selectedMenuNode.value?.name ?? '表单配置'
+})
+
+const selectedScopeHint = computed(() => {
+  if (selectedMenuCode.value === '@@all') {
+    return '，按菜单查看请点左侧节点'
+  }
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '，这些表单没有可反查的列表资源'
+  }
+  if (selectedMenuNode.value?.nodeType === 'menu' && selectedMenuNode.value.configCount === 0) {
+    return '，该菜单页面还没有表单'
+  }
+  return ''
+})
+
+const emptyScopeText = computed(() => {
+  if (selectedMenuCode.value === '@@unlinked') {
+    return '没有未关联资源的表单'
+  }
+  if (selectedMenuNode.value?.nodeType === 'catalog') {
+    return '该目录下暂无表单'
+  }
+  if (selectedMenuNode.value?.nodeType === 'menu') {
+    return '该菜单页面还没有表单'
+  }
+  return '暂无表单配置'
+})
+
+function menuNameOf(menuCode?: string | null) {
+  if (!menuCode) {
+    return ''
+  }
+  return menuLabelByCode.value.get(menuCode.trim()) ?? ''
+}
+
+function filterMenuNode(value: string, data: FormConfigMenuNode) {
+  // 合成节点（全部/未关联）始终保留，避免筛选后看不到全局入口
+  return !value || Boolean(data.synthetic) || data.name.includes(value)
+}
+
+/** 切换归类时清空当前行，避免工具栏操作作用在树里已经看不到的行上 */
+function handleMenuNodeClick(data: FormConfigMenuNode) {
+  selectedMenuCode.value = data.key
+  currentRowId.value = null
+}
+
+watch(menuFilterText, (value) => menuTreeRef.value?.filter(value))
+
+async function loadMenuCatalog() {
+  menuCatalogLoading.value = true
+  menuCatalogFailed.value = false
+  try {
+    menuCatalog.value = await fetchFormConfigMenuOptions()
+    await nextTick()
+    menuTreeRef.value?.setCurrentKey?.(selectedMenuCode.value)
+  } catch {
+    menuCatalog.value = []
+    menuCatalogFailed.value = true
+  } finally {
+    menuCatalogLoading.value = false
+  }
+}
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -804,6 +1183,8 @@ onMounted(async () => {
     pageError.value = '当前账号没有表单配置维护权限'
     return
   }
+  // 菜单目录与列表并行加载；目录失败时仍保留「全部/未关联」两个入口
+  void loadMenuCatalog()
   await load()
 })
 </script>
@@ -902,5 +1283,134 @@ onMounted(async () => {
 .usage-note {
   margin: 0;
   line-height: 1.6;
+}
+
+.form-config-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  /* basis 必须写 0，写 auto 会按内容长高，左右两栏就永远不滚 */
+  flex: 1 1 0;
+  min-height: 320px;
+}
+
+.form-config-tree-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
+}
+
+.form-config-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.form-config-menu-search {
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.form-config-legend {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.legend-dot.is-configured {
+  background: var(--el-color-success);
+}
+
+.legend-dot.is-unconfigured {
+  background: var(--el-text-color-disabled);
+}
+
+.form-config-tree-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.form-config-tree {
+  background: transparent;
+}
+
+.menu-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-right: 6px;
+  font-size: 13px;
+}
+
+.menu-tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-tree-row.is-empty-page .menu-tree-name {
+  color: var(--el-text-color-secondary);
+}
+
+.menu-tree-row.is-synthetic {
+  font-weight: 600;
+}
+
+.menu-tree-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.form-config-tree-empty {
+  padding: 16px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.form-config-main {
+  min-width: 0;
+}
+
+.form-config-scope-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.form-config-scope-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 1280px) {
+  .form-config-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
 }
 </style>

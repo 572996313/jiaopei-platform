@@ -53,9 +53,10 @@
   --mask: rgba(20, 33, 61, 0.34);
   --scroll-thumb: rgba(20, 33, 61, 0.18);
   --scroll-thumb-hover: rgba(20, 33, 61, 0.3);
-  /* 页签选中格:浅档是实心深藏青,夜档要提亮一档才从深色卡里分出来 */
-  --tab-active-bg: #14213d;
-  --tab-active-ink: #f2f6fc;
+  /* 下划线页签:悬停/选中的淡底与下划线主色,夜档要整体提亮 */
+  --tab-hover-tint: rgba(35, 76, 119, 0.05);
+  --tab-active-tint: rgba(35, 76, 119, 0.06);
+  --tab-underline: var(--brand-blue);
   /* 窄栏图标格的选中态:同样是"实心深底 + 白图标",夜档提亮 */
   --rail-active-bg: linear-gradient(160deg, var(--brand-blue-2), var(--brand-navy));
   --rail-active-shadow: 0 10px 20px -12px rgba(20, 33, 61, 0.8);
@@ -158,16 +159,18 @@ body {
   background: var(--shell-bg);
 }
 
-/* 横幅:登录页那套深藏青渐变 + 网格底纹,把品牌质感带进登录后 */
+/* 横幅:登录页那套深藏青渐变 + 网格底纹,把品牌质感带进登录后。
+   默认 44px 轻量档:只保留品牌名与当前页,外观档移进账号下拉,搜索/通知收成图标按钮。
+   64px 经典档是可选项,整套尺寸在下方「经典横幅」块里覆盖。 */
 .shell-banner {
   position: relative;
   z-index: 40;
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 18px;
-  height: 64px;
-  padding: 0 22px;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px;
   color: var(--banner-ink);
   background: linear-gradient(105deg, var(--brand-navy) 0%, var(--brand-navy-2) 46%, #2a5182 100%);
 }
@@ -302,49 +305,43 @@ body {
   user-select: none;
 }
 
-/* 横幅左段:角标 + 产品名 */
+/* 横幅左段:角标 + 产品名(轻量档副标题不上横幅、悬停看 brand.tagline;经典档恢复副标题) */
 .banner-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding-right: 18px;
+  gap: 8px;
+  padding-right: 12px;
   border-right: 1px solid var(--banner-line);
 }
 
 .banner-mark {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
   color: var(--brand-navy);
-  font-size: 17px;
+  font-size: 13px;
   font-weight: 700;
   background: linear-gradient(150deg, var(--brand-gold), var(--brand-gold-deep));
 }
 
 .banner-brand-text {
   display: grid;
-  gap: 1px;
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .banner-brand-text b {
-  font-size: 15.5px;
+  font-size: 14px;
 }
 
-.banner-brand-text span {
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--banner-ink-dim);
-}
-
-/* 横幅中段:当前页上下文,跟随页签变化 */
+/* 横幅中段:当前页上下文,来路与页名并成一行 */
 .banner-ctx {
-  display: grid;
+  display: flex;
+  align-items: baseline;
   min-width: 0;
-  gap: 2px;
+  gap: 7px;
 }
 
 .banner-crumb {
@@ -355,15 +352,21 @@ body {
   white-space: nowrap;
 }
 
+.banner-crumb-sep {
+  color: rgba(255, 255, 255, 0.36);
+  font-size: 11px;
+}
+
 .banner-title {
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
   margin: 0;
-  font-size: 18px;
+  font-size: 15.5px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .banner-title em {
@@ -379,26 +382,26 @@ body {
   white-space: nowrap;
 }
 
-/* 横幅右段:搜索 + 机构 + 账号 */
+/* 横幅右段:搜索 + 机构/校区 + 账号 */
 .banner-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-left: auto;
 }
 
+/* 轻量档搜索收成 28px 图标按钮:文字与 Ctrl K 让给 title/aria-label;经典档恢复 240px 输入框 */
 .banner-search {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 240px;
-  height: 34px;
-  padding: 0 10px 0 12px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 1px solid var(--banner-line);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--banner-glass);
   color: var(--banner-ink-dim);
-  font-size: 12.5px;
   cursor: pointer;
   transition:
     border-color 0.15s,
@@ -412,66 +415,17 @@ body {
   color: #fff;
 }
 
-.banner-search kbd {
-  margin-left: auto;
-  padding: 1px 6px;
-  border: 1px solid var(--banner-line);
-  border-radius: 4px;
-  color: var(--banner-ink-dim);
-  font-family: inherit;
-  font-size: 10.5px;
-}
-
-/* 外观三档:图标分段控件,和登录页的「明亮/夜晚/跟随系统」同一份状态 */
-.banner-theme {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 34px;
-  padding: 3px;
-  border: 1px solid var(--banner-line);
-  border-radius: 999px;
-  background: var(--banner-glass);
-}
-
-.banner-theme-btn {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--banner-ink-dim);
-  font-size: 14px;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.banner-theme-btn:hover {
-  color: var(--banner-ink);
-  background: rgba(255, 255, 255, 0.14);
-}
-
-/* 选中档做成实心浅底 + 深字:深色横幅上唯一稳的高亮语言,和机构胶囊同一套 */
-.banner-theme-btn.is-active {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--chip-ink);
-}
-
 /* 机构与账号做成浅色胶囊:深色横幅上直接铺 Element Plus 的输入框永远调不清对比度 */
 .banner-chip {
   display: flex;
   align-items: center;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 999px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.94);
   /* 胶囊永远浅底,所以永远深字:走不随主题翻的 --chip-ink,否则夜晚档会变浅底浅字 */
   color: var(--chip-ink);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .banner-chip .el-select {
@@ -479,6 +433,9 @@ body {
 }
 
 .banner-chip .el-select__wrapper {
+  /* 28px 胶囊里把 EP 默认 32px 的输入框高度压平,否则会把横幅撑高 */
+  min-height: 0;
+  height: 26px;
   padding: 0;
   background: transparent;
   box-shadow: none;
@@ -724,7 +681,7 @@ body {
    * 8px 只是不让表格竖线与导航分隔线粘成一条重线。
    */
   margin: 0;
-  padding: 10px 8px 12px;
+  padding: 8px 8px 12px;
   border: 0;
   border-radius: 0;
   background: var(--card-bg);
@@ -752,8 +709,8 @@ body {
    * 页签是「正在开哪几页」的导航层，下面才是当前页内容。之前只有 14px 间距，
    * 页签胶囊和页面里第一行按钮贴在一起像同一排工具栏；用一条通栏细线把两层分开。
    */
-  padding-bottom: 8px;
-  margin-bottom: 12px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -781,28 +738,25 @@ body {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   /*
-   * 固定宽度，不随页名长短伸缩：关闭 × 因此排在每颗胶囊右端的同一列上。
-   * 页签等宽等距，关掉一个后后面的整体左移一格，下一颗 × 恰好滑到同一横坐标——
-   * 落点不动，可以在原地连续关闭；不再出现每颗 × 落在不同位置、要重新瞄准。
-   * 120px 按常态的四个字/五个字页名定：五个字放得下，六个字以上走省略号，
-   * 个别长页名不该把整排页签撑开。十个页签在 1440 屏也装得下。
+   * 下划线页签(2026-12)：宽度随页名伸缩、上限 168px，选中只留文字变色 +
+   * 2px 下划线 + 淡底，不再用深色实心胶囊。关闭 × 只在激活/悬停时出现，
+   * 同屏最多一颗常显 ×，不会在鼠标底下连续“长出”新的；行高仍是 28px。
    */
-  width: 120px;
+  max-width: 168px;
   height: 28px;
-  padding: 0 8px 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card-bg);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   cursor: pointer;
   user-select: none;
   transition:
     color 0.15s,
-    border-color 0.15s,
     background-color 0.15s;
 }
 
@@ -811,19 +765,25 @@ body {
 }
 
 .app-tab:hover {
-  border-color: var(--hover-line);
+  background: var(--tab-hover-tint);
   color: var(--text-primary);
 }
 
-/* 胶囊式选中态:深色实心,和窄栏图标格的选中态同一套语言 */
+/* 选中态:淡底 + 文字变深 + 下沿 2px 品牌蓝,不再压深色实心 */
 .app-tab.is-active {
-  border-color: transparent;
-  background: var(--tab-active-bg);
-  color: var(--tab-active-ink);
+  background: var(--tab-active-tint);
+  color: var(--text-primary);
 }
 
-.app-tab.is-active:hover {
-  color: var(--tab-active-ink);
+.app-tab.is-active::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-underline);
 }
 
 .app-tab-label {
@@ -835,21 +795,21 @@ body {
 }
 
 /*
- * 页签内操作:常显但弱化,悬停该页签时加深。
- * 以前是 opacity:0(悬停才出现),鼠标移到哪颗、哪颗才"长出"一颗 ×;
- * 关掉一个后指针落到下一颗上又冒一颗,客户描述为"× 跳来跳去"。
- * 常显后每颗 × 都在固定位置,点之前就能看见、能瞄准。
+ * 页签内操作:静息隐藏,悬停/激活时出现。
+ * 2026-12 取消"每颗 × 常显"：改下划线后页签宽度随内容伸缩，常显 × 会让一排短横线
+ * 变成一串小叉；只保留激活页签那一颗常显 ×，同屏最多一个关闭热区，
+ * 关掉后新激活页签的 × 落在它自己的右缘，不会在旧位置反复冒出来。
  */
 .app-tab-action {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 4px;
   font-size: 12px;
-  opacity: 0.4;
+  opacity: 0;
   transition:
     opacity 0.15s,
     background-color 0.15s;
@@ -857,7 +817,7 @@ body {
 
 .app-tab:hover .app-tab-action,
 .app-tab.is-active .app-tab-action {
-  opacity: 0.85;
+  opacity: 0.6;
 }
 
 .app-tab-action:hover {
@@ -983,10 +943,11 @@ body {
   padding-right: 2px;
 }
 
-/* 横幅右段的账号胶囊:浅底压在深横幅上,和机构胶囊同一套形状 */
+/* 横幅右段的账号胶囊:浅底压在深横幅上,和机构胶囊同一套形状。
+   轻量档只显示头像与箭头,姓名/角色放进下拉首行;经典档恢复姓名/角色常显。 */
 .banner-user {
-  gap: 8px;
-  padding: 0 10px 0 5px;
+  gap: 5px;
+  padding: 0 7px 0 3px;
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -998,49 +959,233 @@ body {
 .banner-user-avatar {
   display: grid;
   place-items: center;
-  width: 25px;
-  height: 25px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   /* UserAvatar 组件读这两个变量决定底色与首字色；深色横幅上保持金色胶囊 */
   --user-avatar-bg: linear-gradient(150deg, var(--brand-gold), var(--brand-gold-deep));
   --user-avatar-ink: var(--brand-navy);
 }
 
-.banner-user-info {
+.banner-user-caret {
+  font-size: 10px;
+  color: var(--chip-ink-dim);
+}
+
+/* 下拉首行的账号身份:横幅上把姓名/角色收起来后,这里补回来 */
+.banner-user-menu-head {
   display: grid;
-  /* 角色是拼出来的,长度不可控;不给上限会把整个胶囊顶出横幅右缘 */
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.banner-user-menu-head b {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner-user-menu-head span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 单机构时没有下拉,胶囊只显示机构名,尺寸与下拉态一致 */
+.banner-chip-static {
+  gap: 6px;
+  font-weight: 600;
+}
+
+/*
+ * 经典横幅（2026-12 增加的可选档，账号下拉「横幅：经典」）：
+ * 把原来的 64px 大横幅整套尺寸还回来——品牌副标题、上下两行的来路/页名、
+ * 带文字与 Ctrl K 的搜索、外观三档、34px 胶囊、姓名/角色常显。
+ * 页签仍是下划线样式，所以它不是旧版整壳，只是横幅这一条变回"胖胖的"。
+ */
+.app-shell.is-banner-classic .shell-banner {
+  gap: 18px;
+  height: 64px;
+  padding: 0 22px;
+}
+
+.app-shell.is-banner-classic .banner-brand {
+  gap: 11px;
+  padding-right: 18px;
+}
+
+.app-shell.is-banner-classic .banner-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 17px;
+}
+
+.app-shell.is-banner-classic .banner-brand-text {
+  gap: 1px;
+}
+
+.app-shell.is-banner-classic .banner-brand-text b {
+  font-size: 15.5px;
+}
+
+.app-shell.is-banner-classic .banner-brand-text span {
+  color: var(--banner-ink-dim);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.app-shell.is-banner-classic .banner-ctx {
+  display: grid;
+  gap: 2px;
+}
+
+.app-shell.is-banner-classic .banner-crumb {
+  font-size: 11px;
+}
+
+.app-shell.is-banner-classic .banner-title {
+  font-size: 18px;
+  letter-spacing: 0.01em;
+}
+
+.app-shell.is-banner-classic .banner-actions {
+  gap: 12px;
+}
+
+.app-shell.is-banner-classic .banner-search {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 240px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+.app-shell.is-banner-classic .banner-search kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--banner-line);
+  border-radius: 4px;
+  color: var(--banner-ink-dim);
+  font-family: inherit;
+  font-size: 10.5px;
+}
+
+.app-shell.is-banner-classic .banner-theme {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--banner-line);
+  border-radius: 999px;
+  background: var(--banner-glass);
+}
+
+.app-shell.is-banner-classic .banner-theme-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--banner-ink-dim);
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.app-shell.is-banner-classic .banner-theme-btn:hover {
+  color: var(--banner-ink);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.app-shell.is-banner-classic .banner-theme-btn.is-active {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--chip-ink);
+}
+
+.app-shell.is-banner-classic .banner-chip {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+
+.app-shell.is-banner-classic .banner-chip .el-select__wrapper {
+  height: 30px;
+}
+
+.app-shell.is-banner-classic .banner-user {
+  gap: 8px;
+  padding: 0 10px 0 5px;
+}
+
+.app-shell.is-banner-classic .banner-user-avatar {
+  width: 25px;
+  height: 25px;
+}
+
+.app-shell.is-banner-classic .banner-user-info {
+  display: grid;
   min-width: 0;
   max-width: 150px;
   gap: 1px;
   line-height: 1.15;
 }
 
-.banner-user-name,
-.banner-user-meta {
+.app-shell.is-banner-classic .banner-user-name,
+.app-shell.is-banner-classic .banner-user-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.banner-user-name {
+.app-shell.is-banner-classic .banner-user-name {
   font-size: 12.5px;
   font-weight: 700;
 }
 
-.banner-user-meta {
+.app-shell.is-banner-classic .banner-user-meta {
+  color: var(--chip-ink-dim);
   font-size: 10.5px;
-  color: var(--chip-ink-dim);
 }
 
-.banner-user-caret {
+.app-shell.is-banner-classic .banner-user-caret {
   font-size: 11px;
-  color: var(--chip-ink-dim);
 }
 
-/* 单机构时没有下拉,胶囊只显示机构名,尺寸与下拉态一致 */
-.banner-chip-static {
-  gap: 7px;
-  font-weight: 600;
+/* 经典横幅在 1366 及以下先收搜索框，机构/校区与账号必须留 */
+@media (max-width: 1400px) {
+  .app-shell.is-banner-classic .banner-search {
+    width: 168px;
+  }
+
+  .app-shell.is-banner-classic .banner-search kbd {
+    display: none;
+  }
+}
+
+/* 再窄就把外观三档与姓名/角色收进账号下拉，优先保住当前页与机构/校区 */
+@media (max-width: 1200px) {
+  .app-shell.is-banner-classic .banner-theme {
+    display: none;
+  }
+
+  .app-shell.is-banner-classic .banner-user-info {
+    display: none;
+  }
 }
 
 .dashboard-grid {
@@ -2864,17 +3009,6 @@ body.is-dialog-resizing * {
   border-color: var(--border);
 }
 
-/* 顶栏下拉:「导航模式」分组与勾选 */
-.nav-mode-label {
-  color: var(--text-faint);
-  font-size: 12px;
-}
-
-.nav-mode-check {
-  margin-right: 2px;
-  color: var(--accent);
-}
-
 /* ================= 横幅全局搜索(Ctrl+K):窄栏下二级页靠它找回去 ================= */
 
 .nav-search-mask {
@@ -3008,8 +3142,9 @@ html.dark {
   --mask: rgba(4, 8, 14, 0.62);
   --scroll-thumb: rgba(160, 190, 220, 0.2);
   --scroll-thumb-hover: rgba(160, 190, 220, 0.34);
-  --tab-active-bg: #2f5f92;
-  --tab-active-ink: #f2f6fc;
+  --tab-hover-tint: rgba(96, 150, 205, 0.08);
+  --tab-active-tint: rgba(96, 150, 205, 0.16);
+  --tab-underline: var(--accent);
   --rail-active-bg: linear-gradient(160deg, #3f74aa, #23456e);
   --rail-active-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.9);
   --rail-active-ink: #f4f8fd;
@@ -3092,17 +3227,6 @@ html.dark .app-shell .el-button--primary:not(.is-plain):not(.is-text):not(.is-li
   --el-button-active-bg-color: #a9cdee;
   --el-button-active-border-color: #a9cdee;
   --el-button-disabled-text-color: rgba(11, 18, 32, 0.45);
-}
-
-/* 窄横幅放不下 240px 的搜索框时先收它,机构与账号是必须留的 */
-@media (max-width: 1400px) {
-  .banner-search {
-    width: 168px;
-  }
-
-  .banner-search kbd {
-    display: none;
-  }
 }
 
 @media (max-width: 1400px) {

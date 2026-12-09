@@ -83,7 +83,28 @@ public class FormConfigServiceImpl implements FormConfigService {
                 .or()
                 .like(FormConfigEntity::getFormName, trimmed));
         }
-        return formConfigMapper.selectList(wrapper).stream().map(this::toView).toList();
+        // 管理页左树按菜单归类：表单自身只有 resourceCode，菜单归属在同资源的列表配置上。
+        // 这里一次性取出 resourceCode → menuCode，避免逐条查列表配置。
+        Map<String, String> menuCodeByResource = resourceMenuCodes();
+        return formConfigMapper.selectList(wrapper).stream()
+            .map(entity -> toView(entity, menuCodeByResource.get(entity.getResourceCode())))
+            .toList();
+    }
+
+    /** 列表资源配置里的 resourceCode → menuCode；未挂菜单或跨资源表单不会出现在映射里 */
+    private Map<String, String> resourceMenuCodes() {
+        List<ListConfigEntity> configs = listConfigMapper.selectList(
+            new QueryWrapper<ListConfigEntity>().select("resource_code", "menu_code"));
+        Map<String, String> mapping = new LinkedHashMap<>();
+        if (configs == null) {
+            return mapping;
+        }
+        for (ListConfigEntity config : configs) {
+            if (StringUtils.hasText(config.getResourceCode()) && StringUtils.hasText(config.getMenuCode())) {
+                mapping.putIfAbsent(config.getResourceCode(), config.getMenuCode());
+            }
+        }
+        return mapping;
     }
 
     @Override
@@ -518,12 +539,17 @@ public class FormConfigServiceImpl implements FormConfigService {
     }
 
     private FormConfigView toView(FormConfigEntity entity) {
+        return toView(entity, null);
+    }
+
+    private FormConfigView toView(FormConfigEntity entity, String menuCode) {
         return new FormConfigView(
             entity.getId(),
             entity.getFormKey(),
             entity.getFormName(),
             entity.getGroupName(),
             entity.getResourceCode(),
+            menuCode,
             entity.getMode(),
             entity.getContainer(),
             entity.getConfigJson(),
