@@ -81,10 +81,10 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 按钮内置动作类型:与前端 CrudActionType 对齐 */
     private static final Set<String> ACTION_TYPES = Set.of(
         "create", "edit", "delete", "batch-delete", "toggle-status",
-        "reset-password", "assign-roles", "form", "custom");
+        "reset-password", "assign-roles", "form", "download", "request", "custom");
 
-    /** 动作级提交支持的 HTTP 方法(前端 request 层只有这几种,不支持 PATCH) */
-    private static final Set<String> ACTION_SUBMIT_METHODS = Set.of("POST", "PUT", "DELETE");
+    /** 动作级提交支持的 HTTP 方法(前端 request 层只有这几种,不支持 PATCH;GET 用于 download) */
+    private static final Set<String> ACTION_SUBMIT_METHODS = Set.of("GET", "POST", "PUT", "DELETE");
 
     /** 通用 CRUD 配置只支持 REST 约定;非 REST 页面继续由宿主代码接入 */
     private static final String CRUD_API_MODE_REST = "rest";
@@ -536,6 +536,13 @@ public class ListConfigServiceImpl implements ListConfigService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 skippedLabel 必须是非空字符串");
             }
+            for (String key : List.of("confirmTitle", "confirmMessage", "successMessage")) {
+                Object value = action.get(key);
+                if (value != null && (!(value instanceof String text) || text.isBlank())) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 " + key + " 必须是非空字符串");
+                }
+            }
         }
     }
 
@@ -590,6 +597,16 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (idsField != null && idsField.isBlank()) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 where + ".idsField 不能为空字符串");
+        }
+        String fileName = optionalText(submit, "fileName");
+        if (fileName != null && fileName.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + ".fileName 不能为空字符串");
+        }
+        Object reloadAfterSubmit = submit.get("reloadAfterSubmit");
+        if (reloadAfterSubmit != null && !(reloadAfterSubmit instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + ".reloadAfterSubmit 必须是布尔值 true/false");
         }
         validatePayloadRule(submit.get("payload"), where + ".payload");
     }
@@ -710,6 +727,14 @@ public class ListConfigServiceImpl implements ListConfigService {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "页面壳配置 pageJson 的 selectable 必须是布尔值 true/false,当前值：" + rawSelectable);
         }
+        for (String key : List.of("rowKey", "displayField")) {
+            Object value = page.get(key);
+            if (value != null && (!(value instanceof String text) || text.isBlank())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "页面壳配置 pageJson 的 " + key + " 必须是非空字符串");
+            }
+        }
+        validateRowRule(page.get("selectableWhen"), "页面壳配置 pageJson 的 selectableWhen");
         Object rawSort = page.get("defaultSort");
         if (rawSort == null) {
             return;

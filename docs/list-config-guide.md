@@ -143,18 +143,19 @@
 | 位置 position | 表格上方工具栏(`toolbar`)/ 行内操作列(`row`) | `toolbar` |
 | 样式 buttonType | 按钮颜色风格 | `primary`(蓝)/ `danger`(红)/ `text` / `default` |
 | 权限码 permission | 谁有权限看到/点这个按钮;不选=所有人都能看 | `system:user:manage` |
-| 点击行为 actionType | 点击后干什么。**建议显式选择**;不选时运行时会按动作名推断,编辑器会提示推断结果 | `create` / `edit` / `delete` / `batch-delete` / `toggle-status` / `form` / `custom` |
+| 点击行为 actionType | 点击后干什么。**建议显式选择**;不选时运行时会按动作名推断,编辑器会提示推断结果 | `create` / `edit` / `delete` / `batch-delete` / `toggle-status` / `form` / `download` / `request` / `custom` |
 | 弹窗表单 formKey | 卡片里的「弹窗与表单」: `create` / `edit` 打开哪张「列表弹窗」表单;`form` 打开哪张独立表单。留空时跟随「高级：页面默认值」里的默认表单 | `system-configs:create` |
 | 弹窗外壳 dialog | 卡片里的标题、宽度、按钮文案、成功提示、提交后是否刷新;留空跟随页面默认 | `{"title":"新增参数","width":"680px"}` |
-| 提交接口 submit | 卡片里的「提交接口」:接口地址、请求方法、提交字段、trim、空串转 null;留空跟随页面默认 | `{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}` |
+| 提交接口 submit | 卡片里的「提交接口」:接口地址、请求方法、提交字段、trim、空串转 null;`download` 还配保存文件名,`request` 还配成功后是否刷新;留空跟随页面默认 | `{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}` |
 
 > 新增和编辑是两张独立卡片,可以各选一张表单、各配一个接口。比如「新增」只填基础字段、走
 > `POST /system/config`;「编辑」多一个状态字段、走 `PUT /system/config/{id}`。
 > 卡片里留空时,才回落到最下方「高级：页面默认值」;优先级:卡片级 > 页面默认 > 页面代码。
 > 卡片上的「复制页面默认值」可以把当前生效的默认值固化到这张卡片,之后两者互不影响。
 
-**注意**:删除、启停等按钮的确认弹窗与默认行为由 `actionType` 决定,常见页面已内置;
-配置还可以写「行规则」:
+**注意**:删除、启停、下载、接口操作等按钮的确认弹窗与默认行为由 `actionType` 决定,常见页面已内置;
+`download` 走 Blob 另存为,`request` 是「确认 → 调接口 → 提示 → 刷新」的通用动作,
+两者都能用 `submit.api` 的 `{id}`/`{字段名}` 占位。配置还可以写「行规则」:
 
 | 行规则 | 作用 |
 |---|---|

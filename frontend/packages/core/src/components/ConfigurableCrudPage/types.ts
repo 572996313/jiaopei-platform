@@ -45,6 +45,23 @@ export interface PageShellConfig {
    * 空表示由后端默认序兜底。
    */
   defaultSort?: ListDefaultSortConfig[] | null
+  /**
+   * 行主键字段名,缺省 id。主键不叫 id 的资源(如文件是 fileId)在这里配,
+   * 勾选、行内动作、批量删除都按它取行标识。
+   */
+  rowKey?: string
+  /**
+   * 行展示名字段,缺省按 name/displayName/username/… 猜。
+   * 资源主展示字段不在猜测名单里时(如文件是 fileName)在这里配,
+   * 删除/启停确认框里的「{name}」会取这个字段。
+   */
+  displayField?: string
+  /**
+   * 勾选框可用规则,缺省全部可选。返回 false 的行不渲染勾选框,
+   * 因此也不会被工具栏的编辑/删除/启停选中。
+   * 例:文件「已绑定业务数据不可勾选」→ {field:'bizId',op:'empty'}。
+   */
+  selectableWhen?: CrudRowRule | null
 }
 
 /** 弹窗壳配置(存 dialog_json):表单引用 / 宽度 / 标题 / 按钮文案 / 提交后行为 */
@@ -151,6 +168,8 @@ export type CrudActionType =
   | 'reset-password'
   | 'assign-roles'
   | 'form'
+  | 'download'
+  | 'request'
   | 'custom'
 
 /**
@@ -179,12 +198,22 @@ export interface ActionDialogConfig {
 export interface ActionSubmitConfig {
   /** 完整站内相对路径,如 /system/config 或 /system/config/{id};必须已经含接口前缀 */
   api?: string
-  /** HTTP 方法;缺省按动作类型:create=POST、edit=PUT、delete=DELETE、batch-delete=POST */
-  method?: 'POST' | 'PUT' | 'DELETE'
+  /**
+   * HTTP 方法;缺省按动作类型:create=POST、edit=PUT、delete=DELETE、
+   * batch-delete=POST、download=GET、request=POST。
+   */
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** 请求体字段策略,仅 create/edit 使用 */
   payload?: CrudPayloadRuleConfig
   /** 批量删除请求体里 id 数组字段名,仅 batch-delete 使用;缺省 ids */
   idsField?: string
+  /**
+   * download 的保存文件名模板,支持 {name}(行展示名)与 {Resource}(资源名)。
+   * 缺省取 page_json.displayField 对应的行字段,再退化为行展示名。
+   */
+  fileName?: string
+  /** request 成功后是否刷新列表,缺省 true */
+  reloadAfterSubmit?: boolean
 }
 
 /** 动作配置:列表按钮配置原样 + 阶段 A 扩展 actionType */
@@ -204,6 +233,19 @@ export interface CrudActionConfigExt extends ListActionConfig {
   dialog?: ActionDialogConfig
   /** create/edit/delete/batch-delete 的动作级提交覆盖 */
   submit?: ActionSubmitConfig
+  /** delete/batch-delete/request 的确认框标题,缺省「删除确认」/「批量删除确认」/「操作确认」 */
+  confirmTitle?: string
+  /**
+   * delete/batch-delete/request 的确认正文模板,支持 {name}(行展示名)与 {Resource}(资源名)。
+   * delete 缺省自动写「确定删除选中的 N 条…吗?」并附前 3 个名称;
+   * request 配了标题或正文才弹确认,都没配则直接执行。
+   */
+  confirmMessage?: string
+  /**
+   * request 的成功提示模板,支持 {result}(响应 data)、{name}(行展示名)、{Resource}(资源名)。
+   * 缺省「{按钮文案}成功」。
+   */
+  successMessage?: string
   /** 行按钮显隐规则;返回 false 时不渲染该行按钮 */
   visibleWhen?: CrudRowRule
   /** 行按钮禁用规则;返回 true 时该行按钮置灰 */
@@ -369,6 +411,9 @@ export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
   paged: true,
   queryConditions: false,
   defaultSort: null,
+  rowKey: '',
+  displayField: '',
+  selectableWhen: null,
 }
 
 export const DEFAULT_DIALOG: Required<DialogShellConfig> = {
@@ -397,6 +442,19 @@ function readBool(obj: Record<string, unknown>, key: string, fallback: boolean):
   return typeof value === 'boolean' ? value : fallback
 }
 
+/** 解析声明式行规则;结构不完整时按未配置处理(不抛错) */
+function parseRowRule(value: unknown): CrudRowRule | null {
+  if (!isPlainObject(value)) {
+    return null
+  }
+  const field = typeof value.field === 'string' ? value.field.trim() : ''
+  const op = typeof value.op === 'string' ? value.op.trim() : ''
+  if (!field || !op) {
+    return null
+  }
+  return { field, op: op as CrudRowRuleOp, value: value.value }
+}
+
 /** 解析 page_json(页面壳),结构非法时回退默认值,绝不抛错打断页面 */
 export function parsePageShell(raw: string | null | undefined): Required<PageShellConfig> {
   const page: PageShellConfig = {}
@@ -406,6 +464,9 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
       if (isPlainObject(obj)) {
         page.description = readString(obj, 'description', '')
         page.emptyText = readString(obj, 'emptyText', DEFAULT_PAGE_SHELL.emptyText)
+        page.rowKey = readString(obj, 'rowKey', '')
+        page.displayField = readString(obj, 'displayField', '')
+        page.selectableWhen = parseRowRule(obj.selectableWhen)
       }
     } catch {
       // page_json 非法:按默认值渲染,配置管理页会提示修正
@@ -417,6 +478,9 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
     paged: parseListPaged(raw),
     queryConditions: parseListQueryConditions(raw),
     defaultSort: parseDefaultSort(raw),
+    rowKey: page.rowKey || '',
+    displayField: page.displayField || '',
+    selectableWhen: page.selectableWhen ?? null,
   }
 }
 
@@ -520,6 +584,15 @@ export function inferActionType(action: string, label?: string): CrudActionType 
     (lowerAction.includes('role') || lowerAction.includes('roles'))
   ) {
     return 'assign-roles'
+  }
+  // 下载/导出走同一套二进制保存逻辑;宿主 extraActions 仍优先于推断,不会抢走已有自定义实现
+  if (
+    lowerAction.includes('download') ||
+    lowerAction.includes('export') ||
+    lowerLabel.includes('下载') ||
+    lowerLabel.includes('导出')
+  ) {
+    return 'download'
   }
   return 'custom'
 }

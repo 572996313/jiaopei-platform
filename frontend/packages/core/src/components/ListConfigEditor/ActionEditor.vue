@@ -184,7 +184,9 @@
                   />
                 </el-select>
                 <div class="field-hint">
-                  留空跟随页面默认：{{ dialog.formKey || '未设置' }}；新增和编辑可以各选一张不同的表单。
+                  留空跟随页面默认：{{
+                    dialog.formKey || '未设置'
+                  }}；新增和编辑可以各选一张不同的表单。
                 </div>
                 <div v-if="optionError" class="field-hint">{{ optionError }}</div>
               </el-form-item>
@@ -271,16 +273,25 @@
           <div class="action-section">
             <div class="action-section-head">
               <div class="action-section-title">提交接口</div>
-              <el-button text type="primary" size="small" @click="materializeSubmit(row)">
+              <el-button
+                v-if="hasDefaultSubmit(row)"
+                text
+                type="primary"
+                size="small"
+                @click="materializeSubmit(row)"
+              >
                 复制页面默认值
               </el-button>
             </div>
             <div class="form-grid">
               <el-form-item label="接口 api" class="full-span">
                 <el-input v-model="row.submitApi" size="small" :placeholder="apiPlaceholder(row)" />
-                <div class="field-hint">
+                <div v-if="hasDefaultSubmit(row)" class="field-hint">
                   留空跟随页面默认：{{ effectiveApi(row) }}（{{ effectiveMethod(row) }}）；
                   必须是站内相对路径，编辑/删除可用 {id} 占位。
+                </div>
+                <div v-else class="field-hint">
+                  必须是站内相对路径；行内动作可用 {id} 或 {字段名} 占位。
                 </div>
               </el-form-item>
               <el-form-item label="请求方法 method">
@@ -288,12 +299,32 @@
                   v-model="row.submitMethod"
                   size="small"
                   clearable
+                  :disabled="effectiveType(row) === 'download'"
                   :placeholder="methodPlaceholder(row)"
                 >
-                  <el-option value="POST" label="POST" />
-                  <el-option value="PUT" label="PUT" />
-                  <el-option value="DELETE" label="DELETE" />
+                  <el-option
+                    v-if="effectiveType(row) === 'download'"
+                    value="GET"
+                    label="GET(下载固定)"
+                  />
+                  <template v-else>
+                    <el-option v-if="effectiveType(row) === 'request'" value="GET" label="GET" />
+                    <el-option value="POST" label="POST" />
+                    <el-option value="PUT" label="PUT" />
+                    <el-option value="DELETE" label="DELETE" />
+                  </template>
                 </el-select>
+              </el-form-item>
+              <el-form-item
+                v-if="effectiveType(row) === 'download'"
+                label="保存文件名 fileName"
+                class="full-span"
+              >
+                <el-input
+                  v-model="row.submitFileName"
+                  size="small"
+                  placeholder="留空取页面展示字段（displayField）；支持 {name}"
+                />
               </el-form-item>
               <el-form-item
                 v-if="effectiveType(row) === 'batch-delete'"
@@ -305,6 +336,47 @@
                   :placeholder="`跟随默认：${crud.batchDeleteIdsField || 'ids'}`"
                 />
               </el-form-item>
+              <el-form-item
+                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(row))"
+                label="确认框标题 confirmTitle"
+              >
+                <el-input
+                  v-model="row.confirmTitle"
+                  size="small"
+                  placeholder="留空=删除确认/批量删除确认/操作确认"
+                />
+              </el-form-item>
+              <el-form-item
+                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(row))"
+                label="确认正文 confirmMessage"
+                class="full-span"
+              >
+                <el-input
+                  v-model="row.confirmMessage"
+                  size="small"
+                  placeholder="支持 {name} 与 {Resource}；request 两项都留空则直接执行"
+                />
+              </el-form-item>
+              <template v-if="effectiveType(row) === 'request'">
+                <el-form-item label="成功提示 successMessage" class="full-span">
+                  <el-input
+                    v-model="row.successMessage"
+                    size="small"
+                    placeholder="支持 {result}（响应 data）、{name}；留空=「{按钮文案}成功」"
+                  />
+                </el-form-item>
+                <el-form-item label="成功后刷新 reloadAfterSubmit">
+                  <el-select
+                    v-model="row.submitReloadAfterSubmit"
+                    size="small"
+                    clearable
+                    placeholder="跟随默认：刷新"
+                  >
+                    <el-option :value="true" label="刷新列表" />
+                    <el-option :value="false" label="不刷新" />
+                  </el-select>
+                </el-form-item>
+              </template>
               <template v-if="needsPayload(row)">
                 <el-form-item label="提交字段 fields" class="full-span">
                   <el-select
@@ -373,6 +445,12 @@
             </div>
             <div v-if="effectiveType(row) === 'batch-delete'" class="field-hint">
               需要同时在「页面设置」打开「可多选 selectable」，否则页面上没有勾选框。
+            </div>
+            <div v-if="effectiveType(row) === 'download'" class="field-hint">
+              按行取 {id} 拼路径并另存为；工具栏下载需先勾选且只勾选一条。
+            </div>
+            <div v-if="effectiveType(row) === 'request'" class="field-hint">
+              路径不含占位时工具栏直接执行；含 {id} 时需勾选一条。配了确认标题或正文才弹确认。
             </div>
           </div>
         </template>
@@ -481,6 +559,20 @@ const ACTION_PRESETS = [
     position: 'row',
   },
   { type: 'form', label: '独立表单', actionBase: 'form', buttonLabel: '打开表单', position: 'row' },
+  {
+    type: 'download',
+    label: '下载/导出',
+    actionBase: 'download',
+    buttonLabel: '下载',
+    position: 'row',
+  },
+  {
+    type: 'request',
+    label: '接口操作',
+    actionBase: 'request',
+    buttonLabel: '执行操作',
+    position: 'toolbar',
+  },
 ]
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
@@ -492,6 +584,8 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   'reset-password': '重置密码',
   'assign-roles': '分配角色',
   form: '独立表单',
+  download: '下载/导出',
+  request: '接口操作',
   custom: '自定义',
 }
 
@@ -502,6 +596,8 @@ const ACTION_TYPE_TAG: Record<string, TagType> = {
   'batch-delete': 'warning',
   'toggle-status': 'info',
   form: 'primary',
+  download: 'success',
+  request: 'warning',
   custom: 'info',
 }
 
@@ -582,6 +678,13 @@ function needsDialogForm(row: ActionRow): boolean {
 
 /** 这些动作支持动作级提交接口覆盖 */
 function needsSubmit(row: ActionRow): boolean {
+  return ['create', 'edit', 'delete', 'batch-delete', 'download', 'request'].includes(
+    effectiveType(row)
+  )
+}
+
+/** 只有这些动作能按资源约定推导出默认接口,download/request 必须手填 */
+function hasDefaultSubmit(row: ActionRow): boolean {
   return ['create', 'edit', 'delete', 'batch-delete'].includes(effectiveType(row))
 }
 
@@ -659,6 +762,8 @@ function defaultMethodFor(type: string) {
       return 'DELETE'
     case 'toggle-status':
       return 'PUT'
+    case 'download':
+      return 'GET'
     default:
       return 'POST'
   }
@@ -709,6 +814,13 @@ function effectiveSuccessMessage(row: ActionRow) {
 }
 
 function apiPlaceholder(row: ActionRow) {
+  const type = effectiveType(row)
+  if (type === 'download') {
+    return '如 /system/files/{id}/content'
+  }
+  if (type === 'request') {
+    return '如 /system/files/cleanup-orphans'
+  }
   return `跟随页面默认：${effectiveApi(row)}`
 }
 
@@ -757,7 +869,7 @@ function summary(row: ActionRow) {
   if (type === 'create' || type === 'edit') {
     return `表单：${effectiveFormKey(row) || '未选'} · ${effectiveMethod(row)} ${effectiveApi(row)}`
   }
-  if (type === 'delete' || type === 'batch-delete') {
+  if (['delete', 'batch-delete', 'download', 'request'].includes(type)) {
     return `${effectiveMethod(row)} ${effectiveApi(row)}`
   }
   if (type === 'toggle-status') {

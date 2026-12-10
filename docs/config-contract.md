@@ -216,6 +216,8 @@
 | `reset-password` | 宿主 `extraActions` 实现(需展示新密码 alert) |
 | `assign-roles` | 宿主 `extraActions` 实现(业务专属弹窗) |
 | `form` | 按 `formKey` 打开 `FormSurface` 独立表单（非 `mode=dialog`） |
+| `download` | 按 `submit.api` 取 Blob 另存为；路径支持 `{id}`/`{字段名}`，文件名取 `submit.fileName` 或 `page_json.displayField` |
+| `request` | 可选确认 → `submit.api` → 成功提示（`successMessage`，支持 `{result}`）→ 按 `submit.reloadAfterSubmit` 刷新 |
 | `custom` | 默认;完全由宿主 `extraActions` 提供 handler |
 
 > 阶段 A 兜底:后端未把 `actionType` 入配置时,前端按动作名/文案**推断**
@@ -242,7 +244,9 @@
 |---|---|---|
 | `formKey` | `create` / `edit` / `form` | 该按钮打开哪张表单。`create/edit` 必须是 `mode=dialog`；`form` 必须是其他模式。留空时 `create/edit` 回落到 `dialog_json.formKey` |
 | `dialog` | `create` / `edit` | 动作级弹窗外壳覆盖：`title` / `width` / `submitText` / `cancelText` / `successMessage` / `reloadAfterSubmit` |
-| `submit` | `create` / `edit` / `delete` / `batch-delete` | 动作级提交覆盖：`api` / `method` / `payload` / `idsField` |
+| `submit` | `create` / `edit` / `delete` / `batch-delete` / `download` / `request` | 动作级提交覆盖：`api` / `method` / `payload` / `idsField` / `fileName` / `reloadAfterSubmit` |
+| `confirmTitle` / `confirmMessage` | `delete` / `batch-delete` / `request` | 确认框标题与正文；正文支持 `{name}` / `{Resource}`。`request` 两项都留空则直接执行 |
+| `successMessage` | `request` | 成功提示模板，支持 `{result}`（响应 data）/ `{name}` / `{Resource}` |
 
 `submit` 结构：
 
@@ -259,10 +263,12 @@
 }
 ```
 
-- `api` 必须是完整站内相对路径（以 `/` 开头，不能含 `://`、`..`、`?`、`#`）；`edit` / `delete` 可用 `{id}` 占位。
-- `method` 只支持 `POST` / `PUT` / `DELETE`；缺省按动作类型：`create=POST`、`edit=PUT`、`delete=DELETE`、`batch-delete=POST`。
+- `api` 必须是完整站内相对路径（以 `/` 开头，不能含 `://`、`..`、`?`、`#`）；`edit` / `delete` / `download` / `request` 可用 `{id}` 或 `{字段名}` 占位。
+- `method` 支持 `GET` / `POST` / `PUT` / `DELETE`；缺省按动作类型：`create=POST`、`edit=PUT`、`delete=DELETE`、`batch-delete=POST`、`download=GET`、`request=POST`。`download` 固定按 GET 取二进制。
 - `payload` 与 `crud_json.payload` 同一口径（先 `fields` 裁剪，再 `trim`，最后 `emptyToNull`），仅 `create/edit` 使用。
 - `idsField` 仅 `batch-delete` 使用，缺省 `ids`。
+- `fileName` 仅 `download` 使用，支持 `{name}`；留空取 `page_json.displayField` 对应行字段，再退化为行展示名。
+- `reloadAfterSubmit` 仅 `request` 使用，缺省 `true`。
 
 解析优先级（显式配置优先，避免“配了不生效”）：
 

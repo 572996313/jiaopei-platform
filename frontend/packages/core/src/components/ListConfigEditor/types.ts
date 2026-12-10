@@ -111,6 +111,16 @@ export interface ActionRow {
   skipWhen?: ActionRuleRow
   /** 被跳过行的原因短语 */
   skippedLabel?: string
+  /** delete/batch-delete/request 确认框标题;留空用默认「删除确认」/「批量删除确认」/「操作确认」 */
+  confirmTitle?: string
+  /** delete/batch-delete/request 确认正文模板,支持 {name} 与 {Resource} */
+  confirmMessage?: string
+  /** request 成功提示模板,支持 {result}、{name}、{Resource} */
+  successMessage?: string
+  /** download 保存文件名模板,支持 {name} 与 {Resource};留空取页面展示字段 */
+  submitFileName?: string
+  /** request 成功后是否刷新;true=刷新、false=不刷新、undefined=默认刷新 */
+  submitReloadAfterSubmit?: boolean
 }
 
 /** 弹窗表单字段(formJson.fields 每项) */
@@ -162,6 +172,12 @@ export interface PageShellState {
    * 后端保存时交叉校验;最多 5 列。
    */
   sorts: PageSortRow[]
+  /** 行主键字段名,缺省 id;主键不叫 id 的资源(如文件 fileId)在这里配 */
+  rowKey: string
+  /** 行展示名字段,缺省按 name/displayName/… 猜;如文件配 fileName */
+  displayField: string
+  /** 勾选框可用规则;空=全部可选,如文件 {field:'bizId',op:'empty'} */
+  selectableWhen?: ActionRuleRow
 }
 
 /** 默认排序的一行:字段(列 prop)+ 方向 */
@@ -328,6 +344,8 @@ export const ACTION_TYPE_OPTIONS = [
   { value: 'reset-password', label: 'reset-password(重置密码)' },
   { value: 'assign-roles', label: 'assign-roles(分配角色)' },
   { value: 'form', label: 'form(打开表单配置)' },
+  { value: 'download', label: 'download(下载/导出文件)' },
+  { value: 'request', label: 'request(通用接口请求)' },
   { value: 'custom', label: 'custom(由页面代码实现,默认)' },
 ]
 
@@ -683,6 +701,11 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         disabledWhen: readActionRule(obj.disabledWhen),
         skipWhen: readActionRule(obj.skipWhen),
         skippedLabel: readString(obj, 'skippedLabel'),
+        confirmTitle: readString(obj, 'confirmTitle'),
+        confirmMessage: readString(obj, 'confirmMessage'),
+        successMessage: readString(obj, 'successMessage'),
+        submitFileName: readString(submit, 'fileName'),
+        submitReloadAfterSubmit: readBool(submit, 'reloadAfterSubmit'),
       }
     })
   } catch {
@@ -736,6 +759,10 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         assignOrDelete(submit, 'api', row.submitApi)
         assignOrDelete(submit, 'method', row.submitMethod)
         assignOrDelete(submit, 'idsField', row.submitIdsField)
+        assignOrDelete(submit, 'fileName', row.submitFileName)
+        if (row.submitReloadAfterSubmit !== undefined) {
+          submit.reloadAfterSubmit = row.submitReloadAfterSubmit
+        }
         const submitPayload: Record<string, unknown> = {}
         assignArrayOrDelete(submitPayload, 'fields', row.submitFields)
         assignArrayOrDelete(submitPayload, 'trim', row.submitTrim)
@@ -758,6 +785,15 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         if (row.skippedLabel && row.skippedLabel.trim()) {
           item.skippedLabel = row.skippedLabel.trim()
         }
+        if (row.confirmTitle && row.confirmTitle.trim()) {
+          item.confirmTitle = row.confirmTitle.trim()
+        }
+        if (row.confirmMessage && row.confirmMessage.trim()) {
+          item.confirmMessage = row.confirmMessage.trim()
+        }
+        if (row.successMessage && row.successMessage.trim()) {
+          item.successMessage = row.successMessage.trim()
+        }
         return item
       })
   )
@@ -773,6 +809,9 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     selectable: false,
     queryConditions: false,
     sorts: [] as PageSortRow[],
+    rowKey: '',
+    displayField: '',
+    selectableWhen: undefined as ActionRuleRow | undefined,
   }
   if (!json || !json.trim()) {
     return { ...fallback, sorts: [] }
@@ -810,6 +849,9 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
       selectable: readBool(parsed, 'selectable') ?? false,
       queryConditions: readBool(parsed, 'queryConditions') ?? false,
       sorts,
+      rowKey: readString(parsed, 'rowKey') ?? '',
+      displayField: readString(parsed, 'displayField') ?? '',
+      selectableWhen: readActionRule(parsed.selectableWhen),
     }
   } catch {
     return { ...fallback, sorts: [] }
@@ -846,6 +888,15 @@ export function pageShellToJson(state: PageShellState): string | null {
     }))
   if (sorts.length) {
     item.defaultSort = sorts
+  }
+  if (state.rowKey && state.rowKey.trim() && state.rowKey.trim() !== 'id') {
+    item.rowKey = state.rowKey.trim()
+  }
+  if (state.displayField && state.displayField.trim()) {
+    item.displayField = state.displayField.trim()
+  }
+  if (state.selectableWhen && state.selectableWhen.field.trim() && state.selectableWhen.op) {
+    item.selectableWhen = state.selectableWhen
   }
   return Object.keys(item).length === 0 ? null : JSON.stringify(item)
 }
@@ -1147,6 +1198,8 @@ export function createBlankFormState(): ListConfigFormState {
       selectable: false,
       queryConditions: false,
       sorts: [],
+      rowKey: '',
+      displayField: '',
     },
     dialog: {
       formKey: '',

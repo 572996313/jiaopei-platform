@@ -23,7 +23,7 @@
         :fixed-params="activeCrud?.fixedParams ?? {}"
         :row-selectable="rowSelectable"
         :actions-width="activeCrud?.actionsWidth ?? 0"
-        :row-key="activeCrud?.rowKey ?? 'id'"
+        :row-key="effectiveRowKey"
         @loaded="emit('loaded', $event)"
       >
         <!-- 只转发宿主真正提供的行内扩展插槽。无条件声明 #row-extra 会让
@@ -94,7 +94,7 @@ import { computed, nextTick, onMounted, ref, useSlots } from 'vue'
 import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
-import { requestDelete, requestPost, requestPut } from '@cornerstone/core/api/request'
+import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useFormSurfaceStore } from '@cornerstone/core/stores/formSurface'
@@ -110,7 +110,13 @@ import type {
   FormPageConfig,
 } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
-import { buildBatchDeleteHandler, buildDeleteHandler, buildToggleStatusHandler } from './actions'
+import {
+  buildBatchDeleteHandler,
+  buildDeleteHandler,
+  buildDownloadHandler,
+  buildRequestHandler,
+  buildToggleStatusHandler,
+} from './actions'
 import { buildConfigCrud, buildPayloadByRule, compileRowRule, safePath } from './configCrud'
 import { parsePageConfig } from './types'
 import type { CrudActionConfigExt, CrudPageConfig, CrudPageOptions } from './types'
@@ -204,6 +210,14 @@ const activeCrud = computed<CrudPageOptions | undefined>(() => {
   return { ...configuredCrud.value, ...props.crud }
 })
 
+/**
+ * 行主键字段:宿主 crud 优先,其次 page_json.rowKey,最后 id。
+ * 勾选、行内动作、批量删除、弹窗编辑都按它取行标识。
+ */
+const effectiveRowKey = computed(
+  () => activeCrud.value?.rowKey || config.value?.page.rowKey || 'id'
+)
+
 function toMessage(error: unknown, fallback: string): string {
   const custom = activeCrud.value?.toMessage
   return custom ? custom(error, fallback) : defaultToMessage(error, fallback)
@@ -227,6 +241,14 @@ function rowName(row?: Record<string, any>): string {
   if (!row) {
     return '该记录'
   }
+  // 页面壳可显式指定展示字段(如文件的 fileName),优先于下面的通用猜测
+  const displayField = config.value?.page.displayField?.trim()
+  if (displayField) {
+    const value = row[displayField]
+    if (value !== null && value !== undefined && String(value).trim() !== '') {
+      return String(value)
+    }
+  }
   for (const key of [
     'name',
     'displayName',
@@ -247,6 +269,16 @@ function rowName(row?: Record<string, any>): string {
 const resourceName = computed(
   () => activeCrud.value?.resourceName || config.value?.list.resourceName || props.resourceCode
 )
+
+/** 批量确认正文:把 {name} 换成前 3 个名称,{Resource} 换成资源名 */
+function batchConfirmText(template: string, rows: Record<string, any>[]): string {
+  const names = rows
+    .slice(0, 3)
+    .map((row) => rowName(row))
+    .join('、')
+  const label = rows.length > 3 ? `${names} 等 ${rows.length} 条` : names
+  return template.replace('{name}', label).replace('{Resource}', resourceName.value)
+}
 
 /** 动作级弹窗外壳:只把显式配置的键覆盖到页面默认 dialog_json 上 */
 const actionDialogShell = computed(() => activeOperation.value?.dialog ?? {})
@@ -312,6 +344,8 @@ function requestByMethod(
   payload?: Record<string, unknown>
 ): Promise<unknown> {
   switch ((method || 'POST').toUpperCase()) {
+    case 'GET':
+      return requestGet(path)
     case 'PUT':
       return requestPut(path, payload ?? {})
     case 'DELETE':
@@ -365,7 +399,7 @@ function actionBatchDeleteApi(action: CrudActionConfigExt | null) {
     return undefined
   }
   const idsField = action?.submit?.idsField?.trim() || 'ids'
-  const rowKey = activeCrud.value?.rowKey ?? 'id'
+  const rowKey = effectiveRowKey.value
   return (rows: Record<string, any>[]) =>
     requestByMethod(action?.submit?.method || 'POST', path, {
       [idsField]: rows.map((row) => String(row?.[rowKey] ?? '')),
@@ -407,7 +441,7 @@ const modal = useCrudModal(() => ({
     const configured = actionUpdateApi(activeOperation.value)
     return configured ? configured(id, payload) : activeCrud.value?.updateApi?.(id, payload)
   },
-  idOf: (row) => String(row?.[activeCrud.value?.rowKey ?? 'id'] ?? ''),
+  idOf: (row) => String(row?.[effectiveRowKey.value] ?? ''),
   reload,
   shouldReload: () =>
     activeOperation.value?.dialog?.reloadAfterSubmit ??
@@ -464,7 +498,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
   const result: Record<string, ActionHandler> = {}
   const actions = config.value?.actions ?? []
   const crud = activeCrud.value
-  const rowKey = crud?.rowKey ?? 'id'
+  const rowKey = effectiveRowKey.value
   const ctx = {
     reload,
     toMessage,
@@ -531,25 +565,17 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         const actionGuard = compileRowRule(action.skipWhen ?? action.disabledWhen)
         if (action.position === 'toolbar') {
           // 工具栏删除按勾选行走批量通道(一次确认);单行位置仍是行内确认删除
+          const confirmTemplate = action.confirmMessage ?? extras?.confirmMessage
           result[name] = buildBatchDeleteHandler(ctx, {
             deleteApi,
             getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
             clearSelection: () => listRef.value?.clearSelection(),
             idOf: (row) => String(row?.[rowKey] ?? ''),
-            confirmTitle: extras?.confirmTitle,
+            confirmTitle: action.confirmTitle ?? extras?.confirmTitle,
             // 行内单删的模板文案(如节次「被排课引用会被拒绝…」)在工具栏路径沿用,
             // 多选时把名称合成一段,不让批量确认丢掉这条关键提醒
-            confirmMessage: extras?.confirmMessage
-              ? (rows) => {
-                  const names = rows
-                    .slice(0, 3)
-                    .map((row) => rowName(row))
-                    .join('、')
-                  const label = rows.length > 3 ? `${names} 等 ${rows.length} 条` : names
-                  return extras
-                    .confirmMessage!.replace('{name}', label)
-                    .replace('{Resource}', resourceName.value)
-                }
+            confirmMessage: confirmTemplate
+              ? (rows) => batchConfirmText(confirmTemplate, rows)
               : undefined,
             rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
             skippedLabel: action.skippedLabel ?? (extras?.disabled ? '不可删除记录' : undefined),
@@ -559,8 +585,8 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
             deleteApi,
             idOf: (row) => String(row?.[rowKey] ?? ''),
             disabled: extras?.disabled,
-            confirmTitle: extras?.confirmTitle,
-            confirmMessage: extras?.confirmMessage,
+            confirmTitle: action.confirmTitle ?? extras?.confirmTitle,
+            confirmMessage: action.confirmMessage ?? extras?.confirmMessage,
             successMessage: extras?.successMessage,
           })
         }
@@ -578,14 +604,17 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           )
           break
         }
+        const confirmTemplate = action.confirmMessage
         result[name] = buildBatchDeleteHandler(ctx, {
           deleteApi,
           batchDeleteApi,
           getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
           clearSelection: () => listRef.value?.clearSelection(),
           idOf: (row) => String(row?.[rowKey] ?? ''),
-          confirmTitle: extras?.confirmTitle,
-          confirmMessage: extras?.confirmMessage,
+          confirmTitle: action.confirmTitle ?? extras?.confirmTitle,
+          confirmMessage: confirmTemplate
+            ? (rows) => batchConfirmText(confirmTemplate, rows)
+            : extras?.confirmMessage,
           rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
           skippedLabel: action.skippedLabel ?? extras?.skippedLabel,
         })
@@ -639,6 +668,40 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         })
         break
       }
+      case 'download': {
+        const path = actionSubmitPath(action)
+        if (!path) {
+          console.warn(`[ConfigurableCrudPage] 动作 "${name}" 配置为 download,但缺少 submit.api`)
+          break
+        }
+        result[name] = buildDownloadHandler(ctx, {
+          api: path,
+          rowKey,
+          displayField: config.value?.page.displayField,
+          fileName: action.submit?.fileName,
+        })
+        break
+      }
+      case 'request': {
+        const path = actionSubmitPath(action)
+        if (!path) {
+          console.warn(`[ConfigurableCrudPage] 动作 "${name}" 配置为 request,但缺少 submit.api`)
+          break
+        }
+        result[name] = buildRequestHandler(ctx, {
+          api: path,
+          method: action.submit?.method,
+          rowKey,
+          label: action.label || name,
+          confirmTitle: action.confirmTitle,
+          confirmMessage: action.confirmMessage,
+          successMessage: action.successMessage,
+          reloadAfterSubmit: action.submit?.reloadAfterSubmit,
+          reload,
+          request: (method, url) => requestByMethod(method, url),
+        })
+        break
+      }
       default:
         console.warn(
           `[ConfigurableCrudPage] 动作 "${name}" 无内置 actionType,请通过 crud.extraActions 提供`
@@ -672,26 +735,31 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
  *   1. 宿主 crud.rowSelectable(自定义动作的可用规则只有这里能表达清楚);
  *   2. 仍留在**行内**的单删动作 visible && !disabled;
  *   3. 都没有 → 全部可选。
+ * 以上结果再与 page_json.selectableWhen 取交集(配置里声明"哪些行能勾")。
  *
  * 不把工具栏 delete 也算进来:它已转为批量语义,disabled 在工具栏上无法逐行表达;
  * 且系统内置行需要可勾选以便工具栏编辑,禁删由批量删除的 rowGuard 兜底。
  */
 const rowSelectable = computed<((row: Record<string, any>) => boolean) | undefined>(() => {
+  let base: ((row: Record<string, any>) => boolean) | undefined
   if (activeCrud.value?.rowSelectable) {
-    return activeCrud.value.rowSelectable
+    base = activeCrud.value.rowSelectable
+  } else {
+    const deleteAction = config.value?.actions.find(
+      (action) => action.actionType === 'delete' && action.position !== 'toolbar'
+    )
+    const handler = deleteAction ? resolvedActions.value[deleteAction.action] : undefined
+    if (handler) {
+      base = (row: Record<string, any>) =>
+        (handler.visible?.(row) ?? true) && !(handler.disabled?.(row) ?? false)
+    }
   }
-  const deleteAction = config.value?.actions.find(
-    (action) => action.actionType === 'delete' && action.position !== 'toolbar'
-  )
-  if (!deleteAction) {
-    return undefined
+
+  const rule = compileRowRule(config.value?.page.selectableWhen)
+  if (!rule) {
+    return base
   }
-  const handler = resolvedActions.value[deleteAction.action]
-  if (!handler) {
-    return undefined
-  }
-  return (row: Record<string, any>) =>
-    (handler.visible?.(row) ?? true) && !(handler.disabled?.(row) ?? false)
+  return (row: Record<string, any>) => (base ? base(row) : true) && rule(row)
 })
 
 /**

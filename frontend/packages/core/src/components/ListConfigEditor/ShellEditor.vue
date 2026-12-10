@@ -35,6 +35,61 @@
             的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
+        <el-form-item label="行主键 rowKey" class="full-span">
+          <el-input v-model="page.rowKey" placeholder="缺省 id；如文件是 fileId" />
+          <span class="field-hint"
+            >勾选、行内动作、批量删除、弹窗编辑都按这个字段取行标识。主键不叫 id
+            的资源必须配，否则会按下标/错误字段认行。</span
+          >
+        </el-form-item>
+        <el-form-item label="行展示字段 displayField" class="full-span">
+          <el-input
+            v-model="page.displayField"
+            placeholder="缺省按 name/displayName/username/… 猜；如文件是 fileName"
+          />
+          <span class="field-hint"
+            >删除/启停确认框里的「{name}」取这个字段；资源主展示字段不在默认猜测名单里时配。</span
+          >
+        </el-form-item>
+        <el-form-item label="可勾选条件 selectableWhen" class="full-span">
+          <div v-if="page.selectableWhen" class="rule-editor">
+            <el-input
+              v-model="page.selectableWhen.field"
+              size="small"
+              placeholder="字段，如 bizId"
+              style="width: 220px"
+            />
+            <el-select
+              v-model="page.selectableWhen.op"
+              size="small"
+              style="width: 170px"
+              @change="onRuleOpChange"
+            >
+              <el-option
+                v-for="opt in SELECTABLE_RULE_OPS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <el-input
+              v-if="ruleNeedsValue(page.selectableWhen.op)"
+              :model-value="ruleValueText()"
+              size="small"
+              placeholder="值；in/notIn 用逗号分隔"
+              style="width: 240px"
+              @update:model-value="setRuleValue"
+            />
+            <el-button text type="danger" size="small" @click="removeSelectableRule">
+              移除
+            </el-button>
+          </div>
+          <el-button v-else size="small" @click="addSelectableRule">添加条件</el-button>
+          <span class="field-hint"
+            >条件不成立的行不渲染勾选框，也不会被工具栏批量操作选中。例：已绑定业务数据不可勾选 →
+            field=bizId，op=empty。</span
+          >
+        </el-form-item>
         <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
           <div class="sort-editor">
             <div v-for="(row, index) in sorts" :key="index" class="sort-row">
@@ -218,6 +273,63 @@ const sortableColumns = computed(() =>
 /** 默认排序行(最多 5 列,按顺序生效) */
 const sorts = computed(() => page.value.sorts ?? [])
 
+/** 可勾选条件的算子:与 ConfigurableCrudPage 的 compileRowRule 白名单一致 */
+const SELECTABLE_RULE_OPS = [
+  { value: 'eq', label: 'eq 等于' },
+  { value: 'ne', label: 'ne 不等于' },
+  { value: 'in', label: 'in 属于(数组)' },
+  { value: 'notIn', label: 'notIn 不属于(数组)' },
+  { value: 'empty', label: 'empty 为空' },
+  { value: 'notEmpty', label: 'notEmpty 非空' },
+  { value: 'truthy', label: 'truthy 为真' },
+  { value: 'falsy', label: 'falsy 为假' },
+]
+const VALUE_OPS = new Set(['eq', 'ne', 'in', 'notIn'])
+
+function ruleNeedsValue(op?: string) {
+  return VALUE_OPS.has(op ?? '')
+}
+
+function addSelectableRule() {
+  page.value.selectableWhen = { field: '', op: 'empty' }
+}
+
+function removeSelectableRule() {
+  page.value.selectableWhen = undefined
+}
+
+/** 切换算子时清掉不再需要的值,避免 empty 规则里残留 value */
+function onRuleOpChange(op: string) {
+  const rule = page.value.selectableWhen
+  if (rule && !VALUE_OPS.has(op)) {
+    delete rule.value
+  }
+}
+
+/** 数组值在输入框里用逗号分隔展示 */
+function ruleValueText() {
+  const value = page.value.selectableWhen?.value
+  if (Array.isArray(value)) {
+    return value.join(',')
+  }
+  return value == null ? '' : String(value)
+}
+
+function setRuleValue(text: string) {
+  const rule = page.value.selectableWhen
+  if (!rule) {
+    return
+  }
+  if (rule.op === 'in' || rule.op === 'notIn') {
+    rule.value = text
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+  } else {
+    rule.value = text
+  }
+}
+
 /** 同一列不能重复选:当前行可选 = 可排序列 - 其它行已占用的列 */
 function columnOptionsFor(index: number) {
   const used = new Set(
@@ -280,5 +392,12 @@ function moveSort(index: number, delta: number) {
 
 .form-key-select {
   flex: 1;
+}
+
+.rule-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 </style>

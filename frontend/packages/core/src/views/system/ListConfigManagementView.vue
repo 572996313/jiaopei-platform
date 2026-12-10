@@ -1164,7 +1164,7 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         field: 'actionType',
         meaning: '点击后的行为；建议显式选择，留空时运行时按名称推断',
         values:
-          'create / edit / delete / batch-delete / toggle-status / reset-password / assign-roles / form / custom',
+          'create / edit / delete / batch-delete / toggle-status / reset-password / assign-roles / form / download / request / custom',
       },
       {
         field: 'formKey',
@@ -1181,6 +1181,22 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         meaning: '操作卡片里的提交接口；留空才走「高级：页面默认值」',
         values:
           '{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}；编辑用 {id} 占位',
+      },
+      {
+        field: 'submit(下载/请求)',
+        meaning: 'download 走 Blob 另存为，request 走普通请求后刷新；两者都支持 {id}/{字段名} 占位',
+        values:
+          '{"api":"/system/files/{id}/content","method":"GET","fileName":"{name}"} / {"api":"/system/files/cleanup-orphans","method":"POST","reloadAfterSubmit":true}',
+      },
+      {
+        field: 'confirmTitle / confirmMessage',
+        meaning: 'delete/batch-delete/request 的确认框标题与正文；正文支持 {name} 与 {Resource}',
+        values: '{"confirmTitle":"删除文件"}；request 两项都留空则直接执行',
+      },
+      {
+        field: 'successMessage',
+        meaning: 'request 的成功提示；{result} 为响应 data（如清理条数）',
+        values: '{"successMessage":"本次清理 {result} 个文件"}',
       },
     ],
   },
@@ -1249,6 +1265,16 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         meaning: '页面默认排序,可多列、按数组顺序生效;前端进页面时显式下发,覆盖后端注解默认序',
         values:
           '{"field":"createdAt","order":"desc"} 或数组 [{...},{...}](最多 5 列);field 须是 sortable 列且在后端白名单内',
+      },
+      {
+        field: 'rowKey / displayField',
+        meaning: '行主键与行展示字段;缺省 id / 按 name、displayName 等猜测',
+        values: '如 fileId / fileName',
+      },
+      {
+        field: 'selectableWhen',
+        meaning: '勾选框可用规则;条件不成立的行不渲染勾选框,也不会被批量操作选中',
+        values: '{"field":"bizId","op":"empty"}；op 同动作行规则',
       },
     ],
   },

@@ -1,4 +1,5 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { saveBlob } from '@cornerstone/core/api/blob'
 import type { ActionHandler } from '../ConfigurableList/types'
 
 /**
@@ -126,11 +127,11 @@ export function buildBatchDeleteHandler(
       const message =
         options.confirmMessage?.(allowed) ??
         `确定删除选中的 ${total} 条${ctx.resourceName}吗?${allowed.length > 3 ? `${preview} 等` : preview}${skipNote}`
-      const confirm = await ElMessageBox.confirm(
-        message,
-        options.confirmTitle || '批量删除确认',
-        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
-      ).catch(() => null)
+      const confirm = await ElMessageBox.confirm(message, options.confirmTitle || '批量删除确认', {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+      }).catch(() => null)
       if (confirm === null) {
         return
       }
@@ -313,6 +314,154 @@ export function buildToggleStatusHandler(
   }
 }
 
+/** 把 {id} / {字段名} 占位替换成行值;行值缺失时保留占位,交给后端报错而不是发出半截路径 */
+export function fillActionPath(
+  path: string,
+  row: Record<string, any> | undefined,
+  rowKey: string
+): string {
+  if (!row) {
+    return path
+  }
+  return path.replace(/\{(\w+)\}/g, (placeholder, field: string) => {
+    const value = field === 'id' ? row[rowKey] : row[field]
+    return value === null || value === undefined || value === ''
+      ? placeholder
+      : encodeURIComponent(String(value))
+  })
+}
+
+/** 路径里是否含 {xxx} 占位:有占位的工具栏动作必须先勾选且只勾选一行 */
+export function hasPathPlaceholder(path: string): boolean {
+  return /\{\w+\}/.test(path)
+}
+
+function resultText(value: unknown): string {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  return typeof value === 'object' ? (JSON.stringify(value) ?? '') : String(value)
+}
+
+/**
+ * 下载/导出:按行取 {id} 拼路径,走 Blob 另存为。
+ *
+ * <p>不能复用 requestByMethod:普通请求会按 ApiResponse 解包,二进制响应会把 Blob 当 JSON 读。
+ * 文件名优先取动作级 submit.fileName 模板,其次取 page_json.displayField 对应的行字段,
+ * 最后退化为行展示名,保证浏览器拿到的一定是非空文件名。</p>
+ */
+export function buildDownloadHandler(
+  ctx: BuiltActionContext,
+  options: {
+    api: string
+    rowKey: string
+    /** 页面展示字段,作为未配置 fileName 时的文件名来源(如文件管理配 fileName) */
+    displayField?: string
+    /** 文件名模板,支持 {name} 与 {Resource} */
+    fileName?: string
+  }
+): ActionHandler {
+  const fileNameOf = (row: Record<string, any>) => {
+    const template = options.fileName?.trim()
+    if (template) {
+      return template.replace('{name}', rowName(ctx, row)).replace('{Resource}', ctx.resourceName)
+    }
+    const fromRow = options.displayField ? row?.[options.displayField] : undefined
+    return String(fromRow ?? '').trim() || rowName(ctx, row) || '下载文件'
+  }
+  return {
+    handler: async (row, rows) => {
+      const target = row ?? (rows?.length === 1 ? rows[0] : undefined)
+      if (!target) {
+        ElMessage.warning(
+          rows?.length ? '下载仅支持单条记录，请只勾选一条' : '请先勾选要下载的记录'
+        )
+        return
+      }
+      try {
+        await saveBlob(fillActionPath(options.api, target, options.rowKey), fileNameOf(target))
+      } catch (error) {
+        ElMessage.error(ctx.toMessage(error, '下载失败'))
+      }
+    },
+    toolbarDisabled: (rows) => rows.length !== 1,
+    toolbarDisabledTip: (rows) =>
+      rows.length === 0 ? '请先勾选要下载的记录' : '下载仅支持单条记录，请只勾选一条',
+  }
+}
+
+/**
+ * 通用请求:确认(可选)→ 调接口 → 成功提示 → 刷新列表。
+ *
+ * <p>用于「清理孤儿文件」这类一次性动作:接口路径不含占位时工具栏直接执行,
+ * 含 {id}/{字段名} 时必须先勾选且只勾选一行。成功提示模板里的 {result}
+ * 会被替换成响应 data,便于展示「本次清理 N 个文件」。</p>
+ */
+export function buildRequestHandler(
+  ctx: BuiltActionContext,
+  options: {
+    api: string
+    method?: string
+    rowKey: string
+    /** 按钮文案,用于默认确认/成功/失败提示 */
+    label: string
+    confirmTitle?: string
+    confirmMessage?: string
+    successMessage?: string
+    reloadAfterSubmit?: boolean
+    reload: () => Promise<void> | void
+    request: (method: string, path: string) => Promise<unknown>
+  }
+): ActionHandler {
+  const needsRow = hasPathPlaceholder(options.api)
+  return {
+    handler: async (row, rows) => {
+      const target = row ?? (rows?.length === 1 ? rows[0] : undefined)
+      if (needsRow && !target) {
+        ElMessage.warning(
+          rows?.length ? '该操作仅支持单条记录，请只勾选一条' : '请先勾选要操作的记录'
+        )
+        return
+      }
+      const name = target ? rowName(ctx, target) : ''
+      if (options.confirmTitle || options.confirmMessage) {
+        const message = (options.confirmMessage ?? `确定执行「${options.label}」吗?`)
+          .replace('{name}', name || ctx.resourceName)
+          .replace('{Resource}', ctx.resourceName)
+        const confirm = await ElMessageBox.confirm(message, options.confirmTitle || '操作确认', {
+          type: 'warning',
+          confirmButtonText: options.label,
+          cancelButtonText: '取消',
+        }).catch(() => null)
+        if (confirm === null) {
+          return
+        }
+      }
+      try {
+        const result = await options.request(
+          options.method || 'POST',
+          fillActionPath(options.api, target, options.rowKey)
+        )
+        const success = (options.successMessage ?? `{name}${options.label}成功`)
+          .replace('{result}', resultText(result))
+          .replace('{name}', name)
+          .replace('{Resource}', ctx.resourceName)
+        ElMessage.success(success || `${options.label}成功`)
+        if (options.reloadAfterSubmit !== false) {
+          await options.reload()
+        }
+      } catch (error) {
+        ElMessage.error(ctx.toMessage(error, `${options.label}失败`))
+      }
+    },
+    toolbarDisabled: needsRow ? (rows) => rows.length !== 1 : undefined,
+    toolbarDisabledTip: needsRow
+      ? (rows) =>
+          rows.length === 0 ? '请先勾选要操作的记录' : '该操作仅支持单条记录，请只勾选一条'
+      : undefined,
+  }
+}
+
 /**
  * 对选中行执行同一个动作(files/announcements/invitations 的 custom 删除/停用在工具栏复用)。
  * 流程:过滤 → 0 条警告 → 一次确认 → 逐条 await → 成功/失败汇总 → 清空勾选 → reload。
@@ -360,11 +509,11 @@ export async function runSelectedRows(
   const message =
     options.confirmMessage?.(allowed) ??
     `确定${word}选中的 ${allowed.length} 条${ctx.resourceName}吗?${allowed.length > 3 ? `${preview} 等` : preview}${skipNote}`
-  const confirm = await ElMessageBox.confirm(
-    message,
-    options.confirmTitle || `${word}确认`,
-    { type: 'warning', confirmButtonText: word, cancelButtonText: '取消' }
-  ).catch(() => null)
+  const confirm = await ElMessageBox.confirm(message, options.confirmTitle || `${word}确认`, {
+    type: 'warning',
+    confirmButtonText: word,
+    cancelButtonText: '取消',
+  }).catch(() => null)
   if (confirm === null) {
     return
   }
