@@ -7,6 +7,7 @@ import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicSchema;
 import com.cornerstone.core.system.dto.DynamicTableAvailableView;
 import com.cornerstone.core.system.service.DynamicSchemaService;
+import com.cornerstone.core.system.service.support.DynamicRowSupport;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -240,20 +241,14 @@ public class DynamicSchemaServiceImpl implements DynamicSchemaService {
         };
     }
 
-    /** 下划线转驼峰：created_at → createdAt。 */
-    static String toCamel(String name) {
-        StringBuilder builder = new StringBuilder(name.length());
-        boolean upperNext = false;
-        for (int index = 0; index < name.length(); index++) {
-            char current = name.charAt(index);
-            if (current == '_') {
-                upperNext = true;
-                continue;
-            }
-            builder.append(upperNext ? Character.toUpperCase(current) : Character.toLowerCase(current));
-            upperNext = false;
-        }
-        return builder.toString();
+    /**
+     * 下划线转驼峰：created_at → createdAt。
+     *
+     * <p>列名转驼峰既用于表结构的 prop，也用于接口返回行的键，实现放在
+     * {@link DynamicRowSupport}，这里只做委托，避免两处各写一份。</p>
+     */
+    public static String toCamel(String name) {
+        return DynamicRowSupport.toCamel(name);
     }
 
     private static String requireIdentifier(String value, String label) {
