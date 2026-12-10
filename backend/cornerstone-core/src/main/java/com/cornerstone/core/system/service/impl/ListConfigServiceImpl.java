@@ -100,12 +100,13 @@ public class ListConfigServiceImpl implements ListConfigService {
     /**
      * 表单控件类型(与前端 ConfigurableForm 控件枚举对齐)。
      * date=日期选择(值格式 YYYY-MM-DD);tags=标签组(值以数组提交);
+     * code-list=编码清单(文本域录入,按逗号/换行拆成字符串数组提交);
      * custom=复合控件,由宿主用 #field-xxx 具名插槽渲染
      * (如学员学号要带编号规则建议号,普通输入框装不下)。
      */
     private static final Set<String> FORM_FIELD_TYPES = Set.of(
         "input", "password", "textarea", "number", "select", "dict-select",
-        "switch", "checkbox-group", "radio", "permission-groups", "date", "tags", "custom");
+        "switch", "checkbox-group", "radio", "permission-groups", "date", "tags", "code-list", "custom");
 
     /**
      * 表单控件类型的中文可选值提示。报错文案不用 FORM_FIELD_TYPES 直接拼接:
@@ -113,7 +114,7 @@ public class ListConfigServiceImpl implements ListConfigService {
      */
     private static final String FORM_FIELD_TYPE_HINT =
         "input、password、textarea、number、select、dict-select、switch、"
-            + "checkbox-group、radio、permission-groups、date、tags、custom";
+            + "checkbox-group、radio、permission-groups、date、tags、code-list、custom";
 
     /** 表单显示/禁用模式取值 */
     private static final Set<String> FORM_MODES = Set.of("create", "edit");

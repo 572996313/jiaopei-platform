@@ -66,6 +66,18 @@
             :disabled="isDisabled(field)"
           />
 
+          <!-- code-list:文本域录入,按分隔符拆成字符串数组提交 -->
+          <el-input
+            v-else-if="field.type === 'code-list'"
+            :model-value="codeTexts[field.field] ?? ''"
+            type="textarea"
+            :rows="field.rows ?? 6"
+            :maxlength="field.maxlength"
+            :placeholder="field.placeholder || '多个值用逗号或换行分隔'"
+            :disabled="isDisabled(field)"
+            @update:model-value="updateCodeList(field, $event)"
+          />
+
           <!-- number -->
           <el-input-number
             v-else-if="field.type === 'number'"
@@ -246,6 +258,11 @@ const configError = ref('')
 const loading = ref(true)
 const formConfig = ref<FormPageConfig | null>(null)
 const model = reactive<Record<string, any>>({})
+/**
+ * code-list 的文本缓冲:值本身以数组存进 model,文本框只读写这份原文。
+ * 不能每次输入都回写数组再拼回文本,否则用户刚敲下的分隔符会被立刻吞掉。
+ */
+const codeTexts = reactive<Record<string, string>>({})
 const formRef = ref<FormInstance | null>(null)
 
 const visibleFields = computed<FormFieldConfig[]>(() => {
@@ -268,9 +285,12 @@ const rules = computed<Record<string, FormItemRule[]>>(() => {
   const result: Record<string, FormItemRule[]> = {}
   for (const field of visibleFields.value) {
     const list: FormItemRule[] = []
+    // code-list 的值是数组,required 必须声明 type=array 才能按长度判空
+    const valueType = field.type === 'code-list' ? ('array' as const) : undefined
     if (field.required) {
       list.push({
         required: true,
+        type: valueType,
         message: `${field.label}不能为空`,
         trigger: 'blur',
       })
@@ -279,6 +299,7 @@ const rules = computed<Record<string, FormItemRule[]>>(() => {
       if (rule.required !== undefined) {
         list.push({
           required: rule.required,
+          type: valueType,
           message: rule.message || `${field.label}不能为空`,
           trigger: 'blur',
         })
@@ -315,6 +336,43 @@ function spanStyle(field: FormFieldConfig) {
   return span > 1 ? { gridColumn: `span ${span}` } : undefined
 }
 
+/** code-list 分隔符:英文/中文逗号、分号、换行 */
+const CODE_LIST_SEPARATOR = /[\n,，;；]/
+
+/** 文本 → 编码数组:去空、去重,保持输入顺序 */
+function splitCodeList(text: string): string[] {
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const part of text.split(CODE_LIST_SEPARATOR)) {
+    const value = part.trim()
+    if (value && !seen.has(value)) {
+      seen.add(value)
+      result.push(value)
+    }
+  }
+  return result
+}
+
+/** 初始值(数组或文本)→ 编码数组 */
+function normalizeCodeList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return splitCodeList(value.map((item) => String(item ?? '')).join('\n'))
+  }
+  return splitCodeList(String(value ?? ''))
+}
+
+/** 编码数组 → 文本域内容:一行一个,方便批量核对 */
+function codeListText(value: unknown): string {
+  return normalizeCodeList(value).join('\n')
+}
+
+/** 文本域输入:原文留在缓冲里,拆好的数组写进 model 提交 */
+function updateCodeList(field: FormFieldConfig, value: unknown) {
+  const text = value == null ? '' : String(value)
+  codeTexts[field.field] = text
+  model[field.field] = splitCodeList(text)
+}
+
 /** 控件默认值:按类型给合理初值(下拉给空串以兼容 trim,勾选给数组) */
 function defaultFor(field: FormFieldConfig): unknown {
   if (field.defaultValue !== undefined) {
@@ -324,6 +382,7 @@ function defaultFor(field: FormFieldConfig): unknown {
     case 'checkbox-group':
     case 'permission-groups':
     case 'tags':
+    case 'code-list':
       return []
     case 'switch':
       return false
@@ -341,6 +400,9 @@ function initModel() {
   for (const key of Object.keys(model)) {
     delete model[key]
   }
+  for (const key of Object.keys(codeTexts)) {
+    delete codeTexts[key]
+  }
   if (!formConfig.value) {
     return
   }
@@ -348,8 +410,15 @@ function initModel() {
   for (const field of formConfig.value.fields) {
     const fallback = defaultFor(field)
     const raw = field.field in initial ? initial[field.field] : fallback
-    // 数组类控件(tags/多选)拿到 null 时补空数组,否则 el-select multiple 的 v-model 会告警
-    model[field.field] = raw == null && Array.isArray(fallback) ? [] : raw
+    const value = raw == null && Array.isArray(fallback) ? [] : raw
+    if (field.type === 'code-list') {
+      // 数组进 model、文本进缓冲,两边的空值/字符串形态都在这里统一
+      model[field.field] = normalizeCodeList(value)
+      codeTexts[field.field] = codeListText(model[field.field])
+    } else {
+      // 数组类控件(tags/多选)拿到 null 时补空数组,否则 el-select multiple 的 v-model 会告警
+      model[field.field] = value
+    }
   }
 }
 
@@ -479,10 +548,16 @@ function values(): Record<string, any> {
 
 /** 供宿主在打开弹窗后按需设置某字段值(如默认机构),可触发字段 change 钩子 */
 function setFieldValue(field: string, value: unknown, notify = false) {
-  model[field] = value
   const fieldConfig = formConfig.value?.fields.find((item) => item.field === field)
+  if (fieldConfig?.type === 'code-list') {
+    const list = normalizeCodeList(value)
+    model[field] = list
+    codeTexts[field] = codeListText(list)
+  } else {
+    model[field] = value
+  }
   if (notify && fieldConfig) {
-    handleFieldChange(fieldConfig, value)
+    handleFieldChange(fieldConfig, model[field])
   }
 }
 

@@ -34,6 +34,7 @@ export const EDIT_FIELD_TYPE_OPTIONS: SelectOption[] = [
   { value: 'permission-groups', label: 'permission-groups（权限树）' },
   { value: 'date', label: 'date（日期）' },
   { value: 'tags', label: 'tags（标签组，回车添加）' },
+  { value: 'code-list', label: 'code-list（编码清单，逗号/换行分隔）' },
   { value: 'custom', label: 'custom（页面插槽）' },
 ]
 
@@ -72,6 +73,8 @@ const TOP_LEVEL_KEYS = new Set([
   'labelWidth',
   'labelPosition',
   'gridColumns',
+  'description',
+  'submitText',
   'dataSource',
   'initial',
   'submit',
@@ -241,7 +244,10 @@ export function normalizeDraft(parsed: Record<string, any>): Record<string, any>
  * 保存前的本地校验：与后端口径对齐，提前指出“保存必失败”的配置。
  * 返回中文错误，null 表示通过。
  */
-export function validateConfigDraft(draft: Record<string, any>, mode: FormConfigMode): string | null {
+export function validateConfigDraft(
+  draft: Record<string, any>,
+  mode: FormConfigMode
+): string | null {
   const fields = draft.fields
   if (!Array.isArray(fields) || fields.length === 0) {
     return '至少配置一个字段'
@@ -314,8 +320,7 @@ export function sampleDataForFields(fields: Array<Record<string, any>>): Record<
     if (!isRecord(field) || typeof field.field !== 'string' || !field.field) {
       continue
     }
-    result[field.field] =
-      field.defaultValue !== undefined ? field.defaultValue : sampleValue(field)
+    result[field.field] = field.defaultValue !== undefined ? field.defaultValue : sampleValue(field)
   }
   return result
 }
@@ -336,6 +341,8 @@ function sampleValue(field: Record<string, any>): unknown {
       return '2026-01-01 12:00:00'
     case 'tags':
       return ['标签A', '标签B']
+    case 'code-list':
+      return ['CODE_A', 'CODE_B']
     case 'map':
       return { 键: '值' }
     case 'json':

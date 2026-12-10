@@ -103,6 +103,10 @@ export interface FormSurfaceConfig {
   labelWidth?: string | number
   labelPosition?: 'top' | 'right' | 'left'
   gridColumns?: number
+  /** 表单顶部黄色提示条正文（告知风险/操作边界），不配则不显示 */
+  description?: string
+  /** 提交按钮文案；缺省按模式显示「提交」/「保存」 */
+  submitText?: string
   dataSource: FormDataSourceConfig
   /** 打开表单时的初始值（在数据来源结果之上覆盖） */
   initial?: FormExpressionMap
@@ -140,9 +144,8 @@ function asDataSource(value: unknown): FormDataSourceConfig {
   if (!isPlainObject(value)) {
     return { type: 'none' }
   }
-  const type = value.type === 'row' || value.type === 'api' || value.type === 'none'
-    ? value.type
-    : 'none'
+  const type =
+    value.type === 'row' || value.type === 'api' || value.type === 'none' ? value.type : 'none'
   return {
     type,
     api: typeof value.api === 'string' ? value.api : undefined,
@@ -197,7 +200,9 @@ export function parseFormSurfaceConfig(raw: string, formName: string): FormSurfa
     throw new Error(`表单「${formName}」的 config_json 缺少非空的 fields 数组`)
   }
   const labelPosition =
-    parsed.labelPosition === 'top' || parsed.labelPosition === 'left' || parsed.labelPosition === 'right'
+    parsed.labelPosition === 'top' ||
+    parsed.labelPosition === 'left' ||
+    parsed.labelPosition === 'right'
       ? parsed.labelPosition
       : undefined
   return {
@@ -209,6 +214,8 @@ export function parseFormSurfaceConfig(raw: string, formName: string): FormSurfa
         : undefined,
     labelPosition,
     gridColumns: typeof parsed.gridColumns === 'number' ? parsed.gridColumns : undefined,
+    description: typeof parsed.description === 'string' ? parsed.description : undefined,
+    submitText: typeof parsed.submitText === 'string' ? parsed.submitText : undefined,
     dataSource: asDataSource(parsed.dataSource),
     initial: asExpressionMap(parsed.initial),
     submit: asSubmit(parsed.submit),
@@ -217,10 +224,7 @@ export function parseFormSurfaceConfig(raw: string, formName: string): FormSurfa
 }
 
 /** 把通用表单配置转成 ConfigurableForm 认识的 definition */
-export function toFormPageConfig(
-  config: FormSurfaceConfig,
-  resourceCode = ''
-): FormPageConfig {
+export function toFormPageConfig(config: FormSurfaceConfig, resourceCode = ''): FormPageConfig {
   return {
     resourceCode,
     labelWidth: config.labelWidth,

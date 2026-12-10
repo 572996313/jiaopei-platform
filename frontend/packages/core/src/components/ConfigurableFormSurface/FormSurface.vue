@@ -18,57 +18,14 @@
         :closable="false"
         class="education-alert"
       />
-      <template v-if="config">
-        <ConfigurableDetail
-          v-if="isView"
-          :fields="detailFields"
-          :data="viewData"
-          :context="entry.context"
-          :label-width="config.labelWidth"
-          :grid-columns="config.gridColumns"
-        />
-        <ConfigurableForm
-          v-else
-          ref="formRef"
-          :definition="formDefinition"
-          :mode="definitionMode"
-          :initial="initial"
-          :context="entry.context"
-        />
-      </template>
-    </div>
-    <template #footer>
-      <el-button @click="visible = false">{{ isView ? '关闭' : '取消' }}</el-button>
-      <el-button
-        v-if="!isView && submitAllowed"
-        type="primary"
-        :loading="submitting"
-        :disabled="loading || !config || !sourceReady"
-        @click="submit"
-      >
-        {{ definitionMode === 'action' ? '提交' : '保存' }}
-      </el-button>
-    </template>
-  </el-dialog>
-
-  <el-drawer
-    v-else
-    v-model="visible"
-    :title="title"
-    :size="width"
-    :close-on-click-modal="false"
-    append-to-body
-    class="form-surface"
-    @closed="emit('close')"
-  >
-    <div v-loading="loading" class="form-surface-body">
       <el-alert
-        v-if="error"
-        :title="error"
-        type="error"
+        v-if="config?.description"
+        type="warning"
         show-icon
         :closable="false"
         class="education-alert"
+        title="提示"
+        :description="config.description"
       />
       <template v-if="config">
         <ConfigurableDetail
@@ -98,7 +55,68 @@
         :disabled="loading || !config || !sourceReady"
         @click="submit"
       >
-        {{ definitionMode === 'action' ? '提交' : '保存' }}
+        {{ config?.submitText || (definitionMode === 'action' ? '提交' : '保存') }}
+      </el-button>
+    </template>
+  </el-dialog>
+
+  <el-drawer
+    v-else
+    v-model="visible"
+    :title="title"
+    :size="width"
+    :close-on-click-modal="false"
+    append-to-body
+    class="form-surface"
+    @closed="emit('close')"
+  >
+    <div v-loading="loading" class="form-surface-body">
+      <el-alert
+        v-if="error"
+        :title="error"
+        type="error"
+        show-icon
+        :closable="false"
+        class="education-alert"
+      />
+      <el-alert
+        v-if="config?.description"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="education-alert"
+        title="提示"
+        :description="config.description"
+      />
+      <template v-if="config">
+        <ConfigurableDetail
+          v-if="isView"
+          :fields="detailFields"
+          :data="viewData"
+          :context="entry.context"
+          :label-width="config.labelWidth"
+          :grid-columns="config.gridColumns"
+        />
+        <ConfigurableForm
+          v-else
+          ref="formRef"
+          :definition="formDefinition"
+          :mode="definitionMode"
+          :initial="initial"
+          :context="entry.context"
+        />
+      </template>
+    </div>
+    <template #footer>
+      <el-button @click="visible = false">{{ isView ? '关闭' : '取消' }}</el-button>
+      <el-button
+        v-if="!isView && submitAllowed"
+        type="primary"
+        :loading="submitting"
+        :disabled="loading || !config || !sourceReady"
+        @click="submit"
+      >
+        {{ config?.submitText || (definitionMode === 'action' ? '提交' : '保存') }}
       </el-button>
     </template>
   </el-drawer>
@@ -124,12 +142,7 @@ import {
   type FormSubmitBranch,
 } from '@cornerstone/core/components/ConfigurableFormSurface/types'
 import type { FormMode } from '@cornerstone/core/components/ConfigurableList/types'
-import {
-  requestDelete,
-  requestGet,
-  requestPost,
-  requestPut,
-} from '@cornerstone/core/api/request'
+import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { toMessage } from '@cornerstone/core/utils/error'
@@ -171,9 +184,7 @@ const definitionMode = computed<FormMode>(() => {
   // dialog 只给列表新增/编辑弹窗用，不会走到这里；兜底按可编辑处理
   return !mode || mode === 'dialog' ? 'edit' : mode
 })
-const formDefinition = computed(() =>
-  config.value ? toFormPageConfig(config.value) : undefined
-)
+const formDefinition = computed(() => (config.value ? toFormPageConfig(config.value) : undefined))
 const detailFields = computed(() => (config.value?.fields ?? []) as FormDetailFieldConfig[])
 const submitAllowed = computed(() => {
   const permission = definition.value?.submitPermission

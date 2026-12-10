@@ -124,6 +124,8 @@
 新增/编辑的取初始值与提交仍由列表页的 `crud_json` 和宿主 `CrudPageOptions`
 （`buildInitial` / `beforeSubmit` / `createApi` 等）负责。`FormSurface` 运行时会拒绝
 以 `actionType=form` 的方式直接打开 `mode=dialog` 表单。
+`mode=action` 等独立表单的 `config_json` 结构（字段类型、`dataSource` / `initial` /
+`submit`、`description` / `submitText`）见 [form-config-guide.md](form-config-guide.md)。
 
 ## 3. `crud_json`(通用 CRUD 接口与 payload)
 

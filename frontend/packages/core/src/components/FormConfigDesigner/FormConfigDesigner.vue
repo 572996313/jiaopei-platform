@@ -38,7 +38,12 @@
             <el-input v-model="draft.labelWidth" size="small" placeholder="如 96px 或 auto" />
           </el-form-item>
           <el-form-item label="标签位置 labelPosition">
-            <el-select v-model="draft.labelPosition" size="small" clearable placeholder="默认 right">
+            <el-select
+              v-model="draft.labelPosition"
+              size="small"
+              clearable
+              placeholder="默认 right"
+            >
               <el-option value="right" label="right（右侧）" />
               <el-option value="top" label="top（顶部）" />
               <el-option value="left" label="left（左侧）" />
@@ -52,6 +57,12 @@
               :max="4"
               controls-position="right"
             />
+          </el-form-item>
+          <el-form-item v-if="mode !== 'dialog'" label="顶部提示 description">
+            <el-input v-model="draft.description" size="small" placeholder="黄色提示条正文，可空" />
+          </el-form-item>
+          <el-form-item v-if="mode !== 'dialog' && mode !== 'view'" label="提交按钮 submitText">
+            <el-input v-model="draft.submitText" size="small" placeholder="缺省「提交」/「保存」" />
           </el-form-item>
         </div>
 
@@ -249,11 +260,7 @@
         />
       </el-tab-pane>
 
-      <el-tab-pane
-        v-if="mode !== 'view' && mode !== 'dialog'"
-        label="提交"
-        name="submit"
-      >
+      <el-tab-pane v-if="mode !== 'view' && mode !== 'dialog'" label="提交" name="submit">
         <el-alert
           v-if="requiredBranch"
           type="warning"
@@ -263,11 +270,7 @@
           :title="`当前模式（${MODE_LABELS[mode]}）运行时必须配置 ${requiredBranch} 分支，否则保存会被拒绝`"
         />
         <el-collapse v-model="openBranches">
-          <el-collapse-item
-            v-for="branch in SUBMIT_BRANCHES"
-            :key="branch.key"
-            :name="branch.key"
-          >
+          <el-collapse-item v-for="branch in SUBMIT_BRANCHES" :key="branch.key" :name="branch.key">
             <template #title>
               <span class="branch-title">{{ branch.label }}</span>
               <el-tag
@@ -530,11 +533,7 @@ watch(
     }
     // dialog 模式只是列表弹窗的字段定义，数据源/初始值/提交都不参与运行时
     const hiddenTabs =
-      mode === 'dialog'
-        ? ['submit', 'dataSource', 'initial']
-        : mode === 'view'
-          ? ['submit']
-          : []
+      mode === 'dialog' ? ['submit', 'dataSource', 'initial'] : mode === 'view' ? ['submit'] : []
     if (hiddenTabs.includes(activeTab.value)) {
       activeTab.value = 'fields'
     }
@@ -571,7 +570,11 @@ watch(activeTab, (tab, previous) => {
 
 function typeOptionsFor(row: Record<string, any>) {
   const options = props.mode === 'view' ? DETAIL_FIELD_TYPE_OPTIONS : EDIT_FIELD_TYPE_OPTIONS
-  if (typeof row.type === 'string' && row.type && !options.some((item) => item.value === row.type)) {
+  if (
+    typeof row.type === 'string' &&
+    row.type &&
+    !options.some((item) => item.value === row.type)
+  ) {
     return [...options, { value: row.type, label: `${row.type}（当前模式不支持）` }]
   }
   return options

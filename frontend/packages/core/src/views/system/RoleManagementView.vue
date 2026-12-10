@@ -7,50 +7,9 @@
 
   <!-- 页面 + 按钮授权弹窗（客户视角，不出现权限码） -->
   <RoleAuthorizationDialog v-model="authorizationVisible" :role="authorizationRole" />
-
-  <!-- 高级视图：历史预设权限码，仅平台管理员（system:menu:manage）可见 -->
-  <el-drawer v-model="advancedVisible" title="高级视图：历史预设权限码" size="480px">
-    <div class="education-dialog-context">
-      <div><strong>角色:</strong>{{ advancedRole?.roleName || '-' }}</div>
-      <div><strong>角色编码:</strong>{{ advancedRole?.roleCode || '-' }}</div>
-    </div>
-
-    <el-alert
-      v-if="advancedError"
-      :title="advancedError"
-      type="error"
-      show-icon
-      :closable="false"
-      class="education-alert"
-    />
-
-    <el-alert
-      type="warning"
-      show-icon
-      :closable="false"
-      class="education-alert"
-      title="这里直接维护角色的历史预设权限码，仅供平台管理员清理遗留授权。"
-      description="新增授权请在「授权页面与按钮」中勾选；在此删除的码会立即从该角色所有用户身上撤下，保存后相关用户需重新登录。"
-    />
-
-    <el-input
-      v-model="advancedCodesText"
-      type="textarea"
-      :rows="10"
-      placeholder="多个权限码用逗号或换行分隔，如 system:user:manage, education:fee:write"
-    />
-
-    <template #footer>
-      <el-button @click="advancedVisible = false">取消</el-button>
-      <el-button type="primary" :loading="advancedSubmitting" @click="submitAdvancedCodes">
-        保存权限码
-      </el-button>
-    </template>
-  </el-drawer>
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { createSystemRole, updateSystemRole } from '@cornerstone/core/api/system'
 import type { SystemRoleSummary } from '@cornerstone/core/api/system'
@@ -58,26 +17,13 @@ import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudP
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import RoleAuthorizationDialog from './RoleAuthorizationDialog.vue'
-import {
-  ensureStatusDictLoaded,
-  parseCustomPermissionCodes,
-  toMessage,
-  trimToUndefined,
-  useStatusOptions,
-} from './shared'
+import { ensureStatusDictLoaded, trimToUndefined, useStatusOptions } from './shared'
 
 const statusOptions = useStatusOptions()
 
 /** 页面 + 按钮授权弹窗 */
 const authorizationVisible = ref(false)
 const authorizationRole = ref<SystemRoleSummary | null>(null)
-
-/** 高级视图（历史预设权限码） */
-const advancedVisible = ref(false)
-const advancedRole = ref<SystemRoleSummary | null>(null)
-const advancedCodesText = ref('')
-const advancedSubmitting = ref(false)
-const advancedError = ref('')
 
 /**
  * 编辑前的历史预设权限码。角色弹窗已不再呈现该字段，保存时必须原样回传：
@@ -95,38 +41,7 @@ function openAuthorizationDialog(role: SystemRoleSummary) {
   authorizationVisible.value = true
 }
 
-function openAdvancedView(role: SystemRoleSummary) {
-  advancedRole.value = role
-  advancedCodesText.value = (role.permissionCodes || []).join(', ')
-  advancedError.value = ''
-  advancedVisible.value = true
-}
-
-async function submitAdvancedCodes() {
-  const role = advancedRole.value
-  if (!role) {
-    return
-  }
-  advancedSubmitting.value = true
-  advancedError.value = ''
-  try {
-    const permissionCodes = [...new Set(parseCustomPermissionCodes(advancedCodesText.value))]
-    await updateSystemRole(role.id, {
-      roleName: role.roleName,
-      permissionCodes,
-      status: role.status || 'active',
-      remark: role.remark || undefined,
-    })
-    advancedVisible.value = false
-    ElMessage.success('权限码已保存，相关用户需重新登录后生效')
-  } catch (error) {
-    advancedError.value = toMessage(error, '保存权限码失败')
-  } finally {
-    advancedSubmitting.value = false
-  }
-}
-
-/** 注册到列表 actions 的内置动作；授权与高级视图是业务专属动作，走 extraActions */
+/** 注册到列表 actions 的内置动作；授权弹窗仍由宿主处理 */
 const roleCrud: CrudPageOptions = {
   resourceName: '角色',
   buildInitial: (mode, row) => {
@@ -183,7 +98,6 @@ const roleCrud: CrudPageOptions = {
     'role-assign-menus': {
       handler: (row) => openAuthorizationDialog(row as SystemRoleSummary),
     },
-    'role-advanced-csv': { handler: (row) => openAdvancedView(row as SystemRoleSummary) },
   },
 }
 

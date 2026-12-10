@@ -15,13 +15,6 @@ import type { DictItemSummary } from '@cornerstone/core/api/system'
 export { toMessage } from '@cornerstone/core/utils/error'
 export { trimToUndefined } from '@cornerstone/core/utils/text'
 
-export function parseCustomPermissionCodes(raw: string) {
-  return raw
-    .split(/[\n,]/)
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0)
-}
-
 /** 状态字典加载失败或尚未加载时的兜底选项(与后端 common_status 一致) */
 export const fallbackStatusOptions = [
   { value: 'active', label: '启用' },

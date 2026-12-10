@@ -150,6 +150,37 @@ class FormConfigServiceImplTest {
     }
 
     @Test
+    void createAcceptsCodeListActionForm() {
+        FormConfigMapper mapper = mock(FormConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        FormConfigServiceImpl service = service(mapper);
+
+        String config = """
+            {
+              "title": "高级视图：历史预设权限码",
+              "description": "仅供平台管理员清理遗留授权。",
+              "submitText": "保存权限码",
+              "dataSource": {"type": "row"},
+              "fields": [
+                {"field": "permissionCodes", "label": "历史预设权限码", "type": "code-list", "rows": 12}
+              ],
+              "submit": {
+                "action": {
+                  "api": "/system/roles/{id}",
+                  "method": "PUT",
+                  "path": {"id": "row.id"},
+                  "payload": {"permissionCodes": "form.permissionCodes"}
+                }
+              }
+            }
+            """;
+
+        FormConfigView view = service.createFormConfig(createRequest("action", config));
+
+        assertEquals("action", view.mode());
+    }
+
+    @Test
     void createAcceptsDialogModeWithoutSubmit() {
         FormConfigMapper mapper = mock(FormConfigMapper.class);
         when(mapper.selectCount(any())).thenReturn(0L);

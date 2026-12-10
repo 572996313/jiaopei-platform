@@ -336,7 +336,9 @@ export function parseDefaultSort(
       sorts.push({
         field,
         order:
-          typeof raw.order === 'string' && raw.order.trim().toLowerCase() === 'desc' ? 'desc' : 'asc',
+          typeof raw.order === 'string' && raw.order.trim().toLowerCase() === 'desc'
+            ? 'desc'
+            : 'asc',
       })
     }
     return sorts.length ? sorts : null
@@ -361,6 +363,11 @@ export type FormFieldType =
   | 'date'
   /** 标签组:回车添加,值以数组提交(对应列表列 type=tags 的数据口径) */
   | 'tags'
+  /**
+   * 编码清单:文本域录入,值以字符串数组提交;
+   * 逗号/中文逗号/分号/换行分隔,自动去空去重(便于批量粘贴权限码一类清单)。
+   */
+  | 'code-list'
   /**
    * 复合控件:引擎不内置渲染,落到 v-else 的 #field-<name> 具名插槽,由宿主提供控件
    * (如学员学号要用带编号规则建议号的 CodeInput)。

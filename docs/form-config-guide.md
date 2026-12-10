@@ -121,13 +121,17 @@
 |---|---|
 | 字段名 field | 与后端 DTO 字段一致；重复字段名会被本地校验拦下 |
 | 标签 label | 界面显示的中文 |
-| 控件类型 type | 只读模式用 `text/pre/json/datetime/date/number/boolean/tags/map/dict/renderer/custom`；可编辑用 `input/password/textarea/number/select/dict-select/switch/checkbox-group/radio/permission-groups/date/tags/custom` |
+| 控件类型 type | 只读模式用 `text/pre/json/datetime/date/number/boolean/tags/map/dict/renderer/custom`；可编辑用 `input/password/textarea/number/select/dict-select/switch/checkbox-group/radio/permission-groups/date/tags/code-list/custom` |
 | 必填 | 仅可编辑表单；只读表单没有这一列 |
 | 跨列 gridSpan | 在栅格中占几列（1~4） |
 | 类型专属配置 | 字典编码、渲染器、`optionsLoader`、占位提示等按类型显示 |
 | 高级 | 直接编辑该字段的完整 JSON，可配 `options/rules/showOn/disabledOn/defaultValue` 等 |
 
-顶部还可以配 `title/width/labelWidth/labelPosition/gridColumns`。
+顶部还可以配 `title/width/labelWidth/labelPosition/gridColumns/description/submitText`。
+
+- `code-list`：文本域录入、**字符串数组提交**。逗号（中英文）、分号、换行都会作为分隔符，保存前自动去空、去重，适合批量粘贴权限码、手机号一类的清单。初始值给数组或文本都能识别；`rows` 控制文本框高度。
+- `description`：表单顶部黄色提示条的正文，用于告知风险或操作边界；不配则不显示。
+- `submitText`：提交按钮文案；缺省按模式显示「提交」/「保存」。
 
 ### 4.2 数据源 dataSource
 
