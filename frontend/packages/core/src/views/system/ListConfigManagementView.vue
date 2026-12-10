@@ -1162,9 +1162,9 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       {
         field: 'actionType',
-        meaning: '点击后的行为；建议显式选择，留空时运行时按名称推断',
+        meaning: '点击后的行为；全部类型在编辑器里平铺可选，留空按 custom 处理（不再按名称推断）',
         values:
-          'create / edit / delete / batch-delete / toggle-status / reset-password / assign-roles / form / download / request / custom',
+          'create / edit / delete / batch-delete / toggle-status / form / download / request / custom（分配角色、重置密码等业务动作选 custom，由页面代码实现）',
       },
       {
         field: 'formKey',

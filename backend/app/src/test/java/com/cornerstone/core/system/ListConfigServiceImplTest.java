@@ -87,6 +87,23 @@ class ListConfigServiceImplTest {
     }
 
     @Test
+    void createConfigRejectsRetiredActionTypes() {
+        // reset-password / assign-roles 本来就没有内置实现，已从枚举里移除，
+        // 业务动作统一用 custom；旧值若还能存进来，前端会落进 switch 的 default 变成哑按钮。
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        for (String retired : java.util.List.of("reset-password", "assign-roles")) {
+            BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.createConfig(actionRequest(
+                    "[{\"action\":\"user-action\",\"label\":\"操作\",\"position\":\"row\","
+                        + "\"actionType\":\"" + retired + "\"}]")));
+            assertTrue(exception.getMessage().contains("actionType"),
+                "报错应指出 actionType 不支持，实际：" + exception.getMessage());
+        }
+    }
+
+    @Test
     void createConfigRejectsInvalidActionSubmitMethod() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
             mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());

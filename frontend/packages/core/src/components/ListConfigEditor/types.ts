@@ -341,8 +341,6 @@ export const ACTION_TYPE_OPTIONS = [
   { value: 'delete', label: 'delete(确认后删除)' },
   { value: 'batch-delete', label: 'batch-delete(批量删除选中行)' },
   { value: 'toggle-status', label: 'toggle-status(启/停切换)' },
-  { value: 'reset-password', label: 'reset-password(重置密码)' },
-  { value: 'assign-roles', label: 'assign-roles(分配角色)' },
   { value: 'form', label: 'form(打开表单配置)' },
   { value: 'download', label: 'download(下载/导出文件)' },
   { value: 'request', label: 'request(通用接口请求)' },
@@ -662,6 +660,13 @@ export function queryToJson(rows: QueryRow[]): string {
 
 /* ----- 按钮 ----- */
 
+/** 合法的 actionType 集合(以编辑器选项为准:单选组里没有的值一律落 custom) */
+const ACTION_TYPE_VALUES = new Set(ACTION_TYPE_OPTIONS.map((option) => option.value))
+
+function normalizeActionType(value: string | undefined): string {
+  return value && ACTION_TYPE_VALUES.has(value) ? value : 'custom'
+}
+
 export function parseActions(json: string | null | undefined): ActionRow[] {
   if (!json || !json.trim()) {
     return []
@@ -682,7 +687,10 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         position: typeof obj.position === 'string' ? obj.position : 'toolbar',
         buttonType: readString(obj, 'buttonType'),
         permission: readString(obj, 'permission'),
-        actionType: readString(obj, 'actionType'),
+        // 缺省即 custom：运行时不再按动作名推断，编辑区直接把缺省值显示成已选中，
+        // 避免"看起来没选、实际按另一条规则跑"的歧义；已下线的旧枚举值(assign-roles 等)
+        // 一并归到 custom，否则单选组没有对应项、保存还会被后端校验拒绝。
+        actionType: normalizeActionType(readString(obj, 'actionType')),
         formKey: readString(obj, 'formKey'),
         formParams: isRecord(obj.formParams) ? { ...obj.formParams } : undefined,
         dialogTitle: readString(dialog, 'title'),

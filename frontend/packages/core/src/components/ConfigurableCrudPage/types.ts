@@ -165,8 +165,6 @@ export type CrudActionType =
   | 'delete'
   | 'batch-delete'
   | 'toggle-status'
-  | 'reset-password'
-  | 'assign-roles'
   | 'form'
   | 'download'
   | 'request'
@@ -323,7 +321,8 @@ export interface CrudActionExtras {
 /**
  * 宿主页面注入 ConfigurableCrudPage 的资源 CRUD 实现画像。
  * 引擎据此组装内置动作(create/edit 打开表单调起 useCrudModal;delete/toggle-status 走确认样板)
- * 与提交流程;assign-roles / assign-menus / reset-password 等业务强相关动作走 extraActions 手写。
+ * 与提交流程;分配角色 / 授权页面 / 重置密码这类业务强相关动作没有内置实现,
+ * 一律 actionType=custom,由宿主 extraActions 手写。
  */
 export interface CrudPageOptions {
   /** 资源显示名,用于默认 toast 文案与占位符 */
@@ -375,7 +374,7 @@ export interface CrudPageOptions {
    * 宿主应优先使用它;行内点击不传,宿主按当前状态翻转。
    */
   toggleStatusApi?: (row: Record<string, any>, targetStatus?: string) => Promise<unknown>
-  /** 业务强相关动作(assign-roles / reset-password / assign-menus 等),完全宿主实现 */
+  /** 业务强相关动作(分配角色 / 授权页面 / 重置密码等),actionType=custom,完全宿主实现 */
   extraActions?: Record<string, ActionHandler>
   /**
    * 内置工具栏按钮的显隐钩子:动作名 → 是否显示。
@@ -538,63 +537,19 @@ export function parseCrudConfig(raw: string | null | undefined): CrudConfig | nu
   return null
 }
 
-/** 解析 actions_json:给每个动作补 actionType(缺省 custom),返回空数组当未配置处理 */
+/**
+ * 解析 actions_json:给每个动作补 actionType,缺省按 custom(宿主实现)处理。
+ * 不再按动作名猜测:名字里出现 create/delete/role 之类的词并不代表行为,
+ * 猜错会把按钮接到错误的内置实现上,所以只认配置里写明的值。
+ */
 export function parseActions(actions: ListActionConfig[] | undefined): CrudActionConfigExt[] {
   if (!Array.isArray(actions)) {
     return []
   }
   return actions.map((action) => ({
     ...action,
-    actionType:
-      (action as CrudActionConfigExt).actionType ?? inferActionType(action.action, action.label),
+    actionType: (action as CrudActionConfigExt).actionType ?? 'custom',
   }))
-}
-
-/**
- * 根据动作名/文案推断内置类型(阶段 A 前端兜底:后端尚未把 actionType 入配置前,
- * 约定式的动作名命中规则;后端加列后该规则降级为仅未显式声明时的兜底)。
- */
-export function inferActionType(action: string, label?: string): CrudActionType {
-  const lowerAction = action.toLowerCase()
-  const lowerLabel = label?.toLowerCase() ?? ''
-  // 批量删除必须先于 delete 判定:否则 batch-delete 会命中下面的 delete 正则,被当成单行删除
-  if (/(^|[-_])batch([-_]|$)/.test(lowerAction) && /(delete|remove|del)/.test(lowerAction)) {
-    return 'batch-delete'
-  }
-  if (/(^|[-_])(add|create|new)([-_]|$)/.test(lowerAction)) {
-    return 'create'
-  }
-  if (/(^|[-_])(edit|update|modify)([-_]|$)/.test(lowerAction)) {
-    return 'edit'
-  }
-  if (/(^|[-_])(delete|remove|del)([-_]|$)/.test(lowerAction)) {
-    return 'delete'
-  }
-  if (
-    lowerAction.includes('toggle') ||
-    (lowerAction.includes('status') && (lowerLabel.includes('停用') || lowerLabel.includes('启用')))
-  ) {
-    return 'toggle-status'
-  }
-  if (lowerAction.includes('reset') && lowerAction.includes('password')) {
-    return 'reset-password'
-  }
-  if (
-    lowerAction.includes('assign') &&
-    (lowerAction.includes('role') || lowerAction.includes('roles'))
-  ) {
-    return 'assign-roles'
-  }
-  // 下载/导出走同一套二进制保存逻辑;宿主 extraActions 仍优先于推断,不会抢走已有自定义实现
-  if (
-    lowerAction.includes('download') ||
-    lowerAction.includes('export') ||
-    lowerLabel.includes('下载') ||
-    lowerLabel.includes('导出')
-  ) {
-    return 'download'
-  }
-  return 'custom'
 }
 
 /** 统一解析入口:把 ListConfigSummary 解析成前端消费的单一配置对象(阶段 A 收拢点) */

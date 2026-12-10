@@ -78,10 +78,10 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 按钮样式,与 Element Plus button type 对齐 */
     private static final Set<String> ACTION_BUTTON_TYPES = Set.of("primary", "default", "text", "danger");
 
-    /** 按钮内置动作类型:与前端 CrudActionType 对齐 */
+    /** 按钮内置动作类型:与前端 CrudActionType 对齐(重置密码/分配角色这类业务动作一律 custom) */
     private static final Set<String> ACTION_TYPES = Set.of(
         "create", "edit", "delete", "batch-delete", "toggle-status",
-        "reset-password", "assign-roles", "form", "download", "request", "custom");
+        "form", "download", "request", "custom");
 
     /** 动作级提交支持的 HTTP 方法(前端 request 层只有这几种,不支持 PATCH;GET 用于 download) */
     private static final Set<String> ACTION_SUBMIT_METHODS = Set.of("GET", "POST", "PUT", "DELETE");

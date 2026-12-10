@@ -78,6 +78,20 @@
   line-height: 1.4;
 }
 
+/* actionType 全量平铺：一次看全所有类型，不靠下拉或名称推断 */
+.action-type-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  width: 100%;
+}
+
+.action-type-group :deep(.el-radio) {
+  margin-right: 0;
+  height: auto;
+  white-space: normal;
+}
+
 .settings-section-title {
   margin-top: 2px;
   padding-top: 8px;

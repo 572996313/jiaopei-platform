@@ -128,29 +128,16 @@
               </el-select>
             </el-form-item>
             <el-form-item label="点击行为 actionType" class="full-span">
-              <el-select
-                v-model="row.actionType"
-                size="small"
-                clearable
-                filterable
-                placeholder="不选则运行时按名称推断"
-              >
-                <el-option
-                  v-for="opt in ACTION_TYPE_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <div v-if="!row.actionType" class="field-hint">
-                当前未显式选择，运行时会按名称推断为「{{
-                  actionTypeLabel(inferActionType(row.action, row.label))
-                }}」。建议选定后保存，避免以后推断规则变化导致行为漂移。
+              <el-radio-group v-model="row.actionType" size="small" class="action-type-group">
+                <el-radio v-for="opt in ACTION_TYPE_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </el-radio>
+              </el-radio-group>
+              <div class="field-hint">
+                决定点击后的默认行为，全部类型如上；custom 表示由页面代码注册的处理器执行，
+                action 必须与注册名一致，否则按钮不生效。
               </div>
             </el-form-item>
-          </div>
-          <div v-if="effectiveType(row) === 'custom'" class="field-hint">
-            custom 动作由页面代码注册的处理器执行；action 必须与注册名一致，否则按钮不生效。
           </div>
         </div>
 
@@ -505,7 +492,6 @@ import { ElMessage } from 'element-plus'
 import { permissionGroups } from '@cornerstone/core/constants/permissionLabels'
 import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
 import type { FormConfigOption } from '@cornerstone/core/api/system'
-import { inferActionType } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import {
   ACTION_BUTTON_TYPE_OPTIONS,
   ACTION_POSITION_OPTIONS,
@@ -581,8 +567,6 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   delete: '删除',
   'batch-delete': '批量删除',
   'toggle-status': '启用/停用',
-  'reset-password': '重置密码',
-  'assign-roles': '分配角色',
   form: '独立表单',
   download: '下载/导出',
   request: '接口操作',
@@ -653,9 +637,9 @@ function formOptionLabel(item: FormConfigOption) {
   return `${item.formKey}（${item.formName}·${modeLabel(item.mode)}）`
 }
 
-/** 动作未选 actionType 时，编辑器里也按运行时规则显示推断结果 */
+/** 未选 actionType 时按 custom 处理，与运行时 parseActions 的缺省值一致 */
 function effectiveType(row: ActionRow): string {
-  return row.actionType || inferActionType(row.action, row.label)
+  return row.actionType || 'custom'
 }
 
 function actionTypeLabel(value: string) {

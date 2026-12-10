@@ -7,7 +7,7 @@ import type { ActionHandler } from '../ConfigurableList/types'
  * 依据 actions_json 的 actionType,由引擎为 create/edit/delete/toggle-status 提供默认处理:
  *   - create / edit:打开内置弹窗(状态与提交流程在 useCrudModal);
  *   - delete / toggle-status:确认框 → 调宿主 api → 提示 → reload(与三个系统页面现状一致的样板)。
- * reset-password / assign-roles / assign-menus 等业务强相关动作由宿主在 extraActions 中提供,
+ * 分配角色 / 授权页面 / 重置密码等业务强相关动作(actionType=custom)由宿主在 extraActions 中提供,
  * 引擎不猜测其弹窗形态(如重置密码需展示新密码 alert)。
  */
 

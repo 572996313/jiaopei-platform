@@ -143,7 +143,7 @@
 | 位置 position | 表格上方工具栏(`toolbar`)/ 行内操作列(`row`) | `toolbar` |
 | 样式 buttonType | 按钮颜色风格 | `primary`(蓝)/ `danger`(红)/ `text` / `default` |
 | 权限码 permission | 谁有权限看到/点这个按钮;不选=所有人都能看 | `system:user:manage` |
-| 点击行为 actionType | 点击后干什么。**建议显式选择**;不选时运行时会按动作名推断,编辑器会提示推断结果 | `create` / `edit` / `delete` / `batch-delete` / `toggle-status` / `form` / `download` / `request` / `custom` |
+| 点击行为 actionType | 点击后干什么。编辑器把全部类型平铺出来,直接选一个;不选按 `custom`(页面代码实现)处理,**不会**再按动作名猜。分配角色、重置密码这类业务动作用 `custom` | `create` / `edit` / `delete` / `batch-delete` / `toggle-status` / `form` / `download` / `request` / `custom` |
 | 弹窗表单 formKey | 卡片里的「弹窗与表单」: `create` / `edit` 打开哪张「列表弹窗」表单;`form` 打开哪张独立表单。留空时跟随「高级：页面默认值」里的默认表单 | `system-configs:create` |
 | 弹窗外壳 dialog | 卡片里的标题、宽度、按钮文案、成功提示、提交后是否刷新;留空跟随页面默认 | `{"title":"新增参数","width":"680px"}` |
 | 提交接口 submit | 卡片里的「提交接口」:接口地址、请求方法、提交字段、trim、空串转 null;`download` 还配保存文件名,`request` 还配成功后是否刷新;留空跟随页面默认 | `{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}` |

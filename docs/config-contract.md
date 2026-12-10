@@ -215,17 +215,15 @@
 | `delete` | 确认框 → `deleteApi` → reload |
 | `batch-delete` | 确认框 → `batchDeleteApi`（无则逐条 `deleteApi`）→ reload |
 | `toggle-status` | 确认框(文案随状态切换)→ `toggleStatusApi` → reload |
-| `reset-password` | 宿主 `extraActions` 实现(需展示新密码 alert) |
-| `assign-roles` | 宿主 `extraActions` 实现(业务专属弹窗) |
 | `form` | 按 `formKey` 打开 `FormSurface` 独立表单（非 `mode=dialog`） |
 | `download` | 按 `submit.api` 取 Blob 另存为；路径支持 `{id}`/`{字段名}`，文件名取 `submit.fileName` 或 `page_json.displayField` |
 | `request` | 可选确认 → `submit.api` → 成功提示（`successMessage`，支持 `{result}`）→ 按 `submit.reloadAfterSubmit` 刷新 |
 | `custom` | 默认;完全由宿主 `extraActions` 提供 handler |
 
-> 阶段 A 兜底:后端未把 `actionType` 入配置时,前端按动作名/文案**推断**
-> (见 `types.ts` 的 `inferActionType`),保证零配置也能正确接线;后端加列后
-> 该推断仅作为未显式声明时的兜底。管理页会显示推断结果并提示显式选择。
-> 宿主 `extraActions` 始终优先于任何默认行为。
+> 未声明 `actionType` 时一律按 `custom` 处理（宿主 `extraActions` 提供 handler），
+> **不再按动作名/文案猜测**：名字里带 create/delete/role 并不代表行为，猜错会把按钮
+> 接到错误的内置实现上。管理页把全部类型平铺出来，选定即写实；存量配置由迁移补齐。
+> 宿主 `extraActions` 始终优先于任何内置行为。
 
 示例:
 
