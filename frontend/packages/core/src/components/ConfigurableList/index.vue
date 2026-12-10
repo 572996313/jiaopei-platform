@@ -860,8 +860,20 @@ function fireAction(action: ListActionConfig, row?: Record<string, any>, command
     console.warn(`[ConfigurableList] 按钮动作 "${action.action}" 未在宿主 actions 注册表中找到`)
     return
   }
-  // 工具栏没有行:把当前勾选行作为第二参传下去;行内点击仍传 row
-  handler.handler(row, row ? undefined : selectedRows.value, command)
+  // 工具栏没有行:把当前勾选行作为第二参传下去;行内点击仍传 row。
+  // 第四个参数是运行上下文,让自定义动作不持有页面 ref 也能刷新/清空勾选。
+  // 用 then 包一层,handler 同步抛错也能落到 catch。
+  void Promise.resolve()
+    .then(() =>
+      handler.handler(row, row ? undefined : selectedRows.value, command, {
+        reload: () => fetchPage(),
+        clearSelection,
+        getSelectedRows: () => selectedRows.value,
+      })
+    )
+    .catch((error) => {
+      console.error(`[ConfigurableList] 按钮动作 "${action.action}" 执行失败`, error)
+    })
 }
 
 /** 「更多」下拉 command 分发:按动作名找回配置再触发 */

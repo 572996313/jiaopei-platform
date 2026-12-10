@@ -155,11 +155,6 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/CodeRuleManagementView.vue'),
   },
   {
-    path: 'system/files',
-    name: 'system-files',
-    component: () => import('@cornerstone/core/views/system/FileManagementView.vue'),
-  },
-  {
     path: 'system/navigation',
     name: 'system-navigation',
     component: () => import('@cornerstone/core/views/system/NavigationView.vue'),
@@ -167,7 +162,7 @@ export const platformChildRoutes: RouteRecordRaw[] = [
   {
     // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
     // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
-    // 操作日志 / 系统参数已迁到该机制（见 V164），后续零代码列表页不再新增静态路由。
+    // 操作日志 / 系统参数（V164）、文件管理（V167）已迁到该机制，后续零代码列表页不再新增静态路由。
     path: ':pathMatch(.*)*',
     name: 'menu-page',
     component: () => import('@cornerstone/core/views/MenuDrivenPage.vue'),

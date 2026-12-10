@@ -85,6 +85,19 @@ export interface ToolbarMenuItem {
 }
 
 /**
+ * 自定义动作运行上下文:由 ConfigurableList 在触发时注入。
+ * 宿主 handler 不再需要持有页面 ref,也能在写操作后刷新列表/清空勾选。
+ */
+export interface ActionContext {
+  /** 重新拉取当前页(删除/清理等写操作后调用) */
+  reload: () => Promise<void>
+  /** 清空勾选(批量操作完成后调用) */
+  clearSelection: () => void
+  /** 当前勾选行(工具栏动作已通过 rows 传入,这里保留给需要二次读取的场景) */
+  getSelectedRows: () => Record<string, any>[]
+}
+
+/**
  * 按钮动作处理器(宿主注入):handler 触发点击行为,label/disabled 可选,
  * 用于静态配置无法表达的动态文案(如 停用/启用)与禁用条件(如系统内置禁删)。
  *
@@ -95,8 +108,10 @@ export interface ActionHandler {
   handler: (
     row?: Record<string, any>,
     rows?: Record<string, any>[],
-    command?: string
-  ) => void
+    command?: string,
+    /** 运行上下文:reload/clearSelection;老写法可忽略 */
+    ctx?: ActionContext
+  ) => void | Promise<void>
   label?: (row?: Record<string, any>) => string
   /**
    * 行级显隐:返回 false 时该行不渲染这个按钮(缺省 true)。
