@@ -83,8 +83,14 @@ export interface DictTypeSummary {
   id: string
   typeCode: string
   typeName: string
+  /** 字典分类(展示文本,可空;管理页按业务域归类) */
+  category?: string | null
   status?: string | null
   remark?: string | null
+  /** 条目数量(列表接口一次带回,避免逐类型补查) */
+  itemCount?: number
+  /** 搜索时命中的条目;普通列表为空 */
+  matchedItems?: DictItemSummary[]
 }
 
 export interface DictItemSummary {
@@ -107,12 +113,14 @@ export interface DictOptionGroupSummary {
 export interface DictTypeCreatePayload {
   typeCode: string
   typeName: string
+  category?: string
   status?: string
   remark?: string
 }
 
 export interface DictTypeUpdatePayload {
   typeName: string
+  category?: string
   status: string
   remark?: string
 }
@@ -385,6 +393,8 @@ function normalizeDictType(item: DictTypeSummary): DictTypeSummary {
   return {
     ...item,
     id: String(item.id),
+    itemCount: Number(item.itemCount ?? 0),
+    matchedItems: (item.matchedItems || []).map(normalizeDictItem),
   }
 }
 
@@ -676,6 +686,13 @@ export function batchDeleteSystemConfigs(ids: string[]) {
 
 export function fetchSystemDictTypes() {
   return requestGet<DictTypeSummary[]>('/system/dicts/types').then((items) =>
+    items.map(normalizeDictType)
+  )
+}
+
+/** 字典管理页搜索:同时匹配类型编码/名称/备注与条目编码/名称/值 */
+export function searchSystemDictTypes(keyword: string) {
+  return requestGet<DictTypeSummary[]>('/system/dicts/types/search', { keyword }).then((items) =>
     items.map(normalizeDictType)
   )
 }

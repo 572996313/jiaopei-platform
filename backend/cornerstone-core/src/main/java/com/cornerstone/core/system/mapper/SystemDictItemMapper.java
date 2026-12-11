@@ -2,8 +2,11 @@ package com.cornerstone.core.system.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.cornerstone.core.system.domain.SystemDictItemEntity;
+import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 public interface SystemDictItemMapper extends BaseMapper<SystemDictItemEntity> {
 
@@ -13,4 +16,11 @@ public interface SystemDictItemMapper extends BaseMapper<SystemDictItemEntity> {
      */
     @Delete("DELETE FROM sys_dict_item WHERE id = #{id}")
     int physicalDeleteById(@Param("id") Long id);
+
+    /**
+     * 按类型统计条目数,供字典类型列表一次带回徽标;显式排除逻辑删除行。
+     * 返回列:type_id、item_count。
+     */
+    @Select("SELECT type_id, COUNT(*) AS item_count FROM sys_dict_item WHERE deleted = 0 GROUP BY type_id")
+    List<Map<String, Object>> countItemsByType();
 }

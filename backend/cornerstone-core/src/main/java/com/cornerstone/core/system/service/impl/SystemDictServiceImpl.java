@@ -15,8 +15,13 @@ import com.cornerstone.core.system.dto.DictTypeView;
 import com.cornerstone.core.system.mapper.SystemDictItemMapper;
 import com.cornerstone.core.system.mapper.SystemDictTypeMapper;
 import com.cornerstone.core.system.service.SystemDictService;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -37,10 +42,58 @@ public class SystemDictServiceImpl implements SystemDictService {
 
     @Override
     public List<DictTypeView> listTypes() {
-        return typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
-                .orderByAsc(SystemDictTypeEntity::getTypeCode))
-            .stream()
-            .map(this::toTypeView)
+        List<SystemDictTypeEntity> types = typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
+            .orderByAsc(SystemDictTypeEntity::getTypeCode));
+        Map<Long, Long> itemCounts = loadItemCounts();
+        return types.stream()
+            .map(type -> toTypeView(type, itemCounts.getOrDefault(type.getId(), 0L), List.of()))
+            .toList();
+    }
+
+    @Override
+    public List<DictTypeView> searchTypes(String keyword) {
+        String normalizedKeyword = normalize(keyword);
+        if (normalizedKeyword == null || normalizedKeyword.isBlank()) {
+            return listTypes();
+        }
+        String requestedKeyword = normalizedKeyword.toLowerCase(Locale.ROOT);
+        String keywordLower = requestedKeyword.length() > 64
+            ? requestedKeyword.substring(0, 64)
+            : requestedKeyword;
+
+        List<SystemDictTypeEntity> types = typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
+            .orderByAsc(SystemDictTypeEntity::getTypeCode));
+        Set<Long> matchedTypeIds = new HashSet<>();
+        for (SystemDictTypeEntity type : types) {
+            if (containsIgnoreCase(type.getTypeCode(), keywordLower)
+                || containsIgnoreCase(type.getTypeName(), keywordLower)
+                || containsIgnoreCase(type.getRemark(), keywordLower)) {
+                matchedTypeIds.add(type.getId());
+            }
+        }
+
+        // 条目命中同样带回所属类型，管理页可以按「我记得选项、不记得类型」直接定位
+        List<SystemDictItemEntity> matchedItems = itemMapper.selectList(new LambdaQueryWrapper<SystemDictItemEntity>()
+            .and(wrapper -> wrapper
+                .like(SystemDictItemEntity::getItemCode, keywordLower)
+                .or().like(SystemDictItemEntity::getItemName, keywordLower)
+                .or().like(SystemDictItemEntity::getItemValue, keywordLower))
+            .orderByAsc(SystemDictItemEntity::getSortNo)
+            .orderByAsc(SystemDictItemEntity::getItemCode)
+            .last("LIMIT 300"));
+        Map<Long, List<DictItemView>> matchedItemsByType = new HashMap<>();
+        for (SystemDictItemEntity item : matchedItems) {
+            matchedTypeIds.add(item.getTypeId());
+            matchedItemsByType.computeIfAbsent(item.getTypeId(), key -> new ArrayList<>()).add(toItemView(item));
+        }
+
+        Map<Long, Long> itemCounts = loadItemCounts();
+        return types.stream()
+            .filter(type -> matchedTypeIds.contains(type.getId()))
+            .map(type -> toTypeView(
+                type,
+                itemCounts.getOrDefault(type.getId(), 0L),
+                matchedItemsByType.getOrDefault(type.getId(), List.of())))
             .toList();
     }
 
@@ -92,6 +145,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         SystemDictTypeEntity entity = new SystemDictTypeEntity();
         entity.setTypeCode(normalize(request.typeCode()));
         entity.setTypeName(normalize(request.typeName()));
+        entity.setCategory(normalizeCategory(request.category()));
         entity.setStatus(defaultStatus(request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -100,7 +154,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         } catch (DuplicateKeyException exception) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "字典类型已存在：" + entity.getTypeCode());
         }
-        return toTypeView(entity);
+        return toTypeView(entity, 0L, List.of());
     }
 
     @Override
@@ -108,10 +162,11 @@ public class SystemDictServiceImpl implements SystemDictService {
     public DictTypeView updateType(Long id, DictTypeUpdateRequest request) {
         SystemDictTypeEntity entity = requireType(id);
         entity.setTypeName(normalize(request.typeName()));
+        entity.setCategory(normalizeCategory(request.category()));
         entity.setStatus(normalize(request.status()));
         entity.setRemark(request.remark());
         typeMapper.updateById(entity);
-        return toTypeView(entity);
+        return toTypeView(entity, countItems(id), List.of());
     }
 
     @Override
@@ -167,8 +222,39 @@ public class SystemDictServiceImpl implements SystemDictService {
         itemMapper.physicalDeleteById(id);
     }
 
-    private DictTypeView toTypeView(SystemDictTypeEntity entity) {
-        return new DictTypeView(entity.getId(), entity.getTypeCode(), entity.getTypeName(), entity.getStatus(), entity.getRemark());
+    private DictTypeView toTypeView(SystemDictTypeEntity entity, long itemCount, List<DictItemView> matchedItems) {
+        return new DictTypeView(
+            entity.getId(),
+            entity.getTypeCode(),
+            entity.getTypeName(),
+            entity.getCategory(),
+            entity.getStatus(),
+            entity.getRemark(),
+            itemCount,
+            matchedItems
+        );
+    }
+
+    private Map<Long, Long> loadItemCounts() {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Map<String, Object> row : itemMapper.countItemsByType()) {
+            counts.put(toLong(row.get("type_id")), toLong(row.get("item_count")));
+        }
+        return counts;
+    }
+
+    private long countItems(Long typeId) {
+        Long count = itemMapper.selectCount(new LambdaQueryWrapper<SystemDictItemEntity>()
+            .eq(SystemDictItemEntity::getTypeId, typeId));
+        return count == null ? 0L : count;
+    }
+
+    private long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private boolean containsIgnoreCase(String value, String keywordLower) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(keywordLower);
     }
 
     private DictItemView toItemView(SystemDictItemEntity entity) {
@@ -212,6 +298,11 @@ public class SystemDictServiceImpl implements SystemDictService {
     private String defaultStatus(String status) {
         String normalized = normalize(status);
         return normalized == null || normalized.isBlank() ? ACTIVE : normalized;
+    }
+
+    private String normalizeCategory(String value) {
+        String normalized = normalize(value);
+        return normalized == null || normalized.isBlank() ? null : normalized;
     }
 
     private String normalize(String value) {

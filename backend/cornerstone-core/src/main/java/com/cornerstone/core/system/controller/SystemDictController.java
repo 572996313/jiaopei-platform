@@ -43,6 +43,13 @@ public class SystemDictController {
         return ApiResponse.success("字典类型列表已加载", systemDictService.listTypes());
     }
 
+    @Operation(summary = "搜索字典类型", description = "同时匹配类型编码/名称/备注与条目编码/名称/值,用于管理页跨类型定位;关键字为空时返回全部类型")
+    @GetMapping("/types/search")
+    @RequiresPermission("system:dict:manage")
+    public ApiResponse<List<DictTypeView>> searchTypes(@RequestParam(required = false) String keyword) {
+        return ApiResponse.success("字典类型搜索完成", systemDictService.searchTypes(keyword));
+    }
+
     @Operation(summary = "获取字典类型下的条目")
     @GetMapping("/types/{typeCode}/items")
     @RequiresPermission("system:dict:manage")

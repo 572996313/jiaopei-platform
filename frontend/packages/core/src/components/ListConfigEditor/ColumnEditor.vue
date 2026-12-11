@@ -190,11 +190,7 @@
           <div class="form-grid">
             <template v-if="selected.type === 'dict'">
               <el-form-item label="字典类型 dictType">
-                <el-input
-                  v-model="selected.dictType"
-                  size="small"
-                  placeholder="如 common_status"
-                />
+                <DictTypePicker v-model="selected.dictType" size="small" />
               </el-form-item>
               <el-form-item label="标签颜色 tagTypeMap" class="full-span">
                 <KeyValueEditor
@@ -277,6 +273,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Delete, Plus } from '@element-plus/icons-vue'
+import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 import ColumnProbeDialog from './ColumnProbeDialog.vue'
 import {

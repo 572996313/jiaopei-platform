@@ -117,11 +117,10 @@
           </el-table-column>
           <el-table-column label="类型专属配置" min-width="190">
             <template #default="{ row }">
-              <el-input
+              <DictTypePicker
                 v-if="isDictType(row.type)"
                 v-model="row.dictType"
                 size="small"
-                placeholder="字典编码 dictType"
               />
               <el-select
                 v-else-if="row.type === 'renderer'"
@@ -426,6 +425,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
 import ExpressionMapEditor from './ExpressionMapEditor.vue'
+import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
 import { rendererChoices } from '@cornerstone/core/components/ListConfigEditor/types'
 import type { FormConfigMode } from '@cornerstone/core/api/system'
 import {

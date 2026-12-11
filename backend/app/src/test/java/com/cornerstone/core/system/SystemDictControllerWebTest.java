@@ -13,6 +13,7 @@ import com.cornerstone.support.WebMvcSecurityTestConfig;
 import com.cornerstone.core.system.controller.SystemDictController;
 import com.cornerstone.core.system.dto.DictItemView;
 import com.cornerstone.core.system.dto.DictOptionGroupView;
+import com.cornerstone.core.system.dto.DictTypeView;
 import com.cornerstone.core.system.service.SystemDictService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,25 @@ class SystemDictControllerWebTest {
             .andExpect(jsonPath("$.data[0].typeName").value("教室类型"))
             .andExpect(jsonPath("$.data[0].items[0].itemCode").value("normal"))
             .andExpect(jsonPath("$.data[0].items[0].itemName").value("标准教室"));
+    }
+
+    @Test
+    void searchTypesRequiresDictManagePermission() throws Exception {
+        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
+        DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
+        DictTypeView view = new DictTypeView(
+            2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of(item));
+        given(systemDictService.searchTypes("微信")).willReturn(List.of(view));
+
+        mockMvc.perform(get("/api/system/dicts/types/search")
+                .param("keyword", "微信")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data[0].typeCode").value("fee_payment_method"))
+            .andExpect(jsonPath("$.data[0].category").value("收费与财务"))
+            .andExpect(jsonPath("$.data[0].itemCount").value(5))
+            .andExpect(jsonPath("$.data[0].matchedItems[0].itemName").value("微信"));
     }
 
     @Test

@@ -9,6 +9,8 @@ public record DictTypeCreateRequest(
     @NotBlank(message = "字典类型编码不能为空") @Size(max = 64, message = "字典类型编码长度不能超过64个字符") String typeCode,
     @Schema(description = "字典类型名称", example = "示例类型", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "字典类型名称不能为空") @Size(max = 128, message = "字典类型名称长度不能超过128个字符") String typeName,
+    @Schema(description = "字典分类(展示文本,可空;用于管理页按业务域归类)", example = "组织与场地")
+    @Size(max = 64, message = "字典分类长度不能超过64个字符") String category,
     @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     @Size(max = 32, message = "状态长度不能超过32个字符") String status,
     @Schema(description = "备注")

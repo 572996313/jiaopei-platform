@@ -82,7 +82,7 @@
 
         <template v-if="row.type === 'dict-select'">
           <el-form-item label="字典类型 dictType">
-            <el-input v-model="row.dictType" size="small" placeholder="如 common_status" />
+            <DictTypePicker v-model="row.dictType" size="small" />
           </el-form-item>
         </template>
 
@@ -165,6 +165,7 @@
 </template>
 
 <script setup lang="ts">
+import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 import TableEditorShell from './TableEditorShell.vue'
 import {

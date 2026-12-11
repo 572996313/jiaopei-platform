@@ -13,6 +13,12 @@ public interface SystemDictService {
 
     List<DictTypeView> listTypes();
 
+    /**
+     * 管理页搜索：同时匹配类型编码/名称/备注与条目编码/名称/值；
+     * 关键字为空时等价于 listTypes()。
+     */
+    List<DictTypeView> searchTypes(String keyword);
+
     List<DictItemView> listItems(String typeCode);
 
     List<DictOptionGroupView> listOptions(List<String> typeCodes);
