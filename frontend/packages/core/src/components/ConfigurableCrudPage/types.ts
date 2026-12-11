@@ -35,6 +35,15 @@ export interface PageShellConfig {
    */
   paged?: boolean
   /**
+   * 树表模式(读 page_json.tree),缺省 false。
+   * 开启后接口返回嵌套 children 的数组,前端强制全量取数、不渲染分页器与表头排序。
+   */
+  tree?: boolean
+  /** 树表子节点字段名,缺省 children */
+  childrenField?: string
+  /** 树表是否默认展开全部节点,缺省 true */
+  defaultExpandAll?: boolean
+  /**
    * 是否走 conditions 查询协议(读 page_json.queryConditions),缺省 false。
    * 只有后端分页接口接入 QueryConditionSupport 或实体 @QueryField 注解才可打开。
    */
@@ -252,6 +261,17 @@ export interface CrudActionConfigExt extends ListActionConfig {
   skipWhen?: CrudRowRule
   /** 被跳过行的原因短语,如「系统内置参数」 */
   skippedLabel?: string
+  /**
+   * 工具栏动作的勾选数量要求,缺省不限制。
+   * single = 必须恰好勾选 1 行,未选/多选时按钮置灰并提示。
+   */
+  selectionMode?: 'single' | 'multi'
+  /**
+   * 新增动作从勾选行预填表单字段:键是表单字段,值是勾选行的字段。
+   * 如「新增下级」配 {"parentId":"id","orgType":"orgType"}。
+   * 配了它,内置 create 会要求先恰好勾选 1 行,并把字段值作为 seed 传给弹窗。
+   */
+  seedFromSelection?: Record<string, string>
 }
 
 /** 解析后的列表配置(与 ConfigurableList 内部 parseConfig 一致的结构) */
@@ -408,6 +428,9 @@ export const DEFAULT_PAGE_SHELL: Required<PageShellConfig> = {
   description: '',
   emptyText: '暂无数据',
   paged: true,
+  tree: false,
+  childrenField: 'children',
+  defaultExpandAll: true,
   queryConditions: false,
   defaultSort: null,
   rowKey: '',
@@ -465,6 +488,9 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
         page.emptyText = readString(obj, 'emptyText', DEFAULT_PAGE_SHELL.emptyText)
         page.rowKey = readString(obj, 'rowKey', '')
         page.displayField = readString(obj, 'displayField', '')
+        page.tree = readBool(obj, 'tree', false)
+        page.childrenField = readString(obj, 'childrenField', 'children')
+        page.defaultExpandAll = readBool(obj, 'defaultExpandAll', true)
         page.selectableWhen = parseRowRule(obj.selectableWhen)
       }
     } catch {
@@ -475,6 +501,9 @@ export function parsePageShell(raw: string | null | undefined): Required<PageShe
     description: page.description || '',
     emptyText: page.emptyText || DEFAULT_PAGE_SHELL.emptyText,
     paged: parseListPaged(raw),
+    tree: page.tree === true,
+    childrenField: page.childrenField || 'children',
+    defaultExpandAll: page.defaultExpandAll !== false,
     queryConditions: parseListQueryConditions(raw),
     defaultSort: parseDefaultSort(raw),
     rowKey: page.rowKey || '',

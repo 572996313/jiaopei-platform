@@ -51,6 +51,8 @@ export function useCrudModal(options: () => CrudModalOptions) {
   const submitting = ref(false)
   const formError = ref('')
   const selectedRow = ref<Record<string, any> | null>(null)
+  /** 新增弹窗的预填种子(如「新增下级」把勾选行 id 预填到 parentId);编辑时清空 */
+  const createSeed = ref<Record<string, any> | null>(null)
 
   function getOpts(): CrudModalOptions {
     return options() || {}
@@ -69,9 +71,10 @@ export function useCrudModal(options: () => CrudModalOptions) {
     return template.replace(/\{name\}/g, getOpts().resourceName ?? '')
   }
 
-  async function openCreate() {
+  async function openCreate(seed?: Record<string, any>) {
     mode.value = 'create'
     selectedRow.value = null
+    createSeed.value = seed ? { ...seed } : null
     formError.value = ''
     dialogVisible.value = true
     await getOpts().onOpenReset?.(mode.value, null)
@@ -80,6 +83,7 @@ export function useCrudModal(options: () => CrudModalOptions) {
   async function openEdit(row: Record<string, any>) {
     mode.value = 'edit'
     selectedRow.value = row
+    createSeed.value = null
     formError.value = ''
     dialogVisible.value = true
     await getOpts().onOpenReset?.(mode.value, row)
@@ -141,6 +145,7 @@ export function useCrudModal(options: () => CrudModalOptions) {
     submitting,
     formError,
     selectedRow,
+    createSeed,
     openCreate,
     openEdit,
     submit,

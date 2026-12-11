@@ -11,11 +11,27 @@
       <div class="form-grid">
         <div class="settings-section-title full-span">数据加载</div>
         <el-form-item label="分页模式 paged" class="full-span toggle-item">
-          <el-switch v-model="page.paged" />
+          <el-switch v-model="page.paged" :disabled="page.tree" />
           <span class="field-hint"
-            >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器</span
+            >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器。树表模式固定关闭分页。</span
           >
         </el-form-item>
+        <el-form-item label="树表模式 tree" class="full-span toggle-item">
+          <el-switch v-model="page.tree" />
+          <span class="field-hint"
+            >开启后接口直接返回嵌套 children 的数组,前端按层级渲染;分页固定关闭、表头排序不可用。勾选仍可用,但 Shift 连选/整格点击不生效。</span
+          >
+        </el-form-item>
+        <template v-if="page.tree">
+          <el-form-item label="子节点字段 childrenField" class="full-span">
+            <el-input v-model="page.childrenField" placeholder="缺省 children" />
+            <span class="field-hint">接口里嵌套子节点的字段名,缺省 children;不是这个字段名时必须配。</span>
+          </el-form-item>
+          <el-form-item label="默认展开 defaultExpandAll" class="full-span toggle-item">
+            <el-switch v-model="page.defaultExpandAll" />
+            <span class="field-hint">关闭后树默认收起,操作员按需展开。</span>
+          </el-form-item>
+        </template>
         <el-form-item label="查询协议 queryConditions" class="full-span toggle-item">
           <el-switch v-model="page.queryConditions" />
           <span class="field-hint"
@@ -206,7 +222,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
 import type { FormConfigOption } from '@cornerstone/core/api/system'
@@ -219,6 +235,16 @@ const router = useRouter()
 const formOptions = ref<FormConfigOption[]>([])
 const formOptionLoading = ref(false)
 const formOptionLoaded = ref(false)
+
+/** 树表必须全量取数:开启时自动关分页,避免保存出 tree+paged 的非法组合 */
+watch(
+  () => page.value.tree,
+  (tree) => {
+    if (tree) {
+      page.value.paged = false
+    }
+  }
+)
 
 /** 弹窗下拉只列 mode=dialog 的表单；当前引用已停用时仍保留在列表里，避免回显空白 */
 const dialogFormOptions = computed<FormConfigOption[]>(() => {

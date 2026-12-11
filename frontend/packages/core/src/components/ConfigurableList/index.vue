@@ -36,6 +36,7 @@ import {
   parseListPaged,
   parseListQueryConditions,
   parseListSelectable,
+  parseListTree,
 } from './types'
 
 const props = withDefaults(
@@ -111,8 +112,9 @@ const auth = useAuthStore()
 const config = ref<ListPageConfig | null>(null)
 const configError = ref('')
 
-/** 全量模式:page_json 配 paged=false 时接口直接返回数组,不带分页/排序参数,表头排序走本地比较 */
-const paged = computed(() => config.value?.paged ?? true)
+const paged = computed(() => (config.value?.paged ?? true) && config.value?.tree !== true)
+/** 树表模式:接口返回嵌套 children,强制全量取数、不渲染分页器/排序 */
+const isTree = computed(() => config.value?.tree === true)
 /** 是否渲染多选勾选框(page_json.selectable,缺省关闭) */
 const selectable = computed(() => config.value?.selectable === true)
 /**
@@ -248,12 +250,16 @@ function parseConfig(summary: ListConfigSummary): ListPageConfig {
   if (!Array.isArray(columns) || columns.length === 0) {
     throw new Error(`列表配置 ${summary.resourceCode} 的列定义为空`)
   }
+  const tree = parseListTree(summary.pageJson)
   return {
     resourceCode: summary.resourceCode,
     resourceName: summary.resourceName,
     endpoint: summary.endpoint,
     pageSize: summary.pageSize,
     paged: parseListPaged(summary.pageJson),
+    tree: tree.tree,
+    childrenField: tree.childrenField,
+    defaultExpandAll: tree.defaultExpandAll,
     selectable: parseListSelectable(summary.pageJson),
     // 查询协议开关也放在 page_json:列表自己的配置加载完成后再取数,不存在与壳配置的竞态
     queryConditions: parseListQueryConditions(summary.pageJson),
@@ -463,7 +469,7 @@ function handleSelectionChange(selection: Record<string, any>[]) {
  * 操作列(含业务注入的 row-extra)整体不参与勾选,避免点「更多」也把行选上。
  */
 const ROW_CLICK_IGNORE_SELECTOR =
-  'input, textarea, select, label, button, a, .el-checkbox, .el-radio, .el-switch, .el-dropdown, .el-link, .system-operation-group, [role="button"]'
+  'input, textarea, select, label, button, a, .el-checkbox, .el-radio, .el-switch, .el-dropdown, .el-link, .system-operation-group, .el-table__expand-icon, [role="button"]'
 
 /** 行身份键值:勾选、撤销、连选都按 row-key 比较,不依赖对象引用 */
 function rowKeyOf(row: Record<string, any>) {
@@ -489,7 +495,7 @@ function selectOnly(row: Record<string, any>) {
   clearSelection()
   tableRef.value?.toggleRowSelection?.(row, true)
   selectionAnchorKey = rowKeyOf(row)
-  if (previous.length > 1) {
+  if (previous.length > 1 && !isTree.value) {
     showReplaceUndo(previous)
   }
 }
@@ -547,6 +553,11 @@ function showReplaceUndo(previous: Record<string, any>[]) {
  * 两端行必须可勾选:不可勾的行点过来时已在调用方被挡下。
  */
 function selectRangeTo(row: Record<string, any>) {
+  // 树表的 tbody 行数与顶层 rows 不一致,不能按下标连选;退化成只选当前行
+  if (isTree.value) {
+    selectOnly(row)
+    return
+  }
   const start = rows.value.findIndex((item) => rowKeyOf(item) === selectionAnchorKey)
   const end = rows.value.findIndex((item) => rowKeyOf(item) === rowKeyOf(row))
   if (start < 0 || end < 0) {
@@ -584,6 +595,11 @@ function rowFromCell(cell: Element) {
  */
 function handleSelectionCellCapture(event: MouseEvent) {
   if (!selectable.value || event.detail > 1) {
+    return
+  }
+  // 树表的行对象不在顶层 rows 里,rowFromCell 的下标映射会选错行;
+  // 树表只保留复选框本体的原生行为,整格点击/Shift 连选不启用
+  if (isTree.value) {
     return
   }
   const target = event.target as HTMLElement | null
@@ -1135,6 +1151,12 @@ defineExpose({
           :data="rows"
           border
           :row-key="rowKey"
+          :tree-props="
+            isTree
+              ? { children: config?.childrenField || 'children', checkStrictly: true }
+              : undefined
+          "
+          :default-expand-all="isTree && Boolean(config?.defaultExpandAll)"
           highlight-current-row
           :class="{ 'configurable-list-selectable': selectable }"
           :row-class-name="rowClassName"
@@ -1169,7 +1191,7 @@ defineExpose({
             :min-width="column.minWidth"
             :fixed="column.fixed"
             :align="column.align"
-            :sortable="column.sortable ? (paged ? 'custom' : true) : false"
+            :sortable="column.sortable && !isTree ? (paged ? 'custom' : true) : false"
             :show-overflow-tooltip="column.showOverflowTooltip !== false"
           >
             <template #default="{ row }">

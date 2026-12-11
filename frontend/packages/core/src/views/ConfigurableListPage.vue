@@ -14,7 +14,16 @@
     :crud="crud"
     :form-context="formContext"
     :list-context="listContext"
-  />
+  >
+    <!-- 宿主登记的自定义字段控件:按 fieldSlots 的字段名转成 ConfigurableForm 的 #field-<name> -->
+    <template
+      v-for="entry in fieldSlotEntries"
+      :key="entry.slotName"
+      #[entry.slotName]="slotProps"
+    >
+      <component :is="entry.component" v-bind="slotProps ?? {}" />
+    </template>
+  </ConfigurableCrudPage>
 </template>
 
 <script setup lang="ts">
@@ -37,6 +46,14 @@ const crud = computed(() => {
 
 const formContext = computed(() => definition.value?.formContext?.())
 const listContext = computed(() => definition.value?.listContext?.())
+
+/** 字段级插槽:字段名 → 组件,渲染成 ConfigurableForm 的 #field-<字段名> */
+const fieldSlotEntries = computed(() =>
+  Object.entries(definition.value?.fieldSlots ?? {}).map(([field, component]) => ({
+    slotName: `field-${field}`,
+    component,
+  }))
+)
 
 onMounted(() => {
   void definition.value?.onMounted?.()

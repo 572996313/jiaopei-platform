@@ -15,8 +15,12 @@
  * 接入业务模块后建议按模块拆成「模块 index.ts 导出 definitions、模板合并」，
  * 避免本文件膨胀成 god file。
  */
+import type { Component } from 'vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
+import { deleteInstitution } from '@cornerstone/core/api/tenant'
+import { useInstitutionStore } from '@cornerstone/core/stores/institution'
+import OrganizationParentSelect from './system/OrganizationParentSelect.vue'
 
 export interface ResourcePageDefinition {
   /** 宿主侧 CRUD 实现；静态对象或读取响应式范围参数的工厂函数 */
@@ -27,7 +31,33 @@ export interface ResourcePageDefinition {
   listContext?: () => RenderContext
   /** 页面挂载后的预热（如状态字典加载） */
   onMounted?: () => void | Promise<void>
+  /**
+   * 字段级自定义控件：键为表单 field，组件渲染到 ConfigurableForm 的 #field-<field>。
+   * 用于自定义控件（type=custom）这类配置表达不了、但只服务单个字段的交互。
+   */
+  fieldSlots?: Record<string, Component>
 }
 
 /** 资源编码 → 宿主扩展；未登记的页面按「配置即可用」处理 */
-export const resourcePageDefinitions: Record<string, ResourcePageDefinition> = {}
+export const resourcePageDefinitions: Record<string, ResourcePageDefinition> = {
+  'system-organizations': {
+    /** 上级组织需要树形下拉 + 编辑时剪自身子树，普通 select 装不下 */
+    fieldSlots: { parentId: OrganizationParentSelect },
+    crud: () => {
+      const institutionStore = useInstitutionStore()
+      return {
+        // 组织架构页的提示沿用旧页口径：「组织已删除」
+        resourceName: '组织',
+        deleteApi: async (id) => {
+          await deleteInstitution(String(id))
+          // 删的是当前机构：loadInstitutions 在 loaded 为真时直接返回，必须先 reset 才能重新拉取，
+          // 否则顶栏机构芯片会指向一个已经删掉的机构
+          if (String(institutionStore.currentInstitutionId ?? '') === String(id)) {
+            institutionStore.reset()
+            await institutionStore.loadInstitutions()
+          }
+        },
+      }
+    },
+  },
+}

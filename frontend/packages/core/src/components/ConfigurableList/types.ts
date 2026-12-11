@@ -207,6 +207,16 @@ export interface ListDefaultSortConfig {
   order: ListSortOrder
 }
 
+/** 树表模式配置(读 page_json 的 tree/childrenField/defaultExpandAll) */
+export interface ListTreeConfig {
+  /** 是否按嵌套 children 渲染树表;树表强制全量取数、不渲染分页器/排序 */
+  tree: boolean
+  /** 子节点字段名,缺省 children */
+  childrenField: string
+  /** 是否默认展开全部节点,缺省 true */
+  defaultExpandAll: boolean
+}
+
 export interface ListPageConfig {
   resourceCode: string
   resourceName?: string
@@ -219,6 +229,12 @@ export interface ListPageConfig {
    * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应。
    */
   paged: boolean
+  /** 是否树表模式(读 page_json.tree),缺省 false;树表强制全量取数 */
+  tree: boolean
+  /** 树表子节点字段名,缺省 children */
+  childrenField: string
+  /** 树表是否默认展开全部节点,缺省 true */
+  defaultExpandAll: boolean
   /**
    * 表格左侧是否渲染多选勾选框(读 page_json.selectable),缺省 false。
    * 只是"能勾选";真正删除由 actions_json 里 actionType=batch-delete 的工具栏按钮触发。
@@ -278,6 +294,42 @@ export function parseListSelectable(pageJson: string | null | undefined): boolea
     // page_json 非法:按关闭处理,配置管理页会提示修正
   }
   return false
+}
+
+/**
+ * 解析 page_json 的树表配置:tree 缺省 false,childrenField 缺省 children,
+ * defaultExpandAll 缺省 true。类型写错/JSON 非法一律按非树表处理,不影响现有页面。
+ */
+export function parseListTree(pageJson: string | null | undefined): ListTreeConfig {
+  const fallback: ListTreeConfig = {
+    tree: false,
+    childrenField: 'children',
+    defaultExpandAll: true,
+  }
+  if (!pageJson || !pageJson.trim()) {
+    return fallback
+  }
+  try {
+    const parsed: unknown = JSON.parse(pageJson)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const obj = parsed as {
+        tree?: unknown
+        childrenField?: unknown
+        defaultExpandAll?: unknown
+      }
+      return {
+        tree: obj.tree === true,
+        childrenField:
+          typeof obj.childrenField === 'string' && obj.childrenField.trim()
+            ? obj.childrenField.trim()
+            : 'children',
+        defaultExpandAll: obj.defaultExpandAll !== false,
+      }
+    }
+  } catch {
+    // page_json 非法:按非树表处理,配置管理页会提示修正
+  }
+  return fallback
 }
 
 /**

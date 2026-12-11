@@ -113,6 +113,10 @@ export interface ActionRow {
   skipWhen?: ActionRuleRow
   /** 被跳过行的原因短语 */
   skippedLabel?: string
+  /** 工具栏动作勾选数量:single=恰好一条;留空不限制 */
+  selectionMode?: string
+  /** 新增时从勾选行预填:表单字段 ← 行字段(如 parentId ← id) */
+  seedFromSelection?: KeyValuePair[]
   /** delete/batch-delete/request 确认框标题;留空用默认「删除确认」/「批量删除确认」/「操作确认」 */
   confirmTitle?: string
   /** delete/batch-delete/request 确认正文模板,支持 {name} 与 {Resource} */
@@ -157,6 +161,15 @@ export interface PageShellState {
    * false = 全量模式:接口直接返回数组(如 /education/class-types),本地排序并隐藏分页器。
    */
   paged: boolean
+  /**
+   * 树表模式:接口直接返回嵌套 children 的数组。
+   * 开启后分页强制关闭、表头排序不可用;勾选仍可用,但 Shift 连选/整格点击不生效。
+   */
+  tree: boolean
+  /** 子节点字段名,缺省 children */
+  childrenField: string
+  /** 是否默认展开全部节点,缺省 true */
+  defaultExpandAll: boolean
   /**
    * 表格左侧是否渲染多选勾选框,缺省关闭。
    * 只负责"能勾选";真正删除由「按钮」里 actionType=batch-delete 的工具栏按钮触发。
@@ -723,6 +736,8 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         disabledWhen: readActionRule(obj.disabledWhen),
         skipWhen: readActionRule(obj.skipWhen),
         skippedLabel: readString(obj, 'skippedLabel'),
+        selectionMode: readString(obj, 'selectionMode'),
+        seedFromSelection: readPairs(obj, 'seedFromSelection'),
         confirmTitle: readString(obj, 'confirmTitle'),
         confirmMessage: readString(obj, 'confirmMessage'),
         successMessage: readString(obj, 'successMessage'),
@@ -807,6 +822,13 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         if (row.skippedLabel && row.skippedLabel.trim()) {
           item.skippedLabel = row.skippedLabel.trim()
         }
+        if (row.selectionMode === 'single' || row.selectionMode === 'multi') {
+          item.selectionMode = row.selectionMode
+        }
+        const seedFromSelection = pairsToRecord(row.seedFromSelection)
+        if (seedFromSelection) {
+          item.seedFromSelection = seedFromSelection
+        }
         if (row.confirmTitle && row.confirmTitle.trim()) {
           item.confirmTitle = row.confirmTitle.trim()
         }
@@ -828,6 +850,9 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
     description: '',
     emptyText: '暂无数据',
     paged: true,
+    tree: false,
+    childrenField: 'children',
+    defaultExpandAll: true,
     selectable: false,
     queryConditions: false,
     sorts: [] as PageSortRow[],
@@ -868,6 +893,9 @@ export function parsePageShell(json: string | null | undefined): PageShellState 
       description: readString(parsed, 'description') ?? '',
       emptyText: readString(parsed, 'emptyText') ?? fallback.emptyText,
       paged: readBool(parsed, 'paged') ?? true,
+      tree: readBool(parsed, 'tree') ?? false,
+      childrenField: readString(parsed, 'childrenField') ?? 'children',
+      defaultExpandAll: readBool(parsed, 'defaultExpandAll') ?? true,
       selectable: readBool(parsed, 'selectable') ?? false,
       queryConditions: readBool(parsed, 'queryConditions') ?? false,
       sorts,
@@ -891,6 +919,17 @@ export function pageShellToJson(state: PageShellState): string | null {
   // 只有显式关闭分页才写键:缺省分页保持旧配置原样、不增生 JSON
   if (state.paged === false) {
     item.paged = false
+  }
+  // 树表三键只在显式开启时写;childrenField 非默认、defaultExpandAll=false 才落键,避免给旧配置增生
+  if (state.tree === true) {
+    item.tree = true
+    const childrenField = state.childrenField?.trim()
+    if (childrenField && childrenField !== 'children') {
+      item.childrenField = childrenField
+    }
+    if (state.defaultExpandAll === false) {
+      item.defaultExpandAll = false
+    }
   }
   // 同上:只有打开多选才写键,存量配置保存后不增生 selectable
   if (state.selectable === true) {
@@ -1217,6 +1256,9 @@ export function createBlankFormState(): ListConfigFormState {
       description: '',
       emptyText: '暂无数据',
       paged: true,
+      tree: false,
+      childrenField: 'children',
+      defaultExpandAll: true,
       selectable: false,
       queryConditions: false,
       sorts: [],

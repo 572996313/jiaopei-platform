@@ -35,6 +35,9 @@
 | description | string | 否 | 空 | 表格上方一行说明,只写「怎么生效」这一类 |
 | emptyText | string | 否 | 暂无数据 | 表格空态文案 |
 | paged | boolean | 否 | true | 是否分页取数;`false`=全量数组接口,前端本地排序并隐藏分页器 |
+| tree | boolean | 否 | false | 树表模式。接口直接返回嵌套 `children` 的数组(必须同时 `paged=false`,保存时校验),前端交给 `el-table` 的树形渲染,不显示分页器与排序箭头 |
+| childrenField | string | 否 | `children` | 树表下子节点数组的字段名;后端返回结构不是 `children` 时改这里 |
+| defaultExpandAll | boolean | 否 | true | 树表进页面是否默认展开全部节点;层级很深时关掉,只展开第一层 |
 | queryConditions | boolean | 否 | false | 是否走 `conditions` 查询协议;打开后所有筛选项(含 `eq`)并入 `conditions` JSON,区间控件拆成 `gte`/`lte` 两条。后端接口必须已接入 `QueryConditionSupport` 或实体 `@QueryField` 注解,否则条件会被静默忽略 |
 | defaultSort | object / array | 否 | 无 | 页面默认排序。单个对象 `{"field":"createdAt","order":"desc"}` 为单列(旧形状),数组 `[{"field":"status","order":"asc"},{"field":"createdAt","order":"desc"}]` 为多列,按数组顺序生效(第一项是主排序),最多 5 列。每项 `field` 必须同时是 `columns_json` 里 `sortable=true` 的列(保存时交叉校验,且同一字段不能重复)和后端接口排序白名单内的字段;`order` 取 `asc`/`desc`,缺省 `asc`。前端进页面时显式下发:单列走 `sortField/sortOrder`,多列走 `sorts`(JSON 数组字符串),优先级高于后端实体 `@QueryField(defaultSort=...)` 与框架默认序 |
 
@@ -87,8 +90,13 @@
   `views/resourcePageDefinitions.ts`——如 `fixedParams`（机构/校区安全范围）、
   跨字段校验、自定义多表/工作区弹窗、复杂业务动作、表单 `optionsLoader` 的业务数据源上下文。
   常规 REST 接口、字段裁剪、trim、空串转 null、内置参数跳过都走 `crud_json` / `actions_json`，
-  不再为这类逻辑写宿主代码。这类页仍需一条静态路由指向该模板；菜单里保持「自定义组件」
-  （或选低代码时菜单管理会提示该路径已由静态路由承载）。
+  不再为这类逻辑写宿主代码。
+  这类页同样走菜单驱动：菜单 `component='configurable-list'` + `props_json.resourceCode`，
+  资源定义里按需给 `fieldSlots`（表单自定义字段插槽）、`crud`（接口/初始值/删除副作用）、
+  `actions`（自定义动作处理器）等扩展，**不需要静态路由**。组织架构页即此形态：
+  只有 `parentId` 的树形选择控件和「删除当前机构后刷新机构 store」两处宿主代码，
+  其余全部来自 `sys_list_config` / `sys_form_config`。
+- 只有完全手写、不基于配置化列表的页面才继续用静态路由 + 自定义组件。
 - `fixedParams`（机构/校区范围）属于安全边界，不作为 `page_json` 配置项，仍由资源定义按当前范围计算。
 
 ## 2. `dialog_json`(弹窗壳)
@@ -329,6 +337,38 @@
 
 后端保存时会校验字段名与操作符；前端按行数据实时求值。宿主代码里的
 `visible` / `disabled` / `toolbarDisabled` 仍然优先，行规则只补齐「配置能表达」的那部分。
+
+### 4.3 工具栏动作的勾选语义(selectionMode / seedFromSelection)
+
+工具栏动作（`position=toolbar`）作用于**勾选行**，行级动作作用于当前行。两个可选键让工具栏
+动作表达「只对一行生效」和「新增时从勾选行带出初值」：
+
+| 字段 | 适用动作 | 说明 |
+|---|---|---|
+| `selectionMode` | `create` / `delete` / `batch-delete`（内置动作） | `single` = 必须恰好勾选 1 行；0 行提示「请先勾选一行」，多行提示「只能选择一行」，按钮同时置灰。`multi` 与缺省一致，即按勾选行批量处理 |
+| `seedFromSelection` | `create` | 表单字段 ← 勾选行字段的映射，如 `{"parentId":"id","orgType":"orgType"}`。配了它即要求恰好勾选 1 行；勾选行对应值为 `null`/`undefined`/空串时该项不预填。显式初值仍以 `crud.buildInitial` 打底，勾选行覆盖其上 |
+
+示例（组织架构的「新增下级」）：
+
+```json
+{
+  "action": "org-create-child",
+  "label": "新增下级",
+  "position": "toolbar",
+  "actionType": "create",
+  "formKey": "system-organizations:dialog",
+  "selectionMode": "single",
+  "seedFromSelection": { "parentId": "id", "orgType": "orgType" }
+}
+```
+
+后端保存时校验：`selectionMode` 只接受 `single` / `multi`；`seedFromSelection` 必须是
+字符串键值对象且键、值都非空。
+
+**树表下的勾选差异**（`page_json.tree=true`）：保留 Element Plus 原生复选框与行点击单选，
+父子节点勾选**互不联动**（`tree-props.checkStrictly=true`，勾父级不会连带勾选整棵子树，
+否则「恰好一条」永远选不中非叶子行）；整格点击勾选、Shift 连选、「撤销替换勾选」不可用——
+树表行数与顶层数组不等，按下标映射会错位。
 
 ## 5. 后端存储(已实现)
 

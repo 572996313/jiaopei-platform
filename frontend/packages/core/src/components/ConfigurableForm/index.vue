@@ -189,6 +189,7 @@
             :model="model"
             :disabled="isDisabled(field)"
             :mode="mode"
+            :initial="initial"
           />
 
           <div v-if="field.tip" class="configurable-form-tip">{{ field.tip }}</div>

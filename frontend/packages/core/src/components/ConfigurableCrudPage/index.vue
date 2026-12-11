@@ -469,9 +469,13 @@ function cancel() {
   dialogVisible.value = false
 }
 
-/** 弹窗回填初值(create 由宿主给默认值,edit 回填选中行) */
+/** 弹窗回填初值(create 由宿主默认值 + 动作 seed 合成,edit 回填选中行) */
 const initialForForm = computed(() => {
   const row = modal.selectedRow.value
+  if (modal.mode.value === 'create') {
+    const base = activeCrud.value?.buildInitial?.('create', null) ?? {}
+    return { ...base, ...(modal.createSeed.value ?? {}) }
+  }
   return activeCrud.value?.buildInitial?.(modal.mode.value, row) ?? (row ? { ...row } : {})
 })
 
@@ -499,6 +503,30 @@ function applyRowRules(handler: ActionHandler, action: CrudActionConfigExt): Act
   }
 }
 
+/**
+ * 工具栏动作要求恰好勾选 1 行:未选/多选时按钮置灰,点击时再兜底提示。
+ * 用于 selectionMode=single 的删除/批量删除,以及配了 seedFromSelection 的新增。
+ */
+function withSingleSelection(
+  handler: ActionHandler,
+  emptyTip: string,
+  multiTip: string
+): ActionHandler {
+  return {
+    ...handler,
+    handler: (row, rows, command, ctx) => {
+      const selected = rows ?? listRef.value?.getSelectedRows() ?? []
+      if (selected.length !== 1) {
+        ElMessage.warning(selected.length === 0 ? emptyTip : multiTip)
+        return
+      }
+      return handler.handler(row, rows, command, ctx)
+    },
+    toolbarDisabled: (rows) => rows.length !== 1,
+    toolbarDisabledTip: (rows) => (rows.length === 0 ? emptyTip : multiTip),
+  }
+}
+
 /** 依据 actions_json 的 actionType 组装动作处理器;宿主 extraActions 优先覆盖 */
 const resolvedActions = computed<Record<string, ActionHandler>>(() => {
   const result: Record<string, ActionHandler> = {}
@@ -521,11 +549,34 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
     }
     switch (action.actionType) {
       case 'create':
-        result[name] = {
-          handler: () => {
-            activeOperation.value = action
-            void modal.openCreate()
-          },
+        if (action.seedFromSelection && Object.keys(action.seedFromSelection).length > 0) {
+          // 新增下级:要求先勾选一行,把该行字段作为表单初值(如 parentId ← id、orgType ← orgType)
+          const seedMap = action.seedFromSelection
+          result[name] = withSingleSelection(
+            {
+              handler: (_row, rows) => {
+                const selected = rows ?? listRef.value?.getSelectedRows() ?? []
+                const seed: Record<string, unknown> = {}
+                for (const [target, source] of Object.entries(seedMap)) {
+                  const value = selected[0]?.[source]
+                  if (value !== null && value !== undefined && value !== '') {
+                    seed[target] = value
+                  }
+                }
+                activeOperation.value = action
+                void modal.openCreate(seed)
+              },
+            },
+            '请先勾选一条记录作为上级',
+            '新增下级仅支持单条记录'
+          )
+        } else {
+          result[name] = {
+            handler: () => {
+              activeOperation.value = action
+              void modal.openCreate()
+            },
+          }
         }
         break
       case 'edit':
@@ -572,7 +623,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
         if (action.position === 'toolbar') {
           // 工具栏删除按勾选行走批量通道(一次确认);单行位置仍是行内确认删除
           const confirmTemplate = action.confirmMessage ?? extras?.confirmMessage
-          result[name] = buildBatchDeleteHandler(ctx, {
+          const batchHandler = buildBatchDeleteHandler(ctx, {
             deleteApi,
             getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
             clearSelection: () => listRef.value?.clearSelection(),
@@ -586,6 +637,14 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
             rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
             skippedLabel: action.skippedLabel ?? (extras?.disabled ? '不可删除记录' : undefined),
           })
+          result[name] =
+            action.selectionMode === 'single'
+              ? withSingleSelection(
+                  batchHandler,
+                  '请先勾选要删除的记录',
+                  '删除仅支持单条记录，请只勾选一条'
+                )
+              : batchHandler
         } else {
           result[name] = buildDeleteHandler(ctx, {
             deleteApi,
@@ -611,7 +670,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           break
         }
         const confirmTemplate = action.confirmMessage
-        result[name] = buildBatchDeleteHandler(ctx, {
+        const batchHandler = buildBatchDeleteHandler(ctx, {
           deleteApi,
           batchDeleteApi,
           getSelectedRows: () => listRef.value?.getSelectedRows() ?? [],
@@ -624,6 +683,14 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           rowGuard: (row) => (extras?.disabled?.(row) ?? false) || (actionGuard?.(row) ?? false),
           skippedLabel: action.skippedLabel ?? extras?.skippedLabel,
         })
+        result[name] =
+          action.selectionMode === 'single'
+            ? withSingleSelection(
+                batchHandler,
+                '请先勾选要删除的记录',
+                '批量删除仅支持单条记录，请只勾选一条'
+              )
+            : batchHandler
         break
       }
       case 'form': {

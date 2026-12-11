@@ -185,6 +185,74 @@ class ListConfigServiceImplTest {
             null);
     }
 
+    @Test
+    void createConfigRejectsNonBooleanTree() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(pageRequest("{\"tree\":\"yes\"}")));
+        assertTrue(exception.getMessage().contains("tree"),
+            "报错应指出 tree 类型不对,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsTreeWithoutPagedFalse() {
+        // 树表固定全量取数,配了 tree 却仍走分页会让前端解析不了嵌套 children
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(pageRequest("{\"tree\":true}")));
+        assertTrue(exception.getMessage().contains("paged"),
+            "报错应指出 tree=true 必须 paged=false,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsInvalidSelectionMode() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"org-create-child\",\"label\":\"新增下级\",\"position\":\"toolbar\","
+                    + "\"actionType\":\"create\",\"selectionMode\":\"many\"}]")));
+        assertTrue(exception.getMessage().contains("selectionMode"),
+            "报错应指出 selectionMode 不支持,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsBlankSeedFromSelection() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"org-create-child\",\"label\":\"新增下级\",\"position\":\"toolbar\","
+                    + "\"actionType\":\"create\",\"seedFromSelection\":{\"parentId\":\"\"}}]")));
+        assertTrue(exception.getMessage().contains("seedFromSelection"),
+            "报错应指出 seedFromSelection 的值不能为空,实际:" + exception.getMessage());
+    }
+
+    /** 构造只关心 pageJson 的创建请求,其余字段给最小合法值 */
+    private ListConfigCreateRequest pageRequest(String pageJson) {
+        return new ListConfigCreateRequest(
+            "test-page",
+            "页面壳配置测试",
+            null,
+            "/system/test/page",
+            20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]",
+            "[]",
+            null,
+            null,
+            pageJson,
+            null,
+            null,
+            "active",
+            null);
+    }
+
     /** 构造只关心 actionsJson 的创建请求,其余字段给最小合法值 */
     private ListConfigCreateRequest actionRequest(String actionsJson) {
         return new ListConfigCreateRequest(

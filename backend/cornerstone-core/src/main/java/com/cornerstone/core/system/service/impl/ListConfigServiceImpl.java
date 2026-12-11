@@ -83,6 +83,9 @@ public class ListConfigServiceImpl implements ListConfigService {
         "create", "edit", "delete", "batch-delete", "toggle-status",
         "form", "download", "request", "custom");
 
+    /** 工具栏动作勾选数量:single=恰好一条;multi/不配=不限制 */
+    private static final Set<String> ACTION_SELECTION_MODES = Set.of("single", "multi");
+
     /** 动作级提交支持的 HTTP 方法(前端 request 层只有这几种,不支持 PATCH;GET 用于 download) */
     private static final Set<String> ACTION_SUBMIT_METHODS = Set.of("GET", "POST", "PUT", "DELETE");
 
@@ -526,6 +529,13 @@ public class ListConfigServiceImpl implements ListConfigService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 actionType 不支持：" + actionType + ",可选值 " + ACTION_TYPES);
             }
+            String selectionMode = optionalText(action, "selectionMode");
+            if (selectionMode != null && !ACTION_SELECTION_MODES.contains(selectionMode)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 selectionMode 不支持：" + selectionMode
+                        + ",可选值 " + ACTION_SELECTION_MODES);
+            }
+            validateSeedFromSelection(action.get("seedFromSelection"), where + " 的 seedFromSelection");
             Object formKey = action.get("formKey");
             if (formKey != null && (!(formKey instanceof String text) || text.isBlank())) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
@@ -547,6 +557,29 @@ public class ListConfigServiceImpl implements ListConfigService {
                     throw new BusinessException(ResultCode.BAD_REQUEST,
                         where + " 的 " + key + " 必须是非空字符串");
                 }
+            }
+        }
+    }
+
+    /**
+     * 校验新增动作的勾选行预填:必须是 JSON 对象，键(表单字段)与值(行字段)都为非空字符串。
+     * 空对象等同于不配置，不报错。
+     */
+    private void validateSeedFromSelection(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        if (!(raw instanceof Map<?, ?> seed)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + " 必须是 JSON 对象");
+        }
+        for (Map.Entry<?, ?> entry : seed.entrySet()) {
+            if (!(entry.getKey() instanceof String field) || field.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的键(表单字段)必须是非空字符串");
+            }
+            if (!(entry.getValue() instanceof String source) || source.isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的值(行字段)必须是非空字符串");
             }
         }
     }
@@ -731,6 +764,31 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (rawSelectable != null && !(rawSelectable instanceof Boolean)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "页面壳配置 pageJson 的 selectable 必须是布尔值 true/false,当前值：" + rawSelectable);
+        }
+        Object rawPaged = page.get("paged");
+        if (rawPaged != null && !(rawPaged instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 paged 必须是布尔值 true/false,当前值：" + rawPaged);
+        }
+        Object rawTree = page.get("tree");
+        if (rawTree != null && !(rawTree instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 tree 必须是布尔值 true/false,当前值：" + rawTree);
+        }
+        Object rawExpandAll = page.get("defaultExpandAll");
+        if (rawExpandAll != null && !(rawExpandAll instanceof Boolean)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 defaultExpandAll 必须是布尔值 true/false,当前值：" + rawExpandAll);
+        }
+        Object rawChildrenField = page.get("childrenField");
+        if (rawChildrenField != null
+            && (!(rawChildrenField instanceof String text) || text.isBlank())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 的 childrenField 必须是非空字符串");
+        }
+        if (Boolean.TRUE.equals(rawTree) && !Boolean.FALSE.equals(rawPaged)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面壳配置 pageJson 开启 tree=true 时必须同时配置 paged=false（树表固定全量取数）");
         }
         for (String key : List.of("rowKey", "displayField")) {
             Object value = page.get(key);

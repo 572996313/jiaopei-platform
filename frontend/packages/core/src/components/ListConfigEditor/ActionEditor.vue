@@ -141,6 +141,45 @@
           </div>
         </div>
 
+        <!-- 勾选语义：工具栏动作要求恰好一条 / 新增下级从勾选行预填 -->
+        <div
+          v-if="['create', 'delete', 'batch-delete'].includes(effectiveType(row))"
+          class="action-section"
+        >
+          <div class="action-section-title">勾选语义</div>
+          <div class="form-grid">
+            <el-form-item label="勾选数量 selectionMode">
+              <el-select
+                v-model="row.selectionMode"
+                size="small"
+                clearable
+                placeholder="不限制（多选）"
+              >
+                <el-option value="multi" label="多选（不限制）" />
+                <el-option value="single" label="恰好一条" />
+              </el-select>
+              <div class="field-hint">
+                选「恰好一条」时，未勾选或勾选多条会把按钮置灰并提示，适合工具栏编辑/删除/新增下级。
+              </div>
+            </el-form-item>
+            <el-form-item
+              v-if="effectiveType(row) === 'create'"
+              label="新增时从勾选行预填 seedFromSelection"
+              class="full-span"
+            >
+              <KeyValueEditor
+                v-model="row.seedFromSelection"
+                key-placeholder="表单字段，如 parentId"
+                value-placeholder="勾选行字段，如 id"
+              />
+              <div class="field-hint">
+                键是表单字段、值是勾选行的字段。例如新增下级：parentId ← id、orgType ←
+                orgType；配了它，新增动作会要求先勾选一行。
+              </div>
+            </el-form-item>
+          </div>
+        </div>
+
         <!-- 新增/编辑：弹窗与表单 -->
         <template v-if="needsDialogForm(row)">
           <div class="action-section">
@@ -501,6 +540,7 @@ import {
   type DialogShellState,
   type FormFieldRow,
 } from './types'
+import KeyValueEditor from './KeyValueEditor.vue'
 
 const actions = defineModel<ActionRow[]>({ required: true })
 const crud = defineModel<CrudState>('crud', { required: true })
