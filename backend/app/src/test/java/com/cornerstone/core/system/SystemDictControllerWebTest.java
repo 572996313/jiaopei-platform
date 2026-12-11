@@ -86,7 +86,7 @@ class SystemDictControllerWebTest {
         DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
         DictTypeView view = new DictTypeView(
             2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of(item));
-        given(systemDictService.searchTypes("微信")).willReturn(List.of(view));
+        given(systemDictService.searchTypes("微信", null, null)).willReturn(List.of(view));
 
         mockMvc.perform(get("/api/system/dicts/types/search")
                 .param("keyword", "微信")
@@ -97,6 +97,51 @@ class SystemDictControllerWebTest {
             .andExpect(jsonPath("$.data[0].category").value("收费与财务"))
             .andExpect(jsonPath("$.data[0].itemCount").value(5))
             .andExpect(jsonPath("$.data[0].matchedItems[0].itemName").value("微信"));
+    }
+
+    @Test
+    void searchTypesPassesFiltersAndReturnsMatchedItems() throws Exception {
+        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
+        DictTypeView view = new DictTypeView(
+            2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of());
+        given(systemDictService.searchTypes("收款", "收费与财务", "active")).willReturn(List.of(view));
+
+        mockMvc.perform(get("/api/system/dicts/types/search")
+                .param("keyword", "收款")
+                .param("category", "收费与财务")
+                .param("status", "active")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].typeCode").value("fee_payment_method"));
+    }
+
+    @Test
+    void itemsByTypeReturnsFilteredItems() throws Exception {
+        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
+        DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
+        given(systemDictService.listItemsByTypeId(2L, "微信", "active")).willReturn(List.of(item));
+
+        mockMvc.perform(get("/api/system/dicts/items")
+                .param("typeId", "2")
+                .param("keyword", "微信")
+                .param("status", "active")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].itemName").value("微信"));
+    }
+
+    @Test
+    void categoriesAppendUncategorizedSentinel() throws Exception {
+        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
+        given(systemDictService.listCategories()).willReturn(List.of("系统通用"));
+
+        mockMvc.perform(get("/api/system/dicts/types/categories")
+                .param("includeUncategorized", "true")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].value").value("系统通用"))
+            .andExpect(jsonPath("$.data[1].value").value("__uncategorized__"))
+            .andExpect(jsonPath("$.data[1].label").value("未分类"));
     }
 
     @Test

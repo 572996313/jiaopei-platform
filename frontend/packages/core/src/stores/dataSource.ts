@@ -233,6 +233,21 @@ export const useDataSourceStore = defineStore('dataSource', () => {
     optionsCache.value = {}
   }
 
+  /**
+   * 只失效指定编码的选项缓存(不重拉定义)。
+   * 字典分类这类"定义不变、数据会变"的下拉用它,避免把机构/角色等无关缓存一起清掉。
+   */
+  function invalidateCodes(codes: string[]) {
+    if (!codes.length) {
+      return
+    }
+    const next = { ...optionsCache.value }
+    for (const code of codes) {
+      delete next[code]
+    }
+    optionsCache.value = next
+  }
+
   return {
     definitions,
     getDefinition,
@@ -242,5 +257,6 @@ export const useDataSourceStore = defineStore('dataSource', () => {
     preloadCodes,
     preloadDefinitions,
     invalidate,
+    invalidateCodes,
   }
 })

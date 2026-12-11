@@ -15,6 +15,7 @@ import com.cornerstone.core.system.dto.DictTypeView;
 import com.cornerstone.core.system.mapper.SystemDictItemMapper;
 import com.cornerstone.core.system.mapper.SystemDictTypeMapper;
 import com.cornerstone.core.system.service.SystemDictService;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SystemDictServiceImpl implements SystemDictService {
 
     private static final String ACTIVE = "active";
+    /** 查询下拉里的「未分类」哨兵，仅用于筛选，不会写回字典分类字段 */
+    private static final String UNCATEGORIZED = "__uncategorized__";
 
     private final SystemDictTypeMapper typeMapper;
     private final SystemDictItemMapper itemMapper;
@@ -51,23 +54,40 @@ public class SystemDictServiceImpl implements SystemDictService {
     }
 
     @Override
-    public List<DictTypeView> searchTypes(String keyword) {
+    public List<DictTypeView> searchTypes(String keyword, String category, String status) {
         String normalizedKeyword = normalize(keyword);
-        if (normalizedKeyword == null || normalizedKeyword.isBlank()) {
-            return listTypes();
-        }
-        String requestedKeyword = normalizedKeyword.toLowerCase(Locale.ROOT);
-        String keywordLower = requestedKeyword.length() > 64
-            ? requestedKeyword.substring(0, 64)
-            : requestedKeyword;
+        String normalizedCategory = normalizeCategory(category);
+        String normalizedStatus = normalizeCategory(status);
 
         List<SystemDictTypeEntity> types = typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
             .orderByAsc(SystemDictTypeEntity::getTypeCode));
+        List<SystemDictTypeEntity> filteredTypes = types.stream()
+            .filter(type -> matchesCategory(type, normalizedCategory))
+            .filter(type -> normalizedStatus == null || normalizedStatus.equals(type.getStatus()))
+            .toList();
+
+        Map<Long, Long> itemCounts = loadItemCounts();
+        if (normalizedKeyword == null || normalizedKeyword.isBlank()) {
+            return filteredTypes.stream()
+                .map(type -> toTypeView(type, itemCounts.getOrDefault(type.getId(), 0L), List.of()))
+                .toList();
+        }
+
+        // 关键字口径与旧版一致：类型编码/名称/备注，或所属条目的编码/名称/值。
+        // 分类/状态先把类型范围收窄，条目命中只能把已在这个范围里的类型带回来。
+        String keywordLower = normalizedKeyword.toLowerCase(Locale.ROOT);
+        if (keywordLower.length() > 64) {
+            keywordLower = keywordLower.substring(0, 64);
+        }
+        final String searchKeyword = keywordLower;
+        Set<Long> filteredTypeIds = filteredTypes.stream()
+            .map(SystemDictTypeEntity::getId)
+            .collect(Collectors.toSet());
         Set<Long> matchedTypeIds = new HashSet<>();
-        for (SystemDictTypeEntity type : types) {
-            if (containsIgnoreCase(type.getTypeCode(), keywordLower)
-                || containsIgnoreCase(type.getTypeName(), keywordLower)
-                || containsIgnoreCase(type.getRemark(), keywordLower)) {
+        for (SystemDictTypeEntity type : filteredTypes) {
+            if (containsIgnoreCase(type.getTypeCode(), searchKeyword)
+                || containsIgnoreCase(type.getTypeName(), searchKeyword)
+                || containsIgnoreCase(type.getRemark(), searchKeyword)) {
                 matchedTypeIds.add(type.getId());
             }
         }
@@ -75,20 +95,22 @@ public class SystemDictServiceImpl implements SystemDictService {
         // 条目命中同样带回所属类型，管理页可以按「我记得选项、不记得类型」直接定位
         List<SystemDictItemEntity> matchedItems = itemMapper.selectList(new LambdaQueryWrapper<SystemDictItemEntity>()
             .and(wrapper -> wrapper
-                .like(SystemDictItemEntity::getItemCode, keywordLower)
-                .or().like(SystemDictItemEntity::getItemName, keywordLower)
-                .or().like(SystemDictItemEntity::getItemValue, keywordLower))
+                .like(SystemDictItemEntity::getItemCode, searchKeyword)
+                .or().like(SystemDictItemEntity::getItemName, searchKeyword)
+                .or().like(SystemDictItemEntity::getItemValue, searchKeyword))
             .orderByAsc(SystemDictItemEntity::getSortNo)
             .orderByAsc(SystemDictItemEntity::getItemCode)
             .last("LIMIT 300"));
         Map<Long, List<DictItemView>> matchedItemsByType = new HashMap<>();
         for (SystemDictItemEntity item : matchedItems) {
+            if (!filteredTypeIds.contains(item.getTypeId())) {
+                continue;
+            }
             matchedTypeIds.add(item.getTypeId());
             matchedItemsByType.computeIfAbsent(item.getTypeId(), key -> new ArrayList<>()).add(toItemView(item));
         }
 
-        Map<Long, Long> itemCounts = loadItemCounts();
-        return types.stream()
+        return filteredTypes.stream()
             .filter(type -> matchedTypeIds.contains(type.getId()))
             .map(type -> toTypeView(
                 type,
@@ -107,6 +129,54 @@ public class SystemDictServiceImpl implements SystemDictService {
             .stream()
             .map(this::toItemView)
             .toList();
+    }
+
+    @Override
+    public List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status) {
+        // 页面尚未选中类型时不查库：返回空数组由列表展示空态
+        if (typeId == null) {
+            return List.of();
+        }
+        requireType(typeId);
+        String normalizedKeyword = normalize(keyword);
+        String normalizedStatus = normalizeCategory(status);
+        LambdaQueryWrapper<SystemDictItemEntity> wrapper = new LambdaQueryWrapper<SystemDictItemEntity>()
+            .eq(SystemDictItemEntity::getTypeId, typeId);
+        if (normalizedStatus != null) {
+            wrapper.eq(SystemDictItemEntity::getStatus, normalizedStatus);
+        }
+        if (normalizedKeyword != null && !normalizedKeyword.isBlank()) {
+            String keywordLower = normalizedKeyword.toLowerCase(Locale.ROOT);
+            if (keywordLower.length() > 64) {
+                keywordLower = keywordLower.substring(0, 64);
+            }
+            final String searchKeyword = keywordLower;
+            wrapper.and(inner -> inner
+                .like(SystemDictItemEntity::getItemCode, searchKeyword)
+                .or().like(SystemDictItemEntity::getItemName, searchKeyword)
+                .or().like(SystemDictItemEntity::getItemValue, searchKeyword));
+        }
+        wrapper.orderByAsc(SystemDictItemEntity::getSortNo)
+            .orderByAsc(SystemDictItemEntity::getItemCode);
+        return itemMapper.selectList(wrapper)
+            .stream()
+            .map(this::toItemView)
+            .toList();
+    }
+
+    @Override
+    public List<String> listCategories() {
+        // 类型表体量很小(几十行),直接取全量在内存里去重排序,避免额外维护聚合 SQL
+        List<SystemDictTypeEntity> types = typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
+            .orderByAsc(SystemDictTypeEntity::getTypeCode));
+        List<String> categories = types.stream()
+            .map(SystemDictTypeEntity::getCategory)
+            .map(this::normalizeCategory)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .collect(Collectors.toCollection(ArrayList::new));
+        categories.sort(Collator.getInstance(Locale.CHINA));
+        return categories;
     }
 
     @Override
@@ -255,6 +325,18 @@ public class SystemDictServiceImpl implements SystemDictService {
 
     private boolean containsIgnoreCase(String value, String keywordLower) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(keywordLower);
+    }
+
+    /** 分类过滤：哨兵值 __uncategorized__ 匹配空分类，其余按去空白后的文本精确匹配 */
+    private boolean matchesCategory(SystemDictTypeEntity type, String normalizedCategory) {
+        if (normalizedCategory == null) {
+            return true;
+        }
+        String category = normalizeCategory(type.getCategory());
+        if (UNCATEGORIZED.equals(normalizedCategory)) {
+            return category == null;
+        }
+        return normalizedCategory.equals(category);
     }
 
     private DictItemView toItemView(SystemDictItemEntity entity) {

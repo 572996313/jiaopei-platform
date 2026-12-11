@@ -22,9 +22,11 @@
         :query-conditions="activeCrud?.queryConditions"
         :fixed-params="activeCrud?.fixedParams ?? {}"
         :row-selectable="rowSelectable"
+        :highlight-row-keys="highlightRowKeys"
         :actions-width="activeCrud?.actionsWidth ?? 0"
         :row-key="effectiveRowKey"
         @loaded="emit('loaded', $event)"
+        @current-change="emit('current-change', $event)"
       >
         <!-- 只转发宿主真正提供的行内扩展插槽。无条件声明 #row-extra 会让
              ConfigurableList 的 $slots['row-extra'] 恒为真,即使本页没有任何行内动作,
@@ -137,6 +139,8 @@ const props = defineProps<{
    * 列表与弹窗直接成为宿主卡片的子项。用于把两张同类列表并排放进宿主自己的卡片(如校区与学期)。
    */
   bare?: boolean
+  /** 需要淡底高亮的行主键集合(主从页面把搜索命中条目传给明细列表) */
+  highlightRowKeys?: Array<string | number>
 }>()
 
 const bare = computed(() => props.bare === true)
@@ -155,6 +159,8 @@ const emit = defineEmits<{
       aggregates: Record<string, number | string | null> | null
     },
   ]
+  /** 当前行变化,供宿主做主从联动 */
+  'current-change': [row: Record<string, any> | null]
 }>()
 
 const listRef = ref<InstanceType<typeof ConfigurableList> | null>(null)
@@ -846,6 +852,10 @@ defineExpose({
   formRef,
   getSelectedRows,
   clearSelection,
+  /** 设置当前高亮行(主从页面取数后恢复选中类型) */
+  setCurrentRow: (row: Record<string, any> | null) => listRef.value?.setCurrentRow?.(row),
+  /** 当前高亮行 */
+  getCurrentRow: () => listRef.value?.getCurrentRow?.() ?? null,
 })
 </script>
 

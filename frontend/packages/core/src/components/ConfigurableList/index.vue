@@ -75,6 +75,11 @@ const props = withDefaults(
      * 不可删除的行直接禁用勾选框,而不是等批量删除时逐条报错。
      */
     rowSelectable?: (row: Record<string, any>) => boolean
+    /**
+     * 需要淡底高亮的行主键集合。搜索命中条目等"跨表定位"场景由宿主传入,
+     * 引擎只按 rowKey 给行加样式,不参与取数。
+     */
+    highlightRowKeys?: Array<string | number>
   }>(),
   {
     actionsWidth: 0,
@@ -94,6 +99,8 @@ const emit = defineEmits<{
       aggregates: Record<string, number | string | null> | null
     },
   ]
+  /** 当前行变化(单击行/宿主 setCurrentRow 都会触发),供主从页面联动 */
+  'current-change': [row: Record<string, any> | null]
 }>()
 
 const listConfigStore = useListConfigStore()
@@ -136,9 +143,12 @@ const tableRef = ref<{
   clearSelection?: () => void
   toggleRowSelection?: (row: Record<string, any>, selected?: boolean) => void
   sort?: (prop: string, order: 'ascending' | 'descending') => void
+  setCurrentRow?: (row?: Record<string, any>) => void
 } | null>(null)
 /** 当前勾选行;翻页/查询/刷新时清空,避免删到当前不在屏上的记录 */
 const selectedRows = ref<Record<string, any>[]>([])
+/** 当前高亮行(主从页面联动用);表格 current-change 时同步,取数换页不清空由宿主决定 */
+const currentRow = ref<Record<string, any> | null>(null)
 /** Shift 连选的锚点(上一次点中行的 row-key);清空勾选/换页后失效 */
 let selectionAnchorKey: unknown = null
 /** 表头排序(单列、服务端):空 sortField 表示走接口默认排序 */
@@ -639,12 +649,27 @@ function handleRowClick(
   selectOnly(row)
 }
 
-/** 不可勾选的行不给手型光标,免得点了没反应像坏了 */
+/** 命中高亮的行主键集合:统一转字符串,避免雪花 ID 数字/字符串形态不一致 */
+const highlightKeySet = computed(
+  () => new Set((props.highlightRowKeys ?? []).map((key) => String(key)))
+)
+
+/** 不可勾选的行不给手型光标,免得点了没反应像坏了;命中行叠加淡底样式 */
 function rowClassName({ row }: { row: Record<string, any> }) {
-  if (!selectable.value || !props.rowSelectable) {
-    return ''
+  const classes: string[] = []
+  if (selectable.value && props.rowSelectable && !props.rowSelectable(row)) {
+    classes.push('configurable-list-row-static')
   }
-  return props.rowSelectable(row) ? '' : 'configurable-list-row-static'
+  if (highlightKeySet.value.has(String(row[props.rowKey]))) {
+    classes.push('configurable-list-row-highlight')
+  }
+  return classes.join(' ')
+}
+
+/** 当前行变化:表格单击与宿主 setCurrentRow 都转发给宿主,主从页面据此联动 */
+function handleCurrentChange(row: Record<string, any> | null) {
+  currentRow.value = row
+  emit('current-change', row)
 }
 
 /** 清空勾选:翻页/查询/刷新、点「清空」与批量操作完成后调用 */
@@ -915,6 +940,13 @@ defineExpose({
   getSelectedRows: () => selectedRows.value,
   /** 清空勾选(批量操作完成后由宿主调用) */
   clearSelection,
+  /** 设置当前高亮行(主从页面在取数后恢复/定位选中行) */
+  setCurrentRow: (row: Record<string, any> | null) => {
+    tableRef.value?.setCurrentRow?.(row ?? undefined)
+    currentRow.value = row
+  },
+  /** 当前高亮行 */
+  getCurrentRow: () => currentRow.value,
 })
 </script>
 
@@ -1114,6 +1146,7 @@ defineExpose({
           :summary-method="summaryMethod"
           @sort-change="handleSortChange"
           @selection-change="handleSelectionChange"
+          @current-change="handleCurrentChange"
           @row-click="handleRowClick"
         >
           <template #empty>
@@ -1280,6 +1313,11 @@ defineExpose({
   justify-content: flex-end;
   gap: 6px;
   white-space: nowrap;
+}
+
+/* 搜索命中等跨表定位的行淡底标出;优先级低于悬停/当前行,鼠标经过仍能看清 */
+:deep(.configurable-list-row-highlight) > td.el-table__cell {
+  background-color: var(--tint-bg);
 }
 
 .configurable-list-selectable :deep(.el-table__row.configurable-list-row-static) {

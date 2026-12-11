@@ -135,9 +135,9 @@ public class DataSourceServiceImpl implements DataSourceService {
     @CacheEvict(value = "dataSource", allEntries = true)
     public void deleteDataSource(Long id) {
         DataSourceEntity entity = requireDataSource(id);
-        // 随迁移种下的内置数据源(id 1-7)支撑现有页面,允许编辑但不允许删除,
-        // 避免误删导致下拉选项失效
-        if (entity.getId() != null && entity.getId() <= 7) {
+        // 随迁移种下的内置数据源(id 1-9)支撑现有页面,允许编辑但不允许删除,
+        // 避免误删导致下拉选项失效;8/9 是字典分类下拉。
+        if (entity.getId() != null && entity.getId() <= 9) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "内置数据源不允许删除,可改为停用");
         }
         dataSourceMapper.physicalDeleteById(id);

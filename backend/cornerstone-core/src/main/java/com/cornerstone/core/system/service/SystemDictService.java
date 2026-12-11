@@ -15,11 +15,20 @@ public interface SystemDictService {
 
     /**
      * 管理页搜索：同时匹配类型编码/名称/备注与条目编码/名称/值；
-     * 关键字为空时等价于 listTypes()。
+     * 关键字为空时仅按分类/状态过滤。category 传 {@code __uncategorized__} 表示未分类。
      */
-    List<DictTypeView> searchTypes(String keyword);
+    List<DictTypeView> searchTypes(String keyword, String category, String status);
 
     List<DictItemView> listItems(String typeCode);
+
+    /**
+     * 按类型 ID 查询条目，供列表配置化页面使用；类型 ID 为空时返回空列表。
+     * keyword 匹配条目编码/名称/值，status 为空表示不过滤状态。
+     */
+    List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status);
+
+    /** 字典类型已使用的分类清单（去空白、去重、按中文排序） */
+    List<String> listCategories();
 
     List<DictOptionGroupView> listOptions(List<String> typeCodes);
 

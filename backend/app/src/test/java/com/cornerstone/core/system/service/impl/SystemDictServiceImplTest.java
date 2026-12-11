@@ -2,6 +2,7 @@ package com.cornerstone.core.system.service.impl;
 
 import com.cornerstone.core.system.domain.SystemDictItemEntity;
 import com.cornerstone.core.system.domain.SystemDictTypeEntity;
+import com.cornerstone.core.system.dto.DictItemView;
 import com.cornerstone.core.system.dto.DictTypeUpdateRequest;
 import com.cornerstone.core.system.dto.DictTypeView;
 import com.cornerstone.core.system.mapper.SystemDictItemMapper;
@@ -85,7 +86,7 @@ class SystemDictServiceImplTest {
         when(itemMapper.selectList(any()))
             .thenReturn(List.of(item(77L, 2L, "wechat", "微信", "wechat")));
 
-        List<DictTypeView> views = service().searchTypes("微信");
+        List<DictTypeView> views = service().searchTypes("微信", null, null);
 
         assertEquals(1, views.size());
         assertEquals("fee_payment_method", views.get(0).typeCode());
@@ -102,11 +103,65 @@ class SystemDictServiceImplTest {
         when(itemMapper.countItemsByType()).thenReturn(List.of());
         when(itemMapper.selectList(any())).thenReturn(List.of());
 
-        List<DictTypeView> views = service().searchTypes("收款");
+        List<DictTypeView> views = service().searchTypes("收款", null, null);
 
         assertEquals(1, views.size());
         assertEquals("fee_payment_method", views.get(0).typeCode());
         assertTrue(views.get(0).matchedItems().isEmpty());
+    }
+
+    @Test
+    void searchTypesFiltersByCategoryAndStatusWithoutKeyword() {
+        SystemDictTypeEntity commonStatus = type(1L, "common_status", "通用状态", "系统通用");
+        SystemDictTypeEntity paymentMethod = type(2L, "fee_payment_method", "收款方式", "收费与财务");
+        SystemDictTypeEntity roomType = type(3L, "room_type", "教室类型", null);
+        SystemDictTypeEntity disabledType = type(4L, "disabled_type", "停用类型", "系统通用");
+        disabledType.setStatus("disabled");
+        when(typeMapper.selectList(any()))
+            .thenReturn(List.of(commonStatus, paymentMethod, roomType, disabledType));
+        when(itemMapper.countItemsByType()).thenReturn(List.of());
+
+        List<DictTypeView> uncategorized = service().searchTypes(null, "__uncategorized__", "active");
+        assertEquals(1, uncategorized.size());
+        assertEquals("room_type", uncategorized.get(0).typeCode());
+
+        List<DictTypeView> systemActive = service().searchTypes(null, "系统通用", "active");
+        assertEquals(1, systemActive.size());
+        assertEquals("common_status", systemActive.get(0).typeCode());
+    }
+
+    @Test
+    void listItemsByTypeIdFiltersKeywordAndStatus() {
+        SystemDictTypeEntity paymentMethod = type(2L, "fee_payment_method", "收款方式", "收费与财务");
+        when(typeMapper.selectById(2L)).thenReturn(paymentMethod);
+        when(itemMapper.selectList(any()))
+            .thenReturn(List.of(item(77L, 2L, "wechat", "微信", "wechat")));
+
+        List<DictItemView> views = service().listItemsByTypeId(2L, "微信", "active");
+
+        assertEquals(1, views.size());
+        assertEquals("微信", views.get(0).itemName());
+    }
+
+    @Test
+    void listItemsByTypeIdReturnsEmptyWhenTypeNotSelected() {
+        assertTrue(service().listItemsByTypeId(null, null, null).isEmpty());
+        verify(typeMapper, org.mockito.Mockito.never()).selectById(any());
+    }
+
+    @Test
+    void listCategoriesDistinctAndIgnoresBlank() {
+        when(typeMapper.selectList(any())).thenReturn(List.of(
+            type(1L, "common_status", "通用状态", "系统通用"),
+            type(2L, "fee_payment_method", "收款方式", "收费与财务"),
+            type(3L, "room_type", "教室类型", "  "),
+            type(4L, "student_status", "学员状态", "系统通用")
+        ));
+
+        List<String> categories = service().listCategories();
+
+        assertEquals(2, categories.size());
+        assertTrue(categories.containsAll(List.of("收费与财务", "系统通用")));
     }
 
     @Test

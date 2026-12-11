@@ -355,6 +355,10 @@ const BASE_RENDERER_OPTIONS = [
   { value: 'institutionName', label: 'institutionName(机构名称)' },
   { value: 'permissionTags', label: 'permissionTags(权限标签组)' },
   { value: 'passwordStatus', label: 'passwordStatus(密码状态标签)' },
+  // 系统内置业务：字典管理
+  { value: 'dictCategory', label: 'dictCategory(字典分类,空=未分类)' },
+  { value: 'dictTypeName', label: 'dictTypeName(字典类型名+备注+命中摘要)' },
+  { value: 'dictMatchedItems', label: 'dictMatchedItems(字典搜索命中条目摘要)' },
   // 系统内置业务：注册凭证
   { value: 'invitationCode', label: 'invitationCode(凭证码 + 复制)' },
   { value: 'invitationKind', label: 'invitationKind(凭证类型标签)' },
@@ -397,6 +401,8 @@ export const OPTIONS_LOADER_OPTIONS = [
   { value: 'institutions', label: 'institutions(机构列表)' },
   { value: 'roles', label: 'roles(角色列表)' },
   { value: 'status', label: 'status(启用/停用)' },
+  { value: 'dict-categories', label: 'dict-categories(字典分类,不含未分类)' },
+  { value: 'dict-category-filters', label: 'dict-category-filters(字典分类筛选,含未分类)' },
 ]
 
 /* ---------------- JSON ↔ 可视化状态转换 ---------------- */

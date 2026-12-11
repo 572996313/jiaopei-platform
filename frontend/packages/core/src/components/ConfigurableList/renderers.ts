@@ -1,6 +1,6 @@
 import { defineComponent, h, type PropType, type VNode } from 'vue'
 import { ElButton, ElIcon, ElMessage, ElTag, ElTooltip } from 'element-plus'
-import { Document } from '@element-plus/icons-vue'
+import { Document, InfoFilled } from '@element-plus/icons-vue'
 import FileImage from '@cornerstone/core/components/FileImage.vue'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
@@ -77,6 +77,98 @@ export function operLogActionTypeLabel(value?: string | null): string {
 const customRenderers: Record<string, CustomRenderer> = {
   institutionName: (row, _column, context) =>
     h('span', context?.formatInstitution?.(row.institutionId) ?? '-'),
+  /** 字典分类:空值语义是「未分类」,与字典管理页筛选口径一致 */
+  dictCategory: (row, column) =>
+    row[column.prop]
+      ? h(ElTag, { size: 'small', effect: 'plain' }, () => String(row[column.prop]))
+      : h('span', { style: 'color:var(--text-muted);font-size:12px' }, '未分类'),
+  /** 字典类型名称:名称 + 备注悬浮说明 + 搜索命中条目摘要(复刻原字典管理页的信息密度) */
+  dictTypeName: (row) => {
+    const name = String(row.typeName ?? '')
+    const remark = row.remark ? String(row.remark) : ''
+    const title = h('div', { style: 'display:flex;align-items:center;gap:4px;min-width:0' }, [
+      h(
+        'span',
+        { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' },
+        name || '-'
+      ),
+      remark
+        ? h(
+            ElTooltip,
+            { content: remark, placement: 'top' },
+            {
+              default: () =>
+                h(
+                  ElIcon,
+                  { style: 'flex:0 0 auto;color:var(--text-muted);cursor:help' },
+                  () => h(InfoFilled)
+                ),
+            }
+          )
+        : null,
+    ])
+    const items = Array.isArray(row.matchedItems) ? row.matchedItems : []
+    if (!items.length) {
+      return title
+    }
+    const names = items
+      .slice(0, 3)
+      .map((item: Record<string, any>) => item.itemName || item.itemCode)
+      .join('、')
+    const summary = names + (items.length > 3 ? ` 等 ${items.length} 条` : '')
+    return h('div', [
+      title,
+      h(
+        ElTooltip,
+        {
+          content: items
+            .map((item: Record<string, any>) => item.itemName || item.itemCode)
+            .join('、'),
+          placement: 'top',
+        },
+        {
+          default: () =>
+            h(
+              'div',
+              {
+                style:
+                  'margin-top:2px;overflow:hidden;color:var(--text-muted);font-size:12px;line-height:1.2;text-overflow:ellipsis;white-space:nowrap',
+              },
+              `条目命中：${summary}`
+            ),
+        }
+      ),
+    ])
+  },
+  /** 字典搜索命中的条目摘要:最多展示 3 个名称,悬停看全量,空值显示占位 */
+  dictMatchedItems: (row) => {
+    const items = Array.isArray(row.matchedItems) ? row.matchedItems : []
+    if (!items.length) {
+      return h('span', { style: 'color:var(--el-text-color-placeholder)' }, '-')
+    }
+    const names = items
+      .slice(0, 3)
+      .map((item: Record<string, any>) => item.itemName || item.itemCode)
+      .join('、')
+    const text = names + (items.length > 3 ? ` 等 ${items.length} 条` : '')
+    return h(
+      ElTooltip,
+      {
+        content: items
+          .map((item: Record<string, any>) => item.itemName || item.itemCode)
+          .join('、'),
+        placement: 'top',
+      },
+      {
+        default: () =>
+          h(
+            'span',
+            { style: 'color:var(--text-muted);font-size:12px' },
+            text
+          ),
+      }
+    )
+  },
   permissionTags: (row) =>
     renderTagList(
       (Array.isArray(row.permissionCodes) ? row.permissionCodes : []).map((code: string) => ({
