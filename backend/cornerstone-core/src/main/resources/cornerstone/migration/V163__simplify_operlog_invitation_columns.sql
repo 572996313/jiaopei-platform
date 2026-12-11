@@ -1,13 +1,15 @@
 -- ============================================================================
 -- V163：列表配置去定制化——操作日志/注册凭证/文件改用通用列配置
 --
--- 本脚本为 app 侧 V174 的底座基线镜像，正文须一字不差。
+-- 本脚本与 app 侧 V174 同源。底座基线只认「管理后台」端口：学生端/家长端由本项目
+-- PortalResolver 扩展、由 app 侧 V133 追加（见 core V129 注释），所以本脚本的端口
+-- valueMap 只保留 admin；app V174 才补 student/parent。其余正文与 V174 一致。
 --
 -- 背景：renderers.ts 里堆了 23 个单元格渲染器，其中不少只是「值→中文」映射或
 --       空值文案，通用列类型本就能表达。本次把简单映射全部改成配置，渲染器只留
 --       多字段合成/组件/运行时上下文这类真复合列：
 --       1) 操作日志「操作人」去渲染器，走默认文本（空值显示 -，不再特判「未知」）；
---       2) 操作日志「端口」改 type=map + valueMap + tagTypeMap（保留三色标签）；
+--       2) 操作日志「端口」改 type=map + valueMap + tagTypeMap（底座只映射管理后台，标签色 primary）；
 --       3) 操作日志「类型」改 type=map + valueMap；
 --       4) 注册凭证「类型」改 type=map + valueMap；
 --       5) 注册凭证「有效期至」改 type=datetime + emptyText=长期；
@@ -37,7 +39,7 @@ SET `columns_json` = REPLACE(
                 '"prop":"username","label":"操作人","width":120,"sortable":true'
             ),
             '"prop":"portal","label":"端口","width":90,"sortable":true,"renderer":"operLogPortal"',
-            '"prop":"portal","label":"端口","width":90,"sortable":true,"type":"map","valueMap":{"admin":"管理后台","student":"学生端","parent":"家长端"},"tagTypeMap":{"admin":"primary","student":"warning","parent":"success"}'
+            '"prop":"portal","label":"端口","width":90,"sortable":true,"type":"map","valueMap":{"admin":"管理后台"},"tagTypeMap":{"admin":"primary"}'
         ),
         '"prop":"actionType","label":"类型","width":90,"sortable":true,"renderer":"operLogActionType"',
         '"prop":"actionType","label":"类型","width":90,"sortable":true,"type":"map","valueMap":{"CREATE":"新增","UPDATE":"修改","DELETE":"删除","LOGIN":"登录","LOGOUT":"登出","OTHER":"其他"}'
@@ -86,7 +88,7 @@ SET `config_json` = '{
      {"field": "actionType", "label": "操作类型", "type": "map", "valueMap": {"CREATE": "新增", "UPDATE": "修改", "DELETE": "删除", "LOGIN": "登录", "LOGOUT": "登出", "OTHER": "其他"}, "gridSpan": 1},
      {"field": "success", "label": "状态", "type": "renderer", "renderer": "operLogSuccess", "gridSpan": 1},
      {"field": "username", "label": "操作人", "type": "text", "gridSpan": 1},
-     {"field": "portal", "label": "端口", "type": "map", "valueMap": {"admin": "管理后台", "student": "学生端", "parent": "家长端"}, "tagTypeMap": {"admin": "primary", "student": "warning", "parent": "success"}, "gridSpan": 1},
+     {"field": "portal", "label": "端口", "type": "map", "valueMap": {"admin": "管理后台"}, "tagTypeMap": {"admin": "primary"}, "gridSpan": 1},
      {"field": "loginProvider", "label": "登录渠道", "type": "text", "gridSpan": 1},
      {"field": "method", "label": "请求方法", "type": "text", "gridSpan": 1},
      {"field": "path", "label": "请求路径", "type": "text", "gridSpan": 2},

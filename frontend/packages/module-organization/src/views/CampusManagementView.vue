@@ -1,13 +1,10 @@
 <template>
   <section class="campus-page">
     <!--
-      页面级帮助：校区与学期的关系、周边档案在哪。两张列表各自的列说明由配置化列表承担，
-      这里只放跨卡片的知识。工具栏不再放全局刷新——每张卡自己带刷新圆圈，两份数据互不影响。
+      页面级帮助（校区与学期的关系、周边档案在哪）已分别写进两张列表配置的
+      page_json.description，由 ConfigurableCrudPage 自动收进各自卡片的「帮助」弹窗。
+      工具栏不再放全局刷新——每张卡自己带刷新圆圈，两份数据互不影响。
     -->
-    <div class="table-toolbar">
-      <el-button @click="helpVisible = true">帮助</el-button>
-    </div>
-
     <div class="campus-grid">
       <article class="panel-card resource-card campus-card">
         <div class="education-table-head">
@@ -52,8 +49,6 @@
         <el-empty v-else description="请先选择机构范围" :image-size="70" />
       </article>
     </div>
-
-    <PageHelpDialog v-model="helpVisible" title="校区与学期说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -62,7 +57,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
-import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import {
@@ -88,19 +82,6 @@ const institutionId = computed(() => institutionStore.currentInstitutionId)
 
 const campusCrudRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 const termCrudRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
-
-/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
-const helpVisible = ref(false)
-const helpSections = [
-  {
-    title: '校区与学期的关系',
-    text: '校区决定教室与时间段的归属；学期是排课的周期维度，班级可以不挂学期。',
-  },
-  {
-    title: '周边档案在哪',
-    text: '账号默认校区在「校区默认账号」，教室在「教室管理」，节次在「时段模板」。',
-  },
-]
 
 /** 校区表单字段与后端 DTO 同名原样搬运；空串统一转 undefined，编码/名称/地址去首尾空格 */
 function buildCampusPayload(form: Record<string, any>): CampusUpdatePayload {

@@ -1,14 +1,10 @@
 <template>
   <section class="education-page user-page">
     <!--
-      页面级帮助只解释「两个页签 + 左树」这层跨页签的知识。
-      页签内的列说明由各自列表配置的 page_json.description 承担：
-      小程序账号那份自带说明（会自动长出「帮助」按钮），后台账号那份没有，
-      所以本按钮只在「后台账号」页签出现，避免同一页签里出现两个帮助入口。
+      页面级帮助（两个页签 + 左树 + 注销后果）写在 system-users 的 page_json.description，
+      由 ConfigurableCrudPage 自动收进「帮助」弹窗；小程序账号那份自带说明，
+      两个页签各自只有一个帮助入口。
     -->
-    <div v-if="activeTab === 'backend'" class="table-toolbar user-page-toolbar">
-      <el-button @click="helpVisible = true">帮助</el-button>
-    </div>
 
     <div class="department-layout" :class="{ 'is-single': activeTab !== 'backend' }">
       <!-- 左树只服务「后台账号」：小程序账号按注册来源收窄，与组织/部门无关 -->
@@ -104,8 +100,6 @@
         >
       </template>
     </el-dialog>
-
-    <PageHelpDialog v-model="helpVisible" title="用户管理说明" :sections="helpSections" />
   </section>
 </template>
 
@@ -130,7 +124,6 @@ import type {
   InstitutionTreeNode,
 } from '@cornerstone/core/api/tenant'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
-import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import UserAccountImportDialog from '@cornerstone/core/views/system/UserAccountImportDialog.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
@@ -168,23 +161,6 @@ const roleAssignSubmitting = ref(false)
 const roleAssignError = ref('')
 const assignRoleUser = ref<SystemUserSummary | null>(null)
 const selectedRoleIds = ref<string[]>([])
-
-/** 页面级帮助 */
-const helpVisible = ref(false)
-const helpSections = [
-  {
-    title: '两个页签的分工',
-    text: '「后台账号」是能在后台登录的账号，按组织与部门维护，可新增、导入、重置密码、分配角色；「小程序账号」是微信小程序自助注册的账号，没有后台登录口令，只能改资料、启停用或注销。',
-  },
-  {
-    title: '左侧组织与部门树',
-    text: '选中组织看该组织（含下级组织）的全部账号；选中部门会连带它下面各级子部门的账号；「未分配部门」只列没有挂部门的账号。换组织/部门后列表自动回到第一页。',
-  },
-  {
-    title: '注销的后果',
-    text: '注销会删除账号、角色分配与注册凭证，不可恢复；账号绑定的教师/学员档案保留，但会解除归属，微信绑定需要重新注册。启用中的账号要先停用才能注销。',
-  },
-]
 
 const listRenderContext = computed<RenderContext>(() => ({
   formatInstitution,
@@ -692,10 +668,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.user-page-toolbar {
-  flex: none;
-}
-
 .department-layout {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);

@@ -125,8 +125,13 @@
         </el-form-item>
 
         <div class="settings-section-title full-span">页面文案</div>
-        <el-form-item label="标题下方说明 description" class="full-span">
-          <el-input v-model="page.description" placeholder="只写「怎么生效」这类说明(选填)" />
+        <el-form-item label="页面说明 description（收进「帮助」弹窗）" class="full-span">
+          <el-input
+            v-model="page.description"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 6 }"
+            placeholder="只写「不看就会用错」或「改完怎么生效」的说明，可换行分段(选填)"
+          />
         </el-form-item>
         <el-form-item label="空数据文案 emptyText" class="full-span">
           <el-input v-model="page.emptyText" placeholder="暂无数据" />

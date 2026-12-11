@@ -63,6 +63,8 @@ const visible = defineModel<boolean>({ default: false })
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-primary);
+  /* 配置化列表的 page_json.description 是一段纯文本，允许用换行分段 */
+  white-space: pre-line;
 }
 
 .help-list {

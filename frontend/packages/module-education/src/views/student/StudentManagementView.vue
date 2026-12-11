@@ -2,7 +2,8 @@
   <!--
     学员档案：配置化样板页。
     表格列 / 查询条件 / 按钮 / 新增编辑表单全部来自 sys_list_config（resource_code=education-students），
-    本页只保留代码侧不可配置的部分：学号输入框（要带编号规则建议号）、导入向导、两个抽屉、帮助弹窗与 payload 组装。
+    本页只保留代码侧不可配置的部分：学号输入框（要带编号规则建议号）、导入向导、两个抽屉与 payload 组装。
+    页面说明写进列表配置的 page_json.description，由 ConfigurableCrudPage 自动收进「帮助」弹窗。
     机构范围走 crud.fixedParams 强制附加，不进 query_json——机构是安全边界，不是可配置条件。
   -->
   <ConfigurableCrudPage
@@ -50,15 +51,12 @@
     created-hint="学号留空的行已按编号规则生成"
     @imported="studentCrudPageRef?.reload()"
   />
-
-  <PageHelpDialog v-model="helpVisible" title="学员档案说明" :sections="helpSections" />
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CodeInput from '@cornerstone/core/components/CodeInput.vue'
-import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
@@ -86,23 +84,6 @@ const institutionStore = useInstitutionStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
 
 const studentCrudPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
-
-/** 页面帮助：把培养使用习惯的口径说明收进弹窗，用户用熟后不必每天看 */
-const helpVisible = ref(false)
-const helpSections = [
-  {
-    title: '档案与入班分开',
-    text: '本页只管学员本身。报名即入班，进班与报名渠道都在「分班与名册」维护。',
-  },
-  {
-    title: '删除的影响',
-    text: '删除学员会连带影响在班记录，请先确认该学员已无在读班级。',
-  },
-  {
-    title: '行上动线',
-    text: '「联系人」维护家长电话，「考勤」看这个孩子的出勤汇总，「在班」跳到名册看报过哪些班。',
-  },
-]
 
 /** 批量导入学员档案：预览表列与后端 cells 键一一对应 */
 const importVisible = ref(false)
@@ -241,11 +222,6 @@ const studentCrud = computed<CrudPageOptions>(() => ({
         // 报名即入班，名册就是报名记录；把学员带过去当筛选条件
         rememberStudentOptions([student])
         void router.push({ path: '/class-roster', query: { studentId: String(student.id) } })
-      },
-    },
-    'student-help': {
-      handler: () => {
-        helpVisible.value = true
       },
     },
   },
