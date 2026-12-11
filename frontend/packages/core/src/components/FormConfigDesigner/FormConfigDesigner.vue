@@ -145,6 +145,19 @@
                 size="small"
                 placeholder="optionsLoader，如 roles"
               />
+              <template v-else-if="mode === 'view' && row.type === 'map'">
+                <KeyValueEditor
+                  v-model="row.valueMap"
+                  key-placeholder="后端值"
+                  value-placeholder="显示文案"
+                />
+                <KeyValueEditor
+                  v-model="row.tagTypeMap"
+                  key-placeholder="后端值"
+                  value-placeholder="颜色"
+                  :value-options="TAG_COLOR_OPTIONS"
+                />
+              </template>
               <el-input
                 v-else-if="mode === 'view'"
                 v-model="row.suffix"
@@ -426,7 +439,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
 import ExpressionMapEditor from './ExpressionMapEditor.vue'
 import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
-import { rendererChoices } from '@cornerstone/core/components/ListConfigEditor/types'
+import KeyValueEditor from '@cornerstone/core/components/ListConfigEditor/KeyValueEditor.vue'
+import {
+  TAG_COLOR_OPTIONS,
+  rendererChoices,
+} from '@cornerstone/core/components/ListConfigEditor/types'
 import type { FormConfigMode } from '@cornerstone/core/api/system'
 import {
   DETAIL_FIELD_TYPE_OPTIONS,

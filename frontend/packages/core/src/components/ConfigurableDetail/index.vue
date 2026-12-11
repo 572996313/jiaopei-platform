@@ -26,6 +26,9 @@
         :data="data"
         :context="context"
       />
+      <el-tag v-else-if="mapTagType(field)" size="small" :type="mapTagType(field)">
+        {{ mapLabel(field) }}
+      </el-tag>
       <span v-else>{{ displayText(field) }}</span>
     </el-descriptions-item>
   </el-descriptions>
@@ -97,6 +100,10 @@ function textOf(field: FormDetailFieldConfig): string {
     return Array.isArray(value) ? value.join('、') : String(value)
   }
   if (field.type === 'map') {
+    // 配了 valueMap 就是标量翻译（与列表 map 列同一口径）；没配仍按对象逐键展开
+    if (field.valueMap) {
+      return field.valueMap[String(value)] ?? String(value)
+    }
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       return Object.entries(value as Record<string, unknown>)
         .map(([key, item]) => `${key}: ${item ?? ''}`)
@@ -132,6 +139,30 @@ function jsonOf(field: FormDetailFieldConfig): string {
   } catch {
     return String(value)
   }
+}
+
+type TagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
+
+/** map 字段的显示文案：优先 valueMap，未命中保留原始值 */
+function mapLabel(field: FormDetailFieldConfig): string {
+  const value = rawValue(field)
+  if (isBlank(value)) {
+    return emptyOf(field)
+  }
+  const key = String(value)
+  return field.valueMap?.[key] ?? key
+}
+
+/** map 字段配了 tagTypeMap 且当前值命中颜色时，渲染成彩色标签 */
+function mapTagType(field: FormDetailFieldConfig): TagType | undefined {
+  if (field.type !== 'map') {
+    return undefined
+  }
+  const value = rawValue(field)
+  if (isBlank(value)) {
+    return undefined
+  }
+  return field.tagTypeMap?.[String(value)] as TagType | undefined
 }
 
 function boolText(field: FormDetailFieldConfig): string {

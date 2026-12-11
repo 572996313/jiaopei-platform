@@ -349,6 +349,10 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (renderer != null && renderer.isBlank()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 renderer 不能为空字符串");
         }
+        Object emptyText = column.get("emptyText");
+        if (emptyText != null && !(emptyText instanceof String)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 emptyText 只能是字符串");
+        }
         String fixed = optionalText(column, "fixed");
         if (fixed != null && !COLUMN_FIXED_DIRECTIONS.contains(fixed)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,

@@ -84,6 +84,10 @@ export interface FormDetailFieldConfig {
   suffix?: string
   /** type=dict 的字典类型编码 */
   dictType?: string
+  /** type=map 的静态值映射；配了按标量翻译，不配仍按对象逐键展开 */
+  valueMap?: Record<string, string>
+  /** type=map 时 value → el-tag type 的映射；配了渲染彩色标签 */
+  tagTypeMap?: Record<string, string>
   /** type=renderer 时复用列表渲染器名字，如 operLogSuccess */
   renderer?: string
   /** type=boolean 的文案，缺省 是/否 */

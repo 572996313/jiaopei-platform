@@ -95,9 +95,10 @@
 | 对齐 align | 只管**数据格**(表头全站居中)。人数、时长、容量、排序号这类要比大小/求和的量值选 `right`;id、手机号、编码这类标识符保持默认 | `right` / `center` / 不填 |
 | 超出省略 | 内容太长时显示 `…`,鼠标放上去看全文 | 开关 |
 | 字典类型 dictType | 选 `dict` 后必填:哪个字典来翻译值 | `common_status`(启用/停用) |
-| 标签颜色 tagTypeMap | 选 `dict` 后可选:每个值显示什么颜色 | `active` → 绿色(success)、`disabled` → 灰色(info) |
+| 标签颜色 tagTypeMap | 选 `dict` / `map` 后可选:每个值显示什么颜色;不配则渲染纯文本 | `active` → 绿色(success)、`disabled` → 灰色(info) |
 | 是/否文案 | 选 `boolean` 后显示 | `是` / `否` |
 | 值映射 valueMap | 选 `map` 后必填:把后端值翻译成中文 | `auth` → `认证` |
+| 空值文案 emptyText | 可选:值为空(含空数组)时显示什么,缺省 `-` | 有效期列填 `长期`、业务类型列填 `未绑定` |
 | 自定义渲染器 renderer | 特殊列才用(金额千分位、手机号拨号、机构名、权限标签等)。下拉里**常规项在前,系统内置业务项在后,业务模块登记项最后**;底座内置项直接选,业务专用渲染器由前端模块登记 | `amountCurrency`、`phoneLink`、`institutionName` 等 |
 
 **常用场景:状态列显示彩色标签**
@@ -105,6 +106,10 @@
 1. 列类型选 `dict`。
 2. 字典类型填 `common_status`(启用/停用这个字典)。
 3. 在「标签颜色映射」里加行:`active` → `success`(绿)、`disabled` → `info`(灰)。
+
+后端只存英文编码、又不想进字典的值(如操作日志的端口 `admin/student/parent`),用 `map` 更轻:
+值映射填 `admin` → `管理后台`,需要颜色再加 `admin` → `primary`。两个映射都命中时渲染成彩色标签,
+未命中的值原样显示。
 
 ### 3.2 查询条件(query)—— 列表上方的筛选
 

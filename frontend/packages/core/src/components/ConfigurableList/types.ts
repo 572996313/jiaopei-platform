@@ -29,13 +29,15 @@ export interface ListColumnConfig {
   type?: ListColumnType
   /** type=dict 时的字典类型编码 */
   dictType?: string
-  /** type=dict 时 value → el-tag type 的映射,如 {"active":"success"};缺省渲染纯文本 */
+  /** type=dict/map 时 value → el-tag type 的映射,如 {"active":"success"};缺省渲染纯文本 */
   tagTypeMap?: Record<string, string>
   /** type=boolean 时的展示文案 */
   trueLabel?: string
   falseLabel?: string
   /** type=map 时的静态值映射,如 {"auth":"认证"} */
   valueMap?: Record<string, string>
+  /** 空值(含空数组)展示文案,缺省 "-";如有效期列的「长期」、业务类型列的「未绑定」 */
+  emptyText?: string
   /** 自定义渲染器名称(底座内置或业务模块注册),优先于 type */
   renderer?: string
   /**

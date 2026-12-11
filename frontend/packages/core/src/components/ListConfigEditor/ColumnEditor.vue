@@ -168,6 +168,12 @@
               <el-switch v-model="selected.showOverflowTooltip" />
               <span class="field-hint">内容过长显示…，悬浮看全文</span>
             </el-form-item>
+            <el-form-item label="空值文案 emptyText" class="full-span">
+              <el-input v-model="selected.emptyText" size="small" placeholder="缺省 -" />
+              <span class="field-hint">
+                值为空（含空数组）时显示，如有效期的「长期」、业务类型的「未绑定」。
+              </span>
+            </el-form-item>
             <el-form-item label="表尾统计 aggregate" class="full-span">
               <el-select v-model="selected.aggregate" size="small" placeholder="不统计(默认)">
                 <el-option
@@ -211,17 +217,24 @@
               </el-form-item>
             </template>
 
-            <el-form-item
-              v-else-if="selected.type === 'map'"
-              label="值映射 valueMap"
-              class="full-span"
-            >
-              <KeyValueEditor
-                v-model="selected.valueMap"
-                key-placeholder="后端值,如 auth"
-                value-placeholder="显示文案,如 认证"
-              />
-            </el-form-item>
+            <template v-else-if="selected.type === 'map'">
+              <el-form-item label="值映射 valueMap" class="full-span">
+                <KeyValueEditor
+                  v-model="selected.valueMap"
+                  key-placeholder="后端值,如 auth"
+                  value-placeholder="显示文案,如 认证"
+                />
+              </el-form-item>
+              <el-form-item label="标签颜色 tagTypeMap" class="full-span">
+                <KeyValueEditor
+                  v-model="selected.tagTypeMap"
+                  key-placeholder="后端值,如 admin"
+                  value-placeholder="颜色,如 primary"
+                  :value-options="TAG_COLOR_OPTIONS"
+                />
+                <span class="field-hint">可选；配了的值的显示成彩色标签，其余仍是纯文本。</span>
+              </el-form-item>
+            </template>
 
             <div v-else-if="selected.type === 'tags'" class="field-hint full-span">
               标签组要求后端返回数组；JSON 列由通用接口自动还原成数组后直接渲染。
@@ -281,6 +294,7 @@ import {
   COLUMN_ALIGN_OPTIONS,
   COLUMN_FIXED_OPTIONS,
   COLUMN_TYPE_OPTIONS,
+  TAG_COLOR_OPTIONS,
   rendererChoices,
   type ColumnRow,
 } from './types'
@@ -438,16 +452,10 @@ function createRow(): ColumnRow {
     aggregate: '',
     tagTypeMap: [],
     valueMap: [],
+    emptyText: '',
   }
 }
 
-const TAG_COLOR_OPTIONS = [
-  { value: 'primary', label: 'primary(蓝色)' },
-  { value: 'success', label: 'success(绿色)' },
-  { value: 'warning', label: 'warning(橙色)' },
-  { value: 'info', label: 'info(灰色)' },
-  { value: 'danger', label: 'danger(红色)' },
-]
 </script>
 
 <style scoped src="./editor.css"></style>

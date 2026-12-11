@@ -33,6 +33,8 @@ export interface ColumnRow {
   trueLabel?: string
   falseLabel?: string
   valueMap?: KeyValuePair[]
+  /** 空值(含空数组)展示文案,缺省 "-" */
+  emptyText?: string
   renderer?: string
   /**
    * 表尾统计:sum(合计)/avg(平均值),缺省不统计。
@@ -302,6 +304,15 @@ export const COLUMN_AGGREGATE_OPTIONS = [
   { value: 'avg', label: 'avg(平均值)' },
 ]
 
+/** 标签颜色候选（dict/map 列的 tagTypeMap 值） */
+export const TAG_COLOR_OPTIONS = [
+  { value: 'primary', label: 'primary(蓝色)' },
+  { value: 'success', label: 'success(绿色)' },
+  { value: 'warning', label: 'warning(橙色)' },
+  { value: 'info', label: 'info(灰色)' },
+  { value: 'danger', label: 'danger(红色)' },
+]
+
 export const QUERY_TYPE_OPTIONS = [
   { value: 'input', label: 'input(输入框,默认)' },
   { value: 'select', label: 'select(下拉选择)' },
@@ -358,24 +369,17 @@ const BASE_RENDERER_OPTIONS = [
   // 系统内置业务：字典管理
   { value: 'dictCategory', label: 'dictCategory(字典分类,空=未分类)' },
   { value: 'dictTypeName', label: 'dictTypeName(字典类型名+备注+命中摘要)' },
-  { value: 'dictMatchedItems', label: 'dictMatchedItems(字典搜索命中条目摘要)' },
   // 系统内置业务：注册凭证
   { value: 'invitationCode', label: 'invitationCode(凭证码 + 复制)' },
-  { value: 'invitationKind', label: 'invitationKind(凭证类型标签)' },
   { value: 'invitationTarget', label: 'invitationTarget(角色 / 目标账号)' },
   { value: 'invitationUsage', label: 'invitationUsage(用量 已用/上限)' },
-  { value: 'invitationExpires', label: 'invitationExpires(有效期,空=长期)' },
   { value: 'invitationAvailability', label: 'invitationAvailability(可用性标签)' },
   // 系统内置业务：文件
   { value: 'fileThumbnail', label: 'fileThumbnail(文件缩略图)' },
   { value: 'fileExtension', label: 'fileExtension(文件扩展名标签)' },
   { value: 'fileSize', label: 'fileSize(文件大小)' },
-  { value: 'fileBizType', label: 'fileBizType(业务绑定,空=未绑定)' },
   { value: 'fileUploader', label: 'fileUploader(上传人)' },
   // 系统内置业务：操作日志
-  { value: 'operLogPortal', label: 'operLogPortal(操作日志-端口)' },
-  { value: 'operLogActionType', label: 'operLogActionType(操作日志-类型)' },
-  { value: 'operLogOperator', label: 'operLogOperator(操作日志-操作人)' },
   { value: 'operLogSuccess', label: 'operLogSuccess(操作日志-成败)' },
 ]
 
@@ -513,6 +517,7 @@ export function parseColumns(json: string): ColumnRow[] {
         trueLabel: readString(obj, 'trueLabel'),
         falseLabel: readString(obj, 'falseLabel'),
         valueMap: readPairs(obj, 'valueMap'),
+        emptyText: readString(obj, 'emptyText'),
         renderer: readString(obj, 'renderer'),
         aggregate: readString(obj, 'aggregate'),
       }
@@ -567,6 +572,9 @@ export function columnsToJson(rows: ColumnRow[]): string {
       const valueMap = pairsToRecord(row.valueMap)
       if (valueMap) {
         item.valueMap = valueMap
+      }
+      if (row.emptyText && row.emptyText.trim()) {
+        item.emptyText = row.emptyText.trim()
       }
       if (row.renderer && row.renderer.trim()) {
         item.renderer = row.renderer.trim()

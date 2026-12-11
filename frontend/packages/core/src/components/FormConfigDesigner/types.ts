@@ -111,6 +111,8 @@ const DETAIL_FIELD_KEYS = new Set([
   'gridSpan',
   'suffix',
   'dictType',
+  'valueMap',
+  'tagTypeMap',
   'renderer',
   'trueText',
   'falseText',
