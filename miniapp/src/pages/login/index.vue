@@ -238,14 +238,14 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   width: 56rpx;
   height: 56rpx;
   margin-right: 16rpx;
-  border: 1px solid rgba(96, 165, 250, 0.45);
+  border: 1px solid rgba(230, 193, 92, 0.55);
   border-radius: 14rpx;
-  background: rgba(96, 165, 250, 0.14);
+  background: linear-gradient(150deg, #f7e08a 0%, #e6c15c 46%, #b8862f 100%);
   font-size: 28rpx;
   font-weight: 700;
   line-height: 54rpx;
   text-align: center;
-  color: #bfdbfe;
+  color: #2a1c05;
 }
 
 .brand-name {

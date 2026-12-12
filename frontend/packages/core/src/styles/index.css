@@ -10,11 +10,15 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* 品牌色:藏青降为"面板底色",交互统一交给高饱和蓝;金色已退场,细线与标记改用蓝/中性色 */
+  /* 品牌色:藏青降为"面板底色",交互统一交给高饱和蓝;
+     金只留给 Logo 角标一处,做"贵金属"质感,不参与主题翻转、不扩散到其他元素 */
   --brand-navy: #0f172a;
   --brand-navy-2: #1e293b;
   --brand-blue: #2d6cdf;
   --brand-blue-2: #4a86ea;
+  --brand-gold: #e6c15c;
+  --brand-gold-deep: #b8862f;
+  --brand-gold-ink: #2a1c05;
 
   /*
    * 语义色(会随夜晚档翻深浅,见文件末尾 html.dark 覆盖):
@@ -347,16 +351,20 @@ body {
   border-right: 1px solid var(--banner-line);
 }
 
+/* 品牌角标:全站唯一一处金,金属渐变 + 内高光,压在深藏青横幅上做"贵"的记号 */
 .banner-mark {
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  color: #fff;
+  color: var(--brand-gold-ink);
   font-size: 13px;
   font-weight: 700;
-  background: linear-gradient(150deg, var(--brand-blue-2), var(--brand-blue));
+  background: linear-gradient(150deg, #f7e08a 0%, var(--brand-gold) 46%, var(--brand-gold-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .banner-brand-text {
