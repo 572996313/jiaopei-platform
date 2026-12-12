@@ -25,7 +25,7 @@
 .block-card-title {
   font-size: 14px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -98,7 +98,7 @@
   border-top: 1px dashed var(--border);
   font-size: 13px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 .settings-section-title:first-child {
@@ -137,7 +137,7 @@
 }
 
 .block-tip a {
-  color: #234c77;
+  color: var(--tint-ink);
   text-decoration: none;
 }
 
@@ -254,7 +254,7 @@
 .column-list-title {
   font-size: 13px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 .column-list-body {
@@ -396,7 +396,7 @@
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -417,7 +417,7 @@
 .detail-section-title {
   font-size: 13px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 /* ---------- 操作:一个动作一张卡片 ---------- */
@@ -440,7 +440,7 @@
   margin-right: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 .action-add-group {
@@ -541,7 +541,7 @@
 .action-section-title {
   font-size: 13px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 .action-editor-footer {

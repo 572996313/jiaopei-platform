@@ -10,85 +10,85 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* 品牌色:深蓝为唯一主角,黄色只做小面积点缀(侧栏指示条、logo) */
-  --brand-navy: #14213d;
-  --brand-navy-2: #223a5e;
-  --brand-blue: #234c77;
-  --brand-blue-2: #33608f;
-  --brand-gold: #f9c74f;
-  --brand-gold-deep: #e0a92e;
+  /* 品牌色:藏青降为"面板底色",交互统一交给高饱和蓝;金色已退场,细线与标记改用蓝/中性色 */
+  --brand-navy: #0f172a;
+  --brand-navy-2: #1e293b;
+  --brand-blue: #2d6cdf;
+  --brand-blue-2: #4a86ea;
 
   /*
    * 语义色(会随夜晚档翻深浅,见文件末尾 html.dark 覆盖):
    * 凡是"横幅以下"的表面/文字/浮层一律取这里,不要再写死 #fff / #14213d。
    */
-  --page-bg: #f5f6fa;
-  --shell-bg: #eef2f7;
+  --page-bg: #f8fafc;
+  --shell-bg: #f1f5f9;
   --card-bg: #ffffff;
   --subtle-bg: rgba(248, 250, 252, 0.9);
-  --hover-bg: #e8f1fb;
-  --tint-bg: rgba(35, 76, 119, 0.06);
+  --hover-bg: #eef4fe;
+  --tint-bg: rgba(45, 108, 223, 0.06);
   --nav-bg: rgba(255, 255, 255, 0.72);
-  --text-primary: #14213d;
-  --text-secondary: #5c6b82;
-  --text-muted: #67758d;
-  --text-faint: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #5b6b80;
+  /* 弱化文字压在最浅页面底上也要过 4.5:1,层级靠字号/字重区分,不靠继续调淡 */
+  --text-faint: #64748b;
   /* 业务页里介于主文字与次级文字之间的那一档墨色(slate-700 一族) */
   --text-strong: #334155;
-  --tint-ink: #234c77;
+  --tint-ink: #1d4ed8;
   --accent: var(--brand-blue);
-  --nav-ink: #2b3a52;
-  --nav-ink-dim: #61708a;
-  --nav-tint: rgba(35, 76, 119, 0.09);
-  --border: rgba(20, 33, 61, 0.1);
+  --nav-ink: #1e293b;
+  --nav-ink-dim: #64748b;
+  --nav-tint: rgba(45, 108, 223, 0.09);
+  --border: rgba(15, 23, 42, 0.1);
   /* 实色描边:画在白卡上的表格线/分隔线/描边格,暗档必须翻成浅色细线 */
-  --line: #dbe2ec;
-  --hover-line: rgba(35, 76, 119, 0.28);
-  --press-bg: rgba(20, 33, 61, 0.12);
+  --line: #e2e8f0;
+  --hover-line: rgba(45, 108, 223, 0.32);
+  --press-bg: rgba(15, 23, 42, 0.12);
   --surface: rgba(255, 255, 255, 0.92);
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-panel: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(20, 33, 61, 0.07);
-  --elev-shadow: 0 6px 18px rgba(20, 33, 61, 0.16);
-  --pop-shadow: 0 26px 56px -24px rgba(20, 33, 61, 0.4);
-  --mask: rgba(20, 33, 61, 0.34);
-  --scroll-thumb: rgba(20, 33, 61, 0.18);
-  --scroll-thumb-hover: rgba(20, 33, 61, 0.3);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.07);
+  --elev-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+  --pop-shadow: 0 26px 56px -24px rgba(15, 23, 42, 0.4);
+  --mask: rgba(15, 23, 42, 0.34);
+  --scroll-thumb: rgba(15, 23, 42, 0.18);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.3);
   /* 下划线页签:悬停/选中的淡底与下划线主色,夜档要整体提亮 */
-  --tab-hover-tint: rgba(35, 76, 119, 0.05);
-  --tab-active-tint: rgba(35, 76, 119, 0.06);
+  --tab-hover-tint: rgba(45, 108, 223, 0.05);
+  --tab-active-tint: rgba(45, 108, 223, 0.07);
   --tab-underline: var(--brand-blue);
-  /* 窄栏图标格的选中态:同样是"实心深底 + 白图标",夜档提亮 */
-  --rail-active-bg: linear-gradient(160deg, var(--brand-blue-2), var(--brand-navy));
-  --rail-active-shadow: 0 10px 20px -12px rgba(20, 33, 61, 0.8);
+  /* 窄栏图标格的选中态:同样是"实心蓝底 + 白图标",夜档提亮 */
+  --rail-active-bg: linear-gradient(160deg, var(--brand-blue-2), var(--brand-blue));
+  --rail-active-shadow: 0 10px 20px -12px rgba(45, 108, 223, 0.8);
   --rail-active-ink: #fff;
   /* 表格降噪:EP 自带的表头色在浅档偏灰,这里按品牌冷灰重定,夜档整体翻深。
      斑马纹全站关闭(见 styles 末尾「读行定位」段),--el-table-row-hover-bg-color 仍要定 */
-  --table-border: #eef1f6;
-  --table-head-bg: #f7f9fc;
-  --table-head-ink: #5c6b82;
-  --table-current-bg: #e8f1fb;
-  --table-hover-bg: #f2f7fd;
-  --table-current-bar: #2f6fb0;
+  --table-border: #eef2f7;
+  --table-head-bg: #f1f5f9;
+  --table-head-ink: #475569;
+  --table-current-bg: #eaf1fe;
+  --table-hover-bg: #f5f8fe;
+  --table-current-bar: #2d6cdf;
   /* 排序列整列淡底:压在 --table-head-bg 与白底行之上,比 current-bg 淡一档,
      免得盖过「选中行」和「悬停行」的信号(优先级见下面的声明顺序) */
-  --table-sorted-col: #f1f6fc;
-  /* 排序箭头的静置色:压在 --table-head-bg 上实测 3.22:1(过 WCAG 图形 3:1 线,
+  --table-sorted-col: #f4f8fe;
+  /* 排序箭头的静置色:压在 --table-head-bg 上实测 3.3:1(过 WCAG 图形 3:1 线,
      但明显轻于一档表头字),悬停与生效才升到 --table-head-ink。两档各配一个值,
      不是同一个透明度——深色底上同样的透明度会掉到 3:1 以下 */
-  --table-sort-idle: #818c9f;
+  --table-sort-idle: #7c8798;
   /*
    * 软色状态块(提醒条、异常行、徽标):浅底 + 同色相深字的一对。
    * 业务页不要再自带 #fdf3cf/#8f5f00 这类色值——暗档下那套深字会直接压在深色底上看不见。
+   * 这四组同时对齐 EP 的状态色,红黄绿用行业标准值,不再沿用 EP 默认的低对比红。
    */
-  --soft-warn-bg: #fdf3cf;
-  --soft-warn-ink: #8f5f00;
-  --soft-danger-bg: #fef0f0;
-  --soft-danger-ink: #c45656;
-  --soft-success-bg: rgba(45, 156, 108, 0.14);
-  --soft-success-ink: #245c45;
-  --soft-info-bg: #d9f2f7;
-  --soft-info-ink: #3a4b61;
-  --radius-card: 12px;
+  --soft-warn-bg: #fffbeb;
+  --soft-warn-ink: #b45309;
+  --soft-danger-bg: #fef2f2;
+  --soft-danger-ink: #b91c1c;
+  --soft-success-bg: #ecfdf5;
+  --soft-success-ink: #15803d;
+  --soft-info-bg: #eff6ff;
+  --soft-info-ink: #1d4ed8;
+  --radius-card: 14px;
   --radius-block: 10px;
 
   /* 卡内纵向节奏：标题行 → 按钮行 → 筛选行 → 表格，每一步都用这一个数。
@@ -100,22 +100,55 @@
    * 横幅常量(不随主题翻):横幅永远深藏青,压在它上面的浅色胶囊永远深字,
    * 这两组值若跟随 html.dark 会翻成"深底深字"看不见,所以刻意与上面语义色分开。
    */
-  --banner-ink: #f2f6fc;
-  --banner-ink-dim: rgba(226, 236, 248, 0.8);
-  --banner-line: rgba(255, 255, 255, 0.18);
+  --banner-ink: #f8fafc;
+  --banner-ink-dim: rgba(226, 232, 240, 0.8);
+  --banner-line: rgba(255, 255, 255, 0.16);
   --banner-glass: rgba(255, 255, 255, 0.1);
-  --chip-ink: #2b3a52;
-  --chip-ink-dim: #5b6a84;
+  --chip-ink: #1e293b;
+  --chip-ink-dim: #64748b;
 
-  /* Element Plus 换肤:主色由默认蓝改为品牌深蓝 */
-  --el-color-primary: #234c77;
-  --el-color-primary-light-3: #6582a0;
-  --el-color-primary-light-5: #91a6bb;
-  --el-color-primary-light-7: #bdcad6;
-  --el-color-primary-light-8: #d3dbe4;
-  --el-color-primary-light-9: #e9edf2;
-  --el-color-primary-dark-2: #1c3d5f;
-  --el-border-radius-base: 6px;
+  /* Element Plus 换肤:交互主色改为高饱和蓝,中性面交给上面的 surface 族 */
+  --el-color-primary: #2d6cdf;
+  --el-color-primary-light-3: #6c98e8;
+  --el-color-primary-light-5: #96b6ef;
+  --el-color-primary-light-7: #c0d3f5;
+  --el-color-primary-light-8: #d5e2f9;
+  --el-color-primary-light-9: #eaf0fc;
+  --el-color-primary-dark-2: #2456b2;
+  --el-border-radius-base: 8px;
+  /*
+   * 状态色改用行业标准红黄绿。EP 默认的 --el-color-danger 是 #f56c6c,
+   * 白字压上去只有 2.9:1;这里换成 #dc2626(白字 4.8:1),整套 light-N 一并重算,
+   * 免得徽标底/描边还停在旧色相上。
+   */
+  --el-color-danger: #dc2626;
+  --el-color-danger-light-3: #e76767;
+  --el-color-danger-light-5: #ee9393;
+  --el-color-danger-light-7: #f5bebe;
+  --el-color-danger-light-8: #f8d4d4;
+  --el-color-danger-light-9: #fce9e9;
+  --el-color-danger-dark-2: #b01e1e;
+  --el-color-success: #15803d;
+  --el-color-success-light-3: #5ba677;
+  --el-color-success-light-5: #8ac09e;
+  --el-color-success-light-7: #b9d9c5;
+  --el-color-success-light-8: #d0e6d8;
+  --el-color-success-light-9: #e8f2ec;
+  --el-color-success-dark-2: #116631;
+  --el-color-warning: #b45309;
+  --el-color-warning-light-3: #cb8753;
+  --el-color-warning-light-5: #daa984;
+  --el-color-warning-light-7: #e9cbb5;
+  --el-color-warning-light-8: #f0ddce;
+  --el-color-warning-light-9: #f8eee6;
+  --el-color-warning-dark-2: #904207;
+  --el-color-info: #475569;
+  --el-color-info-light-3: #7e8896;
+  --el-color-info-light-5: #a3aab4;
+  --el-color-info-light-7: #c8ccd2;
+  --el-color-info-light-8: #dbdde1;
+  --el-color-info-light-9: #edeef0;
+  --el-color-info-dark-2: #394454;
 }
 
 * {
@@ -172,7 +205,7 @@ body {
   height: 44px;
   padding: 0 14px;
   color: var(--banner-ink);
-  background: linear-gradient(105deg, var(--brand-navy) 0%, var(--brand-navy-2) 46%, #2a5182 100%);
+  background: linear-gradient(105deg, var(--brand-navy) 0%, var(--brand-navy-2) 54%, #1d3355 100%);
 }
 
 /* 底纹只在横幅这一条里,左右两端渐隐,不跟文字抢对比度 */
@@ -193,14 +226,14 @@ body {
   z-index: 1;
 }
 
-/* 横幅下沿的金色接缝:全站唯一一处黄,压在深色与浅色的交界上 */
+/* 横幅下沿的接缝:全站唯一的强调线,用交互蓝而不是金色,压在深浅交界上 */
 .banner-seam {
   flex-shrink: 0;
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(249, 199, 79, 0.9) 0%,
-    rgba(249, 199, 79, 0.22) 42%,
+    rgba(96, 165, 250, 0.9) 0%,
+    rgba(96, 165, 250, 0.24) 42%,
     transparent 70%
   );
 }
@@ -292,7 +325,7 @@ body {
 .rail-resizer:hover::after,
 .rail-resizer:focus-visible::after,
 .app-shell.is-resizing .rail-resizer::after {
-  background: var(--brand-gold-deep);
+  background: var(--accent);
 }
 
 .rail-resizer:focus-visible {
@@ -320,10 +353,10 @@ body {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  color: var(--brand-navy);
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
-  background: linear-gradient(150deg, var(--brand-gold), var(--brand-gold-deep));
+  background: linear-gradient(150deg, var(--brand-blue-2), var(--brand-blue));
 }
 
 .banner-brand-text {
@@ -511,8 +544,8 @@ body {
 }
 
 /*
-  选中态:浅色底 + 品牌蓝字 + 栏首一条金条。深色实心块留给窄栏的图标格,
-  整栏只这一处指示,不再大块刷黄。
+  选中态:浅色底 + 交互蓝字 + 栏首一条蓝条。深色实心块留给窄栏的图标格,
+  整栏只这一处指示,不再大块刷色。
 */
 .nav-item.is-active {
   color: var(--accent);
@@ -528,7 +561,7 @@ body {
   width: 3px;
   height: 18px;
   border-radius: 0 3px 3px 0;
-  background: var(--brand-gold-deep);
+  background: var(--accent);
 }
 
 /* 可展开父菜单:父项行 + 展开箭头 + 子项列表 */
@@ -617,14 +650,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 收起的组里正装着当前页：留一颗金点，别让当前位置"消失" */
+/* 收起的组里正装着当前页：留一颗蓝点，别让当前位置"消失" */
 .nav-subgroup-dot {
   display: none;
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--brand-gold-deep);
+  background: var(--accent);
 }
 
 .nav-subgroup.has-active:not(.is-open) .nav-subgroup-dot {
@@ -962,9 +995,9 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  /* UserAvatar 组件读这两个变量决定底色与首字色；深色横幅上保持金色胶囊 */
-  --user-avatar-bg: linear-gradient(150deg, var(--brand-gold), var(--brand-gold-deep));
-  --user-avatar-ink: var(--brand-navy);
+  /* UserAvatar 组件读这两个变量决定底色与首字色；深色横幅上保持蓝色胶囊 */
+  --user-avatar-bg: linear-gradient(150deg, var(--brand-blue-2), var(--brand-blue));
+  --user-avatar-ink: #fff;
 }
 
 .banner-user-caret {
@@ -1755,11 +1788,11 @@ body {
    卡片内再压一层深色实底,白字对比度才不会随时间摆动。 */
 
 .login-shell {
-  --login-page: #0f1e35;
-  --login-blob-1: #21456f;
-  --login-blob-2: #1c3a63;
-  --login-blob-3: #2c3f6b;
-  --login-blob-4: rgba(249, 199, 79, 0.5);
+  --login-page: #0b1220;
+  --login-blob-1: #1d3a63;
+  --login-blob-2: #1b3358;
+  --login-blob-3: #2a3f6b;
+  --login-blob-4: rgba(59, 130, 246, 0.5);
   --login-blob-4-alpha: 0.3;
   --login-grid-line: rgba(255, 255, 255, 0.045);
   --login-noise-alpha: 0.045;
@@ -1774,11 +1807,11 @@ body {
 
   --login-line: rgba(255, 255, 255, 0.16);
   --login-surface: rgba(255, 255, 255, 0.05);
-  --login-accent: var(--brand-gold);
-  --login-accent-line: rgba(249, 199, 79, 0.45);
-  --login-accent-ring: rgba(249, 199, 79, 0.16);
+  --login-accent: #7fb2f0;
+  --login-accent-line: rgba(96, 165, 250, 0.45);
+  --login-accent-ring: rgba(96, 165, 250, 0.16);
 
-  --login-card: rgba(12, 24, 43, 0.62);
+  --login-card: rgba(10, 16, 30, 0.62);
   --login-card-glow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --login-card-shadow: 0 34px 74px -34px rgba(0, 0, 0, 0.85);
   --login-card-line: rgba(255, 255, 255, 0.2);
@@ -1786,12 +1819,12 @@ body {
   --login-field: rgba(255, 255, 255, 0.07);
   --login-field-focus: rgba(255, 255, 255, 0.12);
   --login-field-line: rgba(255, 255, 255, 0.18);
-  --login-field-line-focus: rgba(249, 199, 79, 0.75);
+  --login-field-line-focus: rgba(96, 165, 250, 0.75);
 
-  --login-primary-1: #4178b0;
-  --login-primary-2: #234c77;
-  --login-primary-1-hover: #4d87c1;
-  --login-primary-2-hover: #2a5a8c;
+  --login-primary-1: #2d6cdf;
+  --login-primary-2: #1d4ed8;
+  --login-primary-1-hover: #2563eb;
+  --login-primary-2-hover: #1e40af;
   --login-primary-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.9);
   --login-plain: rgba(255, 255, 255, 0.06);
   --login-plain-hover: rgba(255, 255, 255, 0.12);
@@ -1803,11 +1836,11 @@ body {
   --login-chip-active-ink: #fff;
 
   --login-cell-off: rgba(255, 255, 255, 0.06);
-  --login-cell-on-1: rgba(158, 196, 234, 0.95);
-  --login-cell-on-2: rgba(94, 132, 180, 0.8);
-  --login-cell-lead-1: #ffd873;
-  --login-cell-lead-2: var(--brand-gold);
-  --login-cell-lead-glow: rgba(249, 199, 79, 0.55);
+  --login-cell-on-1: rgba(147, 197, 253, 0.95);
+  --login-cell-on-2: rgba(59, 130, 246, 0.8);
+  --login-cell-lead-1: #bfdbfe;
+  --login-cell-lead-2: #60a5fa;
+  --login-cell-lead-glow: rgba(59, 130, 246, 0.55);
 
   --login-warn-bg: rgba(249, 199, 79, 0.14);
   --login-warn-line: rgba(249, 199, 79, 0.45);
@@ -1832,30 +1865,30 @@ body {
   background: var(--login-page);
 }
 
-/* 明亮档:底色提亮到接近白,光斑换成淡蓝与暖米,文字整体翻成深藏青;
+/* 明亮档:底色提亮到接近白,光斑换成淡蓝,文字整体翻成深藏青;
    夜晚档就是 .login-shell 上那份基础令牌 */
 .login-shell.is-light {
-  --login-page: #eef2f7;
-  --login-blob-1: #cfe2f6;
-  --login-blob-2: #dce9f7;
-  --login-blob-3: #e8eef8;
-  --login-blob-4: rgba(249, 199, 79, 0.55);
+  --login-page: #f1f5f9;
+  --login-blob-1: #dbeafe;
+  --login-blob-2: #e3ecfb;
+  --login-blob-3: #eef2f9;
+  --login-blob-4: rgba(59, 130, 246, 0.55);
   --login-blob-4-alpha: 0.35;
-  --login-grid-line: rgba(20, 33, 61, 0.05);
+  --login-grid-line: rgba(15, 23, 42, 0.05);
   --login-noise-alpha: 0.02;
   --login-noise-blend: multiply;
 
   --login-ink: var(--brand-navy);
   --login-ink-body: var(--brand-navy);
-  --login-ink-dim: #41556f;
-  --login-ink-label: #2b3a52;
+  --login-ink-dim: #475569;
+  --login-ink-label: #1e293b;
   --login-ink-faint: #5f6c7e;
 
-  --login-line: rgba(20, 33, 61, 0.12);
+  --login-line: rgba(15, 23, 42, 0.12);
   --login-surface: rgba(255, 255, 255, 0.62);
   --login-accent: var(--brand-blue);
-  --login-accent-line: rgba(35, 76, 119, 0.4);
-  --login-accent-ring: rgba(35, 76, 119, 0.16);
+  --login-accent-line: rgba(45, 108, 223, 0.4);
+  --login-accent-ring: rgba(45, 108, 223, 0.16);
 
   --login-card: rgba(255, 255, 255, 0.78);
   --login-card-glow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -1867,26 +1900,26 @@ body {
   --login-field-line: rgba(20, 33, 61, 0.18);
   --login-field-line-focus: var(--brand-blue);
 
-  --login-primary-1: #33608f;
-  --login-primary-2: #234c77;
-  --login-primary-1-hover: #3d6fa3;
-  --login-primary-2-hover: #2a5a8c;
+  --login-primary-1: #2d6cdf;
+  --login-primary-2: #1d4ed8;
+  --login-primary-1-hover: #2563eb;
+  --login-primary-2-hover: #1e40af;
   --login-primary-shadow: 0 14px 30px -16px rgba(20, 33, 61, 0.45);
   --login-plain: #ffffff;
   --login-plain-hover: #f3f6fa;
   --login-plain-line: rgba(20, 33, 61, 0.16);
   --login-plain-line-hover: rgba(20, 33, 61, 0.3);
 
-  --login-chip-ink: #41556f;
-  --login-chip-active: var(--brand-navy);
+  --login-chip-ink: #475569;
+  --login-chip-active: var(--brand-blue);
   --login-chip-active-ink: #fff;
 
-  --login-cell-off: rgba(20, 33, 61, 0.07);
-  --login-cell-on-1: rgba(90, 140, 186, 0.9);
-  --login-cell-on-2: rgba(35, 76, 119, 0.8);
-  --login-cell-lead-1: #f7cf62;
-  --login-cell-lead-2: #e0a92e;
-  --login-cell-lead-glow: rgba(224, 169, 46, 0.45);
+  --login-cell-off: rgba(15, 23, 42, 0.07);
+  --login-cell-on-1: rgba(96, 145, 220, 0.9);
+  --login-cell-on-2: rgba(45, 108, 223, 0.8);
+  --login-cell-lead-1: #bfdbfe;
+  --login-cell-lead-2: #2d6cdf;
+  --login-cell-lead-glow: rgba(59, 130, 246, 0.45);
 
   --login-warn-bg: #fdf3e0;
   --login-warn-line: rgba(196, 143, 32, 0.35);
@@ -2816,7 +2849,7 @@ body.is-dialog-resizing * {
 .rail-group-splitter:hover::after,
 .rail-group-splitter:focus-visible::after,
 .app-shell.is-resizing .rail-group-splitter::after {
-  background: var(--brand-gold-deep);
+  background: var(--accent);
 }
 
 .rail-group-splitter:focus-visible {
@@ -2873,7 +2906,7 @@ body.is-dialog-resizing * {
   box-shadow: var(--rail-active-shadow);
 }
 
-/* 选中格左缘一条金条,贴在栏首,和完整导航的选中态同一记号 */
+/* 选中格左缘一条蓝条,贴在栏首,和完整导航的选中态同一记号 */
 .rail-trigger.is-active::before {
   content: '';
   position: absolute;
@@ -2883,7 +2916,7 @@ body.is-dialog-resizing * {
   width: 3px;
   height: 20px;
   border-radius: 0 3px 3px 0;
-  background: var(--brand-gold-deep);
+  background: var(--accent);
 }
 
 /* 收藏段末尾的「＋」：还没有收藏时就是"从全部功能里挑"的入口 */
@@ -3113,59 +3146,59 @@ body.is-dialog-resizing * {
    刻意不翻的：横幅那一条（--banner-* / --chip-* 常量）和登录页自己的 --login-* 令牌。
    横幅永远深藏青、胶囊永远浅底深字，跟着主题翻会变成"深底深字"直接看不见。 */
 html.dark {
-  --page-bg: #0b1220;
-  --shell-bg: #0f1826;
-  --card-bg: #161f2e;
+  --page-bg: #0f172a;
+  --shell-bg: #111c2e;
+  --card-bg: #1e293b;
   --subtle-bg: rgba(255, 255, 255, 0.04);
-  --hover-bg: rgba(96, 150, 205, 0.16);
-  --tint-bg: rgba(96, 150, 205, 0.12);
-  --nav-bg: rgba(22, 31, 46, 0.72);
-  --text-primary: #e6edf7;
-  --text-secondary: #a4b4ca;
+  --hover-bg: rgba(96, 165, 250, 0.16);
+  --tint-bg: rgba(96, 165, 250, 0.12);
+  --nav-bg: rgba(30, 41, 59, 0.72);
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
   --text-muted: #8b9cb3;
-  --text-faint: #7b8da6;
-  --text-strong: #cdd9ea;
-  --tint-ink: #8fb8e8;
-  --accent: #6ea6e0;
-  --nav-ink: #cbd7e8;
-  --nav-ink-dim: #8fa0b8;
-  --nav-tint: rgba(120, 168, 214, 0.14);
-  --border: rgba(150, 180, 215, 0.16);
-  --line: rgba(150, 180, 215, 0.26);
-  --hover-line: rgba(140, 178, 220, 0.32);
-  --press-bg: rgba(160, 195, 235, 0.18);
-  --surface: rgba(24, 34, 50, 0.9);
+  --text-faint: #7c8798;
+  --text-strong: #cbd5e1;
+  --tint-ink: #93c5fd;
+  --accent: #60a5fa;
+  --nav-ink: #cbd5e1;
+  --nav-ink-dim: #94a3b8;
+  --nav-tint: rgba(96, 165, 250, 0.14);
+  --border: rgba(148, 163, 184, 0.18);
+  --line: rgba(148, 163, 184, 0.28);
+  --hover-line: rgba(147, 197, 253, 0.32);
+  --press-bg: rgba(191, 219, 254, 0.18);
+  --surface: rgba(30, 41, 59, 0.9);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
   --elev-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
   --pop-shadow: 0 26px 56px -24px rgba(0, 0, 0, 0.8);
-  --mask: rgba(4, 8, 14, 0.62);
-  --scroll-thumb: rgba(160, 190, 220, 0.2);
-  --scroll-thumb-hover: rgba(160, 190, 220, 0.34);
-  --tab-hover-tint: rgba(96, 150, 205, 0.08);
-  --tab-active-tint: rgba(96, 150, 205, 0.16);
+  --mask: rgba(2, 6, 23, 0.62);
+  --scroll-thumb: rgba(148, 163, 184, 0.2);
+  --scroll-thumb-hover: rgba(148, 163, 184, 0.34);
+  --tab-hover-tint: rgba(96, 165, 250, 0.08);
+  --tab-active-tint: rgba(96, 165, 250, 0.16);
   --tab-underline: var(--accent);
-  --rail-active-bg: linear-gradient(160deg, #3f74aa, #23456e);
+  --rail-active-bg: linear-gradient(160deg, #3b82f6, #1d4ed8);
   --rail-active-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.9);
-  --rail-active-ink: #f4f8fd;
-  --table-border: rgba(150, 180, 215, 0.14);
-  --table-head-bg: #1b2739;
-  --table-head-ink: #a4b4ca;
-  --table-current-bg: rgba(96, 150, 205, 0.22);
-  --table-hover-bg: rgba(96, 150, 205, 0.12);
-  --table-current-bar: #6ea6e0;
-  --table-sorted-col: rgba(96, 150, 205, 0.1);
-  /* 静置箭头夜档取值:压在 #1b2739 表头底上实测 3.20:1(算法与明亮档同,颜色不能照抄) */
-  --table-sort-idle: #667589;
+  --rail-active-ink: #f8fafc;
+  --table-border: rgba(148, 163, 184, 0.14);
+  --table-head-bg: #243247;
+  --table-head-ink: #94a3b8;
+  --table-current-bg: rgba(96, 165, 250, 0.22);
+  --table-hover-bg: rgba(96, 165, 250, 0.12);
+  --table-current-bar: #60a5fa;
+  --table-sorted-col: rgba(96, 165, 250, 0.1);
+  /* 静置箭头夜档取值:压在 #243247 表头底上实测 3.5:1(算法与明亮档同,颜色不能照抄) */
+  --table-sort-idle: #7c8798;
   /* 软色状态块夜档:底换成同色相的半透明叠加(压在深色卡上刚好),字换成提亮的同色相 */
-  --soft-warn-bg: rgba(230, 162, 60, 0.16);
-  --soft-warn-ink: #f0c674;
-  --soft-danger-bg: rgba(245, 108, 108, 0.16);
-  --soft-danger-ink: #ef9d9d;
-  --soft-success-bg: rgba(103, 194, 58, 0.16);
-  --soft-success-ink: #9fdcb4;
-  --soft-info-bg: rgba(64, 158, 255, 0.14);
-  --soft-info-ink: #b9c8dc;
+  --soft-warn-bg: rgba(234, 179, 8, 0.16);
+  --soft-warn-ink: #fcd34d;
+  --soft-danger-bg: rgba(220, 38, 38, 0.16);
+  --soft-danger-ink: #fca5a5;
+  --soft-success-bg: rgba(34, 197, 94, 0.16);
+  --soft-success-ink: #86efac;
+  --soft-info-bg: rgba(59, 130, 246, 0.16);
+  --soft-info-ink: #93c5fd;
 
   /*
    * Element Plus 换肤：主色在深底上要提亮一档。
@@ -3173,36 +3206,46 @@ html.dark {
    * 深胶囊上；② 当实心按钮的底色。①要求它够亮，②要求压在它上面的字够暗——所以夜档的实心主按钮
    * 不是白字而是近黑字（见下方 .el-button--primary），两头才都过 4.5:1。
    */
-  --el-color-primary: #6ea6e0;
+  --el-color-primary: #60a5fa;
   /* dark-2 在 EP 夜档是"更亮"（悬停/按下的文字态），与浅档方向相反，跟 EP 官方一致 */
-  --el-color-primary-dark-2: #8dbbe8;
+  --el-color-primary-dark-2: #93c5fd;
   /*
    * light-N 按 EP 夜档的语义往"背景色"混（越小越接近主色、越大越沉进底色），
    * 它们当的是次级底色和描边：徽标底(9)、卡片描边(8)、悬停描边(3)。
    * 若在这里反向取亮，徽标框线和禁用态会变成近白色，整页噪声过大。
    * 唯一往亮走的是实心主按钮的悬停/按下，那条在下面的 .el-button--primary 里显式覆写。
    */
-  --el-color-primary-light-3: #527ca9;
-  --el-color-primary-light-5: #406084;
-  --el-color-primary-light-7: #2d455f;
-  --el-color-primary-light-8: #24374d;
-  --el-color-primary-light-9: #1b293a;
+  --el-color-primary-light-3: #4a83c4;
+  --el-color-primary-light-5: #3a6596;
+  --el-color-primary-light-7: #2c4a6d;
+  --el-color-primary-light-8: #243c57;
+  --el-color-primary-light-9: #1b2f45;
 
-  /* EP 暗色的中性灰换成品牌冷深蓝：背景/填充/描边/文字四组，覆盖表格、弹窗、下拉、输入框 */
-  --el-bg-color: #161f2e;
-  --el-bg-color-page: #0b1220;
-  --el-bg-color-overlay: #1a2436;
-  --el-text-color-primary: #e6edf7;
-  --el-text-color-regular: #c3d0e2;
-  --el-text-color-secondary: #a4b4ca;
-  --el-text-color-placeholder: #7b8da6;
+  /* 状态色夜档只改基色与提亮档,light-N 沿用 EP 夜档往底色混的方向 */
+  --el-color-danger: #f87171;
+  --el-color-danger-dark-2: #fca5a5;
+  --el-color-success: #4ade80;
+  --el-color-success-dark-2: #86efac;
+  --el-color-warning: #fbbf24;
+  --el-color-warning-dark-2: #fcd34d;
+  --el-color-info: #94a3b8;
+  --el-color-info-dark-2: #cbd5e1;
+
+  /* EP 暗色的中性灰换成与 C 一致的冷灰蓝：背景/填充/描边/文字四组，覆盖表格、弹窗、下拉、输入框 */
+  --el-bg-color: #1e293b;
+  --el-bg-color-page: #0f172a;
+  --el-bg-color-overlay: #243247;
+  --el-text-color-primary: #e2e8f0;
+  --el-text-color-regular: #cbd5e1;
+  --el-text-color-secondary: #94a3b8;
+  --el-text-color-placeholder: #7c8798;
   --el-text-color-disabled: #59697f;
-  --el-border-color: rgba(150, 180, 215, 0.24);
-  --el-border-color-hover: rgba(150, 180, 215, 0.36);
-  --el-border-color-light: rgba(150, 180, 215, 0.18);
-  --el-border-color-lighter: rgba(150, 180, 215, 0.13);
-  --el-border-color-extra-light: rgba(150, 180, 215, 0.08);
-  --el-fill-color-blank: #161f2e;
+  --el-border-color: rgba(148, 163, 184, 0.24);
+  --el-border-color-hover: rgba(148, 163, 184, 0.36);
+  --el-border-color-light: rgba(148, 163, 184, 0.18);
+  --el-border-color-lighter: rgba(148, 163, 184, 0.13);
+  --el-border-color-extra-light: rgba(148, 163, 184, 0.08);
+  --el-fill-color-blank: #1e293b;
   --el-fill-color-lighter: rgba(255, 255, 255, 0.03);
   --el-fill-color-light: rgba(255, 255, 255, 0.05);
   --el-fill-color: rgba(255, 255, 255, 0.07);
@@ -3220,13 +3263,13 @@ html.dark {
  * 不加限定就会把它的字也压成近黑,变成深底深字(实测 1.08:1,直接看不见)。
  */
 html.dark .app-shell .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
-  --el-button-text-color: #0b1220;
-  --el-button-hover-text-color: #0b1220;
-  --el-button-hover-bg-color: #8dbbe8;
-  --el-button-hover-border-color: #8dbbe8;
-  --el-button-active-bg-color: #a9cdee;
-  --el-button-active-border-color: #a9cdee;
-  --el-button-disabled-text-color: rgba(11, 18, 32, 0.45);
+  --el-button-text-color: #0f172a;
+  --el-button-hover-text-color: #0f172a;
+  --el-button-hover-bg-color: #93c5fd;
+  --el-button-hover-border-color: #93c5fd;
+  --el-button-active-bg-color: #bfdbfe;
+  --el-button-active-border-color: #bfdbfe;
+  --el-button-disabled-text-color: rgba(15, 23, 42, 0.45);
 }
 
 @media (max-width: 1400px) {

@@ -211,7 +211,7 @@ const fieldOptions = computed(() => {
 .payload-card-title {
   font-size: 13px;
   font-weight: 600;
-  color: #234c77;
+  color: var(--tint-ink);
 }
 
 .payload-card .el-form-item {

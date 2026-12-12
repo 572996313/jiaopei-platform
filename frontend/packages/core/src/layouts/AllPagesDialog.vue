@@ -348,10 +348,10 @@ function focusSearch() {
 
 .all-pages-star:hover {
   background: var(--tint-bg);
-  color: var(--brand-gold-deep);
+  color: var(--accent);
 }
 
 .all-pages-star.is-on {
-  color: var(--brand-gold-deep);
+  color: var(--accent);
 }
 </style>

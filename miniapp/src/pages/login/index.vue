@@ -135,7 +135,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   position: relative;
   min-height: 100vh;
   box-sizing: border-box;
-  background: #0f1e35;
+  background: #0b1220;
 }
 
 /* 光斑超出屏幕,由这一层裁掉;页面本身不裁,内容超高时要能正常滚 */
@@ -159,7 +159,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   height: 900rpx;
   left: -220rpx;
   top: -260rpx;
-  background: radial-gradient(circle, #21456f 0%, rgba(33, 69, 111, 0) 66%);
+  background: radial-gradient(circle, #1d3a63 0%, rgba(29, 58, 99, 0) 66%);
 }
 
 .blob-2 {
@@ -168,7 +168,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   right: -240rpx;
   top: 120rpx;
   animation-delay: -9s;
-  background: radial-gradient(circle, #1c3a63 0%, rgba(28, 58, 99, 0) 64%);
+  background: radial-gradient(circle, #1b3358 0%, rgba(27, 51, 88, 0) 64%);
 }
 
 .blob-3 {
@@ -177,10 +177,10 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   left: 120rpx;
   bottom: -360rpx;
   animation-delay: -17s;
-  background: radial-gradient(circle, #2c3f6b 0%, rgba(44, 63, 107, 0) 66%);
+  background: radial-gradient(circle, #2a3f6b 0%, rgba(42, 63, 107, 0) 66%);
 }
 
-/* 唯一的高光点:小面积金 */
+/* 唯一的高光点:小面积蓝 */
 .blob-4 {
   width: 380rpx;
   height: 380rpx;
@@ -188,7 +188,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   top: 900rpx;
   opacity: 0.3;
   animation-delay: -4s;
-  background: radial-gradient(circle, rgba(249, 199, 79, 0.5) 0%, rgba(249, 199, 79, 0) 64%);
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.5) 0%, rgba(59, 130, 246, 0) 64%);
 }
 
 @keyframes blob-drift {
@@ -238,14 +238,14 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   width: 56rpx;
   height: 56rpx;
   margin-right: 16rpx;
-  border: 1px solid rgba(249, 199, 79, 0.45);
+  border: 1px solid rgba(96, 165, 250, 0.45);
   border-radius: 14rpx;
-  background: rgba(249, 199, 79, 0.14);
+  background: rgba(96, 165, 250, 0.14);
   font-size: 28rpx;
   font-weight: 700;
   line-height: 54rpx;
   text-align: center;
-  color: #ffd873;
+  color: #bfdbfe;
 }
 
 .brand-name {
@@ -313,12 +313,12 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
 }
 
 .motif-cell.on {
-  background: linear-gradient(180deg, rgba(158, 196, 234, 0.95), rgba(94, 132, 180, 0.8));
+  background: linear-gradient(180deg, rgba(147, 197, 253, 0.95), rgba(59, 130, 246, 0.8));
   animation: cell-wave 7s ease-in-out infinite;
 }
 
 .motif-cell.lead {
-  background: linear-gradient(180deg, #ffd873, #f9c74f);
+  background: linear-gradient(180deg, #bfdbfe, #60a5fa);
   animation: lead-glow 7s ease-in-out infinite;
 }
 
@@ -342,7 +342,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   }
   30% {
     opacity: 1;
-    box-shadow: 0 0 18rpx rgba(249, 199, 79, 0.55);
+    box-shadow: 0 0 18rpx rgba(59, 130, 246, 0.55);
   }
 }
 
@@ -351,7 +351,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   padding: 40rpx 40rpx 36rpx;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 28rpx;
-  background: rgba(12, 24, 43, 0.72);
+  background: rgba(10, 16, 30, 0.72);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   animation: rise 0.6s ease 0.24s both;
 }
@@ -376,7 +376,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
   height: 96rpx;
   line-height: 96rpx;
   border-radius: 48rpx;
-  background: linear-gradient(180deg, #4178b0, #234c77);
+  background: linear-gradient(180deg, #2d6cdf, #1d4ed8);
   box-shadow: 0 16rpx 34rpx -18rpx rgba(0, 0, 0, 0.9);
   font-size: 32rpx;
   font-weight: 500;
@@ -390,7 +390,7 @@ const motifCells = FILLED_ROWS.flatMap((row, r) =>
 
 .login-btn[disabled] {
   opacity: 0.6;
-  background: linear-gradient(180deg, #4178b0, #234c77);
+  background: linear-gradient(180deg, #2d6cdf, #1d4ed8);
   color: #ffffff;
 }
 
