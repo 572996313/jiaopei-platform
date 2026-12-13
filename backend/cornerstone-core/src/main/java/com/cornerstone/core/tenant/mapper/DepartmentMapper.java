@@ -2,6 +2,8 @@ package com.cornerstone.core.tenant.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
+import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -18,6 +20,24 @@ public interface DepartmentMapper extends BaseMapper<DepartmentEntity> {
         + " WHERE deleted = 0 AND id = #{userId} AND institution_id = #{institutionId}")
     long countUserInInstitution(@Param("userId") Long userId,
                                 @Param("institutionId") Long institutionId);
+
+    /**
+     * 批量取本机构部门负责人的展示名，供部门树一次填好 leaderName，免去前端按 id 反查用户。
+     *
+     * <p>只查挂在负责人位上的账号（IN 子查询），与 {@link #countUserInInstitution} 同口径：
+     * {@code deleted = 0} 且属于同一机构。displayName 为空时退回 username；两者都空的行
+     * 由调用方兜底成「用户 #{id}」。</p>
+     */
+    @Select("SELECT u.id AS userId,"
+        + "       COALESCE(NULLIF(u.display_name, ''), u.username) AS displayName"
+        + "  FROM sys_user_account u"
+        + " WHERE u.deleted = 0"
+        + "   AND u.institution_id = #{institutionId}"
+        + "   AND u.id IN (SELECT d.leader_user_id FROM sys_department d"
+        + "                 WHERE d.deleted = 0"
+        + "                   AND d.institution_id = #{institutionId}"
+        + "                   AND d.leader_user_id IS NOT NULL)")
+    List<Map<String, Object>> selectLeaderNames(@Param("institutionId") Long institutionId);
 
     /**
      * 移动部门后批量重写下级路径与层级；只匹配同一机构、以 {@code oldPath} 开头的行并排除自身。

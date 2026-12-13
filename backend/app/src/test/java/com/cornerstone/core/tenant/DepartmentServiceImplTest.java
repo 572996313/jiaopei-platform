@@ -6,15 +6,20 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
+import com.cornerstone.core.tenant.dto.DepartmentTreeNodeView;
 import com.cornerstone.core.tenant.dto.DepartmentUpdateRequest;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.core.tenant.service.impl.DepartmentServiceImpl;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -177,6 +182,40 @@ class DepartmentServiceImplTest {
         assertThrows(BusinessException.class, () -> service.updateDepartment(10L,
             new DepartmentUpdateRequest(2L, "教务部", null, null, 0, "active", null)));
         verify(departmentMapper, never()).updateById(any(DepartmentEntity.class));
+    }
+
+    @Test
+    void listDepartmentTreeFillsLeaderNameFromDisplayNameThenUsername() {
+        DepartmentEntity withLeader = department(10L, 1L, null, "/10/", 1, 0);
+        withLeader.setLeaderUserId(100L);
+        DepartmentEntity usernameOnly = department(11L, 1L, null, "/11/", 1, 1);
+        usernameOnly.setLeaderUserId(101L);
+        DepartmentEntity deletedLeader = department(12L, 1L, null, "/12/", 1, 2);
+        deletedLeader.setLeaderUserId(102L);
+        DepartmentEntity noLeader = department(13L, 1L, null, "/13/", 1, 3);
+        when(departmentMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(withLeader, usernameOnly, deletedLeader, noLeader));
+
+        Map<String, Object> displayNameRow = new HashMap<>();
+        displayNameRow.put("userId", 100L);
+        displayNameRow.put("displayName", "张老师");
+        Map<String, Object> usernameRow = new HashMap<>();
+        usernameRow.put("userId", 101L);
+        usernameRow.put("displayName", "teacher101");
+        when(departmentMapper.selectLeaderNames(1L))
+            .thenReturn(List.of(displayNameRow, usernameRow));
+
+        List<DepartmentTreeNodeView> tree = service.listDepartmentTree(1L);
+
+        Map<Long, String> nameById = new HashMap<>();
+        for (DepartmentTreeNodeView node : tree) {
+            nameById.put(node.id(), node.leaderName());
+        }
+        assertEquals("张老师", nameById.get(10L));
+        assertEquals("teacher101", nameById.get(11L));
+        // 账号已删除（查询结果里没有）时保留旧页面口径，不把雪花 id 直接摊给使用者
+        assertEquals("用户 #102", nameById.get(12L));
+        assertNull(nameById.get(13L));
     }
 
     private static DepartmentEntity department(Long id, Long institutionId, Long parentId,

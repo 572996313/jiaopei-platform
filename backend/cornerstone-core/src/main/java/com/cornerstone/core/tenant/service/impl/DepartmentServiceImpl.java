@@ -48,7 +48,7 @@ public class DepartmentServiceImpl implements DepartmentService {
                 .orderByAsc(DepartmentEntity::getDeptLevel)
                 .orderByAsc(DepartmentEntity::getSortNo)
                 .orderByAsc(DepartmentEntity::getDeptCode));
-        return buildTree(rows);
+        return buildTree(rows, loadLeaderNames(resolvedInstitutionId));
     }
 
     @Override
@@ -173,7 +173,44 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
     }
 
-    private List<DepartmentTreeNodeView> buildTree(List<DepartmentEntity> rows) {
+    /**
+     * 负责人 id → 展示名。一条批量查询覆盖本机构所有部门负责人，
+     * 避免逐行反查用户（树节点通常几十条，N+1 会放大成几十次查询）。
+     * 查不到的负责人由 {@link #leaderLabel} 回退成「用户 #{id}」。
+     */
+    private Map<Long, String> loadLeaderNames(Long institutionId) {
+        Map<Long, String> leaderNames = new LinkedHashMap<>();
+        List<Map<String, Object>> rows = departmentMapper.selectLeaderNames(institutionId);
+        if (rows == null) {
+            return leaderNames;
+        }
+        for (Map<String, Object> row : rows) {
+            Long userId = toLong(row.get("userId"));
+            Object rawName = row.get("displayName");
+            String name = rawName == null ? null : rawName.toString();
+            if (userId != null && name != null && !name.isBlank()) {
+                leaderNames.put(userId, name);
+            }
+        }
+        return leaderNames;
+    }
+
+    private static Long toLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Long.valueOf(text.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private List<DepartmentTreeNodeView> buildTree(List<DepartmentEntity> rows,
+                                                   Map<Long, String> leaderNames) {
         Map<Long, DepartmentTreeNodeView> nodeById = new LinkedHashMap<>();
         for (DepartmentEntity row : rows) {
             nodeById.put(row.getId(), new DepartmentTreeNodeView(
@@ -185,6 +222,7 @@ public class DepartmentServiceImpl implements DepartmentService {
                 row.getDeptPath(),
                 row.getDeptLevel(),
                 row.getLeaderUserId(),
+                leaderLabel(row.getLeaderUserId(), leaderNames),
                 row.getSortNo(),
                 row.getStatus(),
                 row.getRemark(),
@@ -203,6 +241,19 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
         sortNodes(roots);
         return roots;
+    }
+
+    /**
+     * 负责人展示名：优先用批量查到的 displayName/username；
+     * 负责人 id 存在但账号已被删除（或不属于本机构）时保留旧页面口径「用户 #{id}」，
+     * 不把雪花 id 直接摊给使用者。未指定负责人返回 null，由列表列配置的 emptyText 兜底。
+     */
+    private static String leaderLabel(Long leaderUserId, Map<Long, String> leaderNames) {
+        if (leaderUserId == null) {
+            return null;
+        }
+        String name = leaderNames.get(leaderUserId);
+        return name == null || name.isBlank() ? "用户 #" + leaderUserId : name;
     }
 
     private void sortNodes(List<DepartmentTreeNodeView> nodes) {

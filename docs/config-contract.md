@@ -96,6 +96,12 @@
   `actions`（自定义动作处理器）等扩展，**不需要静态路由**。组织架构页即此形态：
   只有 `parentId` 的树形选择控件和「删除当前机构后刷新机构 store」两处宿主代码，
   其余全部来自 `sys_list_config` / `sys_form_config`。
+- **页面模板也可以自带宿主壳**：注册表里的每个 key 都是一个模板，不限于「纯列表」。
+  部门管理用 `org-tree-list`：左侧组织树选范围（算 `fixedParams`）、右侧还是
+  `ConfigurableCrudPage`，宿主只负责换组织后 `resetAndReload()`、跨组织跳转、
+  两个自定义字段控件（`DepartmentParentSelect` / `DepartmentLeaderSelect`）。
+  按组织隔离的树表页优先复用这个模板，别再手写。模板的 `props` 仍只有
+  `resourceCode`（`source: 'list-config'`），菜单侧照常选「列表配置」。
 - 只有完全手写、不基于配置化列表的页面才继续用静态路由 + 自定义组件。
 - `fixedParams`（机构/校区范围）属于安全边界，不作为 `page_json` 配置项，仍由资源定义按当前范围计算。
 

@@ -52,6 +52,24 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
       },
     ],
   },
+  'org-tree-list': {
+    key: 'org-tree-list',
+    label: '组织树 + 配置化列表',
+    description:
+      '左侧组织树选择范围，右侧列表由「列表配置」驱动；部门管理这类按组织隔离的树表用这个模板',
+    component: defineAsyncComponent(
+      () => import('@cornerstone/core/views/system/DepartmentManagementPage.vue')
+    ),
+    props: [
+      {
+        name: 'resourceCode',
+        label: '列表配置',
+        required: true,
+        source: 'list-config',
+        placeholder: '选择启用中的列表配置',
+      },
+    ],
+  },
 }
 
 export function findPageComponentDefinition(key?: string | null) {

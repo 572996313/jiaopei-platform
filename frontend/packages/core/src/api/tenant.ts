@@ -113,6 +113,8 @@ export interface DepartmentTreeNode {
   deptPath?: string | null
   deptLevel?: number | null
   leaderUserId?: string | null
+  /** 负责人展示名（服务端按 displayName → username 补齐；查不到账号时是「用户 #{id}」） */
+  leaderName?: string | null
   sortNo?: number | null
   status?: string | null
   remark?: string | null
