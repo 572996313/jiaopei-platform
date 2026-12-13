@@ -154,7 +154,8 @@ public class DocumentLineageServiceImpl implements DocumentLineageService {
                 "数据字典里的表；尚未登记业务上下游关系，若属于某个单据请在模块 Contributor 中补充",
                 true,
                 null,
-                false);
+                false,
+                null);
             documents.put(code, node);
             codeByTable.put(table.tableName(), code);
         }
@@ -250,7 +251,8 @@ public class DocumentLineageServiceImpl implements DocumentLineageService {
             node.description(),
             node.confirmed(),
             node.remark(),
-            declared);
+            declared,
+            node.category());
     }
 
     private static DocumentLineageEdgeView toView(DocumentEdge edge, boolean declared) {

@@ -67,7 +67,7 @@ class DocumentLineageServiceImplTest {
     void incompleteNodesAreSkippedInsteadOfBreakingThePage() {
         DocumentLineageServiceImpl service = service(List.of(
             contributor("education",
-                List.of(new DocumentNode("", "缺编码", "t_demo", List.of(), null, null, null, true, null),
+                List.of(new DocumentNode("", "缺编码", "t_demo", List.of(), null, null, null, true, null, null),
                     node("ok", "正常", true)),
                 List.of())
         ));
@@ -95,7 +95,7 @@ class DocumentLineageServiceImplTest {
     void relatedTablesAreAlreadyCoveredByTheirDocument() {
         DocumentLineageContributor contributor = contributor("education",
             List.of(new DocumentNode("demo", "演示单据", "t_demo", List.of("t_child"),
-                null, null, "说明", true, null)),
+                null, null, "说明", true, null, null)),
             List.of());
         DocumentLineageServiceImpl service = new DocumentLineageServiceImpl(
             List.of(contributor),
@@ -177,7 +177,7 @@ class DocumentLineageServiceImplTest {
 
     private static DocumentNode node(String code, String name, boolean confirmed) {
         return new DocumentNode(code, name, "t_demo", List.of(), null, null, "说明", confirmed,
-            confirmed ? null : "待确认原因");
+            confirmed ? null : "待确认原因", null);
     }
 
     private static DocumentEdge edge(String from, String to) {

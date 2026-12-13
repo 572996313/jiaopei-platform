@@ -15,6 +15,7 @@ public record DocumentLineageNodeView(
     @Schema(description = "单据说明") String description,
     @Schema(description = "业务口径是否已确认") boolean confirmed,
     @Schema(description = "补充说明") String remark,
-    @Schema(description = "是否为模块显式登记的单据；false 表示按数据字典补的全表节点") boolean declared
+    @Schema(description = "是否为模块显式登记的单据；false 表示按数据字典补的全表节点") boolean declared,
+    @Schema(description = "业务分组，仅用于页面分列/预设；可为空") String category
 ) {
 }

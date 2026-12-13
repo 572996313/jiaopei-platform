@@ -1410,6 +1410,8 @@ export interface DocumentLineageNode {
   remark?: string | null
   /** true = 模块显式登记的单据；false = 按数据字典补的全表节点 */
   declared: boolean
+  /** 业务分组，仅用于页面分列/预设；可能为空 */
+  category?: string | null
 }
 
 export interface DocumentLineageEdge {
