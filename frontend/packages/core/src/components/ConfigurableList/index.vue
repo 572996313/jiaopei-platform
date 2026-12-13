@@ -5,6 +5,7 @@ import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
+import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
 import { requestGet } from '@cornerstone/core/api/request'
 import type { PageResult } from '@cornerstone/core/api/common'
 import type { ListConfigSummary } from '@cornerstone/core/api/system'
@@ -993,19 +994,22 @@ defineExpose({
             :disabled="toolbarDisabledOf(action)"
             @command="(key: string) => fireAction(action, undefined, key)"
           >
-            <el-tooltip
+            <!-- 禁用且有原因时才包 DisabledActionTip:启用的按钮必须保持单元素根,el-dropdown 要往触发元素上挂事件 -->
+            <DisabledActionTip
               v-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
-              :content="toolbarDisabledTipOf(action)"
-              placement="top"
+              :disabled="true"
+              :tip="toolbarDisabledTipOf(action)"
             >
-              <span class="configurable-list-action-tip">
-                <el-button :type="toolbarButtonType(action)" disabled>
-                  {{ action.label }}
-                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                </el-button>
-              </span>
-            </el-tooltip>
-            <el-button v-else :type="toolbarButtonType(action)">
+              <el-button :type="toolbarButtonType(action)" disabled>
+                {{ action.label }}
+                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+            </DisabledActionTip>
+            <el-button
+              v-else
+              :type="toolbarButtonType(action)"
+              :disabled="toolbarDisabledOf(action)"
+            >
               {{ action.label }}
               <el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </el-button>
@@ -1021,16 +1025,14 @@ defineExpose({
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <!-- 普通按钮:禁用且有原因时包一层 span,禁用的按钮不派发鼠标事件,tooltip 挂外层才看得到 -->
-          <el-tooltip
+          <!-- 普通按钮:禁用时由 DisabledActionTip 延迟悬停提示,点击立即说明原因 -->
+          <DisabledActionTip
             v-else-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
-            :content="toolbarDisabledTipOf(action)"
-            placement="top"
+            :disabled="true"
+            :tip="toolbarDisabledTipOf(action)"
           >
-            <span class="configurable-list-action-tip">
-              <el-button :type="toolbarButtonType(action)" disabled>{{ action.label }}</el-button>
-            </span>
-          </el-tooltip>
+            <el-button :type="toolbarButtonType(action)" disabled>{{ action.label }}</el-button>
+          </DisabledActionTip>
           <el-button
             v-else
             :type="toolbarButtonType(action)"
@@ -1209,18 +1211,16 @@ defineExpose({
             <template #default="{ row }">
               <div class="system-operation-group">
                 <template v-for="action in inlineActionsFor(row)" :key="action.action">
-                  <!-- 禁用且有原因时包一层 span:禁用的按钮不派发鼠标事件,tooltip 挂在外层才看得到 -->
-                  <el-tooltip
+                  <!-- 禁用时由 DisabledActionTip 延迟悬停提示,点击立即说明原因;启用时保持裸按钮 -->
+                  <DisabledActionTip
                     v-if="actionDisabled(action, row) && actionDisabledTip(action, row)"
-                    :content="actionDisabledTip(action, row)"
-                    placement="top"
+                    :disabled="true"
+                    :tip="actionDisabledTip(action, row)"
                   >
-                    <span class="configurable-list-action-tip">
-                      <el-button text :type="rowButtonType(action)" disabled>
-                        {{ actionLabel(action, row) }}
-                      </el-button>
-                    </span>
-                  </el-tooltip>
+                    <el-button text :type="rowButtonType(action)" disabled>
+                      {{ actionLabel(action, row) }}
+                    </el-button>
+                  </DisabledActionTip>
                   <el-button
                     v-else
                     text
@@ -1316,11 +1316,6 @@ defineExpose({
 /* 区间控件要放下两个日期 + 分隔符，200px 会把结束值挤没 */
 .configurable-list-range {
   width: 360px;
-}
-
-/* 禁用按钮的 tooltip 挂在外层 span 上,保持与按钮一致的行内排布 */
-.configurable-list-action-tip {
-  display: inline-flex;
 }
 
 /* 开了多选后整行可点:给手型光标;禁选行保持默认,避免点了没反应像坏了 */

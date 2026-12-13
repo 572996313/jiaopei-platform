@@ -45,25 +45,19 @@
             >新增顶级部门</el-button
           >
           <template v-if="permissions.canWriteInstitution">
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button :disabled="!currentRow" @click="openCreate(currentRow ?? undefined)"
-                  >新增下级</el-button
-                >
-              </span>
-            </el-tooltip>
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button :disabled="!currentRow" @click="openEdit">编辑</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-              <span>
-                <el-button type="danger" plain :disabled="!currentRow" @click="remove"
-                  >删除</el-button
-                >
-              </span>
-            </el-tooltip>
+            <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+              <el-button :disabled="!currentRow" @click="openCreate(currentRow ?? undefined)"
+                >新增下级</el-button
+              >
+            </DisabledActionTip>
+            <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+              <el-button :disabled="!currentRow" @click="openEdit">编辑</el-button>
+            </DisabledActionTip>
+            <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+              <el-button type="danger" plain :disabled="!currentRow" @click="remove"
+                >删除</el-button
+              >
+            </DisabledActionTip>
           </template>
           <el-button @click="helpVisible = true">帮助</el-button>
           <el-button :icon="Refresh" circle :loading="loading" @click="loadTree" />
@@ -252,6 +246,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'elem
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
+import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import {
   createDepartment,

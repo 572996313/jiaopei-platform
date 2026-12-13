@@ -67,40 +67,32 @@
         <div class="table-toolbar form-config-toolbar">
           <div class="form-config-actions">
             <template v-if="permissions.canManageFormConfigs">
-              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-                <span>
-                  <el-button :disabled="!currentRow" @click="editCurrent">编辑</el-button>
-                </span>
-              </el-tooltip>
-              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-                <span>
-                  <el-button :disabled="!currentRow" @click="previewCurrent">预览</el-button>
-                </span>
-              </el-tooltip>
-              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-                <span>
-                  <el-dropdown
-                    trigger="click"
-                    :disabled="!currentRow"
-                    @command="handleCurrentCommand"
-                  >
-                    <el-button :disabled="!currentRow">更多</el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item command="copy">复制</el-dropdown-item>
-                        <el-dropdown-item command="usages">使用处</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                </span>
-              </el-tooltip>
-              <el-tooltip content="先在表格里选中一行" placement="top" :disabled="!!currentRow">
-                <span>
-                  <el-button type="danger" plain :disabled="!currentRow" @click="deleteCurrent"
-                    >删除</el-button
-                  >
-                </span>
-              </el-tooltip>
+              <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+                <el-button :disabled="!currentRow" @click="editCurrent">编辑</el-button>
+              </DisabledActionTip>
+              <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+                <el-button :disabled="!currentRow" @click="previewCurrent">预览</el-button>
+              </DisabledActionTip>
+              <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+                <el-dropdown
+                  trigger="click"
+                  :disabled="!currentRow"
+                  @command="handleCurrentCommand"
+                >
+                  <el-button :disabled="!currentRow">更多</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="copy">复制</el-dropdown-item>
+                      <el-dropdown-item command="usages">使用处</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </DisabledActionTip>
+              <DisabledActionTip :disabled="!currentRow" tip="先在表格里选中一行">
+                <el-button type="danger" plain :disabled="!currentRow" @click="deleteCurrent"
+                  >删除</el-button
+                >
+              </DisabledActionTip>
             </template>
             <el-button @click="helpVisible = true">帮助</el-button>
             <el-button v-if="permissions.canManageFormConfigs" type="primary" @click="openCreate">
@@ -471,6 +463,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
+import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
 import FormConfigDesigner from '@cornerstone/core/components/FormConfigDesigner/FormConfigDesigner.vue'
 import FormConfigPreview from '@cornerstone/core/components/FormConfigDesigner/FormConfigPreview.vue'
 import { templateForMode } from '@cornerstone/core/components/FormConfigDesigner/types'
