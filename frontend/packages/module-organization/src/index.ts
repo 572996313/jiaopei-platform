@@ -7,9 +7,11 @@ import {
   registerListRenderer,
   registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
+import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { timeSlotTemplateLabelOf } from '@cornerstone/module-organization/composables/timeSlotLabels'
 import { WEEKDAY_OPTIONS } from '@cornerstone/module-organization/views/components/time-slot-utils'
+import { classroomResourcePage } from '@cornerstone/module-organization/views/classroomDefinition'
 
 /**
  * 组织主数据模块入口：对外只暴露路由清单，其余（页面/API/store）由包内相对路径引用。
@@ -30,11 +32,9 @@ export const organizationRoutes: RouteRecordRaw[] = [
     component: () =>
       import('@cornerstone/module-organization/views/CampusAccountManagementView.vue'),
   },
-  {
-    path: 'classrooms',
-    name: 'classrooms',
-    component: () => import('@cornerstone/module-organization/views/ClassroomManagementView.vue'),
-  },
+  // 教室管理（/classrooms）已迁菜单驱动：菜单节点 component=configurable-list，
+  // 由兜底路由 MenuDrivenPage 渲染 ConfigurableListPage；配置装不下的部分在
+  // views/classroomDefinition.ts 登记。故此处不再保留静态路由。
   {
     path: 'time-slots',
     name: 'time-slots',
@@ -204,3 +204,10 @@ registerBannerChips([
     ),
   },
 ])
+
+/**
+ * 配置化列表页「资源页定义」：菜单驱动页（ConfigurableListPage）按 resourceCode 查表，
+ * 补齐「配置装不下」的宿主部分（fixedParams/payload/字段控件/保存后跟随校区副作用）。
+ * 教室管理已迁菜单驱动，这里登记它的定义。
+ */
+registerResourcePageDefinition('organization-classrooms', classroomResourcePage)

@@ -7,7 +7,9 @@ import {
   registerListRenderer,
   registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
+import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
+import { classTypeResourcePage } from '@cornerstone/module-education/views/course/classTypeDefinition'
 import { courseCategoryLabelOf } from '@cornerstone/module-education/composables/courseLabels'
 import {
   ANNOUNCEMENT_STATUS_OPTIONS,
@@ -31,11 +33,9 @@ export const educationRoutes: RouteRecordRaw[] = [
     name: 'courses',
     component: () => import('@cornerstone/module-education/views/course/CourseManagementView.vue'),
   },
-  {
-    path: 'class-types',
-    name: 'class-types',
-    component: () => import('@cornerstone/module-education/views/course/ClassTypeManagementView.vue'),
-  },
+  // 班型档案（/class-types）已迁菜单驱动：菜单节点 component=configurable-list，
+  // 由兜底路由 MenuDrivenPage 渲染 ConfigurableListPage；配置装不下的部分在
+  // views/course/classTypeDefinition.ts 登记。故此处不再保留静态路由。
   {
     path: 'students',
     name: 'students',
@@ -340,3 +340,10 @@ registerBannerActions([
     ),
   },
 ])
+
+/**
+ * 配置化列表页「资源页定义」：菜单驱动页（ConfigurableListPage）按 resourceCode 查表，
+ * 补齐「配置装不下」的宿主部分（fixedParams/payload/跨字段校验/字段控件）。
+ * 班型档案已迁菜单驱动，这里登记它的定义（系统参数/文件等零宿主页不需要登记）。
+ */
+registerResourcePageDefinition('education-class-types', classTypeResourcePage)

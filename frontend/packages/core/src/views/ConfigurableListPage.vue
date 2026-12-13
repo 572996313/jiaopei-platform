@@ -7,9 +7,11 @@
     不再为每个页面维护一个只写 resource-code 的薄 .vue。
 
     有业务实现的页面（API、buildInitial/payload、extraActions、上下文等）在
-    resourcePageDefinitions.ts 登记；静态路由仍然只指向这个模板（菜单驱动页同样复用）。
+    resourcePageDefinitions.ts（底座内置）或模块 registerResourcePageDefinition（业务）登记；
+    静态路由/菜单驱动都复用本模板。
   -->
   <ConfigurableCrudPage
+    v-if="isReady"
     :resource-code="resourceCode"
     :crud="crud"
     :form-context="formContext"
@@ -24,19 +26,31 @@
       <component :is="entry.component" v-bind="slotProps ?? {}" />
     </template>
   </ConfigurableCrudPage>
+  <!-- 就绪闸门未通过（如机构尚未落定）：不挂列表，避免机构为空时接口跨机构返回全部行 -->
+  <section v-else class="education-page">
+    <article class="panel-card education-panel">
+      <el-empty :description="notReadyText" :image-size="70" />
+    </article>
+  </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
-import { resourcePageDefinitions } from './resourcePageDefinitions'
+import { resolveResourcePageDefinition } from './resourcePageDefinitions'
 
 const props = defineProps<{
   /** 列表配置资源编码，对应 sys_list_config.resource_code */
   resourceCode: string
 }>()
 
-const definition = computed(() => resourcePageDefinitions[props.resourceCode])
+const definition = computed(() => resolveResourcePageDefinition(props.resourceCode))
+
+/** 就绪闸门：定义未声明 ready 视为就绪；声明了就按其登录态/范围返回值判断 */
+const isReady = computed(() => definition.value?.ready?.() ?? true)
+const notReadyText = computed(
+  () => definition.value?.notReadyText ?? '请先选择机构范围'
+)
 
 /** 支持静态对象与工厂函数：需要跟随机构/校区变化的页面用函数形式 */
 const crud = computed(() => {
