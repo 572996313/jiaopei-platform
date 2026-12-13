@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>全部功能改版 Demo</title>
+<style>
+  :root{
+    --navy:#0f172a; --navy2:#1e293b; --blue:#2d6cdf; --blue2:#4a86ea; --gold:#e6c15c;
+    --page:#f1f5f9; --card:#ffffff; --ink:#0f172a; --ink2:#475569; --ink3:#64748b;
+    --line:rgba(15,23,42,.1); --line2:#e2e8f0; --hover:#eef4fe;
+    --tint:rgba(45,108,223,.07); --radius:14px;
+    --shadow:0 30px 80px -24px rgba(15,23,42,.55);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 560px at 12% -8%, #e6eefc 0%, transparent 60%),
+      radial-gradient(900px 480px at 100% 0%, #fdf5e0 0%, transparent 52%),
+      var(--page);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:min(1180px,calc(100vw - 48px));margin:0 auto}
+  svg.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;display:block}
+
+  /* ---------- 页头 ---------- */
+  .hero{padding:46px 0 22px}
+  .eyebrow{display:flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.16em;color:var(--ink3);text-transform:uppercase;font-weight:600}
+  .eyebrow i{display:block;width:20px;height:2px;background:var(--gold);border-radius:2px}
+  h1{font-size:clamp(27px,3.2vw,40px);line-height:1.18;letter-spacing:-.025em;margin:12px 0 12px;font-weight:750}
+  .lede{max-width:860px;margin:0;color:var(--ink2);font-size:14.5px;line-height:1.85}
+  .lede b{color:var(--ink)}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:22px;margin-top:20px;color:var(--ink3);font-size:12.5px}
+  .hero-meta span{display:flex;align-items:baseline;gap:4px}
+  .hero-meta b{font-size:17px;color:var(--ink);letter-spacing:-.01em}
+  .problems{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}
+  .problem{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.66);font-size:12.5px;line-height:1.6;color:var(--ink2)}
+  .problem b{display:block;color:var(--ink);font-size:12.5px;margin-bottom:1px}
+  .problem i{flex:0 0 auto;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;background:rgba(190,18,60,.09);color:#be123c;font-style:normal;font-size:11px;font-weight:800;margin-top:1px}
+
+  /* ---------- 方案切换 ---------- */
+  .tabs{position:sticky;top:0;z-index:60;background:rgba(241,245,249,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);margin-top:14px}
+  .tabs-in{display:flex;gap:5px;padding:10px 0;overflow-x:auto;scrollbar-width:none}
+  .tabs-in::-webkit-scrollbar{display:none}
+  .tabs button{flex:0 0 auto;height:36px;padding:0 16px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--ink2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:.15s;white-space:nowrap}
+  .tabs button:hover{background:rgba(255,255,255,.8);color:var(--ink)}
+  .tabs button.on{background:var(--navy);color:#fff;box-shadow:0 8px 18px -10px rgba(15,23,42,.7)}
+  .tabs button.on::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-right:8px;vertical-align:1px}
+
+  /* ---------- 舞台 ---------- */
+  .variant{padding:24px 0 4px}
+  .stage{position:relative;border:1px solid rgba(15,23,42,.08);border-radius:18px;overflow:hidden;background:#e9eef7;padding:32px;display:flex;align-items:center;justify-content:center;min-height:730px}
+  .app-mock{position:absolute;inset:0;display:flex;flex-direction:column;background:#f6f8fc}
+  .am-bar{height:46px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 16px;background:linear-gradient(105deg,#0f172a 0%,#1b2f4f 60%,#1d3355 100%)}
+  .am-logo{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:linear-gradient(150deg,#f7e08a,#b8862f);color:#2a1c05;font-size:11px;font-weight:800}
+  .am-brand{color:#f8fafc;font-size:12px;font-weight:700;letter-spacing:.02em}
+  .am-title{color:rgba(226,232,240,.72);font-size:11px;margin-left:2px}
+  .am-gap{flex:1}
+  .am-pill{width:86px;height:20px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.12)}
+  .am-ava{width:22px;height:22px;border-radius:50%;background:linear-gradient(150deg,#4a86ea,#2d6cdf)}
+  .am-body{flex:1;display:flex;min-height:0}
+  .am-side{width:56px;flex:0 0 auto;border-right:1px solid rgba(15,23,42,.07);background:rgba(255,255,255,.72);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0}
+  .am-nav{width:28px;height:28px;border-radius:8px;background:rgba(15,23,42,.06)}
+  .am-nav.on{background:linear-gradient(160deg,#4a86ea,#2d6cdf);box-shadow:0 8px 16px -10px rgba(45,108,223,.9)}
+  .am-main{flex:1;min-width:0;padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+  .am-tabs{display:flex;gap:12px;align-items:center}
+  .am-tabs i{height:9px;border-radius:4px;background:rgba(15,23,42,.09)}
+  .am-tabs i:nth-child(1){width:70px;background:rgba(45,108,223,.24)}
+  .am-tabs i:nth-child(2){width:52px}
+  .am-tabs i:nth-child(3){width:64px}
+  .am-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .am-card{height:92px;border:1px solid rgba(15,23,42,.06);border-radius:12px;background:rgba(255,255,255,.9);padding:12px}
+  .am-card b{display:block;width:46%;height:9px;border-radius:4px;background:rgba(15,23,42,.13);margin-bottom:10px}
+  .am-card u{display:block;height:7px;border-radius:4px;background:rgba(15,23,42,.07);margin-bottom:7px;text-decoration:none}
+  .am-card u:nth-child(3){width:72%}
+  .am-card u:nth-child(4){width:54%}
+  .scrim{position:absolute;inset:0;background:rgba(15,23,42,.42);backdrop-filter:blur(2.5px)}
+
+  /* ---------- 面板通用 ---------- */
+  .panel{position:relative;z-index:2;width:min(1030px,100%);max-height:660px;display:flex;flex-direction:column;background:var(--card);border:1px solid rgba(255,255,255,.55);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+  .p-head{flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:15px 20px;border-bottom:1px solid var(--line)}
+  .p-title{font-size:16px;font-weight:750;letter-spacing:-.01em;white-space:nowrap}
+  .p-sub{font-size:12px;color:var(--ink3);font-weight:400;margin-left:7px;letter-spacing:0}
+  .p-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .p-close{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--ink3);cursor:pointer;display:grid;place-items:center}
+  .p-close:hover{background:var(--hover);color:var(--ink)}
+  .p-body{flex:1;min-height:0;overflow:auto;padding:14px 20px 18px;scrollbar-width:thin}
+  .p-foot{flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:9px 20px;border-top:1px solid var(--line);color:var(--ink3);font-size:11.5px}
+  .p-foot kbd{font-family:inherit;font-size:10.5px;padding:1px 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:#fff;color:var(--ink2);margin-right:4px}
+  .p-foot .sp{flex:1}
+  .search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink3);min-width:220px;transition:.15s}
+  .search:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(45,108,223,.12)}
+  .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:13px;color:var(--ink)}
+  .search input::placeholder{color:#94a3b8}
+  .search .ico{width:15px;height:15px}
+  .ghost{height:30px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink2);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+  .ghost:hover{border-color:rgba(45,108,223,.35);color:var(--blue);background:var(--hover)}
+  .linkbtn{border:0;background:transparent;color:var(--blue);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:4px 6px;border-radius:6px}
+  .linkbtn:hover{background:var(--tint)}
+  .count{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:var(--tint);color:var(--ink3);font-size:10.5px;font-weight:700;letter-spacing:0}
+  .empty{padding:46px 10px;text-align:center;color:var(--ink3);font-size:13px}
+
+  /* 行 */
+  .prow{display:flex;align-items:center;gap:9px;height:33px;padding:0 8px;border-radius:8px;color:var(--navy2);font-size:13.5px;cursor:pointer;transition:background .1s}
+  .prow:hover{background:var(--hover);color:var(--ink)}
+  .prow.is-active{background:var(--tint);color:var(--blue);font-weight:600}
+  .prow .pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prow .ico{color:var(--ink3)}
+  .prow.is-active .ico{color:var(--blue)}
+  mark{background:rgba(230,193,92,.42);color:inherit;border-radius:3px;padding:0 1px}
+
+  /* 星标 */
+  .starbtn{flex:0 0 auto;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--ink3);opacity:.32;cursor:pointer;display:grid;place-items:center;transition:.12s}
+  .starbtn .ico{width:14px;height:14px}
+  .starbtn:hover{opacity:1;color:var(--blue);background:rgba(45,108,223,.08)}
+  .starbtn.is-on{opacity:1;color:var(--blue)}
+  .starbtn.is-on .ico{fill:rgba(45,108,223,.18)}
+
+  /* 分组色 */
+  .g-blue{--g:#2d6cdf;--gs:rgba(45,108,223,.1)}
+  .g-cyan{--g:#0e7490;--gs:rgba(14,116,144,.1)}
+  .g-teal{--g:#0f766e;--gs:rgba(15,118,110,.1)}
+  .g-amber{--g:#b45309;--gs:rgba(180,83,9,.1)}
+  .g-violet{--g:#6d28d9;--gs:rgba(109,40,217,.1)}
+  .g-emerald{--g:#047857;--gs:rgba(4,120,87,.1)}
+  .g-rose{--g:#be123c;--gs:rgba(190,18,60,.1)}
+  .g-indigo{--g:#4338ca;--gs:rgba(67,56,202,.1)}
+  .g-fuchsia{--g:#a21caf;--gs:rgba(162,28,175,.1)}
+  .g-orange{--g:#c2410c;--gs:rgba(194,65,12,.1)}
+  .g-slate{--g:#475569;--gs:rgba(71,85,105,.1)}
+  .g-lime{--g:#4d7c0f;--gs:rgba(77,124,15,.1)}
+  .g-sky{--g:#0369a1;--gs:rgba(3,105,161,.1)}
+  .g-gray{--g:#6b7280;--gs:rgba(107,114,128,.1)}
+  .gico{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--gs);color:var(--g);flex:0 0 auto}
+  .gico .ico{width:13px;height:13px}
+  .gico.big{width:26px;height:26px;border-radius:7px}
+  .gico.big .ico{width:15px;height:15px}
+
+  /* ---------- 现状 ---------- */
+  .cur-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+  .cur-card{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .cur-head{display:flex;align-items:center;gap:7px;min-height:22px}
+  .cur-title{font-size:13.5px;font-weight:700;color:var(--ink)}
+  .cur-list{display:grid;gap:2px;margin-top:6px}
+  .cur-card .prow{height:31px;font-size:13px}
+  .cur-hint{margin:0 0 10px;color:var(--ink3);font-size:12px}
+  .cur-hint b{color:#be123c}
+
+  /* ---------- A 目录式 ---------- */
+  .a-body{display:grid;grid-template-columns:206px 1fr;gap:0;padding:0;overflow:hidden}
+  .a-side{min-height:0;overflow:auto;padding:10px 10px 12px;border-right:1px solid var(--line);scrollbar-width:thin}
+  .a-side button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--navy2);font:inherit;font-size:12.5px;cursor:pointer;text-align:left;transition:.1s}
+  .a-side button:hover{background:var(--hover)}
+  .a-side button .ico{color:var(--g);width:15px;height:15px}
+  .a-side button span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .a-side button.is-active{background:var(--tint);color:var(--blue);font-weight:650}
+  .a-side button.aside-all .ico{color:var(--blue)}
+  .a-main{min-height:0;overflow:auto;padding:12px 18px 18px;scrollbar-width:thin}
+  .a-cols{columns:3;column-gap:20px}
+  .a-block{break-inside:avoid;margin:0 0 14px}
+  .a-bhead{display:flex;align-items:center;gap:7px;margin-bottom:4px;font-size:12px;color:var(--ink2)}
+  .a-bhead b{font-size:12px;letter-spacing:.01em}
+  .a-bhead .count{margin-left:auto}
+  .a-block .prow{height:30px;font-size:13px}
+  .a-fhead{display:flex;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid var(--line2);font-size:14px}
+  .a-fhead b{font-weight:700}
+  .a-fhead .linkbtn{margin-left:auto}
+  .a-fgrid{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
+
+  /* ---------- B 总览式 ---------- */
+  .b-cols{columns:4;column-gap:26px}
+  .b-block{break-inside:avoid;margin:0 0 19px;padding-top:9px;border-top:1px solid var(--line2)}
+  .b-head{display:flex;align-items:center;gap:7px;margin-bottom:4px;font-size:12.5px;color:var(--ink2)}
+  .b-head b{color:var(--ink);font-size:12.5px}
+  .b-head .count{margin-left:auto}
+  .b-block .prow{height:29px;font-size:12.8px;padding:0 6px;gap:7px}
+  .b-block .prow .ico{width:14px;height:14px}
+  .b-block .starbtn{width:22px;height:22px}
+  .b-note{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 11px;border-radius:9px;background:var(--tint);color:var(--ink2);font-size:12px}
+  .b-note b{color:var(--blue)}
+
+  /* ---------- C 应用式 ---------- */
+  .c-recents{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:0 0 12px;margin-bottom:14px;border-bottom:1px solid var(--line2)}
+  .c-lab{font-size:11px;letter-spacing:.1em;color:var(--ink3);font-weight:700;margin-right:2px}
+  .c-chip{display:inline-flex;align-items:center;gap:6px;height:29px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--navy2);font:inherit;font-size:12px;cursor:pointer;transition:.12s}
+  .c-chip:hover{border-color:rgba(45,108,223,.35);color:var(--blue);background:var(--hover)}
+  .c-chip .ico{width:13px;height:13px;color:var(--ink3)}
+  .c-group{margin-bottom:17px}
+  .c-ghead{display:flex;align-items:center;gap:8px;margin-bottom:7px;padding-bottom:6px;border-bottom:1px dashed var(--line2)}
+  .c-ghead b{font-size:13px;font-weight:700}
+  .c-ghead .count{margin-left:2px}
+  .c-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:5px}
+  .c-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;height:76px;padding:8px 6px;border:1px solid transparent;border-radius:11px;background:transparent;cursor:pointer;text-align:center;transition:.12s}
+  .c-tile:hover{background:var(--hover);border-color:rgba(45,108,223,.16)}
+  .c-tile .chip{width:35px;height:35px;border-radius:10px;display:grid;place-items:center;background:var(--gs);color:var(--g);transition:.12s}
+  .c-tile .chip .ico{width:17px;height:17px}
+  .c-tile:hover .chip{transform:translateY(-1px);box-shadow:0 6px 14px -8px var(--g)}
+  .c-tile .name{font-size:12px;line-height:1.25;color:var(--navy2);max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:0 2px}
+  .c-tile .starbtn{position:absolute;top:2px;right:2px;width:21px;height:21px}
+  .c-tile:hover .starbtn,.c-tile .starbtn.is-on{opacity:.9}
+  .c-tile:hover .starbtn{opacity:1}
+
+  /* ---------- D 搜索优先 ---------- */
+  .panel-d{width:min(800px,100%)}
+  .d-head{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:14px 18px 13px}
+  .d-head-row{display:flex;align-items:center;gap:10px}
+  .d-head-row .p-actions{margin-left:auto}
+  .d-search{height:42px;border-radius:11px;min-width:0}
+  .d-search input{font-size:14.5px}
+  .d-search .ico{width:17px;height:17px}
+  .d-empty{padding:2px 0 4px}
+  .d-lab{font-size:10.5px;letter-spacing:.12em;color:var(--ink3);font-weight:700;margin:14px 0 7px}
+  .d-lab:first-child{margin-top:2px}
+  .d-recents{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .d-recent{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--navy2);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .d-recent:hover{background:var(--hover)}
+  .d-recent.is-active{background:var(--tint);color:var(--blue)}
+  .d-recent.is-active .ico{color:var(--blue)}
+  .d-recent .ico{color:var(--ink3)}
+  .d-recent span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .d-g{font-size:10.5px;color:var(--ink3);flex:0 0 auto}
+  .d-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .d-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--navy2);font:inherit;font-size:12px;cursor:pointer}
+  .d-chip:hover{border-color:rgba(45,108,223,.35);background:var(--hover)}
+  .d-chip .ico{width:13px;height:13px;color:var(--g)}
+  .d-chip .count{margin-left:1px}
+  .d-browse-all{display:inline-flex;align-items:center;gap:7px;margin-top:18px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--blue);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
+  .d-browse-all:hover{background:var(--hover);border-color:rgba(45,108,223,.3)}
+  .d-browse-all .ico{width:14px;height:14px}
+  .d-ghead{display:flex;align-items:center;gap:7px;padding:10px 6px 5px;color:var(--ink3);font-size:10.5px;font-weight:700;letter-spacing:.1em}
+  .d-ghead .ico{width:13px;height:13px;color:var(--g)}
+  .d-ghead .count{margin-left:2px}
+  .d-row{display:flex;align-items:center;gap:10px;height:41px;padding:0 10px;border-radius:9px;color:var(--navy2);font-size:13.5px;cursor:pointer;border:1px solid transparent}
+  .d-row:hover{background:var(--hover)}
+  .d-row.is-active{background:var(--tint);border-color:rgba(45,108,223,.24);color:var(--blue)}
+  .d-row .ico{color:var(--ink3)}
+  .d-row.is-active .ico{color:var(--blue)}
+  .d-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .d-path{font-size:11px;color:var(--ink3);flex:0 0 auto}
+  .d-browse{padding-top:2px}
+  .d-cols{columns:3;column-gap:24px}
+  .d-back{display:flex;align-items:center;gap:7px;margin:0 0 10px;color:var(--ink3);font-size:12px}
+  .d-back .ico{width:13px;height:13px}
+  .d-cols .b-block{margin-bottom:17px}
+
+  /* ---------- 说明卡 ---------- */
+  .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:13px 0 30px}
+  .note{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.8)}
+  .note h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.12em;color:var(--ink3);font-weight:750}
+  .note p{margin:0;font-size:12.8px;line-height:1.72;color:var(--ink2)}
+  .note p + p{margin-top:5px}
+  .note b{color:var(--ink)}
+  .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(45,108,223,.1);color:var(--blue);font-size:10px;font-weight:700;vertical-align:1px}
+
+  /* ---------- 对比与结论 ---------- */
+  .section-title{display:flex;align-items:flex-end;gap:10px;margin:6px 0 14px}
+  .section-title h2{font-size:21px;letter-spacing:-.02em;margin:0}
+  .section-title span{color:var(--ink3);font-size:12px;padding-bottom:3px}
+  .table-wrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+  table{width:100%;border-collapse:collapse;font-size:12.8px}
+  th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line2);vertical-align:top}
+  th{background:#f8fafc;color:var(--ink3);font-size:10.5px;letter-spacing:.1em;font-weight:750}
+  tr:last-child td{border-bottom:0}
+  td:first-child{font-weight:700;color:var(--ink);white-space:nowrap}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .d0{background:#be123c}.d1{background:#b45309}.d2{background:#0f766e}.d3{background:#2d6cdf}
+  .reco{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;margin:16px 0 24px}
+  .reco-card{padding:18px 20px;border-radius:14px;background:linear-gradient(120deg,#0f172a,#1b2f4f);color:#e2e8f0}
+  .reco-card h3{margin:0 0 8px;font-size:15px;color:#fff;letter-spacing:-.01em}
+  .reco-card p{margin:0;font-size:12.8px;line-height:1.8;color:rgba(226,232,240,.82)}
+  .reco-card b{color:var(--gold)}
+  .reco-list{padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:#fff}
+  .reco-list h3{margin:0 0 8px;font-size:13px;color:var(--ink)}
+  .reco-list ol{margin:0;padding-left:18px;color:var(--ink2);font-size:12.8px;line-height:1.85}
+  .reco-list b{color:var(--ink)}
+
+  /* ---------- 参考 ---------- */
+  .refs{margin:8px 0 60px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.72)}
+  .refs h3{margin:0 0 8px;font-size:11px;letter-spacing:.12em;color:var(--ink3)}
+  .refs ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+  .refs li{font-size:12px;line-height:1.7;color:var(--ink2)}
+  .refs a{color:var(--blue);text-decoration:none}
+  .refs a:hover{text-decoration:underline}
+  .refs em{font-style:normal;color:var(--ink3)}
+
+  /* ---------- 提示 ---------- */
+  .toast{position:fixed;left:50%;bottom:26px;z-index:200;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:9px 16px;border-radius:10px;background:#0f172a;color:#fff;font-size:12.5px;box-shadow:0 18px 40px -18px rgba(15,23,42,.7);transition:.2s}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media(max-width:960px){
+    .problems{grid-template-columns:1fr}
+    .panel{max-height:none}
+    .stage{min-height:0;padding:18px}
+    .a-cols{columns:2}
+    .b-cols,.d-cols{columns:2}
+    .cur-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .notes,.reco{grid-template-columns:1fr}
+    .refs ul{grid-template-columns:1fr}
+    .a-body{grid-template-columns:170px 1fr}
+  }
+  @media(max-width:620px){
+    .wrap{width:calc(100vw - 28px)}
+    .hero{padding-top:30px}
+    .cur-grid,.a-cols,.b-cols,.d-cols{grid-template-columns:1fr;columns:1}
+    .a-body{grid-template-columns:1fr}
+    .a-side{display:none}
+    .d-recents{grid-template-columns:1fr}
+    .c-tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><i></i>课栈 · 信息架构探索</div>
+    <h1>「全部功能」怎么改，找东西才快</h1>
+    <p class="lede">现在是 14 个分组、46 个页面，全部长一个样：同等高的白卡、同样的标题、同样的行。下面用<strong>同一份真实菜单</strong>做了 4 个方向——可以直接搜、点星收藏、切换分组，选一个你看着最顺手的。</p>
+    <div class="hero-meta">
+      <span><b>14</b> 个分组</span>
+      <span><b>46</b> 个页面</span>
+      <span><b>4</b> 个方向</span>
+      <span>数据取自当前账号真实菜单</span>
+    </div>
+    <div class="problems">
+      <div class="problem"><i>1</i><div><b>一样高的卡片</b>只有 1 个页面的组，和 5 个页面的组一样高，空白把页面推得很远。</div></div>
+      <div class="problem"><i>2</i><div><b>一样的白卡</b>14 个组同一张脸，没有锚点，扫视时不知道眼睛该停哪。</div></div>
+      <div class="problem"><i>3</i><div><b>一屏只装 9 个组</b>剩下 5 个要滚动；搜索框还和提示语挤在一行。</div></div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="方案切换">
+  <div class="wrap tabs-in">
+    <button data-tab="current" class="on">现状</button>
+    <button data-tab="a">A · 目录式</button>
+    <button data-tab="b">B · 总览式</button>
+    <button data-tab="c">C · 应用式</button>
+    <button data-tab="d">D · 搜索优先</button>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ===== 现状 ===== -->
+  <section class="variant" id="v-current">
+    <div class="stage">
+      <div class="app-mock" aria-hidden="true">
+        <div class="am-bar"><span class="am-logo">课</span><span class="am-brand">课栈</span><span class="am-title">工作台 / 今日教务</span><span class="am-gap"></span><span class="am-pill"></span><span class="am-pill"></span><span class="am-ava"></span></div>
+        <div class="am-body">
+          <div class="am-side"><span class="am-nav on"></span><span class="am-nav"></span><span class="am-nav"></span><span class="am-nav"></span><span class="am-nav"></span><span class="am-nav"></span><span class="am-nav"></span><span class="am-nav"></span></div>
+          <div class="am-main"><div class="am-tabs"><i></i><i></i><i></i></div><div class="am-cards"><div class="am-card"><b></b><u></u><u></u><u></u></div><div class="am-card"><b></b><u></u><u></u><u></u></div><div class="am-card"><b></b><u></u><u></u><u></u></div><div class="am-card"><b></b><u></u><u></u><u></u></div><div class="am-card"><b></b><u></u><u></u><u></u></div><div class="am-card"><b></b><u></u><u></u><u></u></div></div></div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="panel">
+        <div class="p-head">
+          <div class="p-title">全部功能</div>
+          <label class="search"><span id="s-cur"></span><input data-q="cur" placeholder="搜页面名称，如「排课」「名册」" /></label>
+          <span style="font-size:12px;color:var(--ink3)">点右侧星标即可收进左侧导航</span>
+        </div>
+        <div class="p-body">
+          <div id="cur-res" class="cur-grid"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><h4>它解决什么</h4><p>这是现在的实现。搜索、收藏、当前页高亮都在，问题不在功能，而在<b>版面</b>。</p></div>
+      <div class="note"><h4>为什么不好找</h4><p><b>等高卡片</b>把短组撑出大片空白；<b>14 张一样的白卡</b>没有层级；一屏只露出 9 个组，剩下的要滚。</p></div>
+      <div class="note"><h4>保留什么</h4><p>搜索、点星收藏、当前页高亮、按分组顺序排——这四件事在下面每个方向里都保留。</p></div>
+    </div>
+  </section>
+
+  <!-- ===== A 目录式 ===== -->
+  <section class="variant" id="v-a" hidden>
+    <div class="stage">
+      <div class="app-mock" aria-hidden="true"></div>
+      <div class="scrim"></div>
+      <div class="panel">
+        <div class="p-head">
+          <div class="p-title">全部功能<span class="p-sub">14 组 · 46 页</span></div>
+          <label class="search" style="margin-left:auto;width:280px"><span id="s-a"></span><input data-q="a" placeholder="搜页面名称…" /></label>
+          <button class="p-close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="p-body a-body">
+          <aside class="a-side" id="a-side"></aside>
+          <div class="a-main" id="a-main"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><h4>做法</h4><p>左边固定列出 14 个分组（带数量），右边只显示选中的组；「全部页面」用三列瀑布。参考 <b>macOS 系统设置 / Slack 偏好设置 / 飞书管理后台</b> 的「左目录 + 右内容」。</p></div>
+      <div class="note"><h4>好处</h4><p>组名始终在眼前，<b>不用滚着找组</b>；分组继续增加也扛得住；每屏内容更少，眼睛更省力。</p></div>
+      <div class="note"><h4>代价</h4><p>多一次点击；右侧内容区变窄；分组太少时会显得左栏空。</p></div>
+    </div>
+  </section>
+
+  <!-- ===== B 总览式 ===== -->
+  <section class="variant" id="v-b" hidden>
+    <div class="stage">
+      <div class="app-mock" aria-hidden="true"></div>
+      <div class="scrim"></div>
+      <div class="panel">
+        <div class="p-head">
+          <div class="p-title">全部功能<span class="p-sub">14 组 · 46 页</span></div>
+          <label class="search" style="margin-left:auto;width:300px"><span id="s-b"></span><input data-q="b" placeholder="搜页面名称…" /></label>
+          <button class="p-close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="p-body">
+          <div class="b-note"><b>一屏看全</b><span>去掉卡片边框和等高约束，分组按内容自然流进四列。</span></div>
+          <div id="b-res"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><h4>做法</h4><p>不再给每组套白卡，改成四列瀑布（CSS columns），组标题保留、组内行紧凑。<b>改动最小</b>，现有逻辑几乎不用动。</p></div>
+      <div class="note"><h4>好处</h4><p>空白消失，46 个页面基本<b>一屏看到</b>；视觉更安静，扫视速度明显快于等高空卡。</p></div>
+      <div class="note"><h4>代价</h4><p>还是文字列表，组与组只靠标题分隔；识别仍以读字为主，图标不参与导航。</p></div>
+    </div>
+  </section>
+
+  <!-- ===== C 应用式 ===== -->
+  <section class="variant" id="v-c" hidden>
+    <div class="stage">
+      <div class="app-mock" aria-hidden="true"></div>
+      <div class="scrim"></div>
+      <div class="panel">
+        <div class="p-head">
+          <div class="p-title">全部功能<span class="p-sub">14 组 · 46 页</span></div>
+          <label class="search" style="margin-left:auto;width:280px"><span id="s-c"></span><input data-q="c" placeholder="搜页面名称…" /></label>
+          <button class="p-close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="p-body">
+          <div id="c-res"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><h4>做法</h4><p>每个分组一条标题 + 一排图标磁贴；组色只染图标底、不铺满整块。参考 <b>飞书工作台 / 钉钉 / Microsoft 365 App Launcher / Windows 开始菜单分类视图</b>。</p></div>
+      <div class="note"><h4>好处</h4><p>图标 + 组色 + 组名形成三层识别，最接近「找东西」的直觉；收藏角标仍在磁贴右上；空组密度也自然。</p></div>
+      <div class="note"><h4>代价</h4><p>46 个页面要维护图标；图标风格不统一会更乱；组多时仍需要滚动。</p></div>
+    </div>
+  </section>
+
+  <!-- ===== D 搜索优先 ===== -->
+  <section class="variant" id="v-d" hidden>
+    <div class="stage">
+      <div class="app-mock" aria-hidden="true"></div>
+      <div class="scrim"></div>
+      <div class="panel panel-d">
+        <div class="p-head d-head">
+          <div class="d-head-row">
+            <div class="p-title">全部功能<span class="p-sub">输入页面名，或按分组浏览</span></div>
+            <div class="p-actions"><button class="ghost" data-dbrowse>浏览全部</button><button class="p-close" data-close aria-label="关闭">×</button></div>
+          </div>
+          <label class="search d-search"><span id="s-d"></span><input data-q="d" id="q-d" placeholder="搜索 46 个页面，例如「排课」「名册」" autocomplete="off" /></label>
+        </div>
+        <div class="p-body" id="d-body"><div id="d-res"></div></div>
+        <div class="p-foot"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>↵</kbd>打开</span><span><kbd>Esc</kbd>清空 / 关闭</span><span class="sp"></span><span id="d-count">46 个页面 · 14 个分组</span></div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><h4>做法</h4><p>打开即聚焦搜索；空状态给「最近打开 + 分组入口」；输入后单列分组结果，↑↓ / ↵ 可用；可切「浏览全部」回到瀑布。参考 <b>Linear / Raycast / VS Code 命令面板</b>。</p></div>
+      <div class="note"><h4>好处</h4><p>知道名字时最快；不打断当前页；键盘用户不用碰鼠标。最近打开让空状态也有用。</p></div>
+      <div class="note"><h4>代价</h4><p>不知道名字的新用户仍需要浏览；<b>不能单独做</b>——它必须是现有结构之上的加速器，不是唯一入口。</p></div>
+    </div>
+  </section>
+
+  <!-- ===== 对比 ===== -->
+  <section style="padding-top:18px">
+    <div class="section-title"><h2>四个方向怎么选</h2><span>按你们的使用习惯挑，不用一次全做</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>方向</th><th>找组</th><th>找具体页</th><th>新用户</th><th>一屏密度</th><th>改动成本</th><th>适合</th></tr></thead>
+        <tbody>
+          <tr><td><span class="dot d0"></span>现状</td><td>弱</td><td>弱</td><td>中</td><td>低</td><td>—</td><td>保留作对照</td></tr>
+          <tr><td><span class="dot d3"></span>A · 目录式</td><td>强</td><td>中</td><td>强</td><td>中</td><td>中</td><td>分组还会继续增加、页面类型多的系统</td></tr>
+          <tr><td><span class="dot d2"></span>B · 总览式</td><td>中</td><td>中</td><td>中</td><td>高</td><td><b style="color:#0f766e">低</b></td><td>只想先解决「空白 + 滚动」，不想改交互</td></tr>
+          <tr><td><span class="dot d3"></span>C · 应用式</td><td>强</td><td>强</td><td>强</td><td>中</td><td>中</td><td>希望像飞书/钉钉工作台，靠图标和组色找</td></tr>
+          <tr><td><span class="dot d1"></span>D · 搜索优先</td><td>中</td><td>强（知道名字）</td><td>弱</td><td>—</td><td>中</td><td>作为 B/C 之上的加速层，不单独使用</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="reco">
+      <div class="reco-card">
+        <h3>我的建议：以 <b>C 应用式</b> 为主，B 做底，D 做搜索增强</h3>
+        <p>你们的分组语义是清楚的，问题只是「全都长一样」。C 用<strong>组标题 + 组色图标底 + 页面图标</strong>把这三层信息拉开，正好对着「找东西不清晰」；46 个页面的量级也适合磁贴。落地时用 B 的四列瀑布做兜底浏览，D 的搜索只作为加速器——不把搜索做成唯一入口。</p>
+      </div>
+      <div class="reco-list">
+        <h3>如果让我排落地顺序</h3>
+        <ol>
+          <li>先做 <b>B</b>：两天内去掉等高卡片，恢复「一屏看全」。</li>
+          <li>再做 <b>C</b>：组标题 + 图标磁贴，补图标与组色。</li>
+          <li>最后加 <b>D</b>：最近打开 + 键盘操作，服务熟手。</li>
+          <li><b>A</b> 留给分组涨到 20+ 的时候，再在左侧加目录。</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <div class="refs">
+    <h3>参考案例（网上找的）</h3>
+    <ul>
+      <li><a href="https://microsoft.design/articles/start-fresh-redesigning-windows-start-menu/" target="_blank" rel="noreferrer">Windows 11 开始菜单改版</a> <em>— 所有应用提到顶层，提供分类网格 / 网格 / A-Z 三种视图</em></li>
+      <li><a href="https://www.microsoft.com/en-us/copilot/blog/2016/09/27/introducing-the-new-office-365-app-launcher/" target="_blank" rel="noreferrer">Microsoft 365 App Launcher</a> <em>— Home / New / All 分页，磁贴可固定、可调整大小</em></li>
+      <li><a href="https://www.lightningdesignsystem.com/components/app-launcher/" target="_blank" rel="noreferrer">Salesforce Lightning App Launcher</a> <em>— 弹窗内可折叠分区、顶部搜索、磁贴拖拽排序</em></li>
+      <li><a href="https://www.citrix.com/blogs/2023-05/level-up-your-citrix-workspace-environments-with-a-new-ui" target="_blank" rel="noreferrer">Citrix Workspace 新 UI</a> <em>— Home 放收藏/最近，Apps 按分类筛选、字母序，空搜索先给最近</em></li>
+      <li><a href="https://www.feishu.cn/hc/zh-CN/articles/286924103234-%E5%BA%94%E7%94%A8%E5%88%97%E8%A1%A8-%E5%B0%8F%E7%BB%84%E4%BB%B6%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C" target="_blank" rel="noreferrer">飞书「应用列表」小组件</a> <em>— 分组展示、左图右文/上图下文、最多 11 列</em></li>
+      <li><a href="https://www.magnolia-cms.com/blog/design-process-and-ux-how-we-created-our-new-app-launcher.html" target="_blank" rel="noreferrer">Magnolia App Launcher 设计过程</a> <em>— 卡片分类研究：组名要明确、常用应用要能置顶</em></li>
+      <li><a href="https://llamapress.ai/patterns/command-palette" target="_blank" rel="noreferrer">Command Palette 模式目录</a> <em>— 空状态给最近，palette 是加速器不是结构</em></li>
+      <li><a href="https://www.setproduct.com/blog/command-palette-ui-design-guide" target="_blank" rel="noreferrer">命令面板的 8 个状态 / 10 个拆解</a> <em>— 分组结果、键盘、最近记录的具体做法</em></li>
+    </ul>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========================= 数据（取自当前账号真实菜单） ========================= */
+const GROUPS = [
+  { name:'工作台', icon:'grid', color:'blue', pages:[['今日教务','calendar','active']] },
+  { name:'排课与上课', icon:'calendar', color:'cyan', pages:[
+    ['排课管理','calendar'],['课表总览','table'],['课表与点名','clipboard'],['点名总览','check'],['课时完成度','chart']
+  ]},
+  { name:'学员与班级', icon:'users', color:'teal', pages:[
+    ['学员档案','user'],['班级档案','users'],['分班与名册','list']
+  ]},
+  { name:'收费与财务', icon:'wallet', color:'amber', pages:[
+    ['收费台账','receipt'],['收费项目与价目','wallet']
+  ]},
+  { name:'教学资源', icon:'book', color:'violet', pages:[
+    ['教师档案','user'],['课程档案','book'],['班型档案','blocks']
+  ]},
+  { name:'组织与场地', icon:'pin', color:'emerald', pages:[
+    ['校区与学期','building'],['教室管理','pin'],['时段模板','clock'],['节次明细','list'],['校区默认账号','key']
+  ]},
+  { name:'公告中心', icon:'bell', color:'rose', pages:[['公告中心','bell']] },
+  { name:'消息与事项', icon:'message', color:'indigo', pages:[
+    ['事件中心','bell'],['我的订阅','star'],['事件目录','folder'],['事件阅读台账','eye']
+  ]},
+  { name:'模板管理', icon:'template', color:'fuchsia', pages:[['客户跟进（参考模板）','template']] },
+  { name:'机构与权限', icon:'shield', color:'orange', pages:[
+    ['组织架构','users'],['部门管理','building'],['用户管理','users'],['注册凭证','file'],['角色管理','shield'],['权限码总览','key'],['第三方登录','link']
+  ]},
+  { name:'配置中心', icon:'settings', color:'slate', pages:[
+    ['字典管理','bookopen'],['编号规则','file'],['导航编排','blocks'],['文件管理','folder']
+  ]},
+  { name:'平台诊断', icon:'activity', color:'lime', pages:[
+    ['表结构字典','table'],['接口链路','link'],['业务链路','activity']
+  ]},
+  { name:'系统运维', icon:'server', color:'gray', pages:[['系统参数','settings'],['操作日志','file']] },
+  { name:'低代码配置', icon:'blocks', color:'sky', pages:[
+    ['列表配置','template'],['表单配置','file'],['菜单管理','blocks'],['数据源配置','database'],['动态表登记','table']
+  ]}
+];
+GROUPS.forEach(g => g.pages = g.pages.map(([name, icon, flag]) => ({ name, icon, group:g, active: flag === 'active' })));
+const PAGES = GROUPS.flatMap(g => g.pages);
+const RECENT_NAMES = ['今日教务','班型档案','列表配置','客户跟进（参考模板）','菜单管理','表单配置'];
+const state = {
+  q: { cur:'', a:'', b:'', c:'', d:'' },
+  fav: new Set(['客户跟进（参考模板）']),
+  aSel: 'all',
+  dMode: 'search',
+  dActive: 0,
+  dRows: []
+};
+
+/* ========================= 图标 ========================= */
+const ICONS = {
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+  calendar:'<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/>',
+  table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M9 9.5V20"/>',
+  clipboard:'<path d="M9 4h6M9 4a3 3 0 0 0-3 3v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7a3 3 0 0 0-3-3"/><path d="m9 13 2 2 4-4"/>',
+  check:'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>',
+  chart:'<path d="M4.5 20V11M10 20V5M15.5 20v-6M21 20H3"/>',
+  users:'<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16.5 5.2a3 3 0 0 1 0 5.6M17.6 14.3a5 5 0 0 1 3.6 5.7"/>',
+  user:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="15" r="1.2"/>',
+  book:'<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V4.5"/>',
+  bookopen:'<path d="M12 6.5C10 4.8 7.5 4.2 4 4.5v14c3.5-.3 6 .3 8 2 2-1.7 4.5-2.3 8-2v-14c-3.5-.3-6 .3-8 2z"/><path d="M12 6.5v14"/>',
+  blocks:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><path d="M17.25 13.5v7.5M13.5 17.25h7.5"/>',
+  pin:'<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  building:'<rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  key:'<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M15 7l2 2M18 4l2 2"/>',
+  bell:'<path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  message:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2.2-3.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8 11h8M8 15h5"/>',
+  star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  eye:'<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  template:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
+  shield:'<path d="M12 21s7-3.2 7-9V5.6L12 3 5 5.6V12c0 5.8 7 9 7 9z"/><path d="m9 11.5 2.2 2.2 4-4.2"/>',
+  file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  link:'<path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/>',
+  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M4.2 7l2.6 1.5M17.2 15.5l2.6 1.5M19.8 7l-2.6 1.5M6.8 15.5 4.2 17"/>',
+  activity:'<path d="M3 12h4l2.5-7 4 14 2.5-7h5"/>',
+  server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  database:'<ellipse cx="12" cy="5.5" rx="7" ry="3"/><path d="M5 5.5v13c0 1.7 3.1 3 7 3s7-1.3 7-3v-13"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  close:'<path d="M6 6l12 12M18 6 6 18"/>',
+  chevron:'<path d="m9 5 7 7-7 7"/>',
+  arrowleft:'<path d="M19 12H5M11 6l-6 6 6 6"/>'
+};
+function ico(name, cls){ return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || ICONS.file) + '</svg>' }
+const SEARCH_SVG = ico('search');
+function mountSearchIcons(){ ['cur','a','b','c','d'].forEach(k => { const el = document.getElementById('s-' + k); if (el) el.innerHTML = SEARCH_SVG; }); }
+
+/* ========================= 工具 ========================= */
+const norm = q => (q || '').trim().toLowerCase();
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function hl(text, q){
+  if (!q) return esc(text);
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return esc(text);
+  return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+}
+function pageMatch(p, g, q){ return !q || p.name.toLowerCase().includes(q) || g.name.toLowerCase().includes(q); }
+function pagesOf(g, q){ return g.pages.filter(p => pageMatch(p, g, q)); }
+function gico(g, big){ return '<span class="gico ' + (big ? 'big ' : '') + 'g-' + g.color + '">' + ico(g.icon) + '</span>' }
+function starBtn(p, extra){
+  const on = state.fav.has(p.name);
+  return '<button type="button" class="starbtn ' + (extra || '') + (on ? ' is-on' : '') + '" data-star="' + esc(p.name) + '" aria-pressed="' + on + '" title="' + (on ? '取消收藏' : '收进左侧收藏') + '">' + ico('star') + '</button>';
+}
+function row(p, q, active){
+  return '<div class="prow' + (active || p.active ? ' is-active' : '') + '" data-open="' + esc(p.name) + '">' +
+    ico(p.icon) + '<span class="pname">' + hl(p.name, q) + '</span>' + starBtn(p) + '</div>';
+}
+function blocksHTML(q, cls){
+  return '<div class="' + (cls || 'b-cols') + '">' + GROUPS.map(g => {
+    const ps = pagesOf(g, q);
+    if (!ps.length) return '';
+    return '<section class="b-block g-' + g.color + '">' +
+      '<div class="b-head">' + gico(g) + '<b>' + hl(g.name, q) + '</b><span class="count">' + ps.length + '</span></div>' +
+      ps.map(p => row(p, q)).join('') + '</section>';
+  }).join('') + '</div>';
+}
+
+/* ========================= 现状 ========================= */
+function renderCurrent(){
+  const q = norm(state.q.cur);
+  const html = GROUPS.map(g => {
+    const ps = pagesOf(g, q);
+    if (!ps.length) return '';
+    return '<section class="cur-card g-' + g.color + '">' +
+      '<div class="cur-head">' + ico(g.icon) + '<b class="cur-title">' + hl(g.name, q) + '</b><span class="count">' + ps.length + '</span></div>' +
+      '<div class="cur-list">' + ps.map(p => row(p, q)).join('') + '</div></section>';
+  }).join('');
+  document.getElementById('cur-res').innerHTML = html || '<div class="empty">没有匹配的页面</div>';
+}
+
+/* ========================= A 目录式 ========================= */
+function renderA(){
+  const q = norm(state.q.a);
+  const side = '<button class="aside-all' + (state.aSel === 'all' ? ' is-active' : '') + '" data-asel="all">' + ico('grid') + '<span>全部页面</span><span class="count">' + PAGES.length + '</span></button>' +
+    GROUPS.map(g => {
+      const n = pagesOf(g, q).length;
+      return '<button class="g-' + g.color + (state.aSel === g.name ? ' is-active' : '') + '" data-asel="' + esc(g.name) + '">' + ico(g.icon) + '<span>' + g.name + '</span><span class="count">' + (q ? n : g.pages.length) + '</span></button>';
+    }).join('');
+  document.getElementById('a-side').innerHTML = side;
+
+  let main = '';
+  if (q) {
+    main = blocksHTML(q, 'a-cols');
+  } else if (state.aSel === 'all') {
+    main = blocksHTML('', 'a-cols');
+  } else {
+    const g = GROUPS.find(x => x.name === state.aSel) || GROUPS[0];
+    main = '<div class="a-fhead">' + gico(g, true) + '<b>' + esc(g.name) + '</b><span class="count">' + g.pages.length + '</span><button class="linkbtn" data-asel="all">' + ico('arrowleft') + ' 全部页面</button></div>' +
+      '<div class="a-fgrid">' + g.pages.map(p => row(p, '')).join('') + '</div>';
+  }
+  document.getElementById('a-main').innerHTML = main || '<div class="empty">没有匹配的页面</div>';
+}
+
+/* ========================= B 总览式 ========================= */
+function renderB(){
+  const q = norm(state.q.b);
+  document.getElementById('b-res').innerHTML = blocksHTML(q, 'b-cols') || '<div class="empty">没有匹配的页面</div>';
+}
+
+/* ========================= C 应用式 ========================= */
+function renderC(){
+  const q = norm(state.q.c);
+  let html = '';
+  if (!q) {
+    const recent = RECENT_NAMES.map(n => PAGES.find(p => p.name === n)).filter(Boolean);
+    html += '<div class="c-recents"><span class="c-lab">最近打开</span>' +
+      recent.map(p => '<button class="c-chip" data-open="' + esc(p.name) + '">' + ico(p.icon) + p.name + '</button>').join('') +
+      '</div>';
+  }
+  html += GROUPS.map(g => {
+    const ps = pagesOf(g, q);
+    if (!ps.length) return '';
+    return '<section class="c-group g-' + g.color + '">' +
+      '<div class="c-ghead">' + gico(g) + '<b>' + hl(g.name, q) + '</b><span class="count">' + ps.length + '</span></div>' +
+      '<div class="c-tiles">' + ps.map(p =>
+        '<div class="c-tile" data-open="' + esc(p.name) + '" title="' + esc(p.name) + '">' + starBtn(p) +
+          '<span class="chip">' + ico(p.icon) + '</span><span class="name">' + hl(p.name, q) + '</span></div>'
+      ).join('') + '</div></section>';
+  }).join('');
+  document.getElementById('c-res').innerHTML = html || '<div class="empty">没有匹配的页面</div>';
+}
+
+/* ========================= D 搜索优先 ========================= */
+function renderD(){
+  const q = norm(state.q.d);
+  const res = document.getElementById('d-res');
+  const btn = document.querySelector('[data-dbrowse]');
+
+  if (state.dMode === 'browse') {
+    btn.textContent = '返回搜索';
+    res.innerHTML = '<div class="d-browse">' + blocksHTML('', 'b-cols d-cols') + '</div>';
+    document.getElementById('d-count').textContent = '浏览全部 · ' + PAGES.length + ' 个页面';
+    return;
+  }
+  btn.textContent = '浏览全部';
+
+  if (!q) {
+    const recent = RECENT_NAMES.map(n => PAGES.find(p => p.name === n)).filter(Boolean);
+    res.innerHTML = '<div class="d-empty">' +
+      '<div class="d-lab">最近打开</div><div class="d-recents">' +
+      recent.map((p, i) => '<button class="d-recent' + (i === state.dActive ? ' is-active' : '') + '" data-open="' + esc(p.name) + '">' + ico(p.icon) + '<span>' + esc(p.name) + '</span><span class="d-g">' + esc(p.group.name) + '</span></button>').join('') +
+      '</div>' +
+      '<div class="d-lab">按分组浏览</div><div class="d-chips">' +
+      GROUPS.map(g => '<button class="d-chip g-' + g.color + '" data-dq="' + esc(g.name) + '">' + ico(g.icon) + '<span>' + esc(g.name) + '</span><span class="count">' + g.pages.length + '</span></button>').join('') +
+      '</div>' +
+      '<button class="d-browse-all" data-dbrowse>' + ico('grid') + '浏览全部 46 个页面' + ico('chevron') + '</button>' +
+      '</div>';
+    state.dRows = recent;
+    document.getElementById('d-count').textContent = PAGES.length + ' 个页面 · ' + GROUPS.length + ' 个分组';
+    return;
+  }
+
+  let rows = [];
+  let html = '';
+  GROUPS.forEach(g => {
+    const ps = g.pages.filter(p => pageMatch(p, g, q));
+    if (!ps.length) return;
+    ps.sort((a, b) => {
+      const sa = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+      const sb = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+      return sa - sb;
+    });
+    html += '<div class="d-ghead g-' + g.color + '">' + ico(g.icon) + '<span>' + hl(g.name, q) + '</span><span class="count">' + ps.length + '</span></div>';
+    ps.forEach(p => {
+      const i = rows.length; rows.push(p);
+      html += '<div class="d-row' + (i === state.dActive ? ' is-active' : '') + '" data-open="' + esc(p.name) + '" data-drow="' + i + '">' +
+        ico(p.icon) + '<span class="d-name">' + hl(p.name, q) + '</span><span class="d-path">' + esc(g.name) + '</span>' + starBtn(p) + '</div>';
+    });
+  });
+  state.dRows = rows;
+  if (state.dActive >= rows.length) state.dActive = 0;
+  res.innerHTML = html || '<div class="empty">没有匹配「' + esc(state.q.d) + '」的页面</div>';
+  document.getElementById('d-count').textContent = rows.length + ' 个匹配';
+}
+
+/* ========================= 渲染 & 事件 ========================= */
+function renderAll(){
+  renderCurrent(); renderA(); renderB(); renderC(); renderD();
+}
+function switchTab(name){
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.variant').forEach(v => { v.hidden = v.id !== 'v-' + name; });
+  window.scrollTo({ top: document.querySelector('.tabs').offsetTop - 1, behavior: 'smooth' });
+}
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { switchTab(tab.dataset.tab); return; }
+
+  const close = e.target.closest('[data-close]');
+  if (close) { toast('关闭面板（演示）'); return; }
+
+  const star = e.target.closest('[data-star]');
+  if (star) {
+    e.stopPropagation();
+    const name = star.dataset.star;
+    state.fav.has(name) ? state.fav.delete(name) : state.fav.add(name);
+    renderAll();
+    toast(state.fav.has(name) ? '已收藏：' + name : '已取消收藏：' + name);
+    return;
+  }
+
+  const browse = e.target.closest('[data-dbrowse]');
+  if (browse) {
+    state.dMode = state.dMode === 'browse' ? 'search' : 'browse';
+    state.dActive = 0;
+    renderD();
+    return;
+  }
+
+  const asel = e.target.closest('[data-asel]');
+  if (asel) {
+    state.aSel = asel.dataset.asel;
+    if (state.q.a) {
+      state.q.a = '';
+      const inp = document.querySelector('[data-q="a"]');
+      if (inp) inp.value = '';
+    }
+    renderA();
+    return;
+  }
+
+  const dq = e.target.closest('[data-dq]');
+  if (dq) {
+    const inp = document.getElementById('q-d');
+    inp.value = dq.dataset.dq;
+    state.q.d = dq.dataset.dq;
+    state.dActive = 0;
+    renderD();
+    inp.focus();
+    return;
+  }
+
+  const open = e.target.closest('[data-open]');
+  if (open) {
+    toast('已打开：' + open.dataset.open);
+  }
+});
+
+document.addEventListener('input', e => {
+  const inp = e.target.closest('[data-q]');
+  if (!inp) return;
+  const key = inp.dataset.q;
+  state.q[key] = inp.value;
+  if (key === 'cur') renderCurrent();
+  if (key === 'a') { state.aSel = 'all'; renderA(); }
+  if (key === 'b') renderB();
+  if (key === 'c') renderC();
+  if (key === 'd') { state.dActive = 0; state.dMode = 'search'; renderD(); }
+});
+
+document.querySelector('#q-d').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (state.dRows.length) {
+      state.dActive = (state.dActive + 1) % state.dRows.length;
+      renderD();
+      const el = document.querySelector('#d-res .d-row.is-active');
+      if (el) el.scrollIntoView({ block:'nearest' });
+    }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (state.dRows.length) {
+      state.dActive = (state.dActive - 1 + state.dRows.length) % state.dRows.length;
+      renderD();
+      const el = document.querySelector('#d-res .d-row.is-active');
+      if (el) el.scrollIntoView({ block:'nearest' });
+    }
+  } else if (e.key === 'Enter') {
+    const p = state.dRows[state.dActive];
+    if (p) toast('已打开：' + p.name);
+  } else if (e.key === 'Escape') {
+    if (e.target.value) {
+      e.target.value = '';
+      state.q.d = '';
+      state.dActive = 0;
+      renderD();
+    } else {
+      toast('关闭面板（演示）');
+    }
+  }
+});
+
+/* 把「现状」里的应用骨架复制到其余舞台，只做背景，不参与交互 */
+const mockSource = document.querySelector('#v-current .app-mock');
+document.querySelectorAll('.stage .app-mock').forEach(m => {
+  if (m !== mockSource && !m.children.length) m.innerHTML = mockSource.innerHTML;
+});
+
+mountSearchIcons();
+renderAll();
+</script>
+</body>
+</html>

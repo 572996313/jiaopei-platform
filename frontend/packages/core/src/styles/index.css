@@ -277,7 +277,7 @@ body {
   /*
    * 必须显式写 0：它是 .shell-body 网格的直接子项，网格项默认 min-height:auto，
    * 常用/收藏一多这一列就按内容长高、溢出视口，`overflow-y:auto` 的 .rail-nav 永远轮不到滚动，
-   * 列底的「全部功能」会被顶出屏幕。
+   * 列首的「全部功能」与列底的显示切换会被顶出屏幕。
    */
   min-height: 0;
   border-right: 1px solid var(--border);
@@ -2787,27 +2787,43 @@ body.is-dialog-resizing * {
 
 .rail-nav {
   width: 100%;
-  /* 撑满整列，把「全部功能」的 .rail-tail 顶到列底 */
+  /* 撑满整列，把列底的显示切换（.rail-tail）顶到列底 */
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* 常用 + 收藏多到一屏放不下时整列滚动，列底入口始终钉在外面 */
+  /* 常用 + 收藏多到一屏放不下时整列滚动，列首/列底常驻入口始终钉在外面 */
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
 }
 
 /*
- * 列底常驻入口「全部功能」。它在滚动区（.rail-nav）之外、作为 .app-nav 的第二个子元素：
- * 常用/收藏再多，滚动的是上面那截，这一颗始终可见。
- * 顶部一条分隔线把它和业务入口隔开，读起来是"页面 / 更多"而不是某一个分组。
+ * 列首常驻入口「全部功能」。和列底入口一样在滚动区（.rail-nav）之外、作为 .app-nav 的子元素：
+ * 常用/收藏再多，滚动的只是中间那截，这颗始终在列首可见。
+ * 用户找"全部"习惯先看列首，所以入口放最上面；底部一条分隔线把它和业务入口隔开，
+ * 读起来是"全貌 / 常用 / 收藏"。
+ */
+.rail-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+
+/*
+ * 列底常驻的显示偏好「图标 / 文字切换」：它在滚动区（.rail-nav）之外、钉在列底，
+ * 常用/收藏再多也始终可见。顶部一条分隔线把它和业务入口隔开——导航在上、偏好在下。
  */
 .rail-tail {
   flex: 0 0 auto;
   display: flex;
-  /* 列底有两颗入口（全部功能 / 图标文字切换），68px 宽放不下并排，始终竖排 */
   flex-direction: column;
   align-items: center;
   gap: 4px;
@@ -3018,7 +3034,8 @@ body.is-dialog-resizing * {
   left: -8px;
 }
 
-/* 列底两颗入口（全部功能 / 收起文字）在文字模式下与普通入口同宽同高 */
+/* 列首/列底常驻入口（全部功能 / 收起文字）在文字模式下与普通入口同宽同高 */
+.app-nav.is-rail.is-labeled .rail-head,
 .app-nav.is-rail.is-labeled .rail-tail {
   align-items: center;
 }

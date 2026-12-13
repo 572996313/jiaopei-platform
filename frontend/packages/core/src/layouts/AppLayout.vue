@@ -201,7 +201,7 @@
         收藏项可以上下拖动调整顺序。
         每一项都是可直达的叶子页面，**悬停只弹一个页面名**（不弹二级页清单）：
         不少菜单没配图标、图标长得一样，名字是唯一的辨识手段，所以用 0 延迟的 tooltip 而不是
-        浏览器原生 title（原生要悬停一秒才出，客户等不到）。系统里还有什么，走列底那颗「全部功能」。
+        浏览器原生 title（原生要悬停一秒才出，客户等不到）。系统里还有什么，走列首那颗「全部功能」。
       -->
       <aside
         v-else
@@ -226,6 +226,27 @@
           @dblclick="resetRailWidth"
           @keydown="onRailResizeKeydown"
         />
+        <!--
+          列首的「全部功能」：左侧不再铺全部分组，这里是"看全貌"的唯一入口。
+          - 钉在滚动区之外：常用/收藏再多，滚动的是下面那截，这颗始终在列首可见；
+          - 放在最上面是照着"展开/找全部"的点击习惯——用户先往列首找入口，
+            而不是先滑到底（列底只留显示偏好，见 .rail-tail）；
+          - 顶部一条分隔线把它和业务入口隔开，读起来是"全貌 / 常用 / 收藏"。
+        -->
+        <div class="rail-head">
+          <el-tooltip v-bind="RAIL_TIP" content="全部功能" :disabled="railDisplay === 'label'">
+            <button
+              type="button"
+              class="rail-trigger"
+              aria-label="全部功能"
+              @click="allPagesOpen = true"
+            >
+              <el-icon class="rail-icon"><Grid /></el-icon>
+              <span v-if="railDisplay === 'label'" class="rail-label">全部功能</span>
+            </button>
+          </el-tooltip>
+        </div>
+
         <nav class="rail-nav" @scroll.passive="railMenu = null">
           <div
             v-if="recentRailPages.length"
@@ -335,25 +356,10 @@
         </nav>
 
         <!--
-          列底的「全部功能」：左侧不再铺全部分组，这里是"看全貌"的唯一入口。
-          钉在滚动区之外，常用/收藏再多也不会把它挤出屏幕。
+          列底的图标 / 文字切换：显示偏好不是导航入口，留在列底、和业务入口分开。
+          文字模式下列宽才放得下名字，所以切成文字时顺带把列宽撑到至少能容纳两三个字的宽度。
         -->
         <div class="rail-tail">
-          <el-tooltip v-bind="RAIL_TIP" content="全部功能" :disabled="railDisplay === 'label'">
-            <button
-              type="button"
-              class="rail-trigger"
-              aria-label="全部功能"
-              @click="allPagesOpen = true"
-            >
-              <el-icon class="rail-icon"><Grid /></el-icon>
-              <span v-if="railDisplay === 'label'" class="rail-label">全部功能</span>
-            </button>
-          </el-tooltip>
-          <!--
-            图标 / 文字切换：钉在列底、和「全部功能」同一档。文字模式下列宽才放得下名字，
-            所以切成文字时顺带把列宽撑到至少能容纳两三个字的宽度。
-          -->
           <el-tooltip
             v-bind="RAIL_TIP"
             :content="railDisplay === 'label' ? '只显示图标' : '显示图标和文字'"

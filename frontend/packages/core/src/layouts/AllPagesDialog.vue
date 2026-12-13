@@ -18,7 +18,7 @@
         clearable
       />
       <span class="all-pages-hint"
-        >点右侧星标即可收进左侧导航；在左栏里右键「常用」图标也能收藏，收藏的图标可上下拖动排序。</span
+        >点磁贴右上角星标即可收进左侧导航；在左栏里右键「常用」图标也能收藏，收藏的图标可上下拖动排序。</span
       >
     </div>
 
@@ -30,34 +30,58 @@
     </div>
 
     <!--
-      分组卡多列铺排：每组占满一整行时，一个只有两三个页面的组也横贯整行，
-      全系统十几页要滚好几屏才看得完——那和"看不到全貌"是一回事。
+      应用式目录：每个分组一条标题（组色图标 + 组名 + 数量）+ 一排图标磁贴。
+      组色只染图标底、不铺满整块——46 个页面靠"组标题 / 组色 / 页面图标"三层区分，
+      而不是十几张长得一样的白卡。颜色是纯表现层，按分组顺序取色，不按组名写死。
     -->
-    <div v-else class="all-pages-groups">
-      <section v-for="group in matchedGroups" :key="group.key" class="all-pages-group">
+    <div v-else class="all-pages-board">
+      <!-- 空搜索时先给"最近打开"：不记得页名时，刚才点过的往往就是目标 -->
+      <div v-if="showRecents" class="all-pages-recents">
+        <span class="all-pages-recents-label">最近打开</span>
+        <button
+          v-for="page in recentPages"
+          :key="page.to"
+          type="button"
+          class="all-pages-recent-chip"
+          @click="pick(page.to)"
+        >
+          <el-icon><component :is="page.icon || Document" /></el-icon>
+          <span>{{ page.label }}</span>
+        </button>
+      </div>
+
+      <section
+        v-for="group in matchedGroups"
+        :key="group.key"
+        class="all-pages-group"
+        :style="{ '--tone': group.tone }"
+      >
         <div class="all-pages-group-head">
-          <el-icon v-if="group.icon" class="all-pages-group-icon"
-            ><component :is="group.icon"
-          /></el-icon>
+          <span class="all-pages-group-icon">
+            <el-icon><component :is="group.icon || Grid" /></el-icon>
+          </span>
           <b class="all-pages-group-title">{{ group.label }}</b>
           <span class="all-pages-group-count">{{ group.pages.length }}</span>
         </div>
 
-        <div class="all-pages-list">
+        <div class="all-pages-tiles">
           <div
             v-for="page in group.pages"
             :key="page.to"
-            class="all-pages-item"
+            class="all-pages-tile"
             :class="{ 'is-active': isPageActive(page.to) }"
           >
-            <button type="button" class="all-pages-link" :title="page.to" @click="pick(page.to)">
-              <el-icon v-if="page.icon" class="all-pages-item-icon"
-                ><component :is="page.icon"
-              /></el-icon>
-              <span class="all-pages-item-text">
-                <span class="all-pages-item-name">{{ page.label }}</span>
-                <span v-if="page.subLabel" class="all-pages-item-sub">{{ page.subLabel }}</span>
+            <button
+              type="button"
+              class="all-pages-tile-main"
+              :title="page.label"
+              :aria-current="isPageActive(page.to) ? 'page' : undefined"
+              @click="pick(page.to)"
+            >
+              <span class="all-pages-tile-icon">
+                <el-icon><component :is="page.icon || Document" /></el-icon>
               </span>
+              <span class="all-pages-tile-name">{{ page.label }}</span>
             </button>
             <button
               type="button"
@@ -86,15 +110,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, Star, StarFilled } from '@element-plus/icons-vue'
+import { Document, Grid, Search, Star, StarFilled } from '@element-plus/icons-vue'
 import type { ElInput } from 'element-plus'
 import {
   matchesPageKeyword,
   pathMatchesPrefix,
   useNavModel,
   type NavPageGroup,
+  type SearchablePage,
 } from '@cornerstone/core/composables/use-nav-model'
 import { useFavoritePages } from '@cornerstone/core/composables/use-favorites'
+import { useTabsStore } from '@cornerstone/core/stores/tabs'
 
 /**
  * 「全部功能」大面板。
@@ -106,10 +132,37 @@ import { useFavoritePages } from '@cornerstone/core/composables/use-favorites'
  * 数据一律来自 `useNavModel()` 的 `pageGroups`——与侧边栏、搜索面板同源。
  * **不要在这里再按分组名/路径硬编码一份清单，也不要自己再遍历 navGroups**，
  * 那是本仓库反复踩过的"前端第二份导航事实源"，客户在后台改完这里就不跟着变了。
+ *
+ * 版式是"应用式"：分组标题 + 图标磁贴。图标窄栏只放常用/收藏，这里是"看全貌"的地方，
+ * 46 个页面必须能靠图标和组色快速扫到，而不是一组一组读文字。
  */
 
-/** 目录里多一行"来路"小字，组名与父目录同名时（单页自成一组的常态）不重复一遍 */
-type PageCard = NavPageGroup['pages'][number] & { subLabel: string }
+/**
+ * 分组色相表：按分组顺序循环取色，组名/图标从菜单树实时取，颜色只做视觉区分。
+ * **不要在组件里按组名写死颜色**——后台改名、加组后就会失配；色相在 groups 计算阶段
+ * 就固定下来，搜索过滤时颜色也不会跟着重排。
+ */
+const GROUP_TONES = [
+  '#2d6cdf',
+  '#0e7490',
+  '#0f766e',
+  '#b45309',
+  '#6d28d9',
+  '#047857',
+  '#be123c',
+  '#4338ca',
+  '#a21caf',
+  '#c2410c',
+  '#475569',
+  '#4d7c0f',
+  '#0369a1',
+  '#6b7280',
+] as const
+
+/** 面板顶部「最近打开」最多放几个：再多会把分组区挤下去，失去"顺手打开"的意义 */
+const MAX_RECENT_PAGES = 6
+
+type GroupWithTone = NavPageGroup & { tone: string }
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
@@ -121,19 +174,17 @@ const visible = computed({
 
 const route = useRoute()
 const router = useRouter()
-const { pageGroups } = useNavModel()
+const tabs = useTabsStore()
+const { pageGroups, pageByPath } = useNavModel()
 const { isFavorite, toggleFavorite } = useFavoritePages()
 
 const keyword = ref('')
 const searchRef = ref<InstanceType<typeof ElInput> | null>(null)
 
-const groups = computed<Array<Omit<NavPageGroup, 'pages'> & { pages: PageCard[] }>>(() =>
-  pageGroups.value.map((group) => ({
+const groups = computed<GroupWithTone[]>(() =>
+  pageGroups.value.map((group, index) => ({
     ...group,
-    pages: group.pages.map((page) => ({
-      ...page,
-      subLabel: page.parentLabel === group.label ? '' : page.parentLabel,
-    })),
+    tone: GROUP_TONES[index % GROUP_TONES.length],
   }))
 )
 
@@ -150,6 +201,27 @@ const matchedGroups = computed(() => {
     }))
     .filter((group) => group.pages.length > 0)
 })
+
+/**
+ * 最近打开：与页签的 `history` 同源，取最近 6 个仍能解析到菜单的页面。
+ * 只存路径，名称/图标从 `pageByPath` 实时取；授权被收回的页面静默跳过。
+ * 这里按访问时间倒序——"刚才点过什么"才是它要回答的问题，不需要常用栏那套固定顺序。
+ */
+const recentPages = computed<SearchablePage[]>(() => {
+  const pages: SearchablePage[] = []
+  for (const item of tabs.history) {
+    if (pages.length >= MAX_RECENT_PAGES) {
+      break
+    }
+    const page = pageByPath.value.get(item.path)
+    if (page) {
+      pages.push(page)
+    }
+  }
+  return pages
+})
+
+const showRecents = computed(() => !keyword.value.trim() && recentPages.value.length > 0)
 
 function isPageActive(path: string) {
   return pathMatchesPrefix(route.path, path)
@@ -176,21 +248,33 @@ function focusSearch() {
   overflow-y: auto;
 }
 
+/*
+ * 搜索栏钉在滚动区顶部：下面有 14 个分组、两屏多内容，滚到一半还能直接换关键词。
+ * 背景用卡片底色盖住下面滚过去的磁贴，避免文字叠在一起。
+ */
 .all-pages-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 10px;
+  padding: 6px 0 10px;
+  background: var(--card-bg);
 }
 
 .all-pages-search {
   flex: 0 0 auto;
-  width: 280px;
+  width: 300px;
 }
 
 .all-pages-hint {
+  flex: 1;
+  min-width: 0;
   color: var(--text-secondary);
   font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .all-pages-empty {
@@ -199,137 +283,199 @@ function focusSearch() {
   text-align: center;
 }
 
-/*
- * 分组卡按最小宽度自适应列数：组多的系统三四列并排、一屏装下，
- * 组少的系统自然退回单列，不写死断点。
- * 用 auto-fit 而不是 auto-fill——组只有三个时 auto-fill 会留下空轨道，卡片挤在左边一条。
- */
-.all-pages-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 10px;
-  /* 同一行的卡片等高：行数不同的两组并排时，卡片底边参差比空白更难看 */
-  align-items: stretch;
+/* ================= 最近打开 ================= */
+
+.all-pages-recents {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
-.all-pages-group {
-  padding: 12px 14px;
+.all-pages-recents-label {
+  margin-right: 2px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.all-pages-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-block);
+  border-radius: 999px;
   background: var(--card-bg);
+  color: var(--nav-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.all-pages-recent-chip:hover {
+  border-color: var(--hover-line);
+  background: var(--hover-bg);
+  color: var(--accent);
+}
+
+.all-pages-recent-chip .el-icon {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.all-pages-recent-chip:hover .el-icon {
+  color: var(--accent);
+}
+
+/* ================= 分组 + 磁贴 ================= */
+
+.all-pages-group {
+  margin-bottom: 12px;
 }
 
 .all-pages-group-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 22px;
-}
-
-.all-pages-group-icon {
-  color: var(--accent);
-  font-size: 16px;
-}
-
-.all-pages-group-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.all-pages-group-count {
-  padding: 0 6px;
-  border-radius: 999px;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  background: var(--tint-bg);
-}
-
-/* 组内页面单列排：卡片本身已经分列，再嵌一层网格会把组内顺序读乱 */
-.all-pages-list {
-  display: grid;
-  gap: 2px;
-  margin-top: 6px;
-}
-
-.all-pages-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 8px;
-}
-
-.all-pages-item:hover {
-  background: var(--hover-bg);
-}
-
-.all-pages-item.is-active {
-  background: var(--nav-tint);
-}
-
-.all-pages-link {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--nav-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.all-pages-link:hover {
-  color: var(--text-primary);
-}
-
-.all-pages-item.is-active .all-pages-link {
-  color: var(--accent);
-}
-
-.all-pages-item-icon {
-  flex-shrink: 0;
-  font-size: 16px;
-}
-
-.all-pages-item-text {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.all-pages-item-name {
-  overflow: hidden;
-  font-size: 13.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.all-pages-item-sub {
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 8px;
+  margin-bottom: 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--border);
 }
 
 /*
- * 星标：平时半透明（不抢页名，但一眼知道这行可以收藏）；悬停到行上、或已收藏时常亮。
- * 不要默认完全隐藏——面板顶部的提示写着"点右侧星标"，星标却不出现，读起来像坏掉了。
+ * 组色只出现在这两处：圆角图标底 + 图标本身。背景用 color-mix 做半透明，
+ * 夜档落在深色卡上仍然是一层同色相的薄底，不需要另存一套深色色值。
  */
-.all-pages-star {
-  flex: 0 0 auto;
+.all-pages-group-icon,
+.all-pages-tile-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-right: 4px;
-  border: 0;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+  color: var(--tone);
+}
+
+.all-pages-group-icon {
+  width: 24px;
+  height: 24px;
   border-radius: 7px;
+  font-size: 14px;
+}
+
+.all-pages-tile-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 16px;
+  transition: transform 0.12s;
+}
+
+.all-pages-group-title {
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.all-pages-group-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tint-bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.all-pages-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 2px;
+}
+
+.all-pages-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.all-pages-tile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--nav-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.all-pages-tile-main:hover {
+  background: var(--hover-bg);
+  border-color: var(--hover-line);
+}
+
+.all-pages-tile-main:hover .all-pages-tile-icon {
+  transform: translateY(-1px);
+}
+
+.all-pages-tile.is-active .all-pages-tile-main {
+  background: var(--tint-bg);
+  border-color: var(--hover-line);
+  color: var(--accent);
+}
+
+.all-pages-tile-name {
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+/*
+ * 星标：平时半透明（不抢页名，但一眼知道这颗磁贴可以收藏）；悬停到磁贴上、
+ * 或已收藏时常亮。不要默认完全隐藏——面板顶部的提示写着"点磁贴右上角星标"，
+ * 星标却不出现，读起来像坏掉了。
+ */
+.all-pages-star {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-faint);
   opacity: 0.35;
@@ -340,7 +486,11 @@ function focusSearch() {
     background 0.12s;
 }
 
-.all-pages-item:hover .all-pages-star,
+.all-pages-star .el-icon {
+  font-size: 12px;
+}
+
+.all-pages-tile:hover .all-pages-star,
 .all-pages-star.is-on,
 .all-pages-star:focus-visible {
   opacity: 1;
@@ -353,5 +503,19 @@ function focusSearch() {
 
 .all-pages-star.is-on {
   color: var(--accent);
+}
+
+/*
+ * 夜档：深色卡上直接压浅色相图标底会发闷，把图标提亮一档；
+ * 底色同步加浓一点，保证 36px 的图标底仍然看得出分组色。
+ */
+:global(html.dark) .all-pages-group-icon,
+:global(html.dark) .all-pages-tile-icon {
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+:global(html.dark) .all-pages-group-icon .el-icon,
+:global(html.dark) .all-pages-tile-icon .el-icon {
+  filter: brightness(1.55) saturate(0.92);
 }
 </style>
