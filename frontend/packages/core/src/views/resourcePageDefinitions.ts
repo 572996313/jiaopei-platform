@@ -19,10 +19,13 @@
  *      所以模块在入口处登记，这里按 resourceCode 合并查表。
  */
 import { deleteInstitution } from '@cornerstone/core/api/tenant'
+import { updateCodeRule, type CodeRuleUpdatePayload } from '@cornerstone/core/api/system'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
+import { invalidateEnabledCodeResources } from '@cornerstone/core/composables/use-code-rules'
 import { getContributedResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 import type { ResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 import OrganizationParentSelect from './system/OrganizationParentSelect.vue'
+import CodeRulePreviewField from './system/CodeRulePreviewField.vue'
 
 export type { ResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 
@@ -47,6 +50,47 @@ const builtinResourcePageDefinitions: Record<string, ResourcePageDefinition> = {
         },
       }
     },
+  },
+  'system-code-rules': {
+    /** 「编号形态」预览：按当前表单值实时拼出，配置装不下 */
+    fieldSlots: { preview: CodeRulePreviewField },
+    crud: () => ({
+      resourceName: '编号规则',
+      // 接口按资源码 upsert（id 可能为空），行标识一律取 resourceCode
+      rowKey: 'resourceCode',
+      formatRowName: (row) => String(row?.label || row?.resourceCode || '该规则'),
+      /**
+       * 表单预填：配置过的用生效值，没配置过的用代码登记的默认值。
+       * 生效值与默认值是两份数据，不能拿「空串」当「没配」的哨兵——分隔符与日期段的空串本身合法。
+       */
+      buildInitial: (_mode, row) => {
+        const r = row ?? {}
+        const configured = Boolean(r.configured)
+        return {
+          enabled: configured ? Boolean(r.enabled) : false,
+          prefix: configured ? (r.prefix ?? '') : (r.defaultPrefix ?? ''),
+          separator: configured ? (r.separator ?? '') : (r.defaultSeparator ?? ''),
+          datePattern: configured ? (r.datePattern ?? '') : (r.defaultDatePattern ?? ''),
+          serialLength: configured
+            ? Number(r.serialLength ?? 3)
+            : Number(r.defaultSerialLength ?? 3),
+          remark: r.remark ?? '',
+        }
+      },
+      buildUpdatePayload: (form) => ({
+        enabled: Boolean(form.enabled),
+        prefix: String(form.prefix ?? '').trim(),
+        separator: form.separator ?? '',
+        datePattern: form.datePattern ?? '',
+        serialLength: Number(form.serialLength ?? 3),
+        remark: String(form.remark ?? '').trim() || null,
+      }),
+      updateApi: async (id, payload) => {
+        await updateCodeRule(id, payload as CodeRuleUpdatePayload)
+        // 各新增页「生成」按钮的显隐读的是模块级缓存，改完规则要让它失效
+        invalidateEnabledCodeResources()
+      },
+    }),
   },
 }
 

@@ -139,11 +139,10 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     name: 'system-invitations',
     component: () => import('@cornerstone/core/views/system/InvitationManagementView.vue'),
   },
-  {
-    path: 'system/code-rules',
-    name: 'system-code-rules',
-    component: () => import('@cornerstone/core/views/system/CodeRuleManagementView.vue'),
-  },
+  // 编号规则（/system/code-rules）已迁菜单驱动：菜单节点 138 component=configurable-list，
+  // 由兜底路由 MenuDrivenPage 渲染 ConfigurableListPage；配置装不下的部分
+  // （未配置用默认值预填、保存后失效取号缓存、编号形态预览）在
+  // views/resourcePageDefinitions.ts 的 system-code-rules 定义里登记。故此处不再保留静态路由。
   {
     path: 'system/navigation',
     name: 'system-navigation',

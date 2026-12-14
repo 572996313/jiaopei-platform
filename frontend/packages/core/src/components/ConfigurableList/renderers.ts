@@ -241,6 +241,11 @@ const customRenderers: Record<string, CustomRenderer> = {
   /** 操作日志-成败:成功绿、失败红 */
   operLogSuccess: (row) =>
     renderTag(row.success ? 'success' : 'danger', row.success ? '成功' : '失败'),
+  /** 编号规则-状态:已启用(绿) / 未启用(灰) / 未配置(灰,展示的是代码登记默认值) */
+  codeRuleStatus: (row) =>
+    row.enabled
+      ? renderTag('success', '已启用')
+      : renderTag('info', row.configured ? '未启用' : '未配置'),
 }
 
 /** 复制到剪贴板:浏览器不支持时提示手动复制,不把失败抛给调用方 */
