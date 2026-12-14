@@ -205,6 +205,62 @@ registerListRenderer({
     ),
 })
 
+/**
+ * 班级档案列表的单元格渲染器：课时目标按录入口径回显、容量列把「在班/上限」合成一格。
+ * 班级是教务业务档案，不进底座渲染器表。
+ */
+registerListRenderer({
+  name: 'classLessonTarget',
+  label: 'classLessonTarget(班级课时目标，按周/按月口径回显)',
+  render: (row) => {
+    const weekly = row.weeklyLessons
+    if (weekly === null || weekly === undefined || weekly === '') {
+      return h('span', { style: 'color:var(--text-muted)' }, '未设定')
+    }
+    const input = row.weeklyLessonsInput
+    if (row.weeklyLessonsMode === 'monthly' && input !== null && input !== undefined) {
+      return h('span', `${input} 节/月（≈每周 ${weekly} 节）`)
+    }
+    return h('span', `${weekly} 节/周`)
+  },
+})
+
+registerListRenderer({
+  name: 'classCapacity',
+  label: 'classCapacity(班级在班人数/容量上限，超容标红)',
+  render: (row) => {
+    const current = Number(row.currentStudents ?? 0)
+    const limit = row.capacityLimit
+    const text = limit === null || limit === undefined ? `${current} / -` : `${current} / ${limit}`
+    const over = limit !== null && limit !== undefined && current > Number(limit)
+    return h('span', { style: over ? 'color:var(--el-color-danger)' : undefined }, text)
+  },
+})
+
+/** 班级状态标签：planning/active/inactive/closed 四档，中文名与后端枚举一致 */
+registerListRenderer({
+  name: 'classStatus',
+  label: 'classStatus(班级状态标签)',
+  render: (row) => {
+    const status = row.status ? String(row.status) : ''
+    const labelMap: Record<string, string> = {
+      planning: '规划中',
+      active: '启用',
+      inactive: '停用',
+      closed: '已结课',
+    }
+    const tagMap: Record<string, 'info' | 'success' | 'warning' | 'danger'> = {
+      planning: 'info',
+      active: 'success',
+      inactive: 'info',
+      closed: 'warning',
+    }
+    return h(ElTag, { type: tagMap[status] ?? 'info', size: 'small' }, () =>
+      labelMap[status] ?? (status || '—')
+    )
+  },
+})
+
 /* ===== 公告中心的单元格渲染器 =====
  * 公告列表是「多字段合成一列」的典型：阅读进度要拼 readCount/receiverTotal、
  * 发布与撤回是同一条时间线的两段留痕。这些是公告业务口径，不进底座渲染器表。

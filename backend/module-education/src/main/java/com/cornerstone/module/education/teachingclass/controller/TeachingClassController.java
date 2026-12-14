@@ -2,15 +2,19 @@ package com.cornerstone.module.education.teachingclass.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
 import com.cornerstone.module.education.teachingclass.dto.ClassOptionView;
 import com.cornerstone.module.education.teachingclass.dto.TeachingClassCreateRequest;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageQuery;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageView;
 import com.cornerstone.module.education.teachingclass.service.TeachingClassService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +46,14 @@ public class TeachingClassController {
             ExternalIdParser.parseOptional(campusId, "campusId"),
             ExternalIdParser.parseOptional(termId, "termId")
         ));
+    }
+
+    @Operation(summary = "班级分页列表",
+            description = "按机构/校区/学期/课程/班型/状态筛选,关键字匹配班级编码/名称;"
+                    + "返回已回带校区/学期/课程/班型/主讲教师名称的视图,供配置化班级档案页做主表")
+    @GetMapping("/page")
+    public ApiResponse<PageResult<TeachingClassPageView>> page(@Valid @ParameterObject TeachingClassPageQuery query) {
+        return ApiResponse.success("班级分页列表已加载", teachingClassService.pageClasses(query));
     }
 
     @Operation(summary = "班级下拉选项",

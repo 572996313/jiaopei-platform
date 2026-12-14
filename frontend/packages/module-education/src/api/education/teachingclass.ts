@@ -43,6 +43,15 @@ export interface ClassTeacherRecord {
   remark?: string | null
 }
 
+/** 班级分页列表视图：后端已回带校区/学期/课程/班型/主讲教师名称，列表行不用再逐行反查字典 */
+export interface TeachingClassPageView extends TeachingClassSummary {
+  campusName?: string | null
+  termName?: string | null
+  courseName?: string | null
+  classTypeName?: string | null
+  teacherName?: string | null
+}
+
 export interface ClassChangeNoticeRecord {
   id: string
   institutionId?: string | null
@@ -185,6 +194,23 @@ export function fetchClassOptions(params: {
 /** 单个班级整条档案:班级主档页一次只看一个班,不必把全机构班级拉回来当字典 */
 export function fetchTeachingClass(institutionId: string, id: string) {
   return requestGet<TeachingClassSummary>(`/education/classes/${id}`, { institutionId })
+}
+
+export interface TeachingClassPageParams extends PageParams {
+  institutionId?: string | null
+  campusId?: string | null
+  termId?: string | null
+  courseId?: string | null
+  classTypeId?: string | null
+  status?: string | null
+  keyword?: string | null
+  /** 可配置查询条件：JSON 数组字符串（不是数组，否则 Spring 绑不进 String） */
+  conditions?: string
+}
+
+/** 班级分页列表：配置化班级档案页的主表 */
+export function fetchTeachingClassPage(params: TeachingClassPageParams) {
+  return requestGet<PageResult<TeachingClassPageView>>('/education/classes/page', { ...params })
 }
 
 /** 班级条数:下拉改成按需搜索后本机没有全量数组,统计卡的"班级数"要走服务端 */

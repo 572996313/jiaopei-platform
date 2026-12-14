@@ -1,13 +1,22 @@
 package com.cornerstone.module.education.teachingclass.service;
 
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
 import com.cornerstone.module.education.teachingclass.dto.ClassOptionView;
 import com.cornerstone.module.education.teachingclass.dto.TeachingClassCreateRequest;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageQuery;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageView;
 import java.util.List;
 
 public interface TeachingClassService {
 
     List<TeachingClassEntity> listClasses(Long institutionId, Long campusId, Long termId);
+
+    /**
+     * 班级分页列表：配置化班级档案页的主表。按机构/校区/学期/课程/班型/状态筛选，
+     * 关键字匹配班级编码/名称；返回已回带关联名称的视图，避免前端逐行反查字典。
+     */
+    PageResult<TeachingClassPageView> pageClasses(TeachingClassPageQuery query);
 
     /**
      * 班级下拉的按需搜索选项。班级档案下拉曾把整机构几百个班一次性画进 DOM，把班级/排课几页拖到秒级卡顿，

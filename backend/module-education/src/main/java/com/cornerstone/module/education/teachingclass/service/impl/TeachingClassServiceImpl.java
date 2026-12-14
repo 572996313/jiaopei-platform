@@ -1,8 +1,13 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
@@ -17,6 +22,8 @@ import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.teachingclass.dto.ClassOptionView;
 import com.cornerstone.module.education.teachingclass.dto.TeachingClassCreateRequest;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageQuery;
+import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageView;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
 import com.cornerstone.module.education.teachingclass.service.ClassTeacherService;
 import com.cornerstone.module.education.teachingclass.service.TeachingClassService;
@@ -27,8 +34,12 @@ import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.TermMapper;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +52,15 @@ public class TeachingClassServiceImpl implements TeachingClassService {
 
     /** 按 id 批量回查名称时的上限：一屏课次/计划涉及的班级数量级，超出的按未找到处理 */
     private static final int CLASS_LABEL_LIMIT = 200;
+
+    /**
+     * 分页查询能力：可查/可排字段与关键字候选集来自 {@link TeachingClassEntity} 的
+     * {@code @QueryField} 注解。默认序保持「班级编码」升序，翻页稳定性由主键兜底。
+     * 机构/校区范围由守卫先行应用，客户端条件只能收窄。
+     */
+    private static final QueryDefinition<TeachingClassEntity> QUERY =
+        QueryDefinition.of(TeachingClassEntity.class)
+            .defaultSorts(new QueryDefinition.SortKey("classCode", true));
 
     private final TeachingClassMapper teachingClassMapper;
     private final InstitutionMapper institutionMapper;
@@ -82,6 +102,117 @@ public class TeachingClassServiceImpl implements TeachingClassService {
             .orderByAsc(TeachingClassEntity::getClassCode);
         applyScope(wrapper, institutionId, campusId, termId);
         return teachingClassMapper.selectList(wrapper);
+    }
+
+    @Override
+    public PageResult<TeachingClassPageView> pageClasses(TeachingClassPageQuery query) {
+        Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "班级");
+        QueryWrapper<TeachingClassEntity> wrapper = QUERY.newWrapper();
+        if (resolvedInstitutionId != null) {
+            wrapper.eq(QUERY.column("institutionId"), resolvedInstitutionId);
+        }
+        if (query.getCampusId() != null) {
+            CampusScopeGuard.assertCampus(query.getCampusId(), "班级");
+            wrapper.eq(QUERY.column("campusId"), query.getCampusId());
+        }
+        // 受限角色即使不传 campusId 也要按白名单收窄；先于客户端条件应用
+        CampusScopeGuard.apply(wrapper, QUERY.column("campusId"));
+        if (query.getTermId() != null) {
+            wrapper.eq(QUERY.column("termId"), query.getTermId());
+        }
+        if (query.getCourseId() != null) {
+            wrapper.eq(QUERY.column("courseId"), query.getCourseId());
+        }
+        if (query.getClassTypeId() != null) {
+            wrapper.eq(QUERY.column("classTypeId"), query.getClassTypeId());
+        }
+        if (query.getStatus() != null && !query.getStatus().isBlank()) {
+            wrapper.eq(QUERY.column("status"), query.getStatus().trim());
+        }
+        // 关键字候选集由实体注解声明（班级编码/名称），客户端只能收窄
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
+        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
+        QUERY.apply(wrapper, query);
+        Page<TeachingClassEntity> page = teachingClassMapper.selectPage(
+            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+        return PageResult.of(page, toPageViews(page.getRecords()));
+    }
+
+    /** 按当前页批量回带关联名称：一屏最多 1000 行，五次批量查询即可，不再逐行反查。 */
+    private List<TeachingClassPageView> toPageViews(List<TeachingClassEntity> entities) {
+        if (entities.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, CampusEntity> campusMap = loadByIds(distinctIds(entities,
+                TeachingClassEntity::getCampusId), campusMapper, CampusEntity::getId);
+        Map<Long, TermEntity> termMap = loadByIds(distinctIds(entities,
+                TeachingClassEntity::getTermId), termMapper, TermEntity::getId);
+        Map<Long, CourseEntity> courseMap = loadByIds(distinctIds(entities,
+                TeachingClassEntity::getCourseId), courseMapper, CourseEntity::getId);
+        Map<Long, ClassTypeEntity> classTypeMap = loadByIds(distinctIds(entities,
+                TeachingClassEntity::getClassTypeId), classTypeMapper, ClassTypeEntity::getId);
+        Map<Long, TeacherEntity> teacherMap = loadByIds(distinctIds(entities,
+                TeachingClassEntity::getTeacherId), teacherMapper, TeacherEntity::getId);
+        return entities.stream()
+            .map(entity -> {
+                CampusEntity campus = campusMap.get(entity.getCampusId());
+                TermEntity term = termMap.get(entity.getTermId());
+                CourseEntity course = courseMap.get(entity.getCourseId());
+                ClassTypeEntity classType = classTypeMap.get(entity.getClassTypeId());
+                TeacherEntity teacher = teacherMap.get(entity.getTeacherId());
+                return new TeachingClassPageView(
+                    entity.getId(),
+                    entity.getInstitutionId(),
+                    entity.getCampusId(),
+                    campus == null ? null : campus.getCampusName(),
+                    entity.getTermId(),
+                    term == null ? null : term.getTermName(),
+                    entity.getCourseId(),
+                    course == null ? null : course.getCourseName(),
+                    entity.getClassTypeId(),
+                    classType == null ? null : classType.getTypeName(),
+                    entity.getClassCode(),
+                    entity.getClassName(),
+                    entity.getTeacherId(),
+                    teacher == null ? null : teacher.getTeacherName(),
+                    entity.getCapacityLimit(),
+                    entity.getCurrentStudents(),
+                    entity.getWeeklyLessons(),
+                    entity.getWeeklyLessonsMode(),
+                    entity.getWeeklyLessonsInput(),
+                    entity.getTotalLessons(),
+                    entity.getStatus(),
+                    entity.getOpenedAt(),
+                    entity.getRemark()
+                );
+            })
+            .toList();
+    }
+
+    /**
+     * 按 id 批量取实体并建 id → 实体映射。
+     * 空集合必须在这里短路：MyBatis-Plus 的 selectBatchIds 传空集合会拼出
+     * {@code id IN ( )}，MySQL 直接报语法错误（不是"不查库返回空"）。
+     * 返回 {@link Collections#emptyMap()} 而不是 {@code Map.of()}：外键可能为 null，
+     * 不可变空 Map 的 get(null) 会抛 NPE，空 Map 必须允许 null 键查询。
+     */
+    private static <E> Map<Long, E> loadByIds(List<Long> ids, BaseMapper<E> mapper,
+                                              Function<E, Long> idGetter) {
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return mapper.selectBatchIds(ids).stream()
+            .collect(Collectors.toMap(idGetter, Function.identity()));
+    }
+
+    /** 取当前页某外键列的非空去重值；空列表由 {@link #loadByIds} 短路，不会发出查询。 */
+    private List<Long> distinctIds(List<TeachingClassEntity> entities,
+                                   Function<TeachingClassEntity, Long> getter) {
+        return entities.stream()
+            .map(getter)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
     }
 
     @Override
