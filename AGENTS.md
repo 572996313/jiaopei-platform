@@ -500,6 +500,9 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
    - 报错里的允许值写成 `中文(代码)`（`DictValueValidator#describe`）：模板下拉显示"男"、报错说"可选值：male/female/unknown"，操作员不知道自己哪儿错。
    - **留空/为 null 的值不参与翻译**：不可变 `Map`（`Map.of`）对 null 键直接抛 NPE，症状是"字典列留空反而 500"，查表前先挡掉 null 与空串（参照 `TeacherImportServiceImpl#labelToValue`）。测试里用真实 `Map.of` 当 stub 才能复现，别写成对 null 宽容的假实现把它盖掉。
    - **代码判定的状态值不翻译**（如教师 `status=active/suspended/left`）：导出与模板都写代码值，别为了"好看"把它塞进字典（边界见本节开头）。
+6. **标签颜色以字典条目为默认、列表配置可覆盖**（V186~V190 / core V169~V173）：`sys_dict_item.tag_type` 存 `primary/success/info/warning/danger`（空 = 不渲染标签），在字典管理页条目弹窗维护；列表 `type: dict` 列与只读详情的渲染优先级是**列级 `tagTypeMap` → 字典条目 `tag_type` → 纯文本**，页面要换色只改 `tagTypeMap`，不要为了颜色另写渲染器。字典条目是跨页共用的，改 `common_status` 这类公共字典的颜色会影响所有页面。
+7. **字典引用索引与删除守卫**：`DictUsageService#listUsages`（`GET /api/system/dicts/types/{typeCode}/usages`）逐条解析 `sys_list_config`（列/筛选；`dialog_json.formKey` 存在时忽略旧 `form_json`）、`sys_form_config` 与 `source_type=dict` 的 `sys_data_source`，精确匹配 `dictType`（`optionsLoader=status` 视为 `common_status` 引用），不用 LIKE；字典管理页「查看引用」抽屉展示同一结果。`SystemDictServiceImpl#deleteType` 先查引用再查条目，被引用时用中文消息列出前几处来源并拒绝删除。
+8. **`common_status` 只放启用/停用**：`pending_activation` 已拆到 `user_status`（用户管理与小程序账号的列表列/筛选/弹窗专用）；新增管理页的状态列一律用 `common_status`，用户域才用 `user_status`。新建表单的状态默认值取 `defaultStatusValue(options)`（显式找 `active`），不要取 `options[0]`。
 
 ## 前端模块划分与装配（阶段三 起为 pnpm workspace）
 

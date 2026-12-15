@@ -17,7 +17,12 @@ import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudP
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import RoleAuthorizationDialog from './RoleAuthorizationDialog.vue'
-import { ensureStatusDictLoaded, trimToUndefined, useStatusOptions } from './shared'
+import {
+  defaultStatusValue,
+  ensureStatusDictLoaded,
+  trimToUndefined,
+  useStatusOptions,
+} from './shared'
 
 const statusOptions = useStatusOptions()
 
@@ -59,7 +64,7 @@ const roleCrud: CrudPageOptions = {
     return {
       roleCode: '',
       roleName: '',
-      status: statusOptions.value[0]?.value || 'active',
+      status: defaultStatusValue(statusOptions.value),
       remark: '',
     }
   },

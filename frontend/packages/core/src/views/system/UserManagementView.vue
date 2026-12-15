@@ -129,6 +129,7 @@ import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableC
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import type { QueryOption } from '@cornerstone/core/components/ConfigurableList/types'
 import {
+  defaultStatusValue,
   ensureStatusDictLoaded,
   toMessage,
   trimToUndefined,
@@ -446,7 +447,7 @@ const backendCrud = computed<CrudPageOptions>(() => ({
       displayName: '',
       phone: '',
       initialPassword: '',
-      status: statusOptions.value[0]?.value || 'active',
+      status: defaultStatusValue(statusOptions.value),
       remark: '',
     }
   },

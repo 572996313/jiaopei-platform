@@ -1,10 +1,5 @@
 <template>
-  <el-descriptions
-    class="configurable-detail"
-    :column="columns"
-    :label-width="labelWidth"
-    border
-  >
+  <el-descriptions class="configurable-detail" :column="columns" :label-width="labelWidth" border>
     <el-descriptions-item
       v-for="field in fields"
       :key="field.field"
@@ -28,6 +23,9 @@
       />
       <el-tag v-else-if="mapTagType(field)" size="small" :type="mapTagType(field)">
         {{ mapLabel(field) }}
+      </el-tag>
+      <el-tag v-else-if="dictTagType(field)" size="small" :type="dictTagType(field)">
+        {{ displayText(field) }}
       </el-tag>
       <span v-else>{{ displayText(field) }}</span>
     </el-descriptions-item>
@@ -163,6 +161,20 @@ function mapTagType(field: FormDetailFieldConfig): TagType | undefined {
     return undefined
   }
   return field.tagTypeMap?.[String(value)] as TagType | undefined
+}
+
+/** dict 字段：列级 tagTypeMap 优先，其次用字典条目自带的 tagType */
+function dictTagType(field: FormDetailFieldConfig): TagType | undefined {
+  if (field.type !== 'dict') {
+    return undefined
+  }
+  const value = rawValue(field)
+  if (isBlank(value)) {
+    return undefined
+  }
+  const key = String(value)
+  return (field.tagTypeMap?.[key] ?? dictStore.tagTypeOf(field.dictType || '', key)) as
+    TagType | undefined
 }
 
 function boolText(field: FormDetailFieldConfig): string {

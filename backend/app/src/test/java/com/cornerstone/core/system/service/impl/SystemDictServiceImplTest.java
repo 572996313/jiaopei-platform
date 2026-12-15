@@ -1,12 +1,16 @@
 package com.cornerstone.core.system.service.impl;
 
+import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.SystemDictItemEntity;
 import com.cornerstone.core.system.domain.SystemDictTypeEntity;
+import com.cornerstone.core.system.dto.DictItemCreateRequest;
 import com.cornerstone.core.system.dto.DictItemView;
 import com.cornerstone.core.system.dto.DictTypeUpdateRequest;
 import com.cornerstone.core.system.dto.DictTypeView;
+import com.cornerstone.core.system.dto.DictUsageView;
 import com.cornerstone.core.system.mapper.SystemDictItemMapper;
 import com.cornerstone.core.system.mapper.SystemDictTypeMapper;
+import com.cornerstone.core.system.service.DictUsageService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -31,8 +36,11 @@ class SystemDictServiceImplTest {
     @Mock
     private SystemDictItemMapper itemMapper;
 
+    @Mock
+    private DictUsageService dictUsageService;
+
     private SystemDictServiceImpl service() {
-        return new SystemDictServiceImpl(typeMapper, itemMapper);
+        return new SystemDictServiceImpl(typeMapper, itemMapper, dictUsageService);
     }
 
     private SystemDictTypeEntity type(Long id, String code, String name, String category) {
@@ -176,5 +184,39 @@ class SystemDictServiceImplTest {
         ArgumentCaptor<SystemDictTypeEntity> captor = ArgumentCaptor.forClass(SystemDictTypeEntity.class);
         verify(typeMapper).updateById(captor.capture());
         assertNull(captor.getValue().getCategory());
+    }
+
+    @Test
+    void createItemPersistsTagType() {
+        when(typeMapper.selectById(2L)).thenReturn(type(2L, "student_status", "学员状态", "学员与班级"));
+        when(itemMapper.insert(any(SystemDictItemEntity.class))).thenReturn(1);
+
+        DictItemView view = service().createItem(new DictItemCreateRequest(
+            2L, "studying", "在读", "studying", 10, "active", "success", null));
+
+        assertEquals("success", view.tagType());
+        ArgumentCaptor<SystemDictItemEntity> captor = ArgumentCaptor.forClass(SystemDictItemEntity.class);
+        verify(itemMapper).insert(captor.capture());
+        assertEquals("success", captor.getValue().getTagType());
+    }
+
+    @Test
+    void createItemRejectsUnknownTagType() {
+        when(typeMapper.selectById(2L)).thenReturn(type(2L, "student_status", "学员状态", "学员与班级"));
+
+        assertThrows(BusinessException.class, () -> service().createItem(new DictItemCreateRequest(
+            2L, "studying", "在读", "studying", 10, "active", "rainbow", null)));
+    }
+
+    @Test
+    void deleteTypeRejectsReferencedType() {
+        when(typeMapper.selectById(2L)).thenReturn(type(2L, "student_status", "学员状态", "学员与班级"));
+        when(dictUsageService.listUsages("student_status")).thenReturn(List.of(
+            new DictUsageView("list-column", "列表列", 128L, "education-students", "学员管理",
+                "education_students", "active", "状态（status）")));
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service().deleteType(2L));
+
+        assertTrue(exception.getMessage().contains("引用"));
     }
 }

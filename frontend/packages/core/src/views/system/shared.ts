@@ -1,8 +1,9 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
+import { useDictStore } from '@cornerstone/core/stores/dict'
 import { fetchSystemDictItems } from '@cornerstone/core/api/system'
-import type { DictItemSummary } from '@cornerstone/core/api/system'
+import type { DictItemSummary, DictTagType } from '@cornerstone/core/api/system'
 
 /**
  * 系统设置各模块页的共享工具与状态字典。
@@ -111,7 +112,24 @@ export function statusLabel(status: string | null | undefined, map: Map<string, 
   return map.get(status) || localizedDictLabel(status, status)
 }
 
-export function statusTagType(status?: string | null) {
+/**
+ * 新建表单的状态默认值:优先取字典里的 active,不要依赖数组第一个。
+ * common_status 曾经把 sort_no=5 的 pending_activation 排在最前,导致新建角色/账号
+ * 默认落到「待激活」;显式找 active 可以避免字典顺序变化再次引发同类问题。
+ */
+export function defaultStatusValue(options: Array<{ value: string }>): string {
+  return options.find((item) => item.value === 'active')?.value || options[0]?.value || 'active'
+}
+
+/** 状态标签颜色:优先用 common_status 字典条目配置的 tagType,兜底沿用原有绿/灰 */
+export function statusTagType(status?: string | null): DictTagType {
+  if (!status) {
+    return 'info'
+  }
+  const tagType = useDictStore().tagTypeOf('common_status', status)
+  if (tagType) {
+    return tagType
+  }
   return status === 'active' ? 'success' : 'info'
 }
 

@@ -102,12 +102,29 @@ export interface DictItemSummary {
   sortNo?: number | null
   status?: string | null
   remark?: string | null
+  /** 标签颜色；空表示该条目默认不渲染成标签 */
+  tagType?: DictTagType | null
 }
+
+/** 与 Element Plus 的 el-tag type 对齐；字典条目提供默认值，列表配置 tagTypeMap 可覆盖 */
+export type DictTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
 export interface DictOptionGroupSummary {
   typeCode: string
   typeName: string
   items: DictItemSummary[]
+}
+
+/** 字典引用位置：列表列/筛选、旧表单、通用表单字段或选项数据源 */
+export interface DictUsageSummary {
+  sourceType: string
+  sourceTypeName: string
+  configId?: string | null
+  sourceCode?: string | null
+  sourceName?: string | null
+  menuCode?: string | null
+  status?: string | null
+  location?: string | null
 }
 
 export interface DictTypeCreatePayload {
@@ -132,6 +149,7 @@ export interface DictItemCreatePayload {
   itemValue: string
   sortNo?: number
   status?: string
+  tagType?: DictTagType | null
   remark?: string
 }
 
@@ -140,6 +158,7 @@ export interface DictItemUpdatePayload {
   itemValue: string
   sortNo?: number
   status: string
+  tagType?: DictTagType | null
   remark?: string
 }
 
@@ -700,6 +719,18 @@ export function searchSystemDictTypes(keyword: string) {
 export function fetchSystemDictItems(typeCode: string) {
   return requestGet<DictItemSummary[]>(`/system/dicts/types/${typeCode}/items`).then((items) =>
     items.map(normalizeDictItem)
+  )
+}
+
+/** 字典引用位置：字典管理页「查看引用」抽屉与删除守卫共用 */
+export function fetchDictTypeUsages(typeCode: string) {
+  return requestGet<DictUsageSummary[]>(
+    `/system/dicts/types/${encodeURIComponent(typeCode)}/usages`
+  ).then((items) =>
+    items.map((item) => ({
+      ...item,
+      configId: item.configId != null ? String(item.configId) : null,
+    }))
   )
 }
 

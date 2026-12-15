@@ -5,6 +5,15 @@
       <div class="panel-card resource-card">
         <div class="education-table-head">
           <div class="panel-title">字典类型</div>
+          <el-button
+            text
+            type="primary"
+            :disabled="!selectedTypeCode"
+            title="查看哪些列表列、筛选、表单和数据源引用了当前字典"
+            @click="openUsageDrawer"
+          >
+            查看引用
+          </el-button>
           <div class="education-context-text">共 {{ typeTotal }} 个</div>
         </div>
         <ConfigurableCrudPage
@@ -31,6 +40,54 @@
         />
       </div>
     </div>
+
+    <!-- 引用位置:字典被引用时不允许删除,这里是"删不掉"时的排查入口 -->
+    <el-drawer v-model="usageVisible" :title="usageTitle" size="760px">
+      <el-alert
+        v-if="usageError"
+        :title="usageError"
+        type="error"
+        show-icon
+        :closable="false"
+        class="education-alert"
+      />
+      <div v-loading="usageLoading" class="dict-usage">
+        <el-table :data="usages" size="small" empty-text="没有任何配置引用这个字典">
+          <el-table-column label="来源" width="110">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{
+                row.sourceTypeName || row.sourceType
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="配置" min-width="200">
+            <template #default="{ row }">
+              <div class="dict-usage-primary">{{ row.sourceName || row.sourceCode || '-' }}</div>
+              <div v-if="row.sourceName && row.sourceCode" class="dict-usage-secondary">
+                {{ row.sourceCode }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="菜单元" width="150">
+            <template #default="{ row }">{{ row.menuCode || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="引用位置" min-width="200" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.location || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag size="small" :type="statusTagType(row.status)">{{
+                row.status === 'disabled' ? '停用' : '启用'
+              }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p class="dict-usage-tip">
+          引用位置来自列表列、列表筛选、通用表单和选项数据源的实际配置。
+          字典一旦被引用就不允许删除：先到对应配置里去掉这个字典类型，再回来删除。
+        </p>
+      </div>
+    </el-drawer>
   </section>
 </template>
 
@@ -46,6 +103,7 @@ import {
   createSystemDictType,
   deleteSystemDictItem,
   deleteSystemDictType,
+  fetchDictTypeUsages,
   fetchSystemDictItems,
   updateSystemDictItem,
   updateSystemDictType,
@@ -55,8 +113,9 @@ import type {
   DictItemUpdatePayload,
   DictTypeCreatePayload,
   DictTypeUpdatePayload,
+  DictUsageSummary,
 } from '@cornerstone/core/api/system'
-import { refreshStatusDictCache, trimToUndefined } from './shared'
+import { refreshStatusDictCache, statusTagType, toMessage, trimToUndefined } from './shared'
 
 /**
  * 字典管理 = 两张配置化列表的主从组合。
@@ -92,6 +151,34 @@ const selectedContextText = computed(() => {
   const hitCount = selectedHitItemIds.value.length
   return `当前类型：${label}${hitCount ? ` · 条目命中 ${hitCount} 个` : ''}`
 })
+
+/** 引用位置抽屉:只在点「查看引用」时按当前类型现查,不预热、不缓存 */
+const usageVisible = ref(false)
+const usageLoading = ref(false)
+const usageError = ref('')
+const usages = ref<DictUsageSummary[]>([])
+const usageTitle = computed(() => {
+  const type = selectedType.value
+  return type ? `字典引用 · ${type.typeName || type.typeCode}` : '字典引用'
+})
+
+async function openUsageDrawer() {
+  const typeCode = selectedTypeCode.value
+  if (!typeCode) {
+    return
+  }
+  usageVisible.value = true
+  usageLoading.value = true
+  usageError.value = ''
+  usages.value = []
+  try {
+    usages.value = await fetchDictTypeUsages(typeCode)
+  } catch (error) {
+    usageError.value = toMessage(error, '字典引用位置加载失败')
+  } finally {
+    usageLoading.value = false
+  }
+}
 
 function text(value: unknown): string {
   return String(value ?? '').trim()
@@ -138,8 +225,7 @@ function handleTypesLoaded(payload: {
   aggregates: Record<string, number | string | null> | null
 }) {
   typeTotal.value = payload.total
-  const preferredCode =
-    pendingTypeCode.value || selectedTypeCode.value || 'common_status'
+  const preferredCode = pendingTypeCode.value || selectedTypeCode.value || 'common_status'
   pendingTypeCode.value = ''
   const target =
     payload.records.find((row) => row.typeCode === preferredCode) || payload.records[0] || null
@@ -151,8 +237,7 @@ function handleTypesLoaded(payload: {
     }
     return
   }
-  const sameType =
-    selectedType.value && String(selectedType.value.id) === String(target.id)
+  const sameType = selectedType.value && String(selectedType.value.id) === String(target.id)
   selectedType.value = target
   typePageRef.value?.setCurrentRow(target)
   // 同一类型只更新行数据(搜索命中/条目数),不重拉右侧;换成新类型才切明细
@@ -166,8 +251,7 @@ function handleTypeCurrentChange(row: Record<string, any> | null) {
   if (!row) {
     return
   }
-  const sameType =
-    selectedType.value && String(selectedType.value.id) === String(row.id)
+  const sameType = selectedType.value && String(selectedType.value.id) === String(row.id)
   selectedType.value = row
   if (!sameType) {
     scheduleItemReload()
@@ -176,8 +260,7 @@ function handleTypeCurrentChange(row: Record<string, any> | null) {
 
 const typeCrud = computed<CrudPageOptions>(() => ({
   rowKey: 'id',
-  buildInitial: (mode, row) =>
-    mode === 'create' ? { status: 'active' } : row ? { ...row } : {},
+  buildInitial: (mode, row) => (mode === 'create' ? { status: 'active' } : row ? { ...row } : {}),
   buildCreatePayload: (form) => ({
     typeCode: text(form.typeCode),
     typeName: text(form.typeName),
@@ -217,14 +300,9 @@ const itemCrud = computed<CrudPageOptions>(() => ({
   rowKey: 'id',
   // 没选中类型时不带 typeId,后端返回空数组;新增按钮也一并隐藏
   fixedParams: selectedTypeId.value ? { typeId: selectedTypeId.value } : {},
-  toolbarVisible: (action) =>
-    action !== 'dict-item-create' || Boolean(selectedTypeId.value),
+  toolbarVisible: (action) => action !== 'dict-item-create' || Boolean(selectedTypeId.value),
   buildInitial: (mode, row) =>
-    mode === 'create'
-      ? { sortNo: 0, status: 'active' }
-      : row
-        ? { ...row }
-        : {},
+    mode === 'create' ? { sortNo: 0, status: 'active' } : row ? { ...row } : {},
   buildCreatePayload: (form) => ({
     typeId: selectedTypeId.value,
     itemCode: text(form.itemCode),
@@ -232,6 +310,7 @@ const itemCrud = computed<CrudPageOptions>(() => ({
     itemValue: text(form.itemValue),
     sortNo: form.sortNo ?? 0,
     status: form.status || 'active',
+    tagType: trimToUndefined(form.tagType),
     remark: trimToUndefined(form.remark),
   }),
   buildUpdatePayload: (form) => ({
@@ -239,6 +318,7 @@ const itemCrud = computed<CrudPageOptions>(() => ({
     itemValue: text(form.itemValue),
     sortNo: form.sortNo ?? 0,
     status: form.status || 'active',
+    tagType: trimToUndefined(form.tagType),
     remark: trimToUndefined(form.remark),
   }),
   createApi: async (payload) => {
@@ -275,5 +355,25 @@ function afterItemMutation() {
 /* 搜索命中条目在右侧表中淡底标出;优先级低于悬停,鼠标经过仍能看清当前行 */
 :deep(.configurable-list-row-highlight) > td.el-table__cell {
   background-color: var(--tint-bg);
+}
+
+/* 引用位置抽屉:配置名一行、编码一行,长编码换行不撑破表格 */
+.dict-usage-primary {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.dict-usage-secondary {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  word-break: break-all;
+}
+
+.dict-usage-tip {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

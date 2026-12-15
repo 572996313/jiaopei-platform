@@ -14,6 +14,8 @@ import com.cornerstone.core.system.controller.SystemDictController;
 import com.cornerstone.core.system.dto.DictItemView;
 import com.cornerstone.core.system.dto.DictOptionGroupView;
 import com.cornerstone.core.system.dto.DictTypeView;
+import com.cornerstone.core.system.dto.DictUsageView;
+import com.cornerstone.core.system.service.DictUsageService;
 import com.cornerstone.core.system.service.SystemDictService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,9 @@ class SystemDictControllerWebTest {
 
     @MockBean
     private SystemDictService systemDictService;
+
+    @MockBean
+    private DictUsageService dictUsageService;
 
     @MockBean
     private PermissionService permissionService;
@@ -142,6 +147,21 @@ class SystemDictControllerWebTest {
             .andExpect(jsonPath("$.data[0].value").value("系统通用"))
             .andExpect(jsonPath("$.data[1].value").value("__uncategorized__"))
             .andExpect(jsonPath("$.data[1].label").value("未分类"));
+    }
+
+    @Test
+    void usagesReturnReferenceLocations() throws Exception {
+        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
+        given(dictUsageService.listUsages("common_status")).willReturn(List.of(
+            new DictUsageView("list-column", "列表列", 2L, "system-roles", "角色管理",
+                "system_roles", "active", "状态（status）")));
+
+        mockMvc.perform(get("/api/system/dicts/types/common_status/usages")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].sourceTypeName").value("列表列"))
+            .andExpect(jsonPath("$.data[0].sourceName").value("角色管理"))
+            .andExpect(jsonPath("$.data[0].location").value("状态（status）"));
     }
 
     @Test

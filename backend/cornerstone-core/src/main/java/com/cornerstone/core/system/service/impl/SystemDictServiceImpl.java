@@ -12,8 +12,10 @@ import com.cornerstone.core.system.dto.DictOptionGroupView;
 import com.cornerstone.core.system.dto.DictTypeCreateRequest;
 import com.cornerstone.core.system.dto.DictTypeUpdateRequest;
 import com.cornerstone.core.system.dto.DictTypeView;
+import com.cornerstone.core.system.dto.DictUsageView;
 import com.cornerstone.core.system.mapper.SystemDictItemMapper;
 import com.cornerstone.core.system.mapper.SystemDictTypeMapper;
+import com.cornerstone.core.system.service.DictUsageService;
 import com.cornerstone.core.system.service.SystemDictService;
 import java.text.Collator;
 import java.util.ArrayList;
@@ -34,13 +36,18 @@ public class SystemDictServiceImpl implements SystemDictService {
     private static final String ACTIVE = "active";
     /** 查询下拉里的「未分类」哨兵，仅用于筛选，不会写回字典分类字段 */
     private static final String UNCATEGORIZED = "__uncategorized__";
+    /** 标签颜色取值与 Element Plus 的 el-tag type 对齐；空表示不渲染标签 */
+    private static final Set<String> TAG_TYPES = Set.of("primary", "success", "info", "warning", "danger");
 
     private final SystemDictTypeMapper typeMapper;
     private final SystemDictItemMapper itemMapper;
+    private final DictUsageService dictUsageService;
 
-    public SystemDictServiceImpl(SystemDictTypeMapper typeMapper, SystemDictItemMapper itemMapper) {
+    public SystemDictServiceImpl(SystemDictTypeMapper typeMapper, SystemDictItemMapper itemMapper,
+                                 DictUsageService dictUsageService) {
         this.typeMapper = typeMapper;
         this.itemMapper = itemMapper;
+        this.dictUsageService = dictUsageService;
     }
 
     @Override
@@ -243,6 +250,18 @@ public class SystemDictServiceImpl implements SystemDictService {
     @Transactional
     public void deleteType(Long id) {
         SystemDictTypeEntity entity = requireType(id);
+        // 被页面配置引用时先拦：只删条目不够，留着类型被引用会让配置里的下拉变空
+        List<DictUsageView> usages = dictUsageService.listUsages(entity.getTypeCode());
+        if (!usages.isEmpty()) {
+            String preview = usages.stream()
+                .limit(3)
+                .map(usage -> usage.sourceTypeName() + "「" + firstText(usage.sourceName(), usage.sourceCode()) + "」")
+                .collect(Collectors.joining("、"));
+            String suffix = usages.size() > 3 ? " 等 " + usages.size() + " 处" : "";
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "字典类型仍被" + preview + suffix + "引用，请先在对应配置中解除引用后再删除："
+                    + entity.getTypeCode());
+        }
         Long itemCount = itemMapper.selectCount(new LambdaQueryWrapper<SystemDictItemEntity>()
             .eq(SystemDictItemEntity::getTypeId, id));
         if (itemCount != null && itemCount > 0) {
@@ -262,6 +281,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         entity.setItemValue(normalize(request.itemValue()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setStatus(defaultStatus(request.status()));
+        entity.setTagType(normalizeTagType(request.tagType()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -280,6 +300,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         entity.setItemValue(normalize(request.itemValue()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setStatus(normalize(request.status()));
+        entity.setTagType(normalizeTagType(request.tagType()));
         entity.setRemark(request.remark());
         itemMapper.updateById(entity);
         return toItemView(entity);
@@ -348,7 +369,8 @@ public class SystemDictServiceImpl implements SystemDictService {
             entity.getItemValue(),
             entity.getSortNo(),
             entity.getStatus(),
-            entity.getRemark()
+            entity.getRemark(),
+            entity.getTagType()
         );
     }
 
@@ -389,5 +411,25 @@ public class SystemDictServiceImpl implements SystemDictService {
 
     private String normalize(String value) {
         return value == null ? null : value.trim();
+    }
+
+    /** 标签颜色只接受 Element Plus 的五个语义色；空串归一为空（不渲染标签） */
+    private String normalizeTagType(String value) {
+        String normalized = normalize(value);
+        if (normalized == null || normalized.isBlank()) {
+            return null;
+        }
+        if (!TAG_TYPES.contains(normalized)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "标签颜色不支持：" + normalized + "，可选值 " + TAG_TYPES);
+        }
+        return normalized;
+    }
+
+    private String firstText(String first, String second) {
+        if (first != null && !first.isBlank()) {
+            return first;
+        }
+        return second == null ? "" : second;
     }
 }

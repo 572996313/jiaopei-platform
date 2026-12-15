@@ -10,6 +10,8 @@ import com.cornerstone.core.system.dto.DictOptionGroupView;
 import com.cornerstone.core.system.dto.DictTypeCreateRequest;
 import com.cornerstone.core.system.dto.DictTypeUpdateRequest;
 import com.cornerstone.core.system.dto.DictTypeView;
+import com.cornerstone.core.system.dto.DictUsageView;
+import com.cornerstone.core.system.service.DictUsageService;
 import com.cornerstone.core.system.service.SystemDictService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SystemDictController {
 
     private final SystemDictService systemDictService;
+    private final DictUsageService dictUsageService;
 
-    public SystemDictController(SystemDictService systemDictService) {
+    public SystemDictController(SystemDictService systemDictService, DictUsageService dictUsageService) {
         this.systemDictService = systemDictService;
+        this.dictUsageService = dictUsageService;
     }
 
     @Operation(summary = "获取字典类型列表")
@@ -86,6 +90,14 @@ public class SystemDictController {
     @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictItemView>> items(@PathVariable String typeCode) {
         return ApiResponse.success("字典条目列表已加载", systemDictService.listItems(typeCode));
+    }
+
+    @Operation(summary = "字典引用位置", description = "扫描列表配置的列/筛选/旧表单、通用表单字段与选项数据源，"
+        + "回答该字典类型被哪些页面配置引用；用于字典管理页的「查看引用」与删除守卫")
+    @GetMapping("/types/{typeCode}/usages")
+    @RequiresPermission("system:dict:manage")
+    public ApiResponse<List<DictUsageView>> usages(@PathVariable String typeCode) {
+        return ApiResponse.success("字典引用位置已加载", dictUsageService.listUsages(typeCode));
     }
 
     @Operation(summary = "字典选项", description = "供业务表单下拉使用,仅需登录,不要求字典管理权限;只返回启用类型的启用条目,typeCodes 为空时返回全部启用类型")

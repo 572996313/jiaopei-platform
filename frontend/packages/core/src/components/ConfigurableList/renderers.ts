@@ -69,10 +69,8 @@ const customRenderers: Record<string, CustomRenderer> = {
             { content: remark, placement: 'top' },
             {
               default: () =>
-                h(
-                  ElIcon,
-                  { style: 'flex:0 0 auto;color:var(--text-muted);cursor:help' },
-                  () => h(InfoFilled)
+                h(ElIcon, { style: 'flex:0 0 auto;color:var(--text-muted);cursor:help' }, () =>
+                  h(InfoFilled)
                 ),
             }
           )
@@ -374,7 +372,11 @@ export function renderCell(
       const dictStore = useDictStore()
       const raw = value === null || value === undefined || value === '' ? null : String(value)
       const label = raw === null ? '-' : (dictStore.labelOf(column.dictType ?? '', raw) ?? raw)
-      const tagType = raw === null ? undefined : column.tagTypeMap?.[raw]
+      // 列级 tagTypeMap 是页面自定义覆盖；没配时用字典条目自带的默认颜色
+      const tagType =
+        raw === null
+          ? undefined
+          : (column.tagTypeMap?.[raw] ?? dictStore.tagTypeOf(column.dictType ?? '', raw))
       if (!tagType) {
         return h('span', label)
       }

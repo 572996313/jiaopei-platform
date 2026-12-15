@@ -16,5 +16,9 @@ public class SystemDictItemEntity extends BaseEntity {
     private String itemValue;
     private Integer sortNo;
     private String status;
+
+    /** 标签颜色（primary/success/info/warning/danger），空表示该条目默认不渲染标签 */
+    private String tagType;
+
     private String remark;
 }

@@ -29,7 +29,10 @@ export interface ListColumnConfig {
   type?: ListColumnType
   /** type=dict 时的字典类型编码 */
   dictType?: string
-  /** type=dict/map 时 value → el-tag type 的映射,如 {"active":"success"};缺省渲染纯文本 */
+  /**
+   * type=dict/map 时 value → el-tag type 的映射,如 {"active":"success"};
+   * type=dict 未配置时回退到字典条目自带的 tagType,两边都没有则渲染纯文本
+   */
   tagTypeMap?: Record<string, string>
   /** type=boolean 时的展示文案 */
   trueLabel?: string

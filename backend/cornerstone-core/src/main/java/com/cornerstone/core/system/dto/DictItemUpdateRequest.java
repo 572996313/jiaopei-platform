@@ -13,6 +13,9 @@ public record DictItemUpdateRequest(
     Integer sortNo,
     @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"}, requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "状态不能为空") @Size(max = 32, message = "状态长度不能超过32个字符") String status,
+    @Schema(description = "标签颜色(primary/success/info/warning/danger),空表示不显示标签",
+        allowableValues = {"primary", "success", "info", "warning", "danger"})
+    @Size(max = 16, message = "标签颜色长度不能超过16个字符") String tagType,
     @Schema(description = "备注")
     @Size(max = 500, message = "备注长度不能超过500个字符") String remark
 ) {

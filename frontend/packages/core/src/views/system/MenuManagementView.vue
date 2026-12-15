@@ -396,6 +396,7 @@ import {
   usePermissionOptionList,
 } from '@cornerstone/core/stores/permissionOptions'
 import {
+  defaultStatusValue,
   ensureStatusDictLoaded,
   menuTypeLabel,
   statusLabel,
@@ -879,7 +880,7 @@ function openCreateMenuDialog() {
   menuForm.icon = ''
   menuForm.sortNo = 0
   menuForm.visible = true
-  menuForm.status = statusOptions.value[0]?.value || 'active'
+  menuForm.status = defaultStatusValue(statusOptions.value)
   menuForm.remark = ''
   menuFormError.value = ''
   menuDialogVisible.value = true
