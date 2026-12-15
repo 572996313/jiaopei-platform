@@ -21,6 +21,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,10 @@ public class FormConfigServiceImpl implements FormConfigService {
     private static final String ACTIVE = "active";
     private static final String STATUS_DISABLED = "disabled";
     private static final String MODE_VIEW = "view";
-    /** 列表弹窗字段定义：只提供新增/编辑弹窗的字段与布局，提交仍由列表配置的 crud_json 承担 */
+    /**
+     * 列表弹窗字段定义：提供新增/编辑弹窗的字段与布局；
+     * 可选 submit.payload 声明提交字段策略，接口仍由列表操作卡片 / crud_json 承担。
+     */
     private static final String MODE_DIALOG = "dialog";
 
     private static final Set<String> MODES = Set.of("create", "edit", "view", "action", MODE_DIALOG);
@@ -423,6 +427,7 @@ public class FormConfigServiceImpl implements FormConfigService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "表单配置缺少非空的 fields 数组");
         }
         Set<String> allowedTypes = MODE_VIEW.equals(mode) ? VIEW_FIELD_TYPES : EDIT_FIELD_TYPES;
+        Set<String> fieldNames = new HashSet<>();
         for (int i = 0; i < fields.size(); i++) {
             JsonNode field = fields.get(i);
             if (field == null || !field.isObject()) {
@@ -439,16 +444,86 @@ public class FormConfigServiceImpl implements FormConfigService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     "fields[" + i + "] 的控件类型不支持：" + type + "，可选值 " + allowedTypes);
             }
+            fieldNames.add(name.trim());
         }
 
         JsonNode dataSource = root.get("dataSource");
         if (dataSource != null && !dataSource.isNull()) {
             validateDataSource(dataSource);
         }
-        // dialog 模式只是列表新增/编辑弹窗的字段定义，提交由列表配置的 crud_json 负责，
-        // 不要求（也不校验）submit 分支。
-        if (!MODE_VIEW.equals(mode) && !MODE_DIALOG.equals(mode)) {
+        // dialog 模式不要求 submit 分支，但允许 submit.payload 声明提交字段策略；
+        // 其余可提交模式仍走 submit 分支校验。
+        if (MODE_DIALOG.equals(mode)) {
+            validateDialogSubmit(root.get("submit"), fieldNames);
+        } else if (!MODE_VIEW.equals(mode)) {
             validateSubmit(root.get("submit"), mode);
+        }
+    }
+
+    /**
+     * dialog 表单的 submit 只允许 payload（提交字段策略）：接口与请求方法由列表操作卡片
+     * 或 crud_json 承担，写在这里不会生效。字段名必须存在于本表单 fields，
+     * 避免拼写错误导致运行时静默丢字段。
+     */
+    private void validateDialogSubmit(JsonNode submit, Set<String> fieldNames) {
+        if (submit == null || submit.isNull()) {
+            return;
+        }
+        if (!submit.isObject()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "列表弹窗表单的 submit 必须是 JSON 对象");
+        }
+        var keys = submit.fieldNames();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!"payload".equals(key)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "列表弹窗表单的 submit 只支持 payload（提交字段策略），不支持 " + key
+                        + "；接口请在「列表配置 → 操作」卡片里配置");
+            }
+        }
+        JsonNode payload = submit.get("payload");
+        if (payload == null || payload.isNull()) {
+            return;
+        }
+        if (!payload.isObject()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "submit.payload 必须是 JSON 对象");
+        }
+        for (String modeKey : List.of("create", "update")) {
+            JsonNode rule = payload.get(modeKey);
+            if (rule == null || rule.isNull()) {
+                continue;
+            }
+            if (!rule.isObject()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "submit.payload." + modeKey + " 必须是 JSON 对象");
+            }
+            for (String listKey : List.of("fields", "trim", "emptyToNull")) {
+                validatePayloadFieldNames(rule.get(listKey),
+                    "submit.payload." + modeKey + "." + listKey, fieldNames);
+            }
+        }
+    }
+
+    /** 提交字段数组：只能是本表单已定义的非空字段名 */
+    private void validatePayloadFieldNames(JsonNode node, String label, Set<String> fieldNames) {
+        if (node == null || node.isNull()) {
+            return;
+        }
+        if (!node.isArray()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, label + " 必须是字符串数组");
+        }
+        for (int i = 0; i < node.size(); i++) {
+            JsonNode item = node.get(i);
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    label + "[" + i + "] 必须是非空字段名");
+            }
+            String name = item.asText().trim();
+            if (!fieldNames.contains(name)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    label + " 含本表单不存在的字段：" + name);
+            }
         }
     }
 

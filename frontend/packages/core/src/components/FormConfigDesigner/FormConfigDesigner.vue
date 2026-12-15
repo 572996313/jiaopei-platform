@@ -117,11 +117,7 @@
           </el-table-column>
           <el-table-column label="类型专属配置" min-width="190">
             <template #default="{ row }">
-              <DictTypePicker
-                v-if="isDictType(row.type)"
-                v-model="row.dictType"
-                size="small"
-              />
+              <DictTypePicker v-if="isDictType(row.type)" v-model="row.dictType" size="small" />
               <el-select
                 v-else-if="row.type === 'renderer'"
                 v-model="row.renderer"
@@ -197,6 +193,93 @@
         <el-button type="primary" plain :icon="Plus" class="add-field" @click="addField">
           新增字段
         </el-button>
+      </el-tab-pane>
+
+      <el-tab-pane v-if="mode === 'dialog'" label="提交字段" name="payload">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          class="education-alert"
+          title="控制列表新增/编辑弹窗提交时保留哪些字段、哪些字段要去空格或空串转 null。"
+        >
+          这里维护的是「这份表单怎么提交」，列表操作卡片只负责弹窗外壳与提交接口。
+        </el-alert>
+
+        <div class="payload-takeover">
+          <el-switch v-model="payloadTakeover" />
+          <span class="payload-takeover-title">本表单接管提交字段</span>
+          <span class="field-hint">
+            关闭后沿用列表配置里旧的 <code>crud_json.payload</code>（存量兼容）。
+          </span>
+        </div>
+
+        <template v-if="payloadTakeover">
+          <el-table :data="payloadRows" size="small" border class="payload-table">
+            <el-table-column label="表单字段" min-width="200">
+              <template #default="{ row }">
+                <span class="payload-field">{{ row.field }}</span>
+                <span class="payload-label">{{ row.label }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="新增提交" width="90" align="center">
+              <template #default="{ row }">
+                <el-checkbox
+                  :model-value="isPayloadChecked('create', row.field, 'fields')"
+                  @change="setPayloadChecked('create', row.field, 'fields', $event)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="编辑提交" width="90" align="center">
+              <template #default="{ row }">
+                <el-checkbox
+                  :model-value="isPayloadChecked('update', row.field, 'fields')"
+                  @change="setPayloadChecked('update', row.field, 'fields', $event)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="去首尾空格" width="100" align="center">
+              <template #default="{ row }">
+                <el-checkbox
+                  :model-value="isPayloadFlagChecked(row.field, 'trim')"
+                  :disabled="!isPayloadFieldSubmitted(row.field)"
+                  @change="setPayloadFlag(row.field, 'trim', $event)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="空串转 null" width="100" align="center">
+              <template #default="{ row }">
+                <el-checkbox
+                  :model-value="isPayloadFlagChecked(row.field, 'emptyToNull')"
+                  :disabled="!isPayloadFieldSubmitted(row.field)"
+                  @change="setPayloadFlag(row.field, 'emptyToNull', $event)"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="field-hint payload-note">
+            取消「新增提交 /
+            编辑提交」的字段只用于界面展示，不会发给后端；例如组织编码只在新增时提交，
+            取消它的「编辑提交」即可。某一种模式一个字段都不勾时，该模式回落到列表配置里的旧提交字段。
+          </div>
+          <el-alert
+            v-if="payloadModeHints.length"
+            type="warning"
+            show-icon
+            :closable="false"
+            class="education-alert"
+            :title="payloadModeHints.join('；')"
+          />
+        </template>
+
+        <el-alert
+          v-else
+          type="info"
+          :closable="false"
+          show-icon
+          class="education-alert"
+          title="未接管：运行时继续沿用列表配置里旧的默认提交字段（crud_json.payload，如有）。"
+        />
       </el-tab-pane>
 
       <el-tab-pane v-if="mode !== 'view' && mode !== 'dialog'" label="数据源" name="dataSource">
@@ -493,6 +576,295 @@ const extraTopKeys = computed(() => unknownTopLevelKeys(draft.value))
 
 const requiredBranch = computed(() => branchKeyForMode(props.mode))
 
+/**
+ * dialog 表单是否接管提交字段：看 config_json.submit.payload 是否存在。
+ * 开启时按当前字段全量初始化，随后由字段矩阵增删；关闭时删除该键，
+ * 运行时回落到列表配置里旧的 crud_json.payload。
+ */
+const payloadTakeover = computed<boolean>({
+  get: () => props.mode === 'dialog' && isRecord(draft.value.submit?.payload),
+  set: (enabled) => {
+    if (props.mode !== 'dialog') {
+      return
+    }
+    if (!isRecord(draft.value.submit)) {
+      draft.value.submit = {}
+    }
+    if (!enabled) {
+      delete draft.value.submit.payload
+      return
+    }
+    const names = payloadFieldNames()
+    draft.value.submit.payload = {
+      create: names.length ? { fields: [...names] } : {},
+      update: names.length ? { fields: [...names] } : {},
+    }
+  },
+})
+
+/** 字段矩阵的数据源：只展示有字段名的行 */
+const payloadRows = computed(() =>
+  (draft.value.fields as unknown[])
+    .filter(isRecord)
+    .map((field) => ({
+      field: typeof field.field === 'string' ? field.field.trim() : '',
+      label: typeof field.label === 'string' ? field.label : '',
+    }))
+    .filter((row) => row.field)
+)
+
+/** 某一种模式一个字段都没勾时，运行时回落旧配置，提前提示清楚 */
+const payloadModeHints = computed(() => {
+  if (props.mode !== 'dialog' || !payloadTakeover.value) {
+    return []
+  }
+  const hints: string[] = []
+  if (!payloadRule('create')) {
+    hints.push('「新增提交」未勾选任何字段，新增将沿用列表配置里的旧提交字段')
+  }
+  if (!payloadRule('update')) {
+    hints.push('「编辑提交」未勾选任何字段，编辑将沿用列表配置里的旧提交字段')
+  }
+  return hints
+})
+
+function payloadFieldNames(): string[] {
+  const names: string[] = []
+  const seen = new Set<string>()
+  for (const field of draft.value.fields as unknown[]) {
+    if (!isRecord(field) || typeof field.field !== 'string') {
+      continue
+    }
+    const name = field.field.trim()
+    if (name && !seen.has(name)) {
+      seen.add(name)
+      names.push(name)
+    }
+  }
+  return names
+}
+
+function payloadRule(modeKey: 'create' | 'update'): Record<string, any> | null {
+  const payload = draft.value.submit?.payload
+  if (!isRecord(payload)) {
+    return null
+  }
+  const rule = payload[modeKey]
+  return isRecord(rule) ? rule : null
+}
+
+/** 该字段在新增/编辑中是否提交；规则存在但没写 fields 时按「全部提交」处理 */
+function isPayloadChecked(
+  modeKey: 'create' | 'update',
+  field: string,
+  key: 'fields' | 'trim' | 'emptyToNull'
+): boolean {
+  const rule = payloadRule(modeKey)
+  if (!rule) {
+    return false
+  }
+  if (key === 'fields') {
+    return !Array.isArray(rule.fields) || rule.fields.includes(field)
+  }
+  return Array.isArray(rule[key]) && rule[key].includes(field)
+}
+
+function isPayloadFieldSubmitted(field: string): boolean {
+  return isPayloadChecked('create', field, 'fields') || isPayloadChecked('update', field, 'fields')
+}
+
+/** trim / emptyToNull 两个开关对新增和编辑共用：任一规则里存在即显示勾选 */
+function isPayloadFlagChecked(field: string, key: 'trim' | 'emptyToNull'): boolean {
+  return ['create', 'update'].some((modeKey) =>
+    isPayloadChecked(modeKey as 'create' | 'update', field, key)
+  )
+}
+
+function setPayloadChecked(
+  modeKey: 'create' | 'update',
+  field: string,
+  key: 'fields' | 'trim' | 'emptyToNull',
+  checked: string | number | boolean
+): void {
+  if (!payloadTakeover.value) {
+    return
+  }
+  const payload = draft.value.submit?.payload
+  if (!isRecord(payload)) {
+    return
+  }
+  const value = Boolean(checked)
+  const rule = isRecord(payload[modeKey]) ? payload[modeKey] : {}
+
+  if (key === 'fields') {
+    // 旧规则可能没写 fields（=全部提交），先铺成显式清单再改
+    const current = Array.isArray(rule.fields) ? rule.fields : payloadFieldNames()
+    const set = new Set<string>(current)
+    if (value) {
+      set.add(field)
+      // 从另一模式同步 trim / emptyToNull，保持两个开关只有一份
+      const other = payloadRule(modeKey === 'create' ? 'update' : 'create')
+      if (other) {
+        for (const flag of ['trim', 'emptyToNull'] as const) {
+          if (Array.isArray(other[flag]) && other[flag].includes(field)) {
+            const flags = new Set<string>(Array.isArray(rule[flag]) ? rule[flag] : [])
+            flags.add(field)
+            rule[flag] = payloadFieldNames().filter((name) => flags.has(name))
+          }
+        }
+      }
+    } else {
+      // 取消提交的字段不再 trim / 空串转 null
+      for (const flag of ['trim', 'emptyToNull'] as const) {
+        if (Array.isArray(rule[flag])) {
+          const flags = rule[flag].filter((name: string) => name !== field)
+          if (flags.length) {
+            rule[flag] = flags
+          } else {
+            delete rule[flag]
+          }
+        }
+      }
+    }
+    if (!set.size) {
+      // 该模式一个字段都不提交：删掉整条规则，运行时回落旧配置
+      delete payload[modeKey]
+      cleanupEmptyPayload(payload)
+      return
+    }
+    rule.fields = payloadFieldNames().filter((name) => set.has(name))
+  } else {
+    const flags = new Set<string>(Array.isArray(rule[key]) ? rule[key] : [])
+    if (value) {
+      flags.add(field)
+    } else {
+      flags.delete(field)
+    }
+    if (!flags.size) {
+      delete rule[key]
+    } else {
+      rule[key] = payloadFieldNames().filter((name) => flags.has(name))
+      if (key === 'emptyToNull' && value) {
+        // 空串转 null 本身会先 trim，界面同步勾上，避免看起来没去空格
+        const trim = new Set<string>(Array.isArray(rule.trim) ? rule.trim : [])
+        trim.add(field)
+        rule.trim = payloadFieldNames().filter((name) => trim.has(name))
+      }
+    }
+    if (!Object.keys(rule).length) {
+      delete payload[modeKey]
+    }
+  }
+
+  if (Object.keys(rule).length) {
+    payload[modeKey] = rule
+  }
+  cleanupEmptyPayload(payload)
+}
+
+/** trim / emptyToNull 同步写到所有已存在的模式规则；没有规则时不可操作 */
+function setPayloadFlag(
+  field: string,
+  key: 'trim' | 'emptyToNull',
+  checked: string | number | boolean
+): void {
+  if (!payloadTakeover.value) {
+    return
+  }
+  const payload = draft.value.submit?.payload
+  if (!isRecord(payload)) {
+    return
+  }
+  const value = Boolean(checked)
+  for (const modeKey of ['create', 'update'] as const) {
+    const rule = payloadRule(modeKey)
+    if (!rule || !isPayloadChecked(modeKey, field, 'fields')) {
+      continue
+    }
+    const flags = new Set<string>(Array.isArray(rule[key]) ? rule[key] : [])
+    if (value) {
+      flags.add(field)
+    } else {
+      flags.delete(field)
+    }
+    if (!flags.size) {
+      delete rule[key]
+    } else {
+      rule[key] = payloadFieldNames().filter((name) => flags.has(name))
+      if (key === 'emptyToNull' && value) {
+        const trim = new Set<string>(Array.isArray(rule.trim) ? rule.trim : [])
+        trim.add(field)
+        rule.trim = payloadFieldNames().filter((name) => trim.has(name))
+      }
+    }
+  }
+  cleanupEmptyPayload(payload)
+}
+
+function cleanupEmptyPayload(payload: Record<string, any>): void {
+  if (!Object.keys(payload).length && isRecord(draft.value.submit)) {
+    delete draft.value.submit.payload
+  }
+}
+
+/**
+ * 字段增删后自动维护矩阵：新增字段默认加入新增/编辑提交，删除字段从所有规则里清掉；
+ * 外部载入配置时不触发，避免把管理员刻意取消的字段又加回来。
+ */
+watch(
+  () =>
+    (draft.value.fields as unknown[])
+      .map((field) =>
+        isRecord(field) && typeof field.field === 'string' ? field.field.trim() : ''
+      )
+      .join('|'),
+  (value, previous) => {
+    if (applyingExternal || props.mode !== 'dialog' || !payloadTakeover.value) {
+      return
+    }
+    const previousNames = new Set((previous ?? '').split('|').filter(Boolean))
+    const nextNames = (value ?? '').split('|').filter(Boolean)
+    const nextSet = new Set(nextNames)
+    const added = nextNames.filter((name) => !previousNames.has(name))
+    const removed = [...previousNames].filter((name) => !nextSet.has(name))
+    if (!added.length && !removed.length) {
+      return
+    }
+    const payload = draft.value.submit?.payload
+    if (!isRecord(payload)) {
+      return
+    }
+    for (const modeKey of ['create', 'update'] as const) {
+      const rule = payloadRule(modeKey)
+      if (!rule) {
+        continue
+      }
+      if (Array.isArray(rule.fields)) {
+        const set = new Set<string>(rule.fields)
+        removed.forEach((name) => set.delete(name))
+        added.forEach((name) => set.add(name))
+        rule.fields = nextNames.filter((name) => set.has(name))
+        if (!rule.fields.length) {
+          delete payload[modeKey]
+          continue
+        }
+      }
+      for (const flag of ['trim', 'emptyToNull'] as const) {
+        if (!Array.isArray(rule[flag])) {
+          continue
+        }
+        const set = new Set<string>(rule[flag])
+        removed.forEach((name) => set.delete(name))
+        rule[flag] = nextNames.filter((name) => set.has(name))
+        if (!rule[flag].length) {
+          delete rule[flag]
+        }
+      }
+    }
+    cleanupEmptyPayload(payload)
+  }
+)
+
 const incompatibleFields = computed(() => {
   const allowed = new Set(fieldTypeOptions(props.mode).map((item) => item.value))
   return draft.value.fields
@@ -548,9 +920,14 @@ watch(
     if (key) {
       openBranches.value = [key]
     }
-    // dialog 模式只是列表弹窗的字段定义，数据源/初始值/提交都不参与运行时
+    // dialog 模式只是列表弹窗的字段定义，数据源/初始值/提交分支都不参与运行时；
+    // 提交字段页签反过来只在 dialog 模式可用。
     const hiddenTabs =
-      mode === 'dialog' ? ['submit', 'dataSource', 'initial'] : mode === 'view' ? ['submit'] : []
+      mode === 'dialog'
+        ? ['submit', 'dataSource', 'initial']
+        : mode === 'view'
+          ? ['submit', 'payload']
+          : ['payload']
     if (hiddenTabs.includes(activeTab.value)) {
       activeTab.value = 'fields'
     }
@@ -814,6 +1191,38 @@ defineExpose({ commit, validateDraft })
 }
 
 .add-field {
+  margin-top: 8px;
+}
+
+.payload-takeover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.payload-takeover-title {
+  font-weight: 600;
+}
+
+.payload-table {
+  margin-top: 4px;
+}
+
+.payload-field {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+}
+
+.payload-label {
+  margin-left: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.payload-note {
   margin-top: 8px;
 }
 

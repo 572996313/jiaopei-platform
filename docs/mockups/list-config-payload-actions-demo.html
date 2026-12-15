@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>列表配置 · 提交字段与点击行为 方案 Demo</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --border: #dfe4ee;
+        --line: #edf0f6;
+        --text: #1f2a3d;
+        --muted: #64708a;
+        --faint: #98a2b3;
+        --primary: #2f6fed;
+        --primary-soft: #eef4ff;
+        --success: #1f9d63;
+        --success-soft: #eaf8f0;
+        --warning: #b26a00;
+        --warning-soft: #fff6e5;
+        --danger: #d64545;
+        --danger-soft: #fdeeee;
+        --radius: 8px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0 0 48px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'Microsoft YaHei',
+          'PingFang SC',
+          sans-serif;
+      }
+      header {
+        background: linear-gradient(105deg, #1d3557, #2a5182);
+        color: #fff;
+        padding: 22px 32px 18px;
+      }
+      header h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      header p {
+        margin: 0;
+        font-size: 13px;
+        opacity: 0.82;
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 18px 24px;
+      }
+      .top-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 0 0 18px;
+      }
+      .top-tab {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        padding: 8px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .top-tab.is-active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+        font-weight: 600;
+      }
+      .pane {
+        display: none;
+      }
+      .pane.is-active {
+        display: block;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px 18px;
+        margin-bottom: 14px;
+      }
+      .card h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .faint {
+        color: var(--faint);
+        font-size: 12px;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 4px 0 0;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      @media (max-width: 900px) {
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        font-size: 11.5px;
+        line-height: 18px;
+        border: 1px solid transparent;
+        white-space: nowrap;
+      }
+      .tag.blue {
+        background: var(--primary-soft);
+        color: var(--primary);
+        border-color: #d6e4ff;
+      }
+      .tag.green {
+        background: var(--success-soft);
+        color: var(--success);
+        border-color: #c6ecd8;
+      }
+      .tag.orange {
+        background: var(--warning-soft);
+        color: var(--warning);
+        border-color: #f5deb0;
+      }
+      .tag.red {
+        background: var(--danger-soft);
+        color: var(--danger);
+        border-color: #f5c9c9;
+      }
+      .tag.gray {
+        background: #f2f4f8;
+        color: var(--muted);
+        border-color: #e3e7ef;
+      }
+      .field-row {
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr);
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .field-row label {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .input,
+      .select {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 9px;
+        font-size: 13px;
+        background: #fff;
+        color: var(--text);
+        width: 100%;
+      }
+      .input[disabled] {
+        background: #f7f8fb;
+        color: var(--muted);
+      }
+      .form-item {
+        margin-bottom: 10px;
+      }
+      .form-item > .label {
+        display: block;
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        margin: 2px 4px 2px 0;
+        border-radius: 4px;
+        background: #f3f5f9;
+        border: 1px solid #e5e9f1;
+        font-size: 12px;
+        color: #3a455a;
+      }
+      .chip .x {
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .editor-shell {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        background: #fff;
+      }
+      .editor-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .editor-head .title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .editor-body {
+        padding: 14px 16px;
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 14px;
+      }
+      .tab {
+        padding: 8px 14px;
+        font-size: 13px;
+        color: var(--muted);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+      }
+      .tab.is-active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        font-weight: 600;
+      }
+      .tab.new::after {
+        content: '新';
+        margin-left: 5px;
+        font-size: 10px;
+        background: var(--success);
+        color: #fff;
+        border-radius: 3px;
+        padding: 0 4px;
+        vertical-align: 1px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 7px 8px;
+        text-align: left;
+        vertical-align: middle;
+      }
+      th {
+        background: #f7f9fc;
+        color: #4b5670;
+        font-weight: 600;
+        text-align: center;
+        white-space: nowrap;
+      }
+      td.center,
+      th.center {
+        text-align: center;
+      }
+      td.field-name {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #2b3a55;
+      }
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 36px;
+        height: 20px;
+        vertical-align: middle;
+      }
+      .switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .switch .slider {
+        position: absolute;
+        inset: 0;
+        background: #cfd6e3;
+        border-radius: 999px;
+        transition: 0.15s;
+        cursor: pointer;
+      }
+      .switch .slider::before {
+        content: '';
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        left: 2px;
+        top: 2px;
+        background: #fff;
+        border-radius: 50%;
+        transition: 0.15s;
+      }
+      .switch input:checked + .slider {
+        background: var(--primary);
+      }
+      .switch input:checked + .slider::before {
+        transform: translateX(16px);
+      }
+      .check {
+        width: 15px;
+        height: 15px;
+        accent-color: var(--primary);
+        cursor: pointer;
+      }
+      .code-block {
+        background: #101828;
+        color: #e6edf7;
+        border-radius: 6px;
+        padding: 12px 14px;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.55;
+        overflow: auto;
+        max-height: 260px;
+        white-space: pre;
+      }
+      .note {
+        border-left: 3px solid var(--primary);
+        background: var(--primary-soft);
+        padding: 9px 12px;
+        border-radius: 0 6px 6px 0;
+        font-size: 12.5px;
+        color: #29406b;
+        line-height: 1.65;
+        margin: 10px 0;
+      }
+      .note.warn {
+        border-left-color: #e3a008;
+        background: var(--warning-soft);
+        color: #7a4b00;
+      }
+      .note.ok {
+        border-left-color: var(--success);
+        background: var(--success-soft);
+        color: #175c3a;
+      }
+      .pain-list {
+        margin: 6px 0 0;
+        padding-left: 18px;
+        color: #475467;
+        font-size: 13px;
+        line-height: 1.85;
+      }
+      .pain-list b {
+        color: var(--text);
+      }
+      .radio-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .radio-pill {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 12.5px;
+        cursor: pointer;
+        background: #fff;
+        color: #44506a;
+        user-select: none;
+      }
+      .radio-pill.is-active {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .group-label {
+        font-size: 11.5px;
+        color: var(--faint);
+        margin: 8px 0 4px;
+      }
+      .action-card {
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 12px 14px;
+        background: #fcfdff;
+      }
+      .action-card .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .action-card .head .title {
+        font-weight: 600;
+        font-size: 13.5px;
+      }
+      .owner-row {
+        display: grid;
+        grid-template-columns: 120px minmax(0, 1fr);
+        gap: 8px;
+        font-size: 12.5px;
+        padding: 5px 0;
+        border-bottom: 1px dashed var(--line);
+      }
+      .owner-row:last-child {
+        border-bottom: 0;
+      }
+      .owner-row .k {
+        color: var(--muted);
+      }
+      .flow {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .flow-step {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 10px 12px;
+        background: #fff;
+      }
+      .flow-step .num {
+        flex: 0 0 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .flow-step.is-legacy {
+        border-style: dashed;
+        background: #fbfcfe;
+      }
+      .flow-step.is-legacy .num {
+        background: #98a2b3;
+      }
+      .kbd {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        background: #f1f4f9;
+        border: 1px solid #e2e7f0;
+        border-radius: 3px;
+        padding: 0 4px;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+      }
+      @media (max-width: 900px) {
+        .split {
+          grid-template-columns: 1fr;
+        }
+      }
+      .hidden {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>列表配置 · 提交字段与点击行为 方案 Demo</h1>
+      <p>讨论稿，仅演示交互与信息层级；未改动现有代码，也不改变任何存量配置。</p>
+    </header>
+
+    <div class="wrap">
+      <div class="top-tabs">
+        <button class="top-tab is-active" data-pane="now">① 现状与问题</button>
+        <button class="top-tab" data-pane="form">② 方案：提交字段移到表单</button>
+        <button class="top-tab" data-pane="actions">③ 方案：点击行为分组</button>
+        <button class="top-tab" data-pane="rules">④ 优先级与兼容</button>
+      </div>
+
+      <!-- ==================== ① 现状 ==================== -->
+      <section class="pane is-active" id="pane-now">
+        <div class="card">
+          <h2>现在配置长什么样</h2>
+          <div class="grid-2">
+            <div>
+              <h3>列表配置 → 操作 → 高级：页面默认值</h3>
+              <div class="editor-shell">
+                <div class="editor-head">
+                  <span class="title">默认提交字段(payload)</span>
+                  <span class="muted">操作卡片留空时才使用；三项都留空 = 原样提交表单值</span>
+                </div>
+                <div class="editor-body">
+                  <div class="grid-2">
+                    <div>
+                      <div class="form-item">
+                        <span class="label">新增 create · 提交字段 fields</span>
+                        <div>
+                          <span class="chip">orgCode <span class="x">×</span></span>
+                          <span class="chip">orgName <span class="x">×</span></span>
+                          <span class="chip">parentId <span class="x">×</span></span>
+                          <span class="chip">orgType <span class="x">×</span></span>
+                          <span class="chip">sortNo <span class="x">×</span></span>
+                          <span class="chip">status <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                        <p class="hint">只提交选中的字段,用于屏蔽表单里不该发给后端的键。</p>
+                      </div>
+                      <div class="form-item">
+                        <span class="label">去首尾空格 trim</span>
+                        <div>
+                          <span class="chip">orgCode <span class="x">×</span></span>
+                          <span class="chip">orgName <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                      </div>
+                      <div class="form-item">
+                        <span class="label">空串转 null emptyToNull</span>
+                        <div>
+                          <span class="chip">orgCode <span class="x">×</span></span>
+                          <span class="chip">parentId <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="form-item">
+                        <span class="label">编辑 update · 提交字段 fields</span>
+                        <div>
+                          <span class="chip">orgName <span class="x">×</span></span>
+                          <span class="chip">parentId <span class="x">×</span></span>
+                          <span class="chip">orgType <span class="x">×</span></span>
+                          <span class="chip">sortNo <span class="x">×</span></span>
+                          <span class="chip">status <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                        <p class="hint">编辑通常只提交可改字段,避免把不可改的键回传。</p>
+                      </div>
+                      <div class="form-item">
+                        <span class="label">去首尾空格 trim</span>
+                        <div>
+                          <span class="chip">orgName <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                      </div>
+                      <div class="form-item">
+                        <span class="label">空串转 null emptyToNull</span>
+                        <div>
+                          <span class="chip">parentId <span class="x">×</span></span>
+                          <span class="chip">contactName <span class="x">×</span></span>
+                          <span class="chip">contactPhone <span class="x">×</span></span>
+                          <span class="chip">address <span class="x">×</span></span>
+                          <span class="chip">remark <span class="x">×</span></span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3>列表配置 → 操作：点击行为</h3>
+              <div class="editor-shell">
+                <div class="editor-head">
+                  <span class="title">点击行为 actionType</span>
+                  <span class="muted">现在全部平铺成一行</span>
+                </div>
+                <div class="editor-body">
+                  <div class="radio-group" style="margin-bottom: 12px">
+                    <span class="radio-pill is-active">create(打开新增弹窗)</span>
+                    <span class="radio-pill">edit(打开编辑弹窗)</span>
+                    <span class="radio-pill">delete</span>
+                    <span class="radio-pill">batch-delete</span>
+                    <span class="radio-pill">toggle-status</span>
+                    <span class="radio-pill">form(打开表单配置)</span>
+                    <span class="radio-pill">download</span>
+                    <span class="radio-pill">request</span>
+                    <span class="radio-pill">custom</span>
+                  </div>
+
+                  <div class="grid-2">
+                    <div class="action-card">
+                      <div class="head">
+                        <span class="title">新增 / 编辑卡片</span>
+                        <span class="tag green">create / edit</span>
+                      </div>
+                      <div class="owner-row"><span class="k">弹窗表单</span><span>选一张 <b>dialog</b> 模式的表单</span></div>
+                      <div class="owner-row"><span class="k">弹窗外壳</span><span>卡片里配标题、宽度、按钮文案</span></div>
+                      <div class="owner-row"><span class="k">提交接口</span><span>卡片里配 api / method</span></div>
+                      <div class="owner-row"><span class="k">提交字段</span><span>卡片里可覆盖 payload（现在）</span></div>
+                      <div class="owner-row"><span class="k">初始值</span><span>编辑=选中行；新增=空白或 seedFromSelection</span></div>
+                    </div>
+                    <div class="action-card">
+                      <div class="head">
+                        <span class="title">打开表单卡片</span>
+                        <span class="tag blue">form</span>
+                      </div>
+                      <div class="owner-row"><span class="k">表单</span><span>选一张 <b>非 dialog</b> 模式的表单</span></div>
+                      <div class="owner-row"><span class="k">数据源</span><span>由表单配置决定（none/row/api）</span></div>
+                      <div class="owner-row"><span class="k">提交接口</span><span>由表单配置决定（submit 分支）</span></div>
+                      <div class="owner-row"><span class="k">提交字段</span><span>由表单配置的表达式映射决定</span></div>
+                      <div class="owner-row"><span class="k">容器/提示</span><span>由表单配置决定（弹窗/抽屉）</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3 style="margin-top: 16px">现在的问题</h3>
+          <ul class="pain-list">
+            <li>
+              <b>字段在表单、提交规则在列表：</b>表单字段在「表单配置」维护，但“提交哪些字段 / 去空格 / 空串转 null”
+              在另一个页面的「列表配置 → 操作 → 高级」里维护，改字段要来回跳两处。
+            </li>
+            <li>
+              <b>字段名是手输的三份清单：</b><code>fields / trim / emptyToNull</code> 各一份数组，和表单字段没有联动校验。
+              表单新增一个字段忘了加进 <code>fields</code> 白名单，就会被<b>静默丢掉</b>；字段改名也不会报错。
+            </li>
+            <li>
+              <b>三层优先级不直观：</b>动作级 <code>submit.payload</code>、页面默认 <code>crud_json.payload</code>、
+              宿主代码 <code>buildCreatePayload</code>，再加上“表单字段隐式全量提交”，出问题很难判断是谁在生效。
+            </li>
+            <li>
+              <b>三个点击行为长得太像：</b><code>create</code> / <code>edit</code> / <code>form</code>
+              都要选 formKey、都会弹窗，但“谁负责数据源、提交接口、提交字段、弹窗外壳”完全不同；选错模式要到运行时点按钮才报错。
+            </li>
+            <li>
+              <b>同一个 dialog 表单被新增和编辑共用：</b>但两边要提交的字段常常不同（如 <code>orgCode</code> 只在新增提交），
+              所以提交规则必须能按 create / update 分开表达。
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ==================== ② 表单配置 ==================== -->
+      <section class="pane" id="pane-form">
+        <div class="card">
+          <h2>方案一（推荐）：提交字段跟着表单走</h2>
+          <p class="muted" style="margin: 0 0 12px">
+            在「表单配置」编辑一张 <b>列表弹窗（dialog）</b> 表单时，新增一个「提交字段」页签。
+            底层存储仍然沿用现有的 <code>fields / trim / emptyToNull</code> 结构（放在表单 config_json 的
+            <code>submit.payload</code> 下，按 create/update 分开），界面改成“每个字段一行”的矩阵。
+          </p>
+
+          <div class="editor-shell">
+            <div class="editor-head">
+              <span class="title">编辑表单配置</span>
+              <span class="muted">表单键 system-organizations:dialog · 模式：列表弹窗</span>
+            </div>
+            <div class="editor-body">
+              <div class="tabs">
+                <div class="tab">字段</div>
+                <div class="tab new is-active">提交字段</div>
+                <div class="tab">JSON</div>
+              </div>
+
+              <div class="note ok" id="takeover-note">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer">
+                  <span class="switch">
+                    <input type="checkbox" id="takeover-switch" checked />
+                    <span class="slider"></span>
+                  </span>
+                  <b>本表单接管提交字段</b>
+                </label>
+                <div style="margin-top: 6px">
+                  开启后，列表页新增/编辑弹窗提交时按下面的勾选裁剪字段并做规范化；
+                  关闭则沿用旧列表配置里的 <code>crud_json.payload</code>（兼容存量配置）。
+                </div>
+              </div>
+
+              <div id="payload-matrix">
+                <div class="split">
+                  <div>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th style="text-align: left">表单字段</th>
+                          <th>新增提交</th>
+                          <th>编辑提交</th>
+                          <th>去首尾空格</th>
+                          <th>空串转 null</th>
+                        </tr>
+                      </thead>
+                      <tbody id="matrix-body"></tbody>
+                    </table>
+                    <p class="hint">
+                      取消勾选“提交”的字段只用于界面展示，不会发给后端；取消勾选“编辑提交”的字段只在新增时提交（如
+                      orgCode）。字段增删后规则自动跟着走，不需要再手输字段名。
+                    </p>
+                  </div>
+                  <div>
+                    <h3>保存后的 config_json（节选）</h3>
+                    <div class="code-block" id="payload-json"></div>
+                    <p class="hint">
+                      结构与现有 <code>crud_json.payload</code> 完全同构，运行时 <code>buildPayloadByRule</code>
+                      不用改算法；只是规则来源从列表配置换成了表单配置。
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="note warn hidden" id="takeover-off-note">
+                已关闭“本表单接管提交字段”：保存后表单不写 <code>submit.payload</code>，
+                运行时继续沿用列表配置里旧的 <code>crud_json.payload</code>（如有）。
+              </div>
+            </div>
+          </div>
+
+          <div class="note" style="margin-top: 12px">
+            <b>为什么不用“字段级属性”（方案二）？</b>
+            也可以在每个字段上直接加 <code>submitOn / trim / emptyToNull</code> 三个属性，更贴近字段；
+            但它会改变字段结构、需要运行时从字段反推规则，而且和 <code>showOn</code>（显示）容易混淆。
+            建议先把存储收敛到表单层的 <code>submit.payload</code>（与旧结构同构、迁移最轻），
+            界面用字段矩阵呈现；后续如果想简化 JSON，再考虑字段级属性。
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ③ 点击行为 ==================== -->
+      <section class="pane" id="pane-actions">
+        <div class="card">
+          <h2>方案：保留三种点击行为，但把“谁负责什么”讲清楚</h2>
+          <p class="muted" style="margin: 0 0 12px">
+            不合并 <code>create</code> / <code>edit</code> / <code>form</code>（避免破坏存量配置与内置语义），
+            而是在编辑器里把点击行为分组、把 formKey 候选按模式过滤，并在保存前校验模式匹配。
+          </p>
+
+          <div class="editor-shell">
+            <div class="editor-head">
+              <span class="title">操作卡片 · 点击行为 actionType</span>
+              <span class="muted">分组展示，不再九个平铺</span>
+            </div>
+            <div class="editor-body">
+              <div class="group-label">标准增改（列表内置弹窗）</div>
+              <div class="radio-group" data-role="action-types">
+                <span class="radio-pill is-active" data-type="create">create(标准新增)</span>
+                <span class="radio-pill" data-type="edit">edit(标准编辑)</span>
+              </div>
+              <div class="group-label">打开自定义表单（详情 / 审批 / 跨资源 / 抽屉）</div>
+              <div class="radio-group" data-role="action-types">
+                <span class="radio-pill" data-type="form">form(打开自定义表单)</span>
+              </div>
+              <div class="group-label">其它内置动作 / 页面代码实现</div>
+              <div class="radio-group" data-role="action-types">
+                <span class="radio-pill" data-type="delete">delete</span>
+                <span class="radio-pill" data-type="batch-delete">batch-delete</span>
+                <span class="radio-pill" data-type="toggle-status">toggle-status</span>
+                <span class="radio-pill" data-type="download">download</span>
+                <span class="radio-pill" data-type="request">request</span>
+                <span class="radio-pill" data-type="custom">custom</span>
+              </div>
+
+              <div style="margin-top: 16px">
+                <!-- create -->
+                <div class="action-card" data-card="create">
+                  <div class="head">
+                    <span class="tag green">create</span>
+                    <span class="title">新增（列表内置弹窗）</span>
+                    <span class="tag gray">表单模式必须为 dialog</span>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">弹窗表单 formKey（下拉只列 dialog 模式表单）</span>
+                    <select class="select">
+                      <option>system-organizations:dialog（组织新增/编辑）</option>
+                      <option>system-configs:create（系统参数新增）</option>
+                    </select>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">提交字段来源</span>
+                    <div>
+                      <span class="tag green">表单配置</span>
+                      <span class="muted" style="margin-left: 6px">
+                        system-organizations:dialog → 新增提交 10 个字段、trim 6 个、空串转 null 6 个
+                      </span>
+                      <span class="tag blue" style="margin-left: 6px">去表单配置修改</span>
+                    </div>
+                    <p class="hint">
+                      列表卡片只保留：弹窗外壳（标题/宽度/按钮文案）与提交接口（api/method）；
+                      提交字段不再在这里维护。
+                    </p>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">新增预填 seedFromSelection（仅 create）</span>
+                    <div class="code-block" style="max-height: 70px">{ "parentId": "id", "orgType": "orgType" }</div>
+                  </div>
+                  <div class="note" style="margin-bottom: 0">
+                    <b>适用：</b>标准“列表 + 新增/编辑弹窗”页面。编辑回填选中行、新增从空白或勾选行预填；
+                    接口默认走 REST 约定（POST base / PUT base/{id}），可在卡片里覆盖。
+                  </div>
+                </div>
+
+                <!-- edit -->
+                <div class="action-card hidden" data-card="edit">
+                  <div class="head">
+                    <span class="tag green">edit</span>
+                    <span class="title">编辑（列表内置弹窗）</span>
+                    <span class="tag gray">表单模式必须为 dialog</span>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">弹窗表单 formKey（下拉只列 dialog 模式表单）</span>
+                    <select class="select">
+                      <option>system-organizations:dialog（组织新增/编辑）</option>
+                      <option>system-configs:edit（系统参数编辑）</option>
+                    </select>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">提交字段来源</span>
+                    <div>
+                      <span class="tag green">表单配置</span>
+                      <span class="muted" style="margin-left: 6px">
+                        system-organizations:dialog → 编辑提交 9 个字段、trim 5 个、空串转 null 5 个
+                      </span>
+                      <span class="tag blue" style="margin-left: 6px">去表单配置修改</span>
+                    </div>
+                    <p class="hint">
+                      工具栏编辑要求恰好勾选 1 行；行内编辑直接作用于当前行。初始值取选中行。
+                    </p>
+                  </div>
+                  <div class="note" style="margin-bottom: 0">
+                    <b>与 create 的区别：</b>只有初始值来源（选中行 vs 空白/seed）和默认方法（PUT vs POST）；
+                    两者可以选同一张 dialog 表单，表单里的“新增提交 / 编辑提交”两列分别控制两边提交的字段。
+                  </div>
+                </div>
+
+                <!-- form -->
+                <div class="action-card hidden" data-card="form">
+                  <div class="head">
+                    <span class="tag blue">form</span>
+                    <span class="title">打开自定义表单</span>
+                    <span class="tag orange">表单模式必须为 view / create / edit / action</span>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">表单 formKey（下拉只列非 dialog 模式表单）</span>
+                    <select class="select">
+                      <option>system-operlogs:detail（操作日志详情 · view · 抽屉）</option>
+                      <option>system-roles:advanced-codes（角色高级权限码 · action · 弹窗）</option>
+                      <option>education-students:approve（学员审批 · action）</option>
+                    </select>
+                  </div>
+                  <div class="form-item">
+                    <span class="label">附加参数 formParams（供表单 params.* 表达式使用）</span>
+                    <div class="code-block" style="max-height: 70px">{ "scene": "roster" }</div>
+                  </div>
+                  <div class="note" style="margin-bottom: 0">
+                    <b>数据源、初始值、提交接口、请求体表达式、确认框、成功提示、关闭/刷新、弹窗或抽屉容器</b>
+                    全部由这张表单自己的配置决定；列表这里只负责按钮与打开它。
+                  </div>
+                </div>
+
+                <!-- 其它动作 -->
+                <div class="action-card hidden" data-card="other">
+                  <div class="head">
+                    <span class="tag gray">其它内置动作</span>
+                    <span class="title">delete / batch-delete / toggle-status / download / request / custom</span>
+                  </div>
+                  <div class="owner-row"><span class="k">delete / batch-delete</span><span>确认框、跳过规则、批量通道；批量删除可在卡片里配 idsField</span></div>
+                  <div class="owner-row"><span class="k">toggle-status</span><span>启停接口在启停卡片里配一份，全页共用</span></div>
+                  <div class="owner-row"><span class="k">download / request</span><span>按行占位拼路径、Blob 另存为 / 确认后调接口并刷新</span></div>
+                  <div class="owner-row"><span class="k">custom</span><span>由页面代码 extraActions 注册的处理器执行</span></div>
+                </div>
+              </div>
+
+              <div class="note warn" style="margin-top: 14px">
+                <b>新增的防错校验：</b>
+                选中 formKey 后立即检查表单模式——create/edit 选到非 dialog 表单、或 form 选到 dialog 表单时，
+                卡片内直接标红提示，保存时后端也拒绝（中文报错），不再等到运行时点按钮才发现。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>去掉 payload 后的「高级：页面默认值」</h2>
+          <div class="editor-shell">
+            <div class="editor-body">
+              <div class="note">
+                「默认提交字段」已移到 <b>表单配置 → 提交字段</b>。
+                列表配置的高级区只保留接口路径（base / create / update / delete / batchDelete）；
+                旧配置里的 <code>crud_json.payload</code> 仍会被运行时兜底读取，JSON 编辑页签也可改，但可视化界面不再展示。
+              </div>
+              <div class="grid-2">
+                <div class="form-item">
+                  <span class="label">接口根路径 base</span>
+                  <input class="input" value="/organizations/institutions" />
+                </div>
+                <div class="form-item">
+                  <span class="label">主键字段 idField</span>
+                  <input class="input" value="id" />
+                </div>
+                <div class="form-item">
+                  <span class="label">新增路径 create.path</span>
+                  <input class="input" placeholder="留空=base" />
+                </div>
+                <div class="form-item">
+                  <span class="label">编辑路径 update.path</span>
+                  <input class="input" placeholder="留空=base/{id},支持 {id}" />
+                </div>
+                <div class="form-item">
+                  <span class="label">删除路径 delete.path</span>
+                  <input class="input" placeholder="留空=base/{id},支持 {id}" />
+                </div>
+                <div class="form-item">
+                  <span class="label">批量删除路径 batchDelete.path</span>
+                  <input class="input" placeholder="留空=/batch-delete" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ④ 规则 ==================== -->
+      <section class="pane" id="pane-rules">
+        <div class="card">
+          <h2>提交字段的生效优先级（兼容旧配置）</h2>
+          <div class="flow">
+            <div class="flow-step">
+              <div class="num">1</div>
+              <div>
+                <b>动作级 <code>actions_json[].submit.payload</code></b>
+                <div class="muted">
+                  显式写在某个按钮上的覆盖，最高优先级；界面不再提供可视化编辑，保留为 JSON 高级逃生口。
+                </div>
+              </div>
+            </div>
+            <div class="flow-step">
+              <div class="num">2</div>
+              <div>
+                <b>表单配置 <code>config_json.submit.payload</code>（新增）</b>
+                <div class="muted">
+                  dialog 表单自己声明的提交字段策略，按 create / update 分开；表单“接管提交字段”开启时才生效。
+                </div>
+              </div>
+            </div>
+            <div class="flow-step is-legacy">
+              <div class="num">3</div>
+              <div>
+                <b>旧页面默认 <code>crud_json.payload</code> / 宿主代码 <code>buildCreatePayload</code></b>
+                <div class="muted">
+                  存量兜底：表单未接管时继续按旧逻辑生效，已有页面不需要立刻改配置。
+                </div>
+              </div>
+            </div>
+            <div class="flow-step is-legacy">
+              <div class="num">4</div>
+              <div>
+                <b>原样提交表单值</b>
+                <div class="muted">以上都没有配置时的默认行为，与现在一致。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>存量迁移与校验（确认后再实施）</h2>
+          <ul class="pain-list">
+            <li>
+              当前种子中真正带 <code>crud_json.payload</code> 的只有 3 处：系统参数（V161）、组织架构（V177）、部门管理（V178）。
+              确认后把这 3 处搬进对应 dialog 表单的 <code>submit.payload</code>，并保留旧的读取兜底。
+            </li>
+            <li>
+              后端 <code>FormConfigServiceImpl</code>：dialog 模式放行并校验 <code>submit.payload</code>；
+              三数组结构校验、字段名必须存在于本表单 <code>fields</code>（中文报错，杜绝拼写错误静默丢字段）。
+            </li>
+            <li>
+              后端 <code>ListConfigServiceImpl</code>：保留旧 <code>crud_json.payload</code> 校验（兼容）；
+              新增 formKey 模式匹配校验（create/edit ↔ dialog，form ↔ 非 dialog；表单不存在/已停用时怎么提示待确认）。
+            </li>
+            <li>
+              前端 <code>ConfigurableCrudPage</code>：加载 dialog 表单定义时一并保留 <code>submit.payload</code>，
+              接进 <code>buildCreatePayload/buildUpdatePayload</code> 的优先级链；<code>FormSurface</code> 不变。
+            </li>
+            <li>
+              前端 <code>FormConfigDesigner</code>：dialog 模式新增「提交字段」页签；
+              <code>CrudEditor</code> 删除 payload 卡片；<code>ActionEditor</code> 按分组渲染点击行为并过滤 formKey 候选。
+            </li>
+            <li>不新增权限码；文档同步更新 <code>docs/form-config-guide.md</code>、<code>docs/list-config-guide.md</code>、<code>docs/config-contract.md</code>。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2>需要你拍板的 5 个问题</h2>
+          <ul class="pain-list">
+            <li><b>存储形态：</b>选“表单顶层 <code>submit.payload</code> + 字段矩阵 UI”（推荐，改动最小），还是“字段级属性”？</li>
+            <li><b>接管开关：</b>表单未配置时是否继续兜底旧 <code>crud_json.payload</code>？是否需要“本表单接管提交字段”的显式开关（推荐需要）？</li>
+            <li><b>存量迁移：</b>3 处旧 payload 是否本次一起迁进表单（推荐一起，双轨迁移），还是先只做新入口、旧配置保持不动？</li>
+            <li><b>点击行为：</b>保留 create / edit / form 三种，只做分组、文案与模式校验（推荐）；还是希望进一步合并成一种 <code>form</code> + 模式？</li>
+            <li><b>动作级 payload：</b>可视化界面移除、仅保留 JSON 兼容（推荐）；还是继续在动作卡片里保留编辑入口？</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      /* ---------- 顶部页签 ---------- */
+      const topTabs = document.querySelectorAll('.top-tab')
+      const panes = document.querySelectorAll('.pane')
+      topTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          topTabs.forEach((t) => t.classList.toggle('is-active', t === tab))
+          const id = 'pane-' + tab.dataset.pane
+          panes.forEach((pane) => pane.classList.toggle('is-active', pane.id === id))
+        })
+      })
+
+      /* ---------- 表单配置：提交字段矩阵 ---------- */
+      const fields = [
+        { field: 'orgCode', label: '组织编码', create: true, update: false, trim: true, emptyToNull: true },
+        { field: 'orgName', label: '组织名称', create: true, update: true, trim: true, emptyToNull: false },
+        { field: 'parentId', label: '上级组织', create: true, update: true, trim: false, emptyToNull: true },
+        { field: 'orgType', label: '组织类型', create: true, update: true, trim: false, emptyToNull: false },
+        { field: 'sortNo', label: '排序号', create: true, update: true, trim: false, emptyToNull: false },
+        { field: 'status', label: '状态', create: true, update: true, trim: false, emptyToNull: false },
+        { field: 'contactName', label: '联系人', create: true, update: true, trim: true, emptyToNull: true },
+        { field: 'contactPhone', label: '联系电话', create: true, update: true, trim: true, emptyToNull: true },
+        { field: 'address', label: '地址', create: true, update: true, trim: true, emptyToNull: true },
+        { field: 'remark', label: '备注', create: true, update: true, trim: true, emptyToNull: true },
+      ]
+
+      const tbody = document.getElementById('matrix-body')
+      const jsonBox = document.getElementById('payload-json')
+      const takeoverSwitch = document.getElementById('takeover-switch')
+      const takeoverNote = document.getElementById('takeover-note')
+      const takeoverOffNote = document.getElementById('takeover-off-note')
+      const matrixWrap = document.getElementById('payload-matrix')
+
+      function ruleFor(modeKey) {
+        const list = fields.filter((f) => f[modeKey])
+        const rule = {}
+        const allFields = list.map((f) => f.field)
+        // 与现有序列化口径一致：fields 只在需要裁剪时写；这里始终写全，便于演示
+        if (allFields.length) rule.fields = allFields
+        const trim = list.filter((f) => f.trim).map((f) => f.field)
+        if (trim.length) rule.trim = trim
+        const emptyToNull = list.filter((f) => f.emptyToNull).map((f) => f.field)
+        if (emptyToNull.length) rule.emptyToNull = emptyToNull
+        return rule
+      }
+
+      function renderJson() {
+        if (!takeoverSwitch.checked) {
+          jsonBox.textContent = '// 未接管：不写入 submit.payload，运行时沿用列表配置的旧规则'
+          return
+        }
+        const payload = { create: ruleFor('create'), update: ruleFor('update') }
+        const config = {
+          labelWidth: 'auto',
+          labelPosition: 'right',
+          gridColumns: 2,
+          submit: { payload },
+          fields: fields.map((f) => ({
+            field: f.field,
+            label: f.label,
+            type: f.field === 'status' ? 'dict-select' : f.field === 'sortNo' ? 'number' : 'input',
+          })),
+        }
+        jsonBox.textContent = JSON.stringify(config, null, 2)
+      }
+
+      function renderMatrix() {
+        tbody.innerHTML = ''
+        fields.forEach((item) => {
+          const tr = document.createElement('tr')
+          tr.innerHTML =
+            '<td class="field-name">' +
+            item.field +
+            '<div class="faint" style="font-family: inherit">' +
+            item.label +
+            '</div></td>' +
+            '<td class="center"><input type="checkbox" class="check" data-k="create" ' +
+            (item.create ? 'checked' : '') +
+            ' /></td>' +
+            '<td class="center"><input type="checkbox" class="check" data-k="update" ' +
+            (item.update ? 'checked' : '') +
+            ' /></td>' +
+            '<td class="center"><input type="checkbox" class="check" data-k="trim" ' +
+            (item.trim ? 'checked' : '') +
+            ' /></td>' +
+            '<td class="center"><input type="checkbox" class="check" data-k="emptyToNull" ' +
+            (item.emptyToNull ? 'checked' : '') +
+            ' /></td>'
+          tr.querySelectorAll('input').forEach((input) => {
+            input.addEventListener('change', () => {
+              item[input.dataset.k] = input.checked
+              // 空串转 null 隐含去空格（与 buildPayloadByRule 一致）
+              if (input.dataset.k === 'emptyToNull' && input.checked) {
+                item.trim = true
+              }
+              renderMatrix()
+              renderJson()
+            })
+          })
+          tbody.appendChild(tr)
+        })
+      }
+
+      takeoverSwitch.addEventListener('change', () => {
+        const on = takeoverSwitch.checked
+        takeoverNote.classList.toggle('hidden', !on)
+        takeoverOffNote.classList.toggle('hidden', on)
+        matrixWrap.classList.toggle('hidden', !on)
+        renderJson()
+      })
+
+      renderMatrix()
+      renderJson()
+
+      /* ---------- 点击行为切换 ---------- */
+      const pills = document.querySelectorAll('.radio-pill[data-type]')
+      const cards = document.querySelectorAll('[data-card]')
+      const standardTypes = ['create', 'edit', 'form']
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          const type = pill.dataset.type
+          pills.forEach((p) => p.classList.toggle('is-active', p === pill))
+          const target = standardTypes.includes(type) ? type : 'other'
+          cards.forEach((card) => card.classList.toggle('hidden', card.dataset.card !== target))
+        })
+      })
+    </script>
+  </body>
+</html>

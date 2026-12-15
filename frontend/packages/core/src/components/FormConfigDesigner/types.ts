@@ -301,6 +301,78 @@ export function validateConfigDraft(
       return `提交分支 ${branchKey} 缺少接口地址`
     }
   }
+  if (mode === 'dialog') {
+    const payloadError = validateDialogSubmitPayload(draft.submit, seen)
+    if (payloadError) {
+      return payloadError
+    }
+  }
+  return null
+}
+
+/** dialog 的 submit 只允许 payload（提交字段策略）；接口与提交分支属于列表操作卡片 */
+function validateDialogSubmitPayload(submit: unknown, fieldNames: Set<string>): string | null {
+  if (submit === undefined || submit === null) {
+    return null
+  }
+  if (!isRecord(submit)) {
+    return 'submit 必须是 JSON 对象'
+  }
+  const extraKeys = Object.keys(submit).filter((key) => key !== 'payload')
+  if (extraKeys.length) {
+    return `列表弹窗表单的 submit 只支持 payload（提交字段策略），不支持 ${extraKeys.join(
+      '、'
+    )}；接口请在「列表配置 → 操作」卡片里配置`
+  }
+  const payload = submit.payload
+  if (payload === undefined || payload === null) {
+    return null
+  }
+  if (!isRecord(payload)) {
+    return 'submit.payload 必须是 JSON 对象'
+  }
+  for (const modeKey of ['create', 'update']) {
+    const rule = payload[modeKey]
+    if (rule === undefined || rule === null) {
+      continue
+    }
+    if (!isRecord(rule)) {
+      return `submit.payload.${modeKey} 必须是 JSON 对象`
+    }
+    for (const listKey of ['fields', 'trim', 'emptyToNull']) {
+      const error = validatePayloadFieldList(
+        rule[listKey],
+        `submit.payload.${modeKey}.${listKey}`,
+        fieldNames
+      )
+      if (error) {
+        return error
+      }
+    }
+  }
+  return null
+}
+
+/** 提交字段数组里的每个名字都必须是本表单已定义的字段，杜绝拼写错误静默丢字段 */
+function validatePayloadFieldList(
+  value: unknown,
+  label: string,
+  fieldNames: Set<string>
+): string | null {
+  if (value === undefined || value === null) {
+    return null
+  }
+  if (!Array.isArray(value)) {
+    return `${label} 必须是字符串数组`
+  }
+  for (const item of value) {
+    if (typeof item !== 'string' || !item.trim()) {
+      return `${label} 只能包含非空字段名`
+    }
+    if (!fieldNames.has(item.trim())) {
+      return `${label} 含本表单不存在的字段「${item.trim()}」`
+    }
+  }
   return null
 }
 

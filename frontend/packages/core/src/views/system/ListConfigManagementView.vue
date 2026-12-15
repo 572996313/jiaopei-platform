@@ -350,15 +350,15 @@
 
           <el-tab-pane label="操作" name="operations">
             <div class="editor-block-desc tab-pane-desc">
-              这个页面能做什么：每个动作一张卡片，卡片里直接配按钮、表单、弹窗和提交接口。
+              这个页面能做什么：每个动作一张卡片，卡片里直接配按钮、表单、弹窗和提交接口；
+              新增/编辑的提交字段在「表单配置 → 提交字段」维护。
             </div>
             <ActionEditor
               v-model="formState.actions"
               v-model:crud="formState.crud"
               :dialog="formState.dialog"
               :endpoint="listConfigForm.endpoint"
-              :default-form-fields="dialogFormFields"
-              :form-fields-by-key="dialogFormFieldMap"
+              :form-payload-state-by-key="dialogFormPayloadState"
             />
 
             <el-collapse class="defaults-collapse">
@@ -375,8 +375,9 @@
                   class="education-alert"
                   title="普通页面只需要配上面的操作卡片"
                 >
-                  新增/编辑卡片里填了表单、接口或字段，就以卡片为准；卡片留空时才回落到这里的
-                  默认弹窗、接口根路径与默认提交字段。多数页面保持默认即可。
+                  新增/编辑卡片里填了表单或接口，就以卡片为准；卡片留空时才回落到这里的
+                  默认弹窗与接口根路径。提交字段已移到「表单配置 → 提交字段」，
+                  这里只保留接口路径；旧配置里的 crud_json.payload 仍兼容读取。
                 </el-alert>
                 <ShellEditor
                   v-model:page="formState.page"
@@ -384,11 +385,7 @@
                   mode="dialog"
                   :columns="formState.columns"
                 />
-                <CrudEditor
-                  v-model="formState.crud"
-                  :columns="formState.columns"
-                  :form-fields="dialogFormFields"
-                />
+                <CrudEditor v-model="formState.crud" />
               </el-collapse-item>
             </el-collapse>
           </el-tab-pane>
@@ -615,7 +612,6 @@ import {
   parseQuery,
   queryToJson,
   rendererChoices,
-  type FormFieldRow,
   type ListConfigFormState,
 } from '@cornerstone/core/components/ListConfigEditor/types'
 import {
@@ -947,17 +943,11 @@ const jsonText = reactive({
   crud: '',
 })
 
-/** 页面默认弹窗与各动作引用的弹窗字段候选:formKey → 字段 */
-const dialogFormFieldMap = ref<Record<string, FormFieldRow[]>>({})
+/** formKey → 该表单是否已接管提交字段（config_json.submit.payload 是否存在） */
+const dialogFormPayloadState = ref<Record<string, boolean>>({})
 
-/** 当前页面默认弹窗的字段候选 */
-const dialogFormFields = computed(() => {
-  const key = formState.value.dialog.formKey?.trim()
-  return key ? (dialogFormFieldMap.value[key] ?? []) : []
-})
-
-/** 收集页面默认表单 + 所有动作引用的表单,一次加载字段候选 */
-async function loadDialogFormFields() {
+/** 收集页面默认表单 + 所有动作引用的表单,判断各自是否接管提交字段 */
+async function loadDialogFormPayloadState() {
   const keys = new Set<string>()
   const defaultKey = formState.value.dialog.formKey?.trim()
   if (defaultKey) {
@@ -971,7 +961,7 @@ async function loadDialogFormFields() {
   }
   await Promise.all(
     [...keys].map(async (key) => {
-      if (dialogFormFieldMap.value[key]) {
+      if (key in dialogFormPayloadState.value) {
         return
       }
       try {
@@ -980,16 +970,12 @@ async function loadDialogFormFields() {
           return
         }
         const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
-        dialogFormFieldMap.value = {
-          ...dialogFormFieldMap.value,
-          [key]: parsed.fields.map((field) => ({
-            field: field.field,
-            label: field.label,
-            type: field.type,
-          })),
+        dialogFormPayloadState.value = {
+          ...dialogFormPayloadState.value,
+          [key]: Boolean(parsed.submitPayload),
         }
       } catch {
-        // 表单加载失败不阻断列表配置编辑，字段候选留空，仍可手输
+        // 表单加载失败不阻断列表配置编辑，这里按「未接管」展示
       }
     })
   )
@@ -1000,7 +986,7 @@ watch(
     [formState.value.dialog.formKey, ...formState.value.actions.map((action) => action.formKey)]
       .map((key) => key?.trim() ?? '')
       .join('|'),
-  () => void loadDialogFormFields()
+  () => void loadDialogFormPayloadState()
 )
 
 const listConfigForm = reactive({
@@ -1515,7 +1501,7 @@ function parseJsonToFormState() {
   formState.value.page = parsePageShell(jsonText.page)
   formState.value.dialog = parseDialogShell(jsonText.dialog)
   formState.value.crud = parseCrud(jsonText.crud)
-  void loadDialogFormFields()
+  void loadDialogFormPayloadState()
 }
 
 /** 校验 jsonText 全部字段合法,返回 JSON 内容;非法则抛错 */
@@ -1563,7 +1549,7 @@ function loadFormStateFromKeys(
   formState.value.page = parsePageShell(pageJson)
   formState.value.dialog = parseDialogShell(dialogJson)
   formState.value.crud = parseCrud(crudJson)
-  void loadDialogFormFields()
+  void loadDialogFormPayloadState()
 }
 
 /**

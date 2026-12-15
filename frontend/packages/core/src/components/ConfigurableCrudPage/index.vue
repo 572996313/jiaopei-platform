@@ -111,6 +111,7 @@ import {
   parseFormSurfaceConfig,
   toFormPageConfig,
 } from '@cornerstone/core/components/ConfigurableFormSurface/types'
+import type { FormSubmitPayloadConfig } from '@cornerstone/core/components/ConfigurableFormSurface/types'
 import type {
   ActionHandler,
   FormFieldConfig,
@@ -188,6 +189,8 @@ const dialogFormDefinitions = ref<Record<string, FormPageConfig>>({})
 const dialogFormLoadingKeys = ref<Set<string>>(new Set())
 /** 表单加载失败的 formKey → 中文错误 */
 const dialogFormErrors = ref<Record<string, string>>({})
+/** dialog 表单声明的提交字段策略（config_json.submit.payload），按 formKey 缓存 */
+const dialogFormPayloads = ref<Record<string, FormSubmitPayloadConfig>>({})
 
 /** 当前生效的弹窗表单键:动作级 formKey 优先,缺省回落 dialog_json.formKey */
 const resolvedDialogFormKey = computed(
@@ -196,6 +199,10 @@ const resolvedDialogFormKey = computed(
 
 const dialogFormDefinition = computed<FormPageConfig | null>(
   () => dialogFormDefinitions.value[resolvedDialogFormKey.value] ?? null
+)
+/** 当前弹窗表单声明的提交字段策略；未配置返回 undefined，继续沿用旧规则 */
+const activeFormPayload = computed<FormSubmitPayloadConfig | undefined>(
+  () => dialogFormPayloads.value[resolvedDialogFormKey.value]
 )
 const dialogFormLoading = computed(() =>
   dialogFormLoadingKeys.value.has(resolvedDialogFormKey.value)
@@ -468,18 +475,34 @@ const modal = useCrudModal(() => ({
   },
   beforeSubmit: (form, mode) => activeCrud.value?.beforeSubmit?.(form, mode) ?? null,
   buildCreatePayload: (form) => {
-    const rule = activeOperation.value?.submit?.payload
-    if (rule) {
-      return buildPayloadByRule(form, rule)
+    // 优先级：动作级显式覆盖 → 宿主代码组装 → 表单提交字段 → crud_json 旧策略 → 原样提交。
+    // 宿主代码常含业务组装（如补 classId），必须盖过声明式表单策略，否则会丢键。
+    const actionRule = activeOperation.value?.submit?.payload
+    if (actionRule) {
+      return buildPayloadByRule(form, actionRule)
     }
-    return activeCrud.value?.buildCreatePayload?.(form) ?? form
+    if (props.crud?.buildCreatePayload) {
+      return props.crud.buildCreatePayload(form)
+    }
+    const formRule = activeFormPayload.value?.create
+    if (formRule) {
+      return buildPayloadByRule(form, formRule)
+    }
+    return configuredCrud.value?.buildCreatePayload?.(form) ?? form
   },
   buildUpdatePayload: (form, row) => {
-    const rule = activeOperation.value?.submit?.payload
-    if (rule) {
-      return buildPayloadByRule(form, rule)
+    const actionRule = activeOperation.value?.submit?.payload
+    if (actionRule) {
+      return buildPayloadByRule(form, actionRule)
     }
-    return activeCrud.value?.buildUpdatePayload?.(form, row) ?? form
+    if (props.crud?.buildUpdatePayload) {
+      return props.crud.buildUpdatePayload(form, row)
+    }
+    const formRule = activeFormPayload.value?.update
+    if (formRule) {
+      return buildPayloadByRule(form, formRule)
+    }
+    return configuredCrud.value?.buildUpdatePayload?.(form, row) ?? form
   },
   create: async (payload) => {
     const configured = actionCreateApi(activeOperation.value)
@@ -936,6 +959,18 @@ async function preloadDialogForms(page: CrudPageConfig) {
         }
         const parsed = parseFormSurfaceConfig(definition.configJson, definition.formName)
         dialogFormDefinitions.value[formKey] = toFormPageConfig(parsed)
+        // 表单若声明了 submit.payload（dialog 模式接管提交字段），随定义一起缓存；
+        // 未声明时清掉旧值，避免表单改回「不接管」后仍按旧策略裁剪。
+        if (parsed.submitPayload) {
+          dialogFormPayloads.value = {
+            ...dialogFormPayloads.value,
+            [formKey]: parsed.submitPayload,
+          }
+        } else {
+          const nextPayloads = { ...dialogFormPayloads.value }
+          delete nextPayloads[formKey]
+          dialogFormPayloads.value = nextPayloads
+        }
         const nextErrors = { ...dialogFormErrors.value }
         delete nextErrors[formKey]
         dialogFormErrors.value = nextErrors

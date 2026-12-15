@@ -78,7 +78,31 @@
   line-height: 1.4;
 }
 
-/* actionType 全量平铺：一次看全所有类型，不靠下拉或名称推断 */
+.field-hint.is-error {
+  color: var(--el-color-danger);
+}
+
+/* 点击行为按语义分组：标准增改 / 自定义表单 / 其它内置动作 / 页面代码 */
+.action-type-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+
+.action-type-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.action-type-group-label {
+  flex: 0 0 156px;
+  color: #64748b;
+  font-size: 12px;
+}
+
 .action-type-group {
   display: flex;
   flex-wrap: wrap;
@@ -567,4 +591,3 @@
     max-height: 36vh;
   }
 }
-

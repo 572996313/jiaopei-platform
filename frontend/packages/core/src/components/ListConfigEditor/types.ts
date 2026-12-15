@@ -360,16 +360,35 @@ export const ACTION_BUTTON_TYPE_OPTIONS = [
 ]
 
 export const ACTION_TYPE_OPTIONS = [
-  { value: 'create', label: 'create(打开新增弹窗)' },
-  { value: 'edit', label: 'edit(打开编辑弹窗)' },
+  { value: 'create', label: 'create(标准新增 · 列表弹窗)' },
+  { value: 'edit', label: 'edit(标准编辑 · 列表弹窗)' },
   { value: 'delete', label: 'delete(确认后删除)' },
   { value: 'batch-delete', label: 'batch-delete(批量删除选中行)' },
   { value: 'toggle-status', label: 'toggle-status(启/停切换)' },
-  { value: 'form', label: 'form(打开表单配置)' },
+  { value: 'form', label: 'form(打开自定义表单)' },
   { value: 'download', label: 'download(下载/导出文件)' },
   { value: 'request', label: 'request(通用接口请求)' },
   { value: 'custom', label: 'custom(由页面代码实现,默认)' },
 ]
+
+/**
+ * 点击行为分组：create/edit 是「列表内置弹窗」的标准增改，表单只管字段；
+ * form 是「打开一张独立表单」，数据源/提交接口/提交体全由表单自己负责。
+ * 分组只影响编辑器展示，不改变 actionType 的运行时语义。
+ */
+export const ACTION_TYPE_GROUPS: Array<{ label: string; values: string[] }> = [
+  { label: '标准增改（列表内置弹窗）', values: ['create', 'edit'] },
+  { label: '打开自定义表单', values: ['form'] },
+  {
+    label: '其它内置动作',
+    values: ['delete', 'batch-delete', 'toggle-status', 'download', 'request'],
+  },
+  { label: '页面代码实现', values: ['custom'] },
+]
+
+export function actionTypeOptionsOf(values: string[]) {
+  return ACTION_TYPE_OPTIONS.filter((option) => values.includes(option.value))
+}
 
 /** 底座自身概念的渲染器(机构、权限、密码态、文件、注册凭证) */
 const BASE_RENDERER_OPTIONS = [

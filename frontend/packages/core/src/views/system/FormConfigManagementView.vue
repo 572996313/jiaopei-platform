@@ -423,9 +423,10 @@
           <code>params.*</code>、<code>context.*</code>、<code>const:常量</code>。
         </p>
         <p>
-          <b>列表弹窗</b>（mode=dialog）只给列表页的新增/编辑弹窗提供字段与布局， 在「列表配置 →
-          弹窗显示」里用 <code>dialog_json.formKey</code> 引用； 它不配数据源和
-          submit，初始值与提交由列表页的 <code>crud_json</code> 负责。
+          <b>列表弹窗</b>（mode=dialog）给列表页的新增/编辑弹窗提供字段与布局， 在「列表配置 →
+          弹窗显示」里用 <code>dialog_json.formKey</code> 引用； 它不配数据源和提交接口，
+          初始值与接口仍由列表页负责。弹窗表单可以在「提交字段」页签声明新增/编辑时保留哪些字段
+          （<code>submit.payload</code>），不接管时沿用列表配置的旧 <code>crud_json.payload</code>。
         </p>
         <p>
           <b>只读详情</b>（mode=view）不需要 submit；字段用详情类型，

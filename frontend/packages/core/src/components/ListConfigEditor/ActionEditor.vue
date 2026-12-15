@@ -128,14 +128,28 @@
               </el-select>
             </el-form-item>
             <el-form-item label="点击行为 actionType" class="full-span">
-              <el-radio-group v-model="row.actionType" size="small" class="action-type-group">
-                <el-radio v-for="opt in ACTION_TYPE_OPTIONS" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </el-radio>
-              </el-radio-group>
+              <div class="action-type-groups">
+                <div
+                  v-for="group in ACTION_TYPE_GROUPS"
+                  :key="group.label"
+                  class="action-type-group-row"
+                >
+                  <span class="action-type-group-label">{{ group.label }}</span>
+                  <el-radio-group v-model="row.actionType" size="small" class="action-type-group">
+                    <el-radio
+                      v-for="opt in actionTypeOptionsOf(group.values)"
+                      :key="opt.value"
+                      :value="opt.value"
+                    >
+                      {{ opt.label }}
+                    </el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
               <div class="field-hint">
-                决定点击后的默认行为，全部类型如上；custom 表示由页面代码注册的处理器执行，
-                action 必须与注册名一致，否则按钮不生效。
+                标准新增/编辑由列表引擎打开弹窗：表单只管字段，弹窗外壳、提交接口和提交字段由列表页负责；
+                打开自定义表单则由表单配置自己负责数据源、提交接口与请求体。 custom
+                由页面代码注册的处理器执行，action 必须与注册名一致。
               </div>
             </el-form-item>
           </div>
@@ -214,6 +228,9 @@
                     dialog.formKey || '未设置'
                   }}；新增和编辑可以各选一张不同的表单。
                 </div>
+                <div v-if="formModeWarning(row)" class="field-hint is-error">
+                  {{ formModeWarning(row) }}
+                </div>
                 <div v-if="optionError" class="field-hint">{{ optionError }}</div>
               </el-form-item>
               <el-form-item label="弹窗标题 title">
@@ -289,7 +306,13 @@
                   :value="item.formKey"
                 />
               </el-select>
+              <div v-if="formModeWarning(row)" class="field-hint is-error">
+                {{ formModeWarning(row) }}
+              </div>
               <div v-if="optionError" class="field-hint">{{ optionError }}</div>
+              <div class="field-hint">
+                数据源、初始值、提交接口与请求体都由这张表单自己负责；这里只决定按钮、权限和传参。
+              </div>
             </el-form-item>
           </div>
         </div>
@@ -403,68 +426,9 @@
                   </el-select>
                 </el-form-item>
               </template>
-              <template v-if="needsPayload(row)">
-                <el-form-item label="提交字段 fields" class="full-span">
-                  <el-select
-                    v-model="row.submitFields"
-                    size="small"
-                    multiple
-                    filterable
-                    allow-create
-                    default-first-option
-                    clearable
-                    class="full-width"
-                    :placeholder="fieldsPlaceholder(row)"
-                  >
-                    <el-option
-                      v-for="field in fieldOptions(row)"
-                      :key="field"
-                      :label="field"
-                      :value="field"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="去首尾空格 trim">
-                  <el-select
-                    v-model="row.submitTrim"
-                    size="small"
-                    multiple
-                    filterable
-                    allow-create
-                    default-first-option
-                    clearable
-                    class="full-width"
-                    placeholder="留空=不去空格"
-                  >
-                    <el-option
-                      v-for="field in fieldOptions(row)"
-                      :key="field"
-                      :label="field"
-                      :value="field"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="空串转 null emptyToNull">
-                  <el-select
-                    v-model="row.submitEmptyToNull"
-                    size="small"
-                    multiple
-                    filterable
-                    allow-create
-                    default-first-option
-                    clearable
-                    class="full-width"
-                    placeholder="留空=保留空串"
-                  >
-                    <el-option
-                      v-for="field in fieldOptions(row)"
-                      :key="field"
-                      :label="field"
-                      :value="field"
-                    />
-                  </el-select>
-                </el-form-item>
-              </template>
+              <el-form-item v-if="needsDialogForm(row)" label="提交字段" class="full-span">
+                <div class="field-hint submit-source-hint">{{ submitSourceHint(row) }}</div>
+              </el-form-item>
             </div>
             <div v-if="effectiveType(row) === 'delete'" class="field-hint">
               工具栏删除按勾选行走批量通道；行内删除只作用于当前行。
@@ -534,11 +498,11 @@ import type { FormConfigOption } from '@cornerstone/core/api/system'
 import {
   ACTION_BUTTON_TYPE_OPTIONS,
   ACTION_POSITION_OPTIONS,
-  ACTION_TYPE_OPTIONS,
+  ACTION_TYPE_GROUPS,
+  actionTypeOptionsOf,
   type ActionRow,
   type CrudState,
   type DialogShellState,
-  type FormFieldRow,
 } from './types'
 import KeyValueEditor from './KeyValueEditor.vue'
 
@@ -547,18 +511,15 @@ const crud = defineModel<CrudState>('crud', { required: true })
 
 const props = withDefaults(
   defineProps<{
-    /** formKey → 该弹窗表单的字段候选 */
-    formFieldsByKey?: Record<string, FormFieldRow[]>
-    /** 页面默认弹窗表单的字段候选（动作没单独选表单时使用） */
-    defaultFormFields?: FormFieldRow[]
+    /** formKey → 该表单是否已接管提交字段（config_json.submit.payload 是否存在） */
+    formPayloadStateByKey?: Record<string, boolean>
     /** 页面默认弹窗，用于在卡片里显示「跟随默认」的实际值 */
     dialog: DialogShellState
     /** 分页接口，用于推导默认接口根路径 */
     endpoint?: string
   }>(),
   {
-    formFieldsByKey: () => ({}),
-    defaultFormFields: () => [],
+    formPayloadStateByKey: () => ({}),
     endpoint: '',
   }
 )
@@ -602,12 +563,12 @@ const ACTION_PRESETS = [
 ]
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
-  create: '新增',
-  edit: '编辑',
+  create: '标准新增',
+  edit: '标准编辑',
   delete: '删除',
   'batch-delete': '批量删除',
   'toggle-status': '启用/停用',
-  form: '独立表单',
+  form: '打开表单',
   download: '下载/导出',
   request: '接口操作',
   custom: '自定义',
@@ -712,26 +673,41 @@ function hasDefaultSubmit(row: ActionRow): boolean {
   return ['create', 'edit', 'delete', 'batch-delete'].includes(effectiveType(row))
 }
 
-/** 只有新增/编辑有请求体字段策略 */
-function needsPayload(row: ActionRow): boolean {
-  return ['create', 'edit'].includes(effectiveType(row))
+/** 新增/编辑的提交字段已在「表单配置 → 提交字段」维护，这里只展示来源 */
+function submitSourceHint(row: ActionRow): string {
+  if (row.submitFields?.length || row.submitTrim?.length || row.submitEmptyToNull?.length) {
+    return '本按钮仍有动作级提交字段覆盖（旧 JSON 配置），运行时优先于表单配置；建议清空后改到表单里维护。'
+  }
+  const key = effectiveFormKey(row)
+  if (!key) {
+    return '尚未选择弹窗表单：提交时按表单值原样提交。'
+  }
+  return props.formPayloadStateByKey?.[key]
+    ? `由表单配置「${key}」接管；改字段请到「表单配置 → 提交字段」。`
+    : `表单「${key}」尚未接管提交字段，提交时沿用列表配置里的旧默认值。`
 }
 
-/** 提交字段候选 = 该动作所选表单的字段 + 页面默认表单字段；仍允许手输 */
-function fieldOptions(row: ActionRow): string[] {
+/** 表单模式与点击行为不匹配时即时提示，避免到运行时点按钮才发现 */
+function formModeWarning(row: ActionRow): string {
+  const type = effectiveType(row)
+  if (type !== 'create' && type !== 'edit' && type !== 'form') {
+    return ''
+  }
   const key = row.formKey?.trim()
-  const fields = new Set<string>()
-  for (const field of (key ? props.formFieldsByKey?.[key] : undefined) ?? []) {
-    if (field.field?.trim()) {
-      fields.add(field.field.trim())
-    }
+  if (!key) {
+    return ''
   }
-  for (const field of props.defaultFormFields ?? []) {
-    if (field.field?.trim()) {
-      fields.add(field.field.trim())
-    }
+  const option = formOptions.value.find((item) => item.formKey === key)
+  if (!option) {
+    return ''
   }
-  return [...fields]
+  if ((type === 'create' || type === 'edit') && option.mode !== 'dialog') {
+    return `表单「${key}」是「${modeLabel(option.mode)}」模式，标准新增/编辑必须选「列表弹窗」表单`
+  }
+  if (type === 'form' && option.mode === 'dialog') {
+    return `表单「${key}」是「列表弹窗」模式，打开自定义表单请选其他模式的表单`
+  }
+  return ''
 }
 
 /* ---------------- 默认值推导 ---------------- */
@@ -801,20 +777,6 @@ function effectiveMethod(row: ActionRow) {
   return row.submitMethod?.trim() || defaultMethodFor(effectiveType(row))
 }
 
-function effectiveFields(row: ActionRow) {
-  if (row.submitFields?.length) {
-    return row.submitFields
-  }
-  const type = effectiveType(row)
-  if (type === 'create') {
-    return crud.value.create.fields
-  }
-  if (type === 'edit') {
-    return crud.value.update.fields
-  }
-  return []
-}
-
 function effectiveFormKey(row: ActionRow) {
   return row.formKey?.trim() || props.dialog.formKey?.trim() || ''
 }
@@ -850,11 +812,6 @@ function apiPlaceholder(row: ActionRow) {
 
 function methodPlaceholder(row: ActionRow) {
   return `跟随默认：${effectiveMethod(row)}`
-}
-
-function fieldsPlaceholder(row: ActionRow) {
-  const fields = effectiveFields(row)
-  return fields.length ? `跟随默认：${fields.join('、')}` : '留空=提交全部表单字段'
 }
 
 function formKeyPlaceholder(row: ActionRow) {
@@ -942,14 +899,6 @@ function materializeSubmit(row: ActionRow) {
     row.submitIdsField =
       row.submitIdsField?.trim() || crud.value.batchDeleteIdsField?.trim() || 'ids'
   }
-  if (type === 'create' || type === 'edit') {
-    const rule = type === 'create' ? crud.value.create : crud.value.update
-    row.submitFields = row.submitFields?.length ? row.submitFields : [...rule.fields]
-    row.submitTrim = row.submitTrim?.length ? row.submitTrim : [...rule.trim]
-    row.submitEmptyToNull = row.submitEmptyToNull?.length
-      ? row.submitEmptyToNull
-      : [...rule.emptyToNull]
-  }
   ElMessage.success('已把页面默认接口复制到本操作')
 }
 
@@ -1008,9 +957,6 @@ function addPreset(preset: (typeof ACTION_PRESETS)[number]) {
     label: preset.buttonLabel,
     position: preset.position,
     actionType: preset.type,
-    submitFields: [],
-    submitTrim: [],
-    submitEmptyToNull: [],
   }
   actions.value.push(row)
   const added = actions.value[actions.value.length - 1]
@@ -1025,9 +971,6 @@ function addCustom() {
     label: '自定义按钮',
     position: 'row',
     actionType: 'custom',
-    submitFields: [],
-    submitTrim: [],
-    submitEmptyToNull: [],
   }
   actions.value.push(row)
   const added = actions.value[actions.value.length - 1]

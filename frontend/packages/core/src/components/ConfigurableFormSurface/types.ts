@@ -59,6 +59,25 @@ export interface FormSubmitConfig {
   reload?: 'auto' | 'none'
 }
 
+/**
+ * 列表弹窗（dialog 模式）的提交字段策略，对应 config_json.submit.payload。
+ * 与 crud_json / 动作级 submit.payload 同构：先按 fields 裁剪，再 trim，
+ * 最后 emptyToNull；create / update 分别对应新增与编辑。
+ */
+export interface FormSubmitPayloadRule {
+  /** 只提交这些字段；缺省提交全部表单字段 */
+  fields?: string[]
+  /** 提交前去首尾空格的字段 */
+  trim?: string[]
+  /** 空串转 null 的字段；空串会先 trim */
+  emptyToNull?: string[]
+}
+
+export interface FormSubmitPayloadConfig {
+  create?: FormSubmitPayloadRule
+  update?: FormSubmitPayloadRule
+}
+
 /** 只读详情的字段类型，与后端 VIEW_FIELD_TYPES 对齐 */
 export type DetailFieldType =
   | 'text'
@@ -115,6 +134,11 @@ export interface FormSurfaceConfig {
   /** 打开表单时的初始值（在数据来源结果之上覆盖） */
   initial?: FormExpressionMap
   submit?: FormSubmitConfig
+  /**
+   * dialog 模式的提交字段策略（submit.payload）。只对列表新增/编辑弹窗生效，
+   * 由列表引擎读取；独立表单仍走 submit 分支里的表达式映射。
+   */
+  submitPayload?: FormSubmitPayloadConfig
   fields: Array<FormFieldConfig | FormDetailFieldConfig>
 }
 
@@ -189,6 +213,40 @@ function asSubmit(value: unknown): FormSubmitConfig | undefined {
   }
 }
 
+/** 读取字符串数组；只保留非空字符串，空数组按未配置处理 */
+function asStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const list = value
+    .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+    .map((item) => item.trim())
+  return list.length ? list : undefined
+}
+
+/**
+ * 读取 dialog 表单的 submit.payload。
+ * 只认 {fields,trim,emptyToNull} 字段策略，不认 submit 分支里的表达式映射；
+ * payload 对象存在即表示「本表单接管提交字段」，即使三个数组都没配。
+ */
+function asSubmitPayload(value: unknown): FormSubmitPayloadConfig | undefined {
+  if (!isPlainObject(value)) {
+    return undefined
+  }
+  const rule = (raw: unknown): FormSubmitPayloadRule | undefined => {
+    if (!isPlainObject(raw)) {
+      return undefined
+    }
+    return {
+      fields: asStringList(raw.fields),
+      trim: asStringList(raw.trim),
+      emptyToNull: asStringList(raw.emptyToNull),
+    }
+  }
+  // payload 对象存在即视为接管：create/update 都缺省时按「提交全部」处理
+  return { create: rule(value.create), update: rule(value.update) }
+}
+
 /** 解析 config_json；结构非法时抛错，由 FormSurface 展示给配置维护者 */
 export function parseFormSurfaceConfig(raw: string, formName: string): FormSurfaceConfig {
   let parsed: unknown
@@ -223,6 +281,10 @@ export function parseFormSurfaceConfig(raw: string, formName: string): FormSurfa
     dataSource: asDataSource(parsed.dataSource),
     initial: asExpressionMap(parsed.initial),
     submit: asSubmit(parsed.submit),
+    // dialog 的提交字段策略藏在 submit.payload 里，与 submit 分支的表达式映射分开解析
+    submitPayload: isPlainObject(parsed.submit)
+      ? asSubmitPayload(parsed.submit.payload)
+      : undefined,
     fields: parsed.fields as Array<FormFieldConfig | FormDetailFieldConfig>,
   }
 }

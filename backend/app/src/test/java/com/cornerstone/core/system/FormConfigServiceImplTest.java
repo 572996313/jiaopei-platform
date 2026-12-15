@@ -203,6 +203,87 @@ class FormConfigServiceImplTest {
     }
 
     @Test
+    void createAcceptsDialogSubmitPayload() {
+        FormConfigMapper mapper = mock(FormConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        FormConfigServiceImpl service = service(mapper);
+
+        String config = """
+            {
+              "labelWidth": "auto",
+              "gridColumns": 2,
+              "fields": [
+                {"field": "orgCode", "label": "组织编码", "type": "input"},
+                {"field": "orgName", "label": "组织名称", "type": "input"}
+              ],
+              "submit": {
+                "payload": {
+                  "create": {
+                    "fields": ["orgCode", "orgName"],
+                    "trim": ["orgCode", "orgName"],
+                    "emptyToNull": ["orgCode"]
+                  },
+                  "update": {
+                    "fields": ["orgName"],
+                    "trim": ["orgName"]
+                  }
+                }
+              }
+            }
+            """;
+
+        FormConfigView view = service.createFormConfig(createRequest("dialog", config));
+
+        assertEquals("dialog", view.mode());
+    }
+
+    @Test
+    void createRejectsDialogPayloadUnknownField() {
+        FormConfigServiceImpl service = service(mock(FormConfigMapper.class));
+
+        String config = """
+            {
+              "fields": [
+                {"field": "orgName", "label": "组织名称", "type": "input"}
+              ],
+              "submit": {
+                "payload": {
+                  "create": {"fields": ["orgName", "orgCode"]}
+                }
+              }
+            }
+            """;
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createFormConfig(createRequest("dialog", config)));
+        assertTrue(exception.getMessage().contains("不存在"),
+            "报错应指出提交字段不在表单里，实际：" + exception.getMessage());
+        assertTrue(exception.getMessage().contains("orgCode"),
+            "报错应带上具体字段名，实际：" + exception.getMessage());
+    }
+
+    @Test
+    void createRejectsDialogSubmitBranch() {
+        FormConfigServiceImpl service = service(mock(FormConfigMapper.class));
+
+        String config = """
+            {
+              "fields": [
+                {"field": "orgName", "label": "组织名称", "type": "input"}
+              ],
+              "submit": {
+                "create": {"api": "/organizations/institutions", "method": "POST"}
+              }
+            }
+            """;
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createFormConfig(createRequest("dialog", config)));
+        assertTrue(exception.getMessage().contains("只支持 payload"),
+            "报错应说明 dialog 表单不能配提交分支，实际：" + exception.getMessage());
+    }
+
+    @Test
     void findsUsageByListDialogFormKey() {
         FormConfigMapper mapper = mock(FormConfigMapper.class);
         when(mapper.selectById(5L)).thenReturn(formEntity(5L, "system-configs:dialog"));

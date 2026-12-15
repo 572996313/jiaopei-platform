@@ -14,7 +14,7 @@
 |---|---|---|
 | 归属 | 一条列表配置 | 独立一张表，按 `formKey` 全局唯一 |
 | 负责 | 表格列 / 查询条件 / 页面设置 / 操作卡片（按钮、用哪张表单、提交接口） | 表单字段、布局、校验、数据源、提交 |
-| 新增/编辑弹窗 | 动作级 `actions_json[].formKey` 或页面默认 `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：只描述字段与布局 |
+| 新增/编辑弹窗 | 动作级 `actions_json[].formKey` 或页面默认 `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：字段与布局，可选提交字段策略 |
 | 详情 / 审批 / 业务动作 | 按钮 `actionType=form` + `formKey` | `view` / `action` / `create` / `edit` 等模式 |
 
 一句话：**表单的字段和布局全在「表单配置」维护；列表配置只负责「用哪张表单」和「怎么提交」。**
@@ -65,11 +65,21 @@
 | `create` | 新增表单，提交分支 `submit.create` | 需要 |
 | `edit` | 编辑表单，提交分支 `submit.update` | 需要 |
 | `action` | 业务动作，提交分支 `submit.action` | 需要 |
-| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`） | 不需要；提交由列表页动作级 `submit` / `crud_json` / 宿主负责 |
+| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`）；可选 `submit.payload` 声明提交字段策略 | 不需要提交分支；接口仍由列表页动作级 `submit` / `crud_json` / 宿主负责 |
 
 `dialog` 模式不能通过按钮 `actionType=form` 直接打开；运行时若发现模式不符会给出中文提示。
 `dialog` 表单可在「列表配置 → 操作」的新增/编辑卡片里分别选择，
 也可在「操作 → 高级：页面默认值 → 默认弹窗」里设为页面默认。
+
+`dialog` 表单的「提交字段」页签用来维护新增/编辑提交时保留哪些字段、哪些去首尾空格、
+哪些空串转 `null`（存 `config_json.submit.payload.create/update`，与 `crud_json.payload` 同构）。
+打开「本表单接管提交字段」后，运行时按这里的规则组装请求体；关闭则沿用列表配置里的旧
+`crud_json.payload`。某一种模式一个字段都不勾时，该模式也回落到旧配置。
+注意 `dialog` 的 `submit` 只允许 `payload`，写 `api` / `method` / 分支不会生效，保存时会被后端拒绝。
+
+运行时提交体优先级：动作级 `submit.payload`（旧 JSON 兼容）→ 宿主代码
+`buildCreatePayload` / `buildUpdatePayload`（含业务组装，优先于声明式配置）→
+表单 `submit.payload` → `crud_json.payload`（旧页面兜底）→ 原样提交表单值。
 
 ### 容器 container
 
@@ -252,7 +262,8 @@ A：检查表单模式与字段类型。`view` 只能用详情类型，`input/se
 
 **Q：保存提示「需要配置 update 分支」？**
 A：`edit` 模式必须有 `submit.update`，`create`/`action` 同理。到「提交」页签点「配置该分支」并填接口地址。
-`dialog` 模式不需要提交分支，它只给列表新增/编辑弹窗提供字段与布局。
+`dialog` 模式不需要提交分支，它给列表新增/编辑弹窗提供字段、布局，以及可选的
+`submit.payload` 提交字段策略。
 
 **Q：列表的新增/编辑弹窗字段去哪改？**
 A：到「表单配置」找到对应的 `mode=dialog` 表单改字段/布局；列表配置的「操作」只负责给按钮选 `formKey`、配弹窗外壳和提交接口。

@@ -134,16 +134,33 @@
 }
 ```
 
-`mode=dialog` 的表单只描述字段与布局（`fields` / `layout`），不含 `dataSource` / `submit`：
-新增/编辑的取初始值与提交仍由列表页的 `crud_json` 和宿主 `CrudPageOptions`
+`mode=dialog` 的表单描述字段与布局（`fields` / `layout`），可额外声明
+`submit.payload` 作为新增/编辑的提交字段策略（结构见下）；不含 `dataSource` 与提交分支：
+取初始值、提交接口仍由列表页的 `crud_json` 和宿主 `CrudPageOptions`
 （`buildInitial` / `beforeSubmit` / `createApi` 等）负责。`FormSurface` 运行时会拒绝
 以 `actionType=form` 的方式直接打开 `mode=dialog` 表单。
+
+```json
+{
+  "submit": {
+    "payload": {
+      "create": {"fields": ["name", "status"], "trim": ["name"], "emptyToNull": ["remark"]},
+      "update": {"fields": ["name", "status"], "trim": ["name"]}
+    }
+  }
+}
+```
+
+`submit.payload` 与 `crud_json.payload` 同构，只对 dialog 表单生效；`dialog` 的
+`submit` 不允许再写 `api` / `method` / 提交分支（保存时后端会拒绝）。
 `mode=action` 等独立表单的 `config_json` 结构（字段类型、`dataSource` / `initial` /
 `submit`、`description` / `submitText`）见 [form-config-guide.md](form-config-guide.md)。
 
 ## 3. `crud_json`(通用 CRUD 接口与 payload)
 
-描述页面「怎么调接口、提交哪些字段」；为空时由宿主 `CrudPageOptions` 接管。
+描述页面「怎么调接口」；为空时由宿主 `CrudPageOptions` 接管。
+`payload` 是旧版提交字段策略，仍兼容读取，但新增配置请改到「表单配置 → 提交字段」
+（dialog 表单的 `submit.payload`）。
 `api.mode` 目前只支持 `rest`，按 REST 约定拼接：
 
 | 操作 | 默认请求 |
@@ -279,7 +296,7 @@
 
 - `api` 必须是完整站内相对路径（以 `/` 开头，不能含 `://`、`..`、`?`、`#`）；`edit` / `delete` / `download` / `request` 可用 `{id}` 或 `{字段名}` 占位。
 - `method` 支持 `GET` / `POST` / `PUT` / `DELETE`；缺省按动作类型：`create=POST`、`edit=PUT`、`delete=DELETE`、`batch-delete=POST`、`download=GET`、`request=POST`。`download` 固定按 GET 取二进制。
-- `payload` 与 `crud_json.payload` 同一口径（先 `fields` 裁剪，再 `trim`，最后 `emptyToNull`），仅 `create/edit` 使用。
+- `payload` 与 `crud_json.payload` 同一口径（先 `fields` 裁剪，再 `trim`，最后 `emptyToNull`），仅 `create/edit` 使用。编辑器已不再提供可视化入口，保留为旧配置兼容；新配置请改到 dialog 表单的 `submit.payload`。
 - `idsField` 仅 `batch-delete` 使用，缺省 `ids`。
 - `fileName` 仅 `download` 使用，支持 `{name}`；留空取 `page_json.displayField` 对应行字段，再退化为行展示名。
 - `reloadAfterSubmit` 仅 `request` 使用，缺省 `true`。
@@ -291,6 +308,9 @@
 3. 提交接口：`action.submit.*` → 宿主 `CrudPageOptions` → `crud_json` 的 REST 默认约定。
    动作一旦显式配置 `submit.api`，该按钮不再走宿主/资源默认接口；宿主仍保留
    `beforeSubmit` / `buildInitial` / `onOpenReset` 等钩子。
+4. 提交体（字段裁剪/trim/空串转 null）：`action.submit.payload`（旧 JSON 兼容）→
+   宿主 `buildCreatePayload` / `buildUpdatePayload`（业务组装优先）→
+   dialog 表单 `submit.payload` → `crud_json.payload` → 原样提交表单值。
 
 新增/编辑示例（两张不同的表单、两个不同的接口）：
 
@@ -413,8 +433,10 @@
   「页面设置」维护 `page_json` 的分页、多选、查询协议、默认排序与文案;
   「操作」每个动作一张卡片,卡片内直接维护按钮、`formKey`、动作级弹窗外壳与提交接口。
   「操作」最下方的「高级：页面默认值」维护动作未覆盖时的 `dialog_json` 默认值与
-  `crud_json` 的 api / payload（含字段候选下拉，可手动输入未登记字段）；启停接口
-  `crud_json.api.status` 放在「启用/停用」卡片里维护。另有「JSON 编辑」页签保留
+  `crud_json` 的 api 路径；启停接口 `crud_json.api.status` 放在「启用/停用」卡片里维护。
+  提交字段策略改在「表单配置 → 提交字段」维护（dialog 表单的 `submit.payload`），
+  列表编辑器不再提供 payload 可视化入口，旧 `crud_json.payload` 仅兼容读取。
+  另有「JSON 编辑」页签保留
   `pageJson` / `dialogJson` / `crudJson` 编辑框，供高级键或整段粘贴。可视化保存
   会在原始 JSON 上覆盖已知键，编辑器还不认识的键原样保留。
 
