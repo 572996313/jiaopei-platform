@@ -167,7 +167,11 @@ async function loadOrgTree() {
   }
 }
 
-/** 换组织后列表按新范围重查（全量树表没有页码，resetAndReload 仍回第一页） */
+/**
+ * 换组织后列表按新范围重查（全量树表没有页码，resetAndReload 仍回第一页）。
+ * 这里不能直接取数：fixedParams 要等父组件重渲染才通过 props 到 ConfigurableList，
+ * ConfigurableCrudPage.resetAndReload() 内部已先 await nextTick()，宿主不要再抢跑。
+ */
 watch(selectedInstitutionId, () => {
   void crudRef.value?.resetAndReload()
 })

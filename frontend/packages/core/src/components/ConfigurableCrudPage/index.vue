@@ -97,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useSlots } from 'vue'
+import { computed, nextTick, onMounted, ref, useSlots, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
@@ -242,8 +242,15 @@ async function reload() {
   await listRef.value?.reload()
 }
 
-/** 回到第一页重查:宿主切换机构等固定范围参数后调用,避免停在第 N 页看着像没数据 */
+/**
+ * 回到第一页重查:宿主切换机构等固定范围参数后调用,避免停在第 N 页看着像没数据。
+ *
+ * 必须先等一拍:fixedParams 是宿主算出来经 props 下发的,宿主在 watch 回调（pre 阶段）
+ * 或事件里改完范围立刻调用本方法时,本次渲染还没结束,ConfigurableList 手里的
+ * props.fixedParams 仍是旧值,会按上一个机构取数,表现就是"点一次慢一拍、下次才出上次的数据"。
+ */
 async function resetAndReload() {
+  await nextTick()
   await listRef.value?.resetAndReload()
 }
 
@@ -504,14 +511,35 @@ function cancel() {
   dialogVisible.value = false
 }
 
-/** 弹窗回填初值(create 由宿主默认值 + 动作 seed 合成,edit 回填选中行) */
-const initialForForm = computed(() => {
+/**
+ * 弹窗关闭期间冻结的回填初值。
+ *
+ * el-dialog 默认不销毁内容，第一次打开后表单会一直挂载在后台。此时宿主换机构/换范围
+ * 会重建 crud，如果 initialForForm 继续跟着算，ConfigurableForm 的 initial 一变就会
+ * 重建模型，弹窗里「上级部门/负责人」这类选择器便在后台重新取数（页面看着没动，网络里
+ * 却多出请求）。关闭时返回上次打开的快照，等下次打开再由 dialogVisible 触发重算。
+ */
+const closedInitial = ref<Record<string, any>>({})
+
+function computeInitialForForm(): Record<string, any> {
   const row = modal.selectedRow.value
   if (modal.mode.value === 'create') {
     const base = activeCrud.value?.buildInitial?.('create', null) ?? {}
     return { ...base, ...(modal.createSeed.value ?? {}) }
   }
   return activeCrud.value?.buildInitial?.(modal.mode.value, row) ?? (row ? { ...row } : {})
+}
+
+/** 弹窗回填初值(create 由宿主默认值 + 动作 seed 合成,edit 回填选中行) */
+const initialForForm = computed(() =>
+  dialogVisible.value ? computeInitialForForm() : closedInitial.value
+)
+
+watch(dialogVisible, (visible) => {
+  // 打开时留一份快照:关闭期间 crud/fixedParams 再变也不能带着挂载中的表单联动
+  if (visible) {
+    closedInitial.value = computeInitialForForm()
+  }
 })
 
 async function submit() {
