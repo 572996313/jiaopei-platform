@@ -15,6 +15,12 @@ import {
   ANNOUNCEMENT_STATUS_OPTIONS,
   AUDIENCE_OPTIONS,
 } from '@cornerstone/module-education/api/announcement'
+import {
+  compactTimeRange,
+  lessonStatusLabel,
+  lessonStatusTagType,
+  timeSlotOptionLabel,
+} from '@cornerstone/module-education/utils/schedule'
 
 /**
  * 教务模块入口：对外只暴露路由清单。
@@ -258,6 +264,102 @@ registerListRenderer({
     return h(ElTag, { type: tagMap[status] ?? 'info', size: 'small' }, () =>
       labelMap[status] ?? (status || '—')
     )
+  },
+})
+
+/* ===== 排课管理的单元格渲染器 =====
+ * 排课列表是多字段合成一列的典型：时段要拼名称/起止时间/星期，状态要带「待补课」「禁排」两枚附加标签，
+ * 停补关联要按停课/补课状态转述关联原课。这些是排课业务口径，不进底座渲染器表。
+ */
+
+/** 时段列：时段名称 + 起止时间；没有时段名时退化到课次自带的起止时间 */
+registerListRenderer({
+  name: 'scheduleTimeSlot',
+  label: 'scheduleTimeSlot(排课时段：名称 / 起止时间 / 星期)',
+  render: (row) => {
+    if (row.timeSlotName) {
+      return h(
+        'span',
+        timeSlotOptionLabel(row.timeSlotName, row.startTime, row.endTime, row.lessonWeekday)
+      )
+    }
+    const range = compactTimeRange(row.startTime, row.endTime)
+    return h('span', range || (row.timeSlotId ? `时间段 #${row.timeSlotId}` : '未选择'))
+  },
+})
+
+/** 教师列：后端回带的 teacherNames 与 teacherIds 按下标对齐，教师已删除时回落成裸 ID */
+registerListRenderer({
+  name: 'scheduleTeacherNames',
+  label: 'scheduleTeacherNames(排课授课教师姓名，顿号拼接)',
+  render: (row) => {
+    const ids: Array<string | number> = Array.isArray(row.teacherIds) ? row.teacherIds : []
+    if (ids.length === 0) {
+      return h('span', '未选择')
+    }
+    const names: Array<string | null> = Array.isArray(row.teacherNames) ? row.teacherNames : []
+    return h(
+      'span',
+      ids.map((id, index) => names[index] || `教师 #${id}`).join('、')
+    )
+  },
+})
+
+/** 状态列：主状态标签 + 待补课 + 禁排（悬浮展示服务端给出的禁排原因） */
+registerListRenderer({
+  name: 'scheduleLessonStatus',
+  label: 'scheduleLessonStatus(课次状态 + 待补课 + 禁排标签)',
+  render: (row) => {
+    const messages: string[] = Array.isArray(row.ruleConflictMessages)
+      ? row.ruleConflictMessages
+      : []
+    return h(
+      'div',
+      { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px' },
+      [
+        h(ElTag, { type: lessonStatusTagType(row.lessonStatus), size: 'small' }, () =>
+          lessonStatusLabel(row.lessonStatus)
+        ),
+        row.pendingMakeup === true
+          ? h(ElTag, { size: 'small', type: 'danger', effect: 'plain' }, () => '待补课')
+          : null,
+        messages.length > 0
+          ? h(
+              ElTag,
+              {
+                size: 'small',
+                type: 'danger',
+                effect: 'plain',
+                title: messages.join('；'),
+              },
+              () => '禁排'
+            )
+          : null,
+      ]
+    )
+  },
+})
+
+/** 停补关联列：停课看是否已安排补课，停课补课行展示原课日期与班级（与跳转动作同源） */
+registerListRenderer({
+  name: 'scheduleLessonRelation',
+  label: 'scheduleLessonRelation(停补关联摘要)',
+  render: (row) => {
+    if (row.lessonStatus === 'cancelled') {
+      if (row.pendingMakeup === true) {
+        return h('span', '未关联补课')
+      }
+      return h('span', row.pendingMakeup === false ? '已安排补课' : '—')
+    }
+    if (row.lessonStatus === 'makeup' && row.changeType === 'cancelled_makeup') {
+      if (!row.relatedLessonDate) {
+        return h('span', { style: 'color:var(--text-muted)' }, '补课原课缺失')
+      }
+      const clazz =
+        row.relatedClassName || (row.relatedClassId ? `班级 #${row.relatedClassId}` : '未知班级')
+      return h('span', `补 ${row.relatedLessonDate} ${clazz}`)
+    }
+    return h('span', '—')
   },
 })
 

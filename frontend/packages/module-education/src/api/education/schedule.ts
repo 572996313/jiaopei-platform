@@ -11,8 +11,13 @@ export interface ScheduleLessonRecord {
   campusId?: string | null
   termId?: string | null
   classId?: string | null
+  /** 班级名称/编码：后端按 classId 回带，列表不再靠宿主字典映射 */
+  className?: string | null
+  classCode?: string | null
   classroomId?: string | null
+  classroomName?: string | null
   timeSlotId?: string | null
+  timeSlotName?: string | null
   lessonDate?: string | null
   lessonWeekday?: number | null
   startTime?: string | null
@@ -21,8 +26,14 @@ export interface ScheduleLessonRecord {
   lessonStatus?: string | null
   changeType?: string | null
   relatedLessonId?: string | null
+  /** 关联课次（停课补课行的原课）回带字段，列表停补关联列与跳转都直接读行数据 */
+  relatedLessonDate?: string | null
+  relatedClassId?: string | null
+  relatedClassName?: string | null
   pendingMakeup?: boolean | null
   teacherIds?: Array<string | number> | null
+  /** 与 teacherIds 按下标对齐，教师已删除时为空 */
+  teacherNames?: Array<string | null> | null
   remark?: string | null
   /** 命中的禁排规则说明；课次早于规则建立时也在这里显形 */
   ruleConflictMessages?: string[] | null

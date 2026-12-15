@@ -1,6 +1,7 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
@@ -38,12 +39,15 @@ import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +77,8 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
                 ScheduleLessonEntity::getClassId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "planId", QueryConditionSupport.FieldSpec.column(
                 ScheduleLessonEntity::getPlanId, QueryConditionSupport.ValueType.LONG, "eq"),
+            "termId", QueryConditionSupport.FieldSpec.column(
+                ScheduleLessonEntity::getTermId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "timeSlotId", QueryConditionSupport.FieldSpec.column(
                 ScheduleLessonEntity::getTimeSlotId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "lessonDate", QueryConditionSupport.FieldSpec.column(
@@ -693,11 +699,14 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     }
 
     private List<ScheduleLessonView> toViews(List<ScheduleLessonEntity> entities, Boolean pendingMakeupOnly) {
+        if (entities.isEmpty()) {
+            return List.of();
+        }
         Set<Long> cancelledLessonIds = entities.stream()
             .filter(entity -> CANCELLED.equalsIgnoreCase(entity.getLessonStatus()))
             .map(ScheduleLessonEntity::getId)
             .filter(Objects::nonNull)
-            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            .collect(Collectors.toCollection(LinkedHashSet::new));
         List<Long> linkedLessonIds = cancelledLessonIds.isEmpty()
             ? List.of()
             : lessonMapper.selectLinkedCancelledLessonIds(List.copyOf(cancelledLessonIds));
@@ -709,10 +718,47 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         Map<Long, List<Long>> teacherIdsByLesson = loadTeacherIds(entities);
         Map<Long, List<String>> ruleMessagesByLesson = loadRuleConflicts(entities, teacherIdsByLesson);
 
+        // 停课补课行的原课按批取回：列表「停补关联」列与跳转都直接读行上的回带字段，不再逐条查详情
+        Map<Long, ScheduleLessonEntity> relatedLessonMap = loadByIds(entities.stream()
+                .map(ScheduleLessonEntity::getRelatedLessonId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList(), lessonMapper, ScheduleLessonEntity::getId);
+
+        // 列表要显示班级/教室/时段/教师名称，本行与关联原课的班级一并批量回带
+        List<Long> classIds = new ArrayList<>();
+        entities.forEach(entity -> {
+            if (entity.getClassId() != null) {
+                classIds.add(entity.getClassId());
+            }
+        });
+        relatedLessonMap.values().forEach(related -> {
+            if (related.getClassId() != null) {
+                classIds.add(related.getClassId());
+            }
+        });
+        Map<Long, TeachingClassEntity> classMap = loadByIds(classIds.stream().distinct().toList(),
+            classMapper, TeachingClassEntity::getId);
+        Map<Long, ClassroomEntity> classroomMap = loadByIds(entities.stream()
+                .map(ScheduleLessonEntity::getClassroomId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList(), classroomMapper, ClassroomEntity::getId);
+        Map<Long, TimeSlotEntity> timeSlotMap = loadByIds(entities.stream()
+                .map(ScheduleLessonEntity::getTimeSlotId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList(), timeSlotMapper, TimeSlotEntity::getId);
+        Map<Long, TeacherEntity> teacherMap = loadByIds(teacherIdsByLesson.values().stream()
+                .flatMap(List::stream)
+                .distinct()
+                .toList(), teacherMapper, TeacherEntity::getId);
+
         return entities.stream()
             .map(entity -> toView(entity, linkedCancelledLessonIds,
                 teacherIdsByLesson.getOrDefault(entity.getId(), List.of()),
-                ruleMessagesByLesson.getOrDefault(entity.getId(), List.of())))
+                ruleMessagesByLesson.getOrDefault(entity.getId(), List.of()),
+                relatedLessonMap, classMap, classroomMap, timeSlotMap, teacherMap))
             .filter(view -> !Boolean.TRUE.equals(pendingMakeupOnly) || Boolean.TRUE.equals(view.pendingMakeup()))
             .toList();
     }
@@ -765,17 +811,40 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     }
 
     private ScheduleLessonView toView(ScheduleLessonEntity entity, Set<Long> linkedCancelledLessonIds,
-                                      List<Long> teacherIds, List<String> ruleConflictMessages) {
+                                      List<Long> teacherIds, List<String> ruleConflictMessages,
+                                      Map<Long, ScheduleLessonEntity> relatedLessonMap,
+                                      Map<Long, TeachingClassEntity> classMap,
+                                      Map<Long, ClassroomEntity> classroomMap,
+                                      Map<Long, TimeSlotEntity> timeSlotMap,
+                                      Map<Long, TeacherEntity> teacherMap) {
         boolean pendingMakeup = CANCELLED.equalsIgnoreCase(entity.getLessonStatus())
             && !linkedCancelledLessonIds.contains(entity.getId());
+        TeachingClassEntity teachingClass = entity.getClassId() == null ? null : classMap.get(entity.getClassId());
+        ClassroomEntity classroom = entity.getClassroomId() == null ? null : classroomMap.get(entity.getClassroomId());
+        TimeSlotEntity timeSlot = entity.getTimeSlotId() == null ? null : timeSlotMap.get(entity.getTimeSlotId());
+        // 教师名与 teacherIds 按下标对齐：教师已删除时留空，由前端回落为「教师 #ID」
+        List<String> teacherNames = teacherIds.stream()
+            .map(id -> {
+                TeacherEntity teacher = teacherMap.get(id);
+                return teacher == null ? null : teacher.getTeacherName();
+            })
+            .toList();
+        ScheduleLessonEntity related = entity.getRelatedLessonId() == null
+            ? null : relatedLessonMap.get(entity.getRelatedLessonId());
+        TeachingClassEntity relatedClass = related == null || related.getClassId() == null
+            ? null : classMap.get(related.getClassId());
         return new ScheduleLessonView(
             entity.getId(),
             entity.getInstitutionId(),
             entity.getCampusId(),
             entity.getTermId(),
             entity.getClassId(),
+            teachingClass == null ? null : teachingClass.getClassName(),
+            teachingClass == null ? null : teachingClass.getClassCode(),
             entity.getClassroomId(),
+            classroom == null ? null : classroom.getClassroomName(),
             entity.getTimeSlotId(),
+            timeSlot == null ? null : timeSlot.getSlotName(),
             entity.getPlanId(),
             entity.getLessonDate(),
             entity.getLessonWeekday(),
@@ -785,11 +854,24 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             entity.getLessonStatus(),
             entity.getChangeType(),
             entity.getRelatedLessonId(),
+            related == null ? null : related.getLessonDate(),
+            related == null ? null : related.getClassId(),
+            relatedClass == null ? null : relatedClass.getClassName(),
             pendingMakeup,
             teacherIds,
+            teacherNames,
             entity.getRemark(),
             ruleConflictMessages
         );
+    }
+
+    /** 按 ID 批量取实体并转 Map；空集合直接返回空 Map，避免 MyBatis-Plus 拼出 id IN ( ) */
+    private static <E> Map<Long, E> loadByIds(List<Long> ids, BaseMapper<E> mapper, Function<E, Long> idGetter) {
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return mapper.selectBatchIds(ids).stream()
+            .collect(Collectors.toMap(idGetter, Function.identity()));
     }
 
     private ScheduleLessonEntity requireLesson(Long id) {

@@ -17,10 +17,18 @@ public record ScheduleLessonView(
     Long termId,
     @Schema(description = "班级ID")
     Long classId,
+    @Schema(description = "班级名称(按 classId 回带,列表不再需要宿主映射)")
+    String className,
+    @Schema(description = "班级编码")
+    String classCode,
     @Schema(description = "教室ID")
     Long classroomId,
+    @Schema(description = "教室名称")
+    String classroomName,
     @Schema(description = "时段ID")
     Long timeSlotId,
+    @Schema(description = "时段名称")
+    String timeSlotName,
     @Schema(description = "来源排课计划ID(手工排课为空)")
     Long planId,
     @Schema(description = "上课日期")
@@ -39,10 +47,18 @@ public record ScheduleLessonView(
     String changeType,
     @Schema(description = "关联课次ID")
     Long relatedLessonId,
+    @Schema(description = "关联课次的上课日期(停课补课行的原课信息,列表直接读行数据)")
+    LocalDate relatedLessonDate,
+    @Schema(description = "关联课次的班级ID")
+    Long relatedClassId,
+    @Schema(description = "关联课次的班级名称")
+    String relatedClassName,
     @Schema(description = "是否有待处理的补课")
     Boolean pendingMakeup,
     @Schema(description = "授课教师ID列表")
     List<Long> teacherIds,
+    @Schema(description = "授课教师姓名列表,与 teacherIds 顺序一一对应;教师已删除时对应位置为空")
+    List<String> teacherNames,
     @Schema(description = "备注")
     String remark,
     @Schema(description = "命中的禁排规则说明；课次早于规则建立时也会在这里显形，为空表示无冲突")

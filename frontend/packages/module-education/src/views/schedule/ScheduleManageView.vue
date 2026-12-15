@@ -1,281 +1,162 @@
 <template>
-  <section class="education-page">
-    <article v-if="pageError" class="panel-card">
+  <!--
+    排课管理：配置化列表样板页（对齐分班与名册）。
+    表格列 / 查询条件 / 按钮全部来自 sys_list_config（resource_code=education-schedule-lessons），
+    本页只保留代码侧不可配置的部分：学期/班级/排课日期三个查询控件（排课日期选完即切换）、
+    新增/编辑排课的冲突预检弹窗、周期计划/排课规则弹窗、帮助弹窗与路由深链。
+    机构/校区范围走 crud.fixedParams 强制附加，不进 query_json——范围是安全边界，不是可配置条件。
+  -->
+  <section v-if="pageError" class="education-page">
+    <article class="panel-card">
       <el-alert :title="pageError" type="error" show-icon :closable="false" />
     </article>
-
-    <!-- 主操作行:按钮靠左、当前范围回显靠右,筛选行与排课日期导航在它下面 -->
-    <div class="table-toolbar">
-      <el-button v-if="canManage" type="primary" @click="openCreateDialog">新增排课</el-button>
-      <el-button @click="planListVisible = true">周期计划</el-button>
-      <el-button @click="ruleListVisible = true">排课规则</el-button>
-      <el-button
-        :icon="Refresh"
-        circle
-        :loading="lookupLoading || lessonsLoading"
-        @click="refreshLessons"
-      />
-      <el-button @click="helpVisible = true">帮助</el-button>
-      <el-button
-        :icon="Refresh"
-        circle
-        :loading="lookupLoading || lessonsLoading"
-        @click="refreshLessons"
-      />
-      <div class="education-context-text">
-        校区：{{ scopeStore.campusName(campusId) }}，班级：{{ formatClass(classId) }}，日期：{{
-          lessonDate || '全部'
-        }}
-      </div>
-    </div>
-
-    <!-- 统一筛选栏:校区范围在横幅那颗芯片上选,学期/班级点「查询」才生效;排课日期是看哪一天的导航,保持选中即切换 -->
-    <div class="page-toolbar">
-      <FilterBar :loading="lessonsLoading" @query="applyFilters" @reset="resetFilters">
-        <span class="filter-bar-group">
-          <span class="filter-bar-group-label">学期</span>
-          <el-select v-model="termId" placeholder="筛选学期" clearable filterable>
-            <el-option
-              v-for="item in terms"
-              :key="item.id"
-              :label="item.termName || item.termCode || `学期 #${item.id}`"
-              :value="item.id"
-            />
-          </el-select>
-        </span>
-        <span class="filter-bar-group">
-          <span class="filter-bar-group-label">班级</span>
-          <ClassSelect
-            v-model="classId"
-            :institution-id="institutionId"
-            :campus-id="campusId"
-            :term-id="termId"
-            placeholder="筛选班级"
-          />
-        </span>
-      </FilterBar>
-      <div class="page-toolbar-datebar">
-        <span class="datebar-label">排课日期</span>
-        <el-date-picker
-          v-model="lessonDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          placeholder="全部日期"
-          clearable
-          @change="refreshLessons"
-        />
-        <span class="datebar-hint">清空日期可查看全部排课</span>
-      </div>
-    </div>
-
-    <article class="panel-card education-panel">
-      <TableFillBox v-slot="{ height }">
-        <el-table
-          :data="lessons"
-          border
-          row-key="id"
-          highlight-current-row
-          v-loading="lessonsLoading"
-          :height="height"
-          :empty-text="lessonsLoading ? '' : '当前筛选范围下暂无排课记录。'"
-          :cell-class-name="lessonSort.cellClass"
-          @sort-change="lessonSort.onSortChange"
-        >
-          <el-table-column prop="lessonDate" label="上课日期" width="120" sortable="custom" />
-          <el-table-column label="星期" width="100" prop="lessonWeekday" sortable="custom">
-            <template #default="{ row }">
-              {{ weekdayLabel(row.lessonWeekday) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="班级" min-width="160">
-            <template #default="{ row }">
-              {{ formatClass(row.classId) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="教室" min-width="150">
-            <template #default="{ row }">
-              {{ formatClassroom(row.classroomId) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="时段" min-width="170" prop="startTime" sortable="custom">
-            <template #default="{ row }">
-              {{ formatTimeSlot(row.timeSlotId, row.startTime, row.endTime) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="教师" min-width="200">
-            <template #default="{ row }">
-              {{ formatTeacherNames(row.teacherIds) }}
-            </template>
-          </el-table-column>
-          <el-table-column
-            prop="lessonTitle"
-            label="课程主题"
-            min-width="160"
-            show-overflow-tooltip
-            sortable="custom"
-          />
-          <el-table-column label="状态" width="120" prop="lessonStatus" sortable="custom">
-            <template #default="{ row }">
-              <div class="lesson-status-cell">
-                <el-tag :type="lessonStatusTagType(row.lessonStatus)">
-                  {{ lessonStatusLabel(row.lessonStatus) }}
-                </el-tag>
-                <el-tag v-if="row.pendingMakeup === true" size="small" type="danger" effect="plain"
-                  >待补课</el-tag
-                >
-                <!-- 禁排说明只有服务端判得准（规则可晚于课次建立，且按课次自己的班级与教师收窄），这里只转述 -->
-                <el-tag
-                  v-if="(row.ruleConflictMessages || []).length > 0"
-                  size="small"
-                  type="danger"
-                  effect="plain"
-                  :title="(row.ruleConflictMessages || []).join('；')"
-                  >禁排</el-tag
-                >
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column
-            prop="remark"
-            label="备注"
-            min-width="180"
-            show-overflow-tooltip
-            sortable="custom"
-          />
-          <el-table-column label="停补关联" min-width="200">
-            <template #default="{ row }">
-              <div class="relation-cell">
-                <span>{{ lessonRelationSummary(row) }}</span>
-                <el-button
-                  v-if="relationJumpLabel(row)"
-                  link
-                  type="primary"
-                  @click="jumpToRelatedLesson(row)"
-                >
-                  {{ relationJumpLabel(row) }}
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="canManage" label="操作" width="170" fixed="right">
-            <template #default="{ row }">
-              <div class="system-operation-group">
-                <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
-                <el-button
-                  link
-                  type="danger"
-                  :loading="deletingLessonId === row.id"
-                  @click="removeLesson(row)"
-                >
-                  删除
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableFillBox>
-
-      <el-pagination
-        v-model:current-page="lessonPage"
-        v-model:page-size="lessonPageSize"
-        class="panel-pagination"
-        :total="lessonTotal"
-        :page-sizes="[20, 50, 100, 200, 500, 1000]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @current-change="refreshLessons"
-        @size-change="handleLessonSizeChange"
-      />
-    </article>
-
-    <ScheduleLessonFormDialog
-      v-model="dialogVisible"
-      :mode="dialogMode"
-      :lesson="dialogLesson"
-      :prefill="dialogPrefill"
-      :institution-id="String(institutionId || '')"
-      :scope-campus-id="campusId"
-      :scope-term-id="termId"
-      :scope-class-id="classId"
-      :institutions="institutions"
-      :campuses="campuses"
-      :terms="terms"
-      :time-slots="timeSlots"
-      :default-date="lessonDate"
-      :format-class="formatClass"
-      @saved="handleLessonSaved"
-    />
-
-    <SchedulePlanWizardDialog
-      v-model="planWizardVisible"
-      :institution-id="String(institutionId || '')"
-      :edit-plan="planEditing"
-      :terms="terms"
-      :teachers="teachers"
-      :classrooms="classrooms"
-      :time-slots="timeSlots"
-      :scope-campus-id="campusId"
-      :scope-class-id="classId"
-      :lookup-loading="lookupLoading"
-      :format-campus="formatCampus"
-      @saved="handlePlanSaved"
-    />
-
-    <SchedulePlanListDialog
-      ref="planListRef"
-      v-model="planListVisible"
-      :institution-id="String(institutionId || '')"
-      :teachers="teachers"
-      :classrooms="classrooms"
-      :time-slots="timeSlots"
-      :scope-campus-id="campusId"
-      :scope-class-id="classId"
-      :format-class="formatClass"
-      @create="openPlanWizard(null)"
-      @edit="openPlanWizard"
-      @changed="refreshLessons"
-    />
-
-    <ScheduleRuleListDialog
-      ref="ruleListRef"
-      v-model="ruleListVisible"
-      :institution-id="String(institutionId || '')"
-      :teachers="teachers"
-      :classrooms="classrooms"
-      :campuses="campuses"
-      :time-slots="timeSlots"
-      :scope-campus-id="campusId"
-      @create="openRuleEditor(null)"
-      @edit="openRuleEditor"
-      @changed="refreshLessons"
-    />
-
-    <ScheduleRuleEditorDialog
-      v-model="ruleEditorVisible"
-      :institution-id="String(institutionId || '')"
-      :edit-rule="ruleEditing"
-      :teachers="teachers"
-      :classrooms="classrooms"
-      :time-slots="timeSlots"
-      :scope-campus-id="campusId"
-      :lookup-loading="lookupLoading"
-      :format-campus="formatCampus"
-      @saved="handleRuleSaved"
-    />
-
-    <PageHelpDialog v-model="helpVisible" title="排课管理说明" :sections="helpSections" />
   </section>
+
+  <section v-if="!ready && !pageError" class="education-page">
+    <article class="panel-card">
+      <div class="schedule-loading-tip">页面加载中…</div>
+    </article>
+  </section>
+
+  <ConfigurableCrudPage
+    v-if="ready"
+    ref="schedulePageRef"
+    resource-code="education-schedule-lessons"
+    :crud="scheduleCrud"
+    :initial-query="seededQuery"
+    @loaded="handleLoaded"
+  >
+    <!-- 查询区：query_json 里三个字段都是 type=custom，按 modelKey 渲染对应插槽 -->
+    <template #query-termId="{ value, setValue }">
+      <el-select
+        :model-value="String(value ?? '')"
+        class="schedule-query-select"
+        placeholder="筛选学期"
+        clearable
+        filterable
+        @update:model-value="onTermChange($event, setValue)"
+      >
+        <el-option
+          v-for="item in terms"
+          :key="item.id"
+          :label="item.termName || item.termCode || `学期 #${item.id}`"
+          :value="item.id"
+        />
+      </el-select>
+    </template>
+    <template #query-classId="{ value, setValue }">
+      <ClassSelect
+        :model-value="String(value ?? '')"
+        :institution-id="institutionId"
+        :campus-id="campusId"
+        :term-id="termId"
+        placeholder="筛选班级"
+        @update:model-value="onClassChange($event, setValue)"
+      />
+    </template>
+    <template #query-lessonDate="{ value, setValue }">
+      <el-date-picker
+        :model-value="String(value ?? '') || undefined"
+        class="schedule-query-date"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="全部日期"
+        clearable
+        @update:model-value="onDateChange($event, setValue)"
+      />
+    </template>
+  </ConfigurableCrudPage>
+
+  <ScheduleLessonFormDialog
+    v-model="dialogVisible"
+    :mode="dialogMode"
+    :lesson="dialogLesson"
+    :prefill="dialogPrefill"
+    :institution-id="String(institutionId || '')"
+    :scope-campus-id="campusId"
+    :scope-term-id="termId"
+    :scope-class-id="classId"
+    :institutions="institutions"
+    :campuses="campuses"
+    :terms="terms"
+    :time-slots="timeSlots"
+    :default-date="lessonDate"
+    :format-class="formatClass"
+    @saved="handleLessonSaved"
+  />
+
+  <SchedulePlanWizardDialog
+    v-model="planWizardVisible"
+    :institution-id="String(institutionId || '')"
+    :edit-plan="planEditing"
+    :terms="terms"
+    :teachers="teachers"
+    :classrooms="classrooms"
+    :time-slots="timeSlots"
+    :scope-campus-id="campusId"
+    :scope-class-id="classId"
+    :lookup-loading="lookupLoading"
+    :format-campus="formatCampus"
+    @saved="handlePlanSaved"
+  />
+
+  <SchedulePlanListDialog
+    ref="planListRef"
+    v-model="planListVisible"
+    :institution-id="String(institutionId || '')"
+    :teachers="teachers"
+    :classrooms="classrooms"
+    :time-slots="timeSlots"
+    :scope-campus-id="campusId"
+    :scope-class-id="classId"
+    :format-class="formatClass"
+    @create="openPlanWizard(null)"
+    @edit="openPlanWizard"
+    @changed="reloadLessons"
+  />
+
+  <ScheduleRuleListDialog
+    ref="ruleListRef"
+    v-model="ruleListVisible"
+    :institution-id="String(institutionId || '')"
+    :teachers="teachers"
+    :classrooms="classrooms"
+    :campuses="campuses"
+    :time-slots="timeSlots"
+    :scope-campus-id="campusId"
+    @create="openRuleEditor(null)"
+    @edit="openRuleEditor"
+    @changed="reloadLessons"
+  />
+
+  <ScheduleRuleEditorDialog
+    v-model="ruleEditorVisible"
+    :institution-id="String(institutionId || '')"
+    :edit-rule="ruleEditing"
+    :teachers="teachers"
+    :classrooms="classrooms"
+    :time-slots="timeSlots"
+    :scope-campus-id="campusId"
+    :lookup-loading="lookupLoading"
+    :format-campus="formatCampus"
+    @saved="handleRuleSaved"
+  />
+
+  <PageHelpDialog v-model="helpVisible" title="排课管理说明" :sections="helpSections" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { storeToRefs } from 'pinia'
+import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
+import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
+import { useInstitutionStore } from '@cornerstone/core/stores/institution'
+import { toMessage } from '@cornerstone/core/utils/error'
 import {
   deleteScheduleLesson,
-  fetchScheduleLesson,
-  fetchScheduleLessonPage,
   fetchTeachers,
   type ScheduleLessonRecord,
   type SchedulePlanRecord,
@@ -291,40 +172,24 @@ import {
 import { useEducationScope } from '@cornerstone/module-education/composables/useEducationScope'
 import {
   classLabelOf,
-  ensureClassLabels,
+  rememberClassOptions,
 } from '@cornerstone/module-education/composables/classLabels'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
-import { useAuthStore } from '@cornerstone/core/stores/auth'
-import { useInstitutionStore } from '@cornerstone/core/stores/institution'
-import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
-import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
-import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
-import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import ScheduleLessonFormDialog from './ScheduleLessonFormDialog.vue'
 import SchedulePlanWizardDialog from './SchedulePlanWizardDialog.vue'
 import SchedulePlanListDialog from './SchedulePlanListDialog.vue'
 import ScheduleRuleListDialog from './ScheduleRuleListDialog.vue'
 import ScheduleRuleEditorDialog from './ScheduleRuleEditorDialog.vue'
 import ClassSelect from '../components/ClassSelect.vue'
-import {
-  compactTimeRange,
-  formatTeacherIdsAs,
-  lessonStatusLabel,
-  lessonStatusTagType,
-  sortedLessons,
-  timeSlotOptionLabel,
-  weekdayLabel,
-} from '@cornerstone/module-education/utils/schedule'
-import { toMessage } from '@cornerstone/core/utils/error'
+
+type QuerySetter = (value: unknown) => void
 
 const institutionStore = useInstitutionStore()
-const auth = useAuthStore()
 const scopeStore = useEducationScopeStore()
 const { termId } = storeToRefs(scopeStore)
 /**
  * 校区范围在横幅那颗芯片上选，本页跟着它筛课次。
- * 但教师/教室数组还要反查课次行上的名称，课次可以来自任何校区，
- * 所以那两份一律按机构全量拉（见 loadSupportingOptions），不跟着范围收窄。
+ * 教师/教室/时段字典是排课弹窗用的，列表名称由后端回带，字典仍按机构/全量拉取。
  */
 const { institutions, institutionId, campuses, campusId, terms, loadScope } = useEducationScope()
 const route = useRoute()
@@ -347,33 +212,25 @@ const helpSections = [
   },
 ]
 
-/** 写操作按钮按排课维护码收口（菜单按钮节点 112「排课维护」），后端仍用 @RequiresPermission 硬拦 */
-const canManage = computed(() => auth.hasPermission('education:schedule:write'))
+const schedulePageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
+
+/** 页面初始化（机构/范围字典/深链校验）完成后才挂列表，避免首取缺机构参数或种错条件 */
+const ready = ref(false)
+const pageError = ref('')
+const lookupLoading = ref(false)
 
 const teachers = ref<TeacherSummary[]>([])
 const classrooms = ref<ClassroomSummary[]>([])
 const timeSlots = ref<TimeSlotSummary[]>([])
 
+/** 当前查询条件镜像（列表取数后按 queryModel 同步），供排课弹窗预填与行操作使用 */
 const classId = ref<string | null>(null)
 const lessonDate = ref<string | null>(null)
 
-const lessons = ref<ScheduleLessonRecord[]>([])
-const lessonPage = ref(1)
-const lessonPageSize = ref(20)
-const lessonTotal = ref(0)
-
-/** 表头排序(服务端):无序时回到后端的日期+开始时间默认排序 */
-const lessonSort = useTableSort({
-  onSorted: () => {
-    lessonPage.value = 1
-    void refreshLessons()
-  },
-})
-
-const pageError = ref('')
-const lookupLoading = ref(false)
-const lessonsLoading = ref(false)
-const deletingLessonId = ref<string | null>(null)
+/** 列表首次加载配置时合并的深链初值（?date/?classId/?termId） */
+const seededQuery = ref<Record<string, string>>({})
+/** editId 深链：等列表加载出目标行后再一次性打开编辑弹窗 */
+const pendingEditId = ref('')
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
@@ -390,9 +247,6 @@ const ruleEditorVisible = ref(false)
 const ruleEditing = ref<ScheduleRuleRecord | null>(null)
 const ruleListRef = ref<InstanceType<typeof ScheduleRuleListDialog> | null>(null)
 
-// 补课课次的停课原课详情缓存，用于「停补关联」列展示与跳转
-const relatedLessonCache = ref<Record<string, ScheduleLessonRecord>>({})
-
 const campusMap = computed(() => {
   return new Map(
     campuses.value.map((item) => [
@@ -400,28 +254,6 @@ const campusMap = computed(() => {
       item.campusName || item.campusCode || `校区 #${item.id}`,
     ])
   )
-})
-
-const classroomMap = computed(() => {
-  return new Map(
-    classrooms.value.map((item) => [
-      item.id,
-      item.classroomName || item.classroomCode || `教室 #${item.id}`,
-    ])
-  )
-})
-
-const teacherMap = computed(() => {
-  return new Map(
-    teachers.value.map((item) => [
-      item.id,
-      item.teacherName || item.teacherCode || `教师 #${item.id}`,
-    ])
-  )
-})
-
-const timeSlotMap = computed(() => {
-  return new Map(timeSlots.value.map((item) => [item.id, item]))
 })
 
 function formatCampus(id?: string | null) {
@@ -435,100 +267,104 @@ function formatClass(id?: string | null) {
   return classLabelOf(id)
 }
 
-function formatClassroom(id?: string | null) {
-  if (!id) {
-    return '未选择'
-  }
-  return classroomMap.value.get(id) || `教室 #${id}`
-}
-
-function formatTimeSlot(id?: string | null, startTime?: string | null, endTime?: string | null) {
-  if (id) {
-    const slot = timeSlotMap.value.get(id)
-    if (slot) {
-      return timeSlotOptionLabel(slot.slotName, slot.startTime, slot.endTime, slot.weekday)
-    }
-  }
-  const fallbackRange = compactTimeRange(startTime, endTime)
-  return fallbackRange || (id ? `时间段 #${id}` : '未选择')
-}
-
-function formatTeacherNames(values?: Array<string | number> | null) {
-  return formatTeacherIdsAs(values, teacherMap.value)
-}
-
-function lessonRelationSummary(lesson: ScheduleLessonRecord) {
-  if (lesson.lessonStatus === 'cancelled') {
-    if (lesson.pendingMakeup === true) {
-      return '未关联补课'
-    }
-    return lesson.pendingMakeup === false ? '已安排补课' : '—'
-  }
-  if (lesson.lessonStatus === 'makeup' && lesson.changeType === 'cancelled_makeup') {
-    const related = lesson.relatedLessonId
-      ? relatedLessonCache.value[String(lesson.relatedLessonId)]
-      : null
-    if (!related) {
-      return '补课原课待加载'
-    }
-    return `补 ${related.lessonDate || '未设置日期'} ${formatClass(related.classId)}`
-  }
-  return '—'
-}
-
-function relationJumpLabel(lesson: ScheduleLessonRecord) {
-  if (
-    lesson.lessonStatus === 'makeup' &&
-    lesson.changeType === 'cancelled_makeup' &&
-    lesson.relatedLessonId &&
-    relatedLessonCache.value[String(lesson.relatedLessonId)]
-  ) {
-    return '查看原停课'
-  }
-  return ''
-}
-
-function jumpToRelatedLesson(lesson: ScheduleLessonRecord) {
-  const related = lesson.relatedLessonId
-    ? relatedLessonCache.value[String(lesson.relatedLessonId)]
-    : null
-  if (!related) {
-    ElMessage.warning('未找到关联课次')
-    return
-  }
-  lessonDate.value = related.lessonDate || null
-  if (related.classId) {
-    classId.value = related.classId
-  }
-  lessonPage.value = 1
-  void refreshLessons()
-}
-
-async function loadRelatedLessons(values: ScheduleLessonRecord[]) {
-  const missing = Array.from(
-    new Set(
-      values
-        .filter(
-          (lesson) =>
-            lesson.lessonStatus === 'makeup' &&
-            lesson.changeType === 'cancelled_makeup' &&
-            lesson.relatedLessonId &&
-            !relatedLessonCache.value[String(lesson.relatedLessonId)]
+const scheduleCrud = computed<CrudPageOptions>(() => ({
+  resourceName: '排课',
+  queryConditions: true,
+  fixedParams: {
+    ...(institutionId.value ? { institutionId: institutionId.value } : {}),
+    ...(campusId.value ? { campusId: campusId.value } : {}),
+  },
+  /** 删除确认框要说清「哪一天、哪个班」，与原先手写的确认文案保持一致 */
+  formatRowName: (row) => {
+    const lesson = row as ScheduleLessonRecord | undefined
+    const date = lesson?.lessonDate || '未设置日期'
+    const clazz =
+      lesson?.className ||
+      lesson?.classCode ||
+      (lesson?.classId ? classLabelOf(lesson.classId) : '未知班级')
+    return `${date} ${clazz}`
+  },
+  deleteApi: (id) => deleteScheduleLesson(id),
+  actionExtras: {
+    delete: {
+      confirmTitle: '删除排课',
+      confirmMessage: '确认删除 {name} 的排课吗？',
+      successMessage: () => '排课已删除',
+    },
+  },
+  extraActions: {
+    'schedule-create': {
+      handler: () => {
+        openCreateDialog()
+      },
+    },
+    'schedule-plan-list': {
+      handler: () => {
+        planListVisible.value = true
+      },
+    },
+    'schedule-rule-list': {
+      handler: () => {
+        ruleListVisible.value = true
+      },
+    },
+    'schedule-help': {
+      handler: () => {
+        helpVisible.value = true
+      },
+    },
+    'schedule-edit': {
+      handler: (row) => {
+        openEditDialog(row as ScheduleLessonRecord)
+      },
+    },
+    // 停课补课行：跳到关联的原停课（原课日期/班级由后端回带，不再逐条拉详情）
+    'schedule-related-jump': {
+      visible: (row) => {
+        const lesson = row as ScheduleLessonRecord | undefined
+        return (
+          lesson?.lessonStatus === 'makeup' &&
+          lesson?.changeType === 'cancelled_makeup' &&
+          Boolean(lesson?.relatedLessonId) &&
+          Boolean(lesson?.relatedLessonDate)
         )
-        .map((lesson) => String(lesson.relatedLessonId))
-    )
-  )
-  if (missing.length === 0) {
-    return
-  }
-  const results = await Promise.allSettled(missing.map((id) => fetchScheduleLesson(id)))
-  const next = { ...relatedLessonCache.value }
-  results.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      next[missing[index]] = result.value
-    }
-  })
-  relatedLessonCache.value = next
+      },
+      handler: (row) => {
+        const lesson = row as ScheduleLessonRecord | undefined
+        if (!lesson?.relatedLessonDate) {
+          return
+        }
+        const values: Record<string, unknown> = {
+          lessonDate: String(lesson.relatedLessonDate),
+        }
+        if (lesson.relatedClassId) {
+          values.classId = String(lesson.relatedClassId)
+        }
+        void schedulePageRef.value?.applyQuery(values)
+      },
+    },
+  },
+}))
+
+/** 学期下拉写回共享 store：后续切到课表/考勤页用的是同一个学期 */
+function onTermChange(next: string | null | undefined, setValue: QuerySetter) {
+  const value = next ? String(next) : ''
+  setValue(value)
+  scopeStore.setTerm(value || null)
+}
+
+function onClassChange(next: string | null | undefined, setValue: QuerySetter) {
+  const value = next ? String(next) : ''
+  setValue(value)
+  classId.value = value || null
+}
+
+/** 排课日期是「看哪一天」的导航：选完立刻重查，不要求再点「查询」 */
+function onDateChange(next: string | null | undefined, setValue: QuerySetter) {
+  const value = next ? String(next) : ''
+  setValue(value)
+  lessonDate.value = value || null
+  void schedulePageRef.value?.applyQuery({ lessonDate: value })
 }
 
 async function refreshScopeData() {
@@ -537,8 +373,9 @@ async function refreshScopeData() {
     teachers.value = []
     classrooms.value = []
     timeSlots.value = []
+    scopeStore.setTerm(null)
     classId.value = null
-    termId.value = null
+    lessonDate.value = null
     return
   }
 
@@ -548,8 +385,8 @@ async function refreshScopeData() {
     await loadScope()
     await loadSupportingOptions()
 
-    if (termId.value && !terms.value.some((item) => item.id === termId.value)) {
-      termId.value = null
+    if (scopeStore.termId && !terms.value.some((item) => item.id === scopeStore.termId)) {
+      scopeStore.setTerm(null)
       await loadScope()
     }
   } catch (error) {
@@ -568,7 +405,6 @@ async function loadSupportingOptions() {
   }
 
   const [teacherList, classroomList, timeSlotList] = await Promise.all([
-    // 这两份是课次行上教师名/教室名的反查字典，课次可以来自任何校区，一律按机构全量拉
     fetchTeachers({ institutionId: institutionId.value }),
     fetchClassrooms(null),
     fetchTimeSlots(institutionId.value),
@@ -579,60 +415,45 @@ async function loadSupportingOptions() {
   timeSlots.value = timeSlotList
 }
 
-async function refreshLessons() {
-  if (!institutionId.value) {
-    lessons.value = []
-    lessonTotal.value = 0
-    return
+function reloadLessons() {
+  void schedulePageRef.value?.reload()
+}
+
+/** 列表每次取数后：回填班级名称缓存、同步查询镜像/学期 store、消费一次性的 editId */
+function handleLoaded(payload: {
+  total: number
+  records: Record<string, any>[]
+  aggregates: unknown
+}) {
+  const records = payload.records as ScheduleLessonRecord[]
+  // 行上已带班级名称，记进缓存让排课弹窗里的班级回显无需再等按 id 补取
+  rememberClassOptions(
+    records
+      .filter((row) => row.classId)
+      .map((row) => ({
+        id: String(row.classId),
+        className: row.className ?? null,
+        classCode: row.classCode ?? null,
+      }))
+  )
+  // 查询条件以列表的 queryModel 为准（重置会清空条件），这里同步回学期 store 与弹窗预填镜像
+  const values = schedulePageRef.value?.getQueryValues() ?? {}
+  const nextTerm = values.termId ? String(values.termId) : null
+  if (scopeStore.termId !== nextTerm) {
+    scopeStore.setTerm(nextTerm)
   }
+  classId.value = values.classId ? String(values.classId) : null
+  lessonDate.value = values.lessonDate ? String(values.lessonDate) : null
 
-  lessonsLoading.value = true
-  pageError.value = ''
-  try {
-    const result = await fetchScheduleLessonPage({
-      institutionId: institutionId.value,
-      campusId: campusId.value,
-      classId: classId.value,
-      lessonDate: lessonDate.value,
-      page: lessonPage.value,
-      pageSize: lessonPageSize.value,
-      ...lessonSort.sortParams(),
-    })
-    // 表头排序由后端完成;无排序时才在前端补一次日期+时间顺序(接口默认序已如此,此处只是稳定展示)
-    lessons.value = lessonSort.sortField.value ? result.records : sortedLessons(result.records)
-    lessonTotal.value = result.total
-    void loadRelatedLessons(lessons.value)
-    // 课次视图只带 classId，班级名要按 id 回查（下拉不再持有全量班级当字典）
-    void ensureClassLabels(
-      institutionId.value,
-      lessons.value.map((item) => item.classId)
-    )
-  } catch (error) {
-    lessons.value = []
-    lessonTotal.value = 0
-    pageError.value = toMessage(error, '排课列表加载失败')
-  } finally {
-    lessonsLoading.value = false
+  const targetId = pendingEditId.value
+  if (targetId) {
+    // 只尝试一次：目标不在当前页时与原手写页一致，不做自动翻页
+    pendingEditId.value = ''
+    const target = records.find((item) => String(item.id) === targetId)
+    if (target) {
+      openEditDialog(target)
+    }
   }
-}
-
-function handleLessonSizeChange() {
-  lessonPage.value = 1
-  return refreshLessons()
-}
-
-/** 换校区由横幅芯片把全部页签重挂一遍，已选班级随重挂清空，这里只管本页的草稿 */
-async function applyFilters() {
-  lessonPage.value = 1
-  await refreshScopeData()
-  await refreshLessons()
-}
-
-/** 重置 = 取消学期/班级筛选并生效（校区是全站范围，不由本页重置） */
-async function resetFilters() {
-  termId.value = null
-  classId.value = null
-  await applyFilters()
 }
 
 function openCreateDialog() {
@@ -651,7 +472,7 @@ function openEditDialog(lesson: ScheduleLessonRecord) {
 
 function handleLessonSaved(message: string) {
   ElMessage.success(message)
-  void refreshLessons()
+  reloadLessons()
 }
 
 function openPlanWizard(plan: SchedulePlanRecord | null) {
@@ -662,7 +483,7 @@ function openPlanWizard(plan: SchedulePlanRecord | null) {
 function handlePlanSaved(message: string) {
   ElMessage.success(message)
   planListRef.value?.reload()
-  void refreshLessons()
+  reloadLessons()
 }
 
 function openRuleEditor(rule: ScheduleRuleRecord | null) {
@@ -675,79 +496,75 @@ function handleRuleSaved(message: string) {
   ruleListRef.value?.reload()
 }
 
-async function removeLesson(lesson: ScheduleLessonRecord) {
-  try {
-    await ElMessageBox.confirm(
-      `确认删除 ${lesson.lessonDate || ''} ${formatClass(lesson.classId)} 的排课吗？`,
-      '删除排课',
-      { type: 'warning' }
-    )
-  } catch {
-    return
+/** 执行页跳转带参：create=1 直接打开新增弹窗（周课表空格点击），editId 直接打开编辑 */
+function openCreateFromRoute(
+  query: typeof route.query,
+  date: string,
+  queryClassId: string
+) {
+  dialogMode.value = 'create'
+  dialogLesson.value = null
+  // 校区取全站范围、学期取校验之后的值：学期不存在时 refreshScopeData 已把它清回 null
+  dialogPrefill.value = {
+    ...(date ? { lessonDate: date } : {}),
+    ...(campusId.value ? { campusId: campusId.value } : {}),
+    ...(scopeStore.termId ? { termId: scopeStore.termId } : {}),
+    ...(typeof query.timeSlotId === 'string' && query.timeSlotId
+      ? { timeSlotId: query.timeSlotId }
+      : {}),
+    ...(typeof query.classroomId === 'string' && query.classroomId
+      ? { classroomId: query.classroomId }
+      : {}),
+    ...(queryClassId ? { classId: queryClassId } : {}),
   }
-
-  deletingLessonId.value = lesson.id
-  try {
-    await deleteScheduleLesson(lesson.id)
-    ElMessage.success('排课已删除')
-    await refreshLessons()
-  } catch (error) {
-    ElMessage.error(toMessage(error, '删除排课失败'))
-  } finally {
-    deletingLessonId.value = null
-  }
+  dialogVisible.value = true
+  // create=1 是一次性动作标记：留在地址里会让页签「刷新页面」把弹窗重新弹出来，消费掉即抹掉
+  void router.replace({
+    path: route.path,
+    query: { ...route.query, create: undefined },
+  })
 }
 
-/** 执行页跳转带参：create=1 直接打开新增弹窗（周课表空格点击），editId 直接打开编辑 */
-async function applyRouteQuery() {
+/** 页面停留时从执行页等入口带参跳转：只覆盖路由里出现的条件，其余保留（与原手写页一致） */
+async function applyRouteQueryChange() {
   const query = route.query
   const date = typeof query.date === 'string' && query.date ? query.date : ''
   const queryClassId = typeof query.classId === 'string' && query.classId ? query.classId : ''
   const queryTermId = typeof query.termId === 'string' && query.termId ? query.termId : ''
+  const values: Record<string, string> = {}
   if (date) {
     lessonDate.value = date
+    values.lessonDate = date
   }
-  // 校区是全站范围，执行页与本页读的是同一个 store，跳转不用再带 campusId
-  let scopeChanged = false
-  if (queryTermId && termId.value !== queryTermId) {
-    termId.value = queryTermId
-    scopeChanged = true
-  }
-  if (scopeChanged) {
+  if (queryTermId && scopeStore.termId !== queryTermId) {
+    scopeStore.setTerm(queryTermId)
     await refreshScopeData()
+  }
+  if (queryTermId) {
+    values.termId = scopeStore.termId || ''
   }
   if (queryClassId) {
     classId.value = queryClassId
+    values.classId = queryClassId
+  }
+  // 路由没带学期时沿用共享 store 的学期（与原来下拉直接绑 store 一致）：
+  // 页签缓存期间别的页面改过学期，这里把列表条件补齐
+  if (!queryTermId) {
+    const currentTerm = schedulePageRef.value?.getQueryValues().termId
+    const storeTerm = scopeStore.termId || null
+    if ((currentTerm ? String(currentTerm) : null) !== storeTerm) {
+      values.termId = storeTerm || ''
+    }
   }
   if (query.create === '1') {
-    dialogMode.value = 'create'
-    dialogLesson.value = null
-    // 校区取全站范围、学期取刷完候选之后的值：学期不存在时 refreshScopeData 已把它清回 null
-    dialogPrefill.value = {
-      ...(date ? { lessonDate: date } : {}),
-      ...(campusId.value ? { campusId: campusId.value } : {}),
-      ...(termId.value ? { termId: termId.value } : {}),
-      ...(typeof query.timeSlotId === 'string' && query.timeSlotId
-        ? { timeSlotId: query.timeSlotId }
-        : {}),
-      ...(typeof query.classroomId === 'string' && query.classroomId
-        ? { classroomId: query.classroomId }
-        : {}),
-      ...(queryClassId ? { classId: queryClassId } : {}),
-    }
-    dialogVisible.value = true
-    // create=1 是一次性动作标记：留在地址里会让页签「刷新页面」把弹窗重新弹出来，消费掉即抹掉
-    void router.replace({
-      path: route.path,
-      query: { ...route.query, create: undefined },
-    })
-    return
+    openCreateFromRoute(query, date, queryClassId)
+  } else if (typeof query.editId === 'string' && query.editId) {
+    pendingEditId.value = query.editId
   }
-  if (typeof query.editId === 'string' && query.editId) {
-    const target = lessons.value.find((item) => String(item.id) === query.editId)
-    if (target) {
-      openEditDialog(target)
-    }
+  if (Object.keys(values).length > 0) {
+    await schedulePageRef.value?.applyQuery(values)
+  } else {
+    await schedulePageRef.value?.reload()
   }
 }
 
@@ -759,12 +576,27 @@ async function initializePage() {
     if (institutionId.value) {
       await refreshScopeData()
     }
-    await applyRouteQuery()
-    await refreshLessons()
-    // editId 依赖列表加载完成后才能定位目标行
-    if (typeof route.query.editId === 'string' && route.query.editId) {
-      await applyRouteQuery()
+    const query = route.query
+    const date = typeof query.date === 'string' && query.date ? query.date : ''
+    const queryClassId = typeof query.classId === 'string' && query.classId ? query.classId : ''
+    const queryTermId = typeof query.termId === 'string' && query.termId ? query.termId : ''
+    if (queryTermId && scopeStore.termId !== queryTermId) {
+      scopeStore.setTerm(queryTermId)
+      await refreshScopeData()
     }
+    seededQuery.value = {
+      ...(date ? { lessonDate: date } : {}),
+      ...(queryClassId ? { classId: queryClassId } : {}),
+      ...(scopeStore.termId ? { termId: scopeStore.termId } : {}),
+    }
+    lessonDate.value = date || null
+    classId.value = queryClassId || null
+    if (query.create === '1') {
+      openCreateFromRoute(query, date, queryClassId)
+    } else if (typeof query.editId === 'string' && query.editId) {
+      pendingEditId.value = query.editId
+    }
+    ready.value = true
   } catch (error) {
     pageError.value = toMessage(error, '页面初始化失败')
   } finally {
@@ -772,31 +604,50 @@ async function initializePage() {
   }
 }
 
+// 换机构：store 的 reset() 已清空校区范围，本页清自己选的筛选并重新加载范围字典
 watch(
   () => institutionStore.currentInstitutionId,
-  async () => {
-    // 换机构时 store 的 reset() 已清空校区范围，本页只清自己选的筛选
-    termId.value = null
+  async (next, prev) => {
+    // 首次装载机构（null → 首个机构）由 initializePage 处理：这里 resetQuery 会把深链条件一起清掉
+    if (!next || !prev) {
+      return
+    }
+    // fixedParams 经 props 下发，要等父组件重渲染后子组件才拿到新机构；先等一拍再取数
+    await nextTick()
+    scopeStore.setTerm(null)
     classId.value = null
-    lessonPage.value = 1
+    lessonDate.value = null
+    dialogVisible.value = false
+    planWizardVisible.value = false
+    planListVisible.value = false
+    ruleEditorVisible.value = false
+    ruleListVisible.value = false
+    pendingEditId.value = ''
     await refreshScopeData()
-    await refreshLessons()
+    if (!ready.value) {
+      return
+    }
+    await schedulePageRef.value?.resetQuery()
   }
 )
 
 // 页面停留时从执行页等入口带参跳转也要生效（初始化时由 initializePage 处理）
 watch(
-  () => route.query,
-  async () => {
-    if (route.name !== 'scheduling') {
+  () => [
+    route.name,
+    route.query.date,
+    route.query.classId,
+    route.query.termId,
+    route.query.create,
+    route.query.editId,
+    route.query.timeSlotId,
+    route.query.classroomId,
+  ],
+  () => {
+    if (route.name !== 'scheduling' || !ready.value) {
       return
     }
-    lessonPage.value = 1
-    await applyRouteQuery()
-    await refreshLessons()
-    if (typeof route.query.editId === 'string' && route.query.editId) {
-      await applyRouteQuery()
-    }
+    void applyRouteQueryChange()
   }
 )
 
@@ -806,27 +657,17 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.relation-cell {
-  display: grid;
-  gap: 4px;
-}
-
-.lesson-status-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.datebar-label {
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
-.datebar-hint {
+.schedule-loading-tip {
+  padding: 32px;
+  text-align: center;
   color: var(--text-secondary);
-  font-size: 12px;
-  white-space: nowrap;
+}
+
+.schedule-query-select {
+  width: 160px;
+}
+
+.schedule-query-date {
+  width: 150px;
 }
 </style>
