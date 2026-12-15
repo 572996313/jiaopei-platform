@@ -2,12 +2,16 @@ package com.cornerstone.core.system.domain.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.model.QueryField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
  * 可配置列表页的展示列与查询条件配置,前端通用列表组件按此渲染。
+ *
+ * <p>管理页的分页查询走 {@code QueryDefinition},可查/可排字段由下方 {@code @QueryField}
+ * 声明:客户端字符串只当白名单键,未声明的字段查不了、排不了。</p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -15,19 +19,25 @@ import lombok.EqualsAndHashCode;
 @Schema(description = "列表页配置")
 public class ListConfigEntity extends BaseEntity {
 
+    /** 默认按资源编码升序(与原全量列表的顺序一致),同一编码唯一,兜底稳定列走主键 */
     @Schema(description = "资源编码,列表页唯一标识,如 system-users", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.TEXT, keyword = true,
+        defaultSort = QueryField.SortOrder.ASC)
     private String resourceCode;
 
     @Schema(description = "资源名称,如 用户管理", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.TEXT, keyword = true)
     private String resourceName;
 
     @Schema(description = "关联菜单编码(对应 sys_menu.menu_code,一个菜单可关联多条配置);为空表示未挂到任何菜单")
     private String menuCode;
 
     @Schema(description = "分页查询接口路径,如 /system/users/page", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField(preset = QueryField.OpsPreset.TEXT)
     private String endpoint;
 
     @Schema(description = "默认每页条数", requiredMode = Schema.RequiredMode.REQUIRED)
+    @QueryField
     private Integer pageSize;
 
     @Schema(description = "列配置 JSON 数组", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -52,8 +62,10 @@ public class ListConfigEntity extends BaseEntity {
     private String crudJson;
 
     @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
+    @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String status;
 
     @Schema(description = "备注")
+    @QueryField(preset = QueryField.OpsPreset.KEYWORD, keyword = true)
     private String remark;
 }

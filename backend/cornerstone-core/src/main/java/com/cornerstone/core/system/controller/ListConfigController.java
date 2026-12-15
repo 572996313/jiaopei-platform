@@ -2,19 +2,23 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
+import com.cornerstone.core.system.dto.ListConfigMenuCatalogView;
+import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigOptionView;
+import com.cornerstone.core.system.dto.ListConfigPageQuery;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
-import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.service.ListConfigService;
 import com.cornerstone.core.system.service.SystemMenuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,9 +44,14 @@ public class ListConfigController {
     @GetMapping("/menu-options")
     @RequiresPermission("system:list-config:manage")
     @Operation(summary = "获取列表配置可归类的菜单结构",
-        description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;供列表配置页按菜单归类使用")
-    public ApiResponse<List<MenuView>> menuOptions() {
-        return ApiResponse.success("菜单结构已加载", systemMenuService.listConfigMenuOptions());
+        description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;同时返回各菜单已配置条数,"
+            + "供左树徽标使用——不再要求客户端拉全量配置自行统计")
+    public ApiResponse<ListConfigMenuCatalogView> menuOptions() {
+        ListConfigMenuCountsView counts = listConfigService.menuConfigCounts();
+        ListConfigMenuCatalogView catalog = new ListConfigMenuCatalogView(
+            systemMenuService.listConfigMenuOptions(), counts.configCounts(),
+            counts.total(), counts.unlinkedTotal());
+        return ApiResponse.success("菜单结构已加载", catalog);
     }
 
     @Operation(summary = "按资源编码取启用的列表配置", description = "供通用列表组件消费,仅需登录,不要求配置管理权限")
@@ -62,11 +71,20 @@ public class ListConfigController {
         return ApiResponse.success("列表配置选项已加载", listConfigService.listOptions());
     }
 
-    @GetMapping
+    @GetMapping("/page")
     @RequiresPermission("system:list-config:manage")
-    @Operation(summary = "获取全部列表配置")
-    public ApiResponse<List<ListConfigView>> list() {
-        return ApiResponse.success("列表配置已加载", listConfigService.listConfigs());
+    @Operation(summary = "列表配置分页列表",
+        description = "支持关键字(资源编码/名称/备注)、左树菜单范围(目录节点含其下所有页面)、"
+            + "未挂菜单与状态筛选;表头排序字段见各列说明")
+    public ApiResponse<PageResult<ListConfigView>> page(@Valid @ParameterObject ListConfigPageQuery query) {
+        return ApiResponse.success("列表配置已加载", listConfigService.pageConfigs(query));
+    }
+
+    @GetMapping("/{id}")
+    @RequiresPermission("system:list-config:manage")
+    @Operation(summary = "获取列表配置详情", description = "含 JSON 配置;供管理页编辑与复制使用,停用的配置也可读")
+    public ApiResponse<ListConfigView> detail(@PathVariable Long id) {
+        return ApiResponse.success("列表配置已加载", listConfigService.getConfig(id));
     }
 
     @PostMapping

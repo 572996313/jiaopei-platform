@@ -1,22 +1,32 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
+import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigOptionView;
+import com.cornerstone.core.system.dto.ListConfigPageQuery;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.ListConfigService;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +44,17 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /** 可关联的菜单节点类型:只有页面节点(menu)能挂列表配置,目录与按钮不承载列表 */
     private static final String MENU_TYPE_PAGE = "menu";
+
+    /** 归类树的菜单范围:与 SystemMenuServiceImpl.listConfigMenuOptions 同口径(后台端目录+页面) */
+    private static final String PORTAL_ADMIN = "admin";
+    private static final String MENU_TYPE_CATALOG = "catalog";
+
+    /**
+     * 管理页分页查询:可查/可排字段来自实体上的 {@code @QueryField},
+     * 默认序由资源编码注解声明(resourceCode ASC),客户端字符串只当白名单键。
+     */
+    private static final QueryDefinition<ListConfigEntity> QUERY =
+        QueryDefinition.of(ListConfigEntity.class);
 
     /** 列渲染类型:文本(默认)/日期时间/字典/布尔/标签数组/静态值映射 */
     private static final Set<String> COLUMN_TYPES = Set.of("text", "datetime", "dict", "boolean", "tags", "map");
@@ -134,24 +155,53 @@ public class ListConfigServiceImpl implements ListConfigService {
     }
 
     @Override
-    public List<ListConfigView> listConfigs() {
-        return listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
-                .orderByAsc(ListConfigEntity::getResourceCode))
-            .stream()
-            .map(this::toView)
-            .toList();
+    public PageResult<ListConfigView> pageConfigs(ListConfigPageQuery query) {
+        QueryWrapper<ListConfigEntity> wrapper = QUERY.newWrapper();
+        // 关键字候选字段由实体 keyword=true 声明,这里只负责把值交给框架
+        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
+        applyMenuScope(wrapper, query.getMenuCode(), query.getUnlinked());
+        String status = query.getStatus();
+        if (StringUtils.hasText(status)) {
+            wrapper.eq(QUERY.column("status"), status.trim());
+        }
+        // conditions + 排序(白名单)一次应用,未传 sortField 时落到实体的默认序
+        QUERY.apply(wrapper, query);
+
+        Page<ListConfigEntity> page = listConfigMapper.selectPage(
+            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+        return PageResult.of(page, page.getRecords().stream().map(this::toView).toList());
+    }
+
+    @Override
+    public ListConfigMenuCountsView menuConfigCounts() {
+        Set<String> linkedCodes = adminMenuCodes();
+        // 只取 menu_code 一列:分类在服务端做,避免把 JSON 大字段拖回来再在前端 join
+        List<ListConfigEntity> rows = listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
+            .select(ListConfigEntity::getMenuCode));
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        long unlinked = 0;
+        for (ListConfigEntity row : rows) {
+            String code = normalizeMenuCode(row.getMenuCode());
+            if (code != null && linkedCodes.contains(code)) {
+                counts.merge(code, 1, Integer::sum);
+            } else {
+                unlinked += 1;
+            }
+        }
+        return new ListConfigMenuCountsView(counts, rows.size(), unlinked);
     }
 
     @Override
     public List<ListConfigOptionView> listOptions() {
-        // 只查下拉需要的四列：菜单编辑器不需要列表配置的 JSON 大字段
+        // 只查下拉需要的几列：菜单编辑器不需要列表配置的 JSON 大字段
         return listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
-                .select(ListConfigEntity::getResourceCode, ListConfigEntity::getResourceName,
-                    ListConfigEntity::getMenuCode, ListConfigEntity::getStatus)
+                .select(ListConfigEntity::getId, ListConfigEntity::getResourceCode,
+                    ListConfigEntity::getResourceName, ListConfigEntity::getMenuCode,
+                    ListConfigEntity::getStatus)
                 .orderByAsc(ListConfigEntity::getResourceCode))
             .stream()
-            .map(entity -> new ListConfigOptionView(entity.getResourceCode(), entity.getResourceName(),
-                entity.getMenuCode(), entity.getStatus()))
+            .map(entity -> new ListConfigOptionView(entity.getId(), entity.getResourceCode(),
+                entity.getResourceName(), entity.getMenuCode(), entity.getStatus()))
             .toList();
     }
 
@@ -162,6 +212,11 @@ public class ListConfigServiceImpl implements ListConfigService {
             .eq(ListConfigEntity::getResourceCode, resourceCode)
             .eq(ListConfigEntity::getStatus, ACTIVE));
         return entity == null ? null : toView(entity);
+    }
+
+    @Override
+    public ListConfigView getConfig(Long id) {
+        return toView(requireConfig(id));
     }
 
     @Override
@@ -287,6 +342,86 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (count == null || count == 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "关联菜单不存在或不是页面节点：" + menuCode);
         }
+    }
+
+    /**
+     * 左树范围条件:选中目录时展开成其下所有页面编码,选中页面时只匹配自己;
+     * 未挂菜单的口径与前端一致——menu_code 为空,或指向的菜单已删除/不是归类树节点。
+     * 菜单表只有几百行,后代展开在内存里做,不上递归 CTE。
+     */
+    private void applyMenuScope(QueryWrapper<ListConfigEntity> wrapper, String menuCode, Boolean unlinked) {
+        String scope = normalizeMenuCode(menuCode);
+        String column = QUERY.column("menuCode");
+        if (scope != null) {
+            Set<String> codes = descendantPageCodes(scope);
+            if (codes.isEmpty()) {
+                // 选中节点已不存在(菜单被删):没有可匹配的页面,直接空页
+                wrapper.apply("1 = 0");
+                return;
+            }
+            wrapper.in(column, codes);
+            return;
+        }
+        if (!Boolean.TRUE.equals(unlinked)) {
+            return;
+        }
+        Set<String> linkedCodes = adminMenuCodes();
+        wrapper.and(nested -> {
+            nested.isNull(column).or().eq(column, "");
+            if (!linkedCodes.isEmpty()) {
+                nested.or().notIn(column, linkedCodes);
+            }
+        });
+    }
+
+    /** 目录编码 → 其下所有页面(menu)节点编码;页面编码 → 只含自己;编码不存在返回空集 */
+    private Set<String> descendantPageCodes(String menuCode) {
+        List<SystemMenuEntity> menus = listAdminMenuNodes();
+        SystemMenuEntity root = menus.stream()
+            .filter(menu -> menuCode.equals(menu.getMenuCode()))
+            .findFirst()
+            .orElse(null);
+        if (root == null) {
+            return Set.of();
+        }
+        Map<Long, List<SystemMenuEntity>> childrenByParent = new LinkedHashMap<>();
+        for (SystemMenuEntity menu : menus) {
+            if (menu.getParentId() != null) {
+                childrenByParent.computeIfAbsent(menu.getParentId(), key -> new ArrayList<>()).add(menu);
+            }
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        Deque<SystemMenuEntity> stack = new ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            SystemMenuEntity node = stack.pop();
+            if (MENU_TYPE_PAGE.equals(node.getMenuType())) {
+                codes.add(node.getMenuCode());
+            }
+            for (SystemMenuEntity child : childrenByParent.getOrDefault(node.getId(), List.of())) {
+                stack.push(child);
+            }
+        }
+        return codes;
+    }
+
+    /**
+     * 归类树里存在的菜单编码(后台端目录+页面),与旧前端 menuLabelByCode 的口径一致。
+     * 配置若挂在目录编码上(保存时已不允许,属历史脏数据),仍按"已关联"统计,
+     * 只是目录节点不展示条数——不要在两处维护出不同的未挂菜单口径。
+     */
+    private Set<String> adminMenuCodes() {
+        Set<String> codes = new HashSet<>();
+        for (SystemMenuEntity menu : listAdminMenuNodes()) {
+            codes.add(menu.getMenuCode());
+        }
+        return codes;
+    }
+
+    private List<SystemMenuEntity> listAdminMenuNodes() {
+        return systemMenuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
+            .eq(SystemMenuEntity::getPortal, PORTAL_ADMIN)
+            .in(SystemMenuEntity::getMenuType, MENU_TYPE_CATALOG, MENU_TYPE_PAGE));
     }
 
     private void validateEndpoint(String endpoint) {

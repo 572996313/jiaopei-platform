@@ -1,16 +1,34 @@
 package com.cornerstone.core.system;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.domain.SystemMenuEntity;
+import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
+import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
+import com.cornerstone.core.system.dto.ListConfigPageQuery;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.impl.ListConfigServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Collection;
+import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 列表配置保存时的页面壳校验。
@@ -19,6 +37,15 @@ import static org.mockito.Mockito.mock;
  * 属于"配了却不生效"的静默错误,所以在保存阶段直接拒绝。</p>
  */
 class ListConfigServiceImplTest {
+
+    /** 单独跑本测试时没有 Spring 上下文，lambda 列名缓存要手动初始化，否则构建 Wrapper 直接抛错 */
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+            ListConfigEntity.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+            SystemMenuEntity.class);
+    }
 
     @Test
     void createConfigRejectsNonBooleanSelectable() {
@@ -232,6 +259,157 @@ class ListConfigServiceImplTest {
                     + "\"actionType\":\"create\",\"seedFromSelection\":{\"parentId\":\"\"}}]")));
         assertTrue(exception.getMessage().contains("seedFromSelection"),
             "报错应指出 seedFromSelection 的值不能为空,实际:" + exception.getMessage());
+    }
+
+    /* ---------------- 管理页分页查询 ---------------- */
+
+    @Test
+    void pageConfigsExpandsCatalogToDescendantPages() {
+        ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuNode(1L, null, "system", "系统设置", "catalog"),
+            menuNode(2L, 1L, "system-users", "用户管理", "menu"),
+            menuNode(3L, 1L, "system-dicts", "字典管理", "menu"),
+            menuNode(4L, null, "education", "教务", "catalog"),
+            menuNode(5L, 4L, "education-students", "学员", "menu")));
+        stubEmptyPage(listConfigMapper);
+
+        ListConfigPageQuery query = new ListConfigPageQuery();
+        query.setMenuCode("system");
+        service(listConfigMapper, systemMenuMapper).pageConfigs(query);
+
+        QueryWrapper<ListConfigEntity> wrapper = capturedWrapper(listConfigMapper);
+        assertTrue(wrapper.getSqlSegment().contains("menu_code IN"),
+            "目录节点应展开成 menu_code IN 条件,实际:" + wrapper.getSqlSegment());
+        Collection<Object> params = wrapper.getParamNameValuePairs().values();
+        assertTrue(params.contains("system-users") && params.contains("system-dicts"),
+            "目录下两个页面都应进 IN 参数,实际:" + params);
+        assertFalse(params.contains("education-students"),
+            "别的目录下的页面不能进 IN 参数,实际:" + params);
+    }
+
+    @Test
+    void pageConfigsTreatsDeletedMenuAsUnlinked() {
+        ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuNode(1L, null, "system", "系统设置", "catalog"),
+            menuNode(2L, 1L, "system-users", "用户管理", "menu")));
+        stubEmptyPage(listConfigMapper);
+
+        ListConfigPageQuery query = new ListConfigPageQuery();
+        query.setUnlinked(true);
+        service(listConfigMapper, systemMenuMapper).pageConfigs(query);
+
+        QueryWrapper<ListConfigEntity> wrapper = capturedWrapper(listConfigMapper);
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("menu_code IS NULL"), "未挂菜单要包含 menu_code 为空,实际:" + sql);
+        assertTrue(sql.contains("NOT IN"), "挂到已删除菜单的配置也要算未挂菜单,实际:" + sql);
+    }
+
+    @Test
+    void pageConfigsSearchesKeywordAcrossDeclaredFields() {
+        ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        stubEmptyPage(listConfigMapper);
+
+        ListConfigPageQuery query = new ListConfigPageQuery();
+        query.setKeyword("用户");
+        service(listConfigMapper, systemMenuMapper).pageConfigs(query);
+
+        String sql = capturedWrapper(listConfigMapper).getSqlSegment();
+        assertTrue(sql.contains("resource_code LIKE") && sql.contains("resource_name LIKE"),
+            "关键字应匹配实体 keyword=true 的字段,实际:" + sql);
+    }
+
+    @Test
+    void pageConfigsRejectsUnknownSortField() {
+        ListConfigServiceImpl service = service(mock(ListConfigMapper.class), mock(SystemMenuMapper.class));
+        ListConfigPageQuery query = new ListConfigPageQuery();
+        query.setSortField("notAColumn");
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.pageConfigs(query));
+        assertTrue(exception.getMessage().contains("不支持的排序字段"),
+            "排序字段必须在实体 @QueryField 白名单内,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void menuConfigCountsClassifiesUnlinked() {
+        ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuNode(1L, null, "system", "系统设置", "catalog"),
+            menuNode(2L, 1L, "system-users", "用户管理", "menu")));
+        when(listConfigMapper.selectList(any())).thenReturn(List.of(
+            configRow("system-users"),
+            configRow("gone-menu"),
+            configRow(null),
+            configRow(" ")));
+
+        ListConfigMenuCountsView counts = service(listConfigMapper, systemMenuMapper).menuConfigCounts();
+
+        assertEquals(1, counts.configCounts().get("system-users"));
+        assertEquals(4, counts.total());
+        // 挂到已删除菜单与未关联的都归"未挂菜单"
+        assertEquals(3, counts.unlinkedTotal());
+    }
+
+    @Test
+    void menuConfigCountsKeepsCatalogLinkedRowOutOfUnlinked() {
+        // 历史脏数据:配置挂在目录编码上。归类树里目录节点不显示条数,
+        // 但这类行与前端旧口径一致,不算"未挂菜单",避免两处口径打架。
+        ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuNode(1L, null, "system", "系统设置", "catalog")));
+        when(listConfigMapper.selectList(any())).thenReturn(List.of(configRow("system")));
+
+        ListConfigMenuCountsView counts = service(listConfigMapper, systemMenuMapper).menuConfigCounts();
+
+        assertEquals(1, counts.configCounts().get("system"));
+        assertEquals(0, counts.unlinkedTotal());
+    }
+
+    private ListConfigServiceImpl service(ListConfigMapper listConfigMapper,
+                                          SystemMenuMapper systemMenuMapper) {
+        return new ListConfigServiceImpl(listConfigMapper, systemMenuMapper, new ObjectMapper());
+    }
+
+    private void stubEmptyPage(ListConfigMapper listConfigMapper) {
+        when(listConfigMapper.selectPage(any(), any())).thenAnswer(invocation -> {
+            Page<ListConfigEntity> page = invocation.getArgument(0);
+            page.setRecords(List.of());
+            page.setTotal(0);
+            return page;
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private QueryWrapper<ListConfigEntity> capturedWrapper(ListConfigMapper listConfigMapper) {
+        ArgumentCaptor<QueryWrapper<ListConfigEntity>> captor =
+            ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(listConfigMapper).selectPage(any(), captor.capture());
+        return captor.getValue();
+    }
+
+    private SystemMenuEntity menuNode(Long id, Long parentId, String menuCode, String menuName,
+                                      String menuType) {
+        SystemMenuEntity entity = new SystemMenuEntity();
+        entity.setId(id);
+        entity.setParentId(parentId);
+        entity.setMenuCode(menuCode);
+        entity.setMenuName(menuName);
+        entity.setMenuType(menuType);
+        entity.setPortal("admin");
+        return entity;
+    }
+
+    private ListConfigEntity configRow(String menuCode) {
+        ListConfigEntity entity = new ListConfigEntity();
+        entity.setMenuCode(menuCode);
+        return entity;
     }
 
     /** 构造只关心 pageJson 的创建请求,其余字段给最小合法值 */

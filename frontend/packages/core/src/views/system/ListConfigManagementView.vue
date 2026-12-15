@@ -66,7 +66,7 @@
           <div class="list-config-scope-bar">
             <span class="list-config-scope-title">{{ selectedScopeTitle }}</span>
             <span class="education-context-text"
-              >{{ scopedListConfigs.length }} 条配置{{ selectedScopeHint }}</span
+              >共 {{ listConfigTotal }} 条配置{{ selectedScopeHint }}</span
             >
           </div>
           <div class="table-toolbar">
@@ -81,18 +81,21 @@
               :icon="Refresh"
               circle
               :loading="listConfigLoading"
-              @click="loadListConfigs"
+              @click="refreshConfigData"
             />
           </div>
 
-          <TableFillBox v-if="scopedListConfigs.length" v-slot="{ height }">
+          <TableFillBox v-if="listConfigRecords.length" v-slot="{ height }">
             <el-table
-              :data="scopedListConfigs"
+              ref="listConfigTableRef"
+              :data="listConfigRecords"
               border
               row-key="id"
               highlight-current-row
               v-loading="listConfigLoading"
               :height="height"
+              :cell-class-name="sort.cellClass"
+              @sort-change="sort.onSortChange"
             >
               <el-table-column
                 prop="resourceCode"
@@ -100,14 +103,14 @@
                 min-width="150"
                 show-overflow-tooltip
                 fixed="left"
-                sortable
+                sortable="custom"
               />
               <el-table-column
                 prop="resourceName"
                 label="资源名称"
                 min-width="120"
                 show-overflow-tooltip
-                sortable
+                sortable="custom"
               />
               <el-table-column label="所属菜单" min-width="140" show-overflow-tooltip>
                 <template #default="{ row }">
@@ -123,7 +126,7 @@
                 label="分页接口"
                 min-width="190"
                 show-overflow-tooltip
-                sortable
+                sortable="custom"
               />
               <el-table-column label="关联数据源" min-width="220">
                 <template #default="{ row }">
@@ -142,8 +145,14 @@
                   <span v-else class="education-context-text">-</span>
                 </template>
               </el-table-column>
-              <el-table-column prop="pageSize" label="每页条数" width="90" align="right" sortable />
-              <el-table-column label="状态" width="100" prop="status" sortable>
+              <el-table-column
+                prop="pageSize"
+                label="每页条数"
+                width="90"
+                align="right"
+                sortable="custom"
+              />
+              <el-table-column label="状态" width="100" prop="status" sortable="custom">
                 <template #default="{ row }">
                   <el-tag :type="statusTagType(row.status)">{{
                     statusLabel(row.status, statusLabelMap)
@@ -155,7 +164,7 @@
                 label="备注"
                 min-width="150"
                 show-overflow-tooltip
-                sortable
+                sortable="custom"
               />
               <el-table-column
                 v-if="permissions.canManageListConfigs"
@@ -190,6 +199,16 @@
               >
             </el-empty>
           </div>
+          <el-pagination
+            v-if="listConfigTotal > 0"
+            v-model:current-page="listConfigPage"
+            v-model:page-size="listConfigPageSize"
+            :total="listConfigTotal"
+            :page-sizes="[20, 50, 100, 200]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @current-change="handlePageChange"
+            @size-change="handlePageSizeChange"
+          />
         </template>
       </article>
     </div>
@@ -220,10 +239,10 @@
           style="flex: 1; min-width: 260px"
         >
           <el-option
-            v-for="item in listConfigRecords"
+            v-for="item in copySourceOptions"
             :key="item.id"
             :label="`${item.resourceName}(${item.resourceCode})`"
-            :value="item.resourceCode"
+            :value="item.id"
           />
         </el-select>
         <el-button :disabled="!copySourceCode" @click="copyFromExisting">复制</el-button>
@@ -556,16 +575,23 @@ import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
+import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import {
   createListConfig,
   deleteListConfig,
-  fetchListConfigMenuOptions,
-  fetchListConfigs,
+  fetchListConfigDetail,
+  fetchListConfigMenuCatalog,
+  fetchListConfigOptions,
+  fetchListConfigPage,
   updateListConfig,
 } from '@cornerstone/core/api/system'
-import type { ListConfigSummary, SystemMenuTreeNode } from '@cornerstone/core/api/system'
+import type {
+  ListConfigOption,
+  ListConfigSummary,
+  SystemMenuTreeNode,
+} from '@cornerstone/core/api/system'
 import ColumnEditor from '@cornerstone/core/components/ListConfigEditor/ColumnEditor.vue'
 import QueryEditor from '@cornerstone/core/components/ListConfigEditor/QueryEditor.vue'
 import ActionEditor from '@cornerstone/core/components/ListConfigEditor/ActionEditor.vue'
@@ -622,6 +648,28 @@ const selectedListConfig = ref<ListConfigSummary | null>(null)
 // V20 种子的三条内置配置(id 1-3)支撑系统设置三个列表页,后端禁删,前端同步禁用删除按钮
 const seedListConfigIds = new Set(['1', '2', '3'])
 
+/* ---------------- 右表分页与排序 ---------------- */
+
+/**
+ * 配置数量会持续增长,进页面只取第一页;左树点击时带着范围参数重新查询。
+ * 全量记录既撑不住首屏,也让徽标/复制下拉依赖"数据恰好都在内存里"。
+ */
+const listConfigPage = ref(1)
+const listConfigPageSize = ref(20)
+const listConfigTotal = ref(0)
+/** 请求令牌:连续切左树/翻页时只认最后一次请求的响应 */
+let listConfigFetchToken = 0
+const listConfigTableRef = ref<{ clearSort: () => void } | null>(null)
+const sort = useTableSort({
+  onSorted: () => {
+    listConfigPage.value = 1
+    void loadListConfigPage()
+  },
+  clearTableSort: () => listConfigTableRef.value?.clearSort(),
+})
+/** 新增弹窗「从现有配置复制」的下拉:打开弹窗才拉,只查编码/名称/归属/状态,不含 JSON */
+const copySourceOptions = ref<ListConfigOption[]>([])
+
 /* ---------------- 菜单归类 ---------------- */
 
 /**
@@ -648,17 +696,14 @@ const menuTreeRef = ref<{
   setCurrentKey?: (key: string) => void
 } | null>(null)
 
-/** 菜单编码 → 该菜单下配置条数（只统计挂了菜单的配置） */
-const configCountByMenuCode = computed(() => {
-  const counts = new Map<string, number>()
-  for (const row of listConfigRecords.value) {
-    const code = row.menuCode?.trim()
-    if (code) {
-      counts.set(code, (counts.get(code) ?? 0) + 1)
-    }
-  }
-  return counts
-})
+/**
+ * 菜单编码 → 该菜单直接关联的配置条数。由后端随菜单目录一次返回:
+ * 右表分页后前端手里只有当前页,不能再靠全量记录统计徽标。
+ */
+const configCountByMenuCode = ref<Record<string, number>>({})
+/** 「全部列表配置」与「未挂菜单的配置」徽标条数,同样来自后端统计 */
+const configTotalAll = ref(0)
+const configUnlinkedTotal = ref(0)
 
 /** 菜单编码 → 菜单名，列表「所属菜单」列与左树共用 */
 const menuLabelByCode = computed(() => {
@@ -710,40 +755,11 @@ const expandedMenuKeys = computed(() => {
   return keys
 })
 
-/** 未挂菜单（或挂到已删除菜单）的配置：单独成一类，保证任何配置都不会在树里消失 */
-const unlinkedConfigs = computed(() =>
-  listConfigRecords.value.filter((row) => {
-    const code = row.menuCode?.trim()
-    return !code || !menuLabelByCode.value.has(code)
-  })
-)
-
-/** 目录节点选择时展开到其下所有页面：返回 menuCode → 后代页面编码 */
-const descendantCodesByMenu = computed(() => {
-  const map = new Map<string, string[]>()
-  const walk = (node: SystemMenuTreeNode): string[] => {
-    const codes: string[] = []
-    if (node.menuType === 'menu') {
-      codes.push(node.menuCode)
-    }
-    for (const child of node.children ?? []) {
-      codes.push(...walk(child))
-    }
-    map.set(node.menuCode, codes)
-    return codes
-  }
-  for (const node of menuCatalog.value) {
-    walk(node)
-  }
-  return map
-})
-
 const menuTreeData = computed<ListConfigMenuNode[]>(() => {
   const build = (nodes: SystemMenuTreeNode[]): ListConfigMenuNode[] =>
     nodes.map((node) => {
       const children = node.children?.length ? build(node.children) : undefined
-      const own =
-        node.menuType === 'menu' ? (configCountByMenuCode.value.get(node.menuCode) ?? 0) : 0
+      const own = node.menuType === 'menu' ? (configCountByMenuCode.value[node.menuCode] ?? 0) : 0
       const childCount = children?.reduce((sum, child) => sum + child.configCount, 0) ?? 0
       return {
         key: `menu:${node.menuCode}`,
@@ -758,14 +774,14 @@ const menuTreeData = computed<ListConfigMenuNode[]>(() => {
     {
       key: '@@all',
       name: '全部列表配置',
-      configCount: listConfigRecords.value.length,
+      configCount: configTotalAll.value,
       synthetic: true,
     },
     ...build(menuCatalog.value),
     {
       key: '@@unlinked',
       name: '未挂菜单的配置',
-      configCount: unlinkedConfigs.value.length,
+      configCount: configUnlinkedTotal.value,
       synthetic: true,
     },
   ]
@@ -804,25 +820,26 @@ const selectedPageMenuCode = computed(() =>
   selectedMenuNode.value?.nodeType === 'menu' ? (selectedMenuNode.value.menuCode ?? null) : null
 )
 
-const scopedListConfigs = computed(() => {
-  const key = selectedMenuCode.value
-  if (key === '@@all') {
-    return listConfigRecords.value
+/** 当前左树范围 → 分页接口参数：目录节点的后代页面展开由后端完成，前端不再持有全量编码表 */
+function selectedScopeParams(): { menuCode?: string; unlinked?: boolean } {
+  if (selectedMenuCode.value === '@@all') {
+    return {}
   }
-  if (key === '@@unlinked') {
-    return unlinkedConfigs.value
+  if (selectedMenuCode.value === '@@unlinked') {
+    return { unlinked: true }
   }
   const menuCode = selectedMenuNode.value?.menuCode
-  const codes = menuCode ? descendantCodesByMenu.value.get(menuCode) : undefined
-  if (!codes?.length) {
-    return []
-  }
-  const matched = new Set(codes)
-  return listConfigRecords.value.filter((row) => {
-    const code = row.menuCode?.trim()
-    return code ? matched.has(code) : false
-  })
-})
+  return menuCode ? { menuCode } : {}
+}
+
+function handlePageChange() {
+  void loadListConfigPage()
+}
+
+function handlePageSizeChange() {
+  listConfigPage.value = 1
+  void loadListConfigPage()
+}
 
 const selectedScopeTitle = computed(() => {
   if (selectedMenuCode.value === '@@all') {
@@ -873,7 +890,13 @@ function filterMenuNode(value: string, data: ListConfigMenuNode) {
 }
 
 function handleMenuNodeClick(data: ListConfigMenuNode) {
+  if (selectedMenuCode.value === data.key) {
+    return
+  }
   selectedMenuCode.value = data.key
+  // 换范围回到第一页并重新查询:目录节点由后端展开后代页面,前端只传节点编码
+  listConfigPage.value = 1
+  void loadListConfigPage()
 }
 
 watch(menuFilterText, (value) => menuTreeRef.value?.filter(value))
@@ -882,11 +905,27 @@ async function loadMenuCatalog() {
   menuCatalogLoading.value = true
   menuCatalogFailed.value = false
   try {
-    menuCatalog.value = await fetchListConfigMenuOptions()
+    const catalog = await fetchListConfigMenuCatalog()
+    menuCatalog.value = catalog.menus
+    configCountByMenuCode.value = catalog.configCounts || {}
+    configTotalAll.value = catalog.total
+    configUnlinkedTotal.value = catalog.unlinkedTotal
+    // 选中的菜单被删后树里已找不到:回落到「全部」,避免标题与右侧查询范围不一致
+    if (
+      selectedMenuCode.value !== '@@all' &&
+      selectedMenuCode.value !== '@@unlinked' &&
+      !selectedMenuNode.value
+    ) {
+      selectedMenuCode.value = '@@all'
+      listConfigPage.value = 1
+    }
     await nextTick()
     menuTreeRef.value?.setCurrentKey?.(selectedMenuCode.value)
   } catch {
     menuCatalog.value = []
+    configCountByMenuCode.value = {}
+    configTotalAll.value = 0
+    configUnlinkedTotal.value = 0
     menuCatalogFailed.value = true
   } finally {
     menuCatalogLoading.value = false
@@ -1365,12 +1404,33 @@ function sourceRefTagType(code: string): 'primary' | 'warning' | 'info' {
   return 'info'
 }
 
-async function loadListConfigs() {
+/**
+ * 按当前左树范围 + 分页 + 排序取一页。左树点击、翻页、排序、保存/删除后都走它;
+ * 删除最后一页的最后一条时会自动回退一页,避免停在空白页。
+ * 连续点左树时用 fetchToken 丢弃晚到的旧响应,避免范围和列表错位。
+ */
+async function loadListConfigPage() {
+  const token = ++listConfigFetchToken
   listConfigLoading.value = true
   listConfigSectionError.value = ''
   try {
-    listConfigRecords.value = await fetchListConfigs()
-    // 预加载全部引用的数据源定义,供「关联数据源」列展示接口路径
+    const result = await fetchListConfigPage({
+      page: listConfigPage.value,
+      pageSize: listConfigPageSize.value,
+      ...selectedScopeParams(),
+      ...sort.sortParams(),
+    })
+    if (token !== listConfigFetchToken) {
+      return
+    }
+    listConfigRecords.value = result.records
+    listConfigTotal.value = result.total
+    if (!result.records.length && result.total > 0 && listConfigPage.value > 1) {
+      listConfigPage.value = Math.max(1, Math.ceil(result.total / listConfigPageSize.value))
+      await loadListConfigPage()
+      return
+    }
+    // 预加载当前页引用的数据源定义,供「关联数据源」列展示接口路径
     const loaderCodes = listConfigRecords.value
       .flatMap((row) => referencedLoaders(row))
       .filter((code) => !dataSourceStore.getDefinition(code))
@@ -1378,11 +1438,23 @@ async function loadListConfigs() {
       await dataSourceStore.preloadDefinitions(loaderCodes)
     }
   } catch (error) {
+    if (token !== listConfigFetchToken) {
+      return
+    }
     listConfigRecords.value = []
+    listConfigTotal.value = 0
     listConfigSectionError.value = toMessage(error, '列表配置加载失败')
   } finally {
-    listConfigLoading.value = false
+    if (token === listConfigFetchToken) {
+      listConfigLoading.value = false
+    }
   }
+}
+
+/** 工具栏刷新:配置条数会变,左树徽标要跟着一起刷;先刷树再刷表,范围以最新菜单结构为准 */
+async function refreshConfigData() {
+  await loadMenuCatalog()
+  await loadListConfigPage()
 }
 
 /* ---------------- JSON 工具 ---------------- */
@@ -1501,6 +1573,7 @@ function openCreateListConfigDialog(presetMenuCode?: string) {
   listConfigDialogMode.value = 'create'
   selectedListConfig.value = null
   copySourceCode.value = ''
+  void ensureCopySourceOptions()
   listConfigForm.resourceCode = ''
   listConfigForm.resourceName = ''
   listConfigForm.menuCode = presetMenuCode ?? selectedPageMenuCode.value ?? ''
@@ -1544,25 +1617,43 @@ function openEditListConfigDialog(row: ListConfigSummary) {
   void nextTick(() => listConfigFormRef.value?.clearValidate())
 }
 
-function copyFromExisting() {
-  const source = listConfigRecords.value.find((item) => item.resourceCode === copySourceCode.value)
-  if (!source) {
+/**
+ * 复制源下拉按需加载:只拿编码/名称/状态,不再依赖全量配置列表;
+ * 停用的配置也允许作为复制源(复制后自行启用)。
+ */
+async function ensureCopySourceOptions() {
+  try {
+    copySourceOptions.value = await fetchListConfigOptions()
+  } catch {
+    // 复制只是新增的便利入口,拉取失败不阻断手工配置
+    copySourceOptions.value = []
+  }
+}
+
+async function copyFromExisting() {
+  const selected = copySourceOptions.value.find((item) => item.id === copySourceCode.value)
+  if (!selected) {
     return
   }
-  listConfigForm.resourceName = source.resourceName
-  listConfigForm.endpoint = source.endpoint
-  listConfigForm.pageSize = source.pageSize ?? 20
-  listConfigForm.status = source.status || 'active'
-  listConfigForm.remark = source.remark || ''
-  loadFormStateFromKeys(
-    source.columnsJson,
-    source.queryJson,
-    source.actionsJson ?? null,
-    source.pageJson ?? null,
-    source.dialogJson ?? null,
-    source.crudJson ?? null
-  )
-  ElMessage.success(`已复制「${source.resourceName}」的配置,改完记得重新起资源编码`)
+  try {
+    const source = await fetchListConfigDetail(selected.id)
+    listConfigForm.resourceName = source.resourceName
+    listConfigForm.endpoint = source.endpoint
+    listConfigForm.pageSize = source.pageSize ?? 20
+    listConfigForm.status = source.status || 'active'
+    listConfigForm.remark = source.remark || ''
+    loadFormStateFromKeys(
+      source.columnsJson,
+      source.queryJson,
+      source.actionsJson ?? null,
+      source.pageJson ?? null,
+      source.dialogJson ?? null,
+      source.crudJson ?? null
+    )
+    ElMessage.success(`已复制「${source.resourceName}」的配置,改完记得重新起资源编码`)
+  } catch (error) {
+    ElMessage.error(toMessage(error, '复制配置失败'))
+  }
 }
 
 /** 顶级分区切换:进入 JSON 前先把表单状态序列化成 JSON;从 JSON 切回先校验再解析,非法则拦在 JSON 分区 */
@@ -1640,7 +1731,7 @@ async function submitListConfig() {
     }
     listConfigDialogVisible.value = false
     listConfigStore.invalidate()
-    await loadListConfigs()
+    await refreshConfigData()
   } catch (error) {
     listConfigFormError.value = toMessage(
       error,
@@ -1666,14 +1757,14 @@ async function handleDeleteListConfig(row: ListConfigSummary) {
     await deleteListConfig(row.id)
     ElMessage.success('列表配置已删除')
     listConfigStore.invalidate()
-    await loadListConfigs()
+    await refreshConfigData()
   } catch (error) {
     ElMessage.error(toMessage(error, '删除列表配置失败'))
   }
 }
 
 onMounted(async () => {
-  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuCatalog(), loadListConfigs()])
+  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuCatalog(), loadListConfigPage()])
 })
 </script>
 
