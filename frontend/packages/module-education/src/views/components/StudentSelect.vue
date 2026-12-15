@@ -25,13 +25,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import {
   fetchStudentOptions,
   type StudentOption,
 } from '@cornerstone/module-education/api/education'
 import {
+  ensureStudentLabels,
   rememberStudentOptions,
+  studentKnownOf,
   studentLabelOf,
   studentOptionLabel,
 } from '@cornerstone/module-education/composables/studentLabels'
@@ -127,6 +129,18 @@ function handleInput(value: string | null) {
   emit('update:modelValue', next)
   emit('change', next ? (options.value.find((item) => item.id === next) ?? null) : null)
 }
+
+// 深链接（?studentId=）带进来的学员可能一次都没被搜过：缓存里没有名称就按 id 补取一条，
+// 否则框内会显示成裸 ID；同时盯着 institutionId，机构还没装载时补取会跳过，等它到位再补一次。
+watch(
+  () => [props.modelValue, props.institutionId] as const,
+  ([id, institution]) => {
+    if (id && institution && !studentKnownOf(id)) {
+      void ensureStudentLabels(institution, [id])
+    }
+  },
+  { immediate: true }
+)
 
 onUnmounted(() => {
   if (debounceTimer) {

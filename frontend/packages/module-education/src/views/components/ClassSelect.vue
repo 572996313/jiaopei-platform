@@ -91,12 +91,14 @@ function handleInput(value: string | null) {
 }
 
 // 从课表行、待补课列表这类入口带进来的班一次都没被搜过，缓存里没有名称就按 id 补取一条，
-// 否则框内会显示成裸 ID，宿主弹窗也带不出该班的校区与学期
+// 否则框内会显示成裸 ID，宿主弹窗也带不出该班的校区与学期。
+// 同时盯着 institutionId：深链接首次渲染时机构还没装载，那时补取会因缺机构直接跳过，
+// 得等机构到位后再补一次，否则框里一直停在裸 ID。
 watch(
-  () => props.modelValue,
-  (id) => {
-    if (id && !classKnownOf(id)) {
-      void ensureClassKnown(props.institutionId, id)
+  () => [props.modelValue, props.institutionId] as const,
+  ([id, institution]) => {
+    if (id && institution && !classKnownOf(id)) {
+      void ensureClassKnown(institution, id)
     }
   },
   { immediate: true }

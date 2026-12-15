@@ -57,6 +57,12 @@ export type ListQueryFieldType =
   | 'daterange'
   /** 日期时间区间：同 daterange，传值格式由 valueFormat 决定（如 ISO 的 yyyy-MM-ddTHH:mm:ss） */
   | 'datetimerange'
+  /**
+   * 自定义控件：按 modelKey 渲染宿主提供的 #query-<modelKey> 插槽。
+   * 用于配置表达不了、但只服务单个查询条件的交互（远程搜索下拉、带范围收窄的档案选择器）。
+   * 插槽收到 { field, value, setValue }，写入 setValue 后点「查询」即按 field/operator 发出。
+   */
+  | 'custom'
 
 /** 按钮位置:表格上方工具栏 / 行内操作列 */
 export type ListActionPosition = 'toolbar' | 'row'

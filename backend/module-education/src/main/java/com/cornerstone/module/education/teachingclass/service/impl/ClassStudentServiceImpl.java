@@ -1,6 +1,7 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
@@ -11,9 +12,13 @@ import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.common.model.QueryConditionSupport.FieldSpec;
 import com.cornerstone.core.common.model.QueryConditionSupport.ValueType;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
+import com.cornerstone.module.education.domain.entity.ClassTypeEntity;
+import com.cornerstone.module.education.domain.entity.CourseEntity;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
+import com.cornerstone.module.education.mapper.ClassTypeMapper;
+import com.cornerstone.module.education.mapper.CourseMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
@@ -25,6 +30,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassStudentServic
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,13 +68,18 @@ public class ClassStudentServiceImpl implements ClassStudentService {
     private final ClassStudentMapper classStudentMapper;
     private final TeachingClassMapper teachingClassMapper;
     private final StudentMapper studentMapper;
+    private final CourseMapper courseMapper;
+    private final ClassTypeMapper classTypeMapper;
     private final DictValueValidator dictValueValidator;
 
     public ClassStudentServiceImpl(ClassStudentMapper classStudentMapper, TeachingClassMapper teachingClassMapper,
-                                   StudentMapper studentMapper, DictValueValidator dictValueValidator) {
+                                   StudentMapper studentMapper, CourseMapper courseMapper,
+                                   ClassTypeMapper classTypeMapper, DictValueValidator dictValueValidator) {
         this.classStudentMapper = classStudentMapper;
         this.teachingClassMapper = teachingClassMapper;
         this.studentMapper = studentMapper;
+        this.courseMapper = courseMapper;
+        this.classTypeMapper = classTypeMapper;
         this.dictValueValidator = dictValueValidator;
     }
 
@@ -164,29 +175,45 @@ public class ClassStudentServiceImpl implements ClassStudentService {
             : new Object[] {institutionId, pattern};
     }
 
-    /** 批量回带班级与学员名称,前端分页列表无需再全量加载班级/学员做名称回显 */
+    /** 批量回带班级、学员、课程与班型名称,前端分页列表无需再全量加载这些档案做名称回显 */
     private List<ClassStudentView> toViews(List<ClassStudentEntity> entities) {
         if (entities.isEmpty()) {
             return List.of();
         }
-        Map<Long, TeachingClassEntity> classMap = teachingClassMapper.selectBatchIds(entities.stream()
+        Map<Long, TeachingClassEntity> classMap = loadByIds(entities.stream()
                 .map(ClassStudentEntity::getClassId)
                 .filter(Objects::nonNull)
                 .distinct()
-                .toList())
-            .stream()
-            .collect(Collectors.toMap(TeachingClassEntity::getId, Function.identity()));
-        Map<Long, StudentEntity> studentMap = studentMapper.selectBatchIds(entities.stream()
+                .toList(), teachingClassMapper, TeachingClassEntity::getId);
+        Map<Long, StudentEntity> studentMap = loadByIds(entities.stream()
                 .map(ClassStudentEntity::getStudentId)
                 .filter(Objects::nonNull)
                 .distinct()
-                .toList())
-            .stream()
-            .collect(Collectors.toMap(StudentEntity::getId, Function.identity()));
+                .toList(), studentMapper, StudentEntity::getId);
+        // 课程/班型挂在班级上且允许为空,按班级回带的 ID 再去重；空集合必须短路,
+        // 否则 selectBatchIds(空) 会生成非法的 id IN ( )。
+        Map<Long, CourseEntity> courseMap = loadByIds(entities.stream()
+                .map(ClassStudentEntity::getClassId)
+                .map(classMap::get)
+                .filter(Objects::nonNull)
+                .map(TeachingClassEntity::getCourseId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList(), courseMapper, CourseEntity::getId);
+        Map<Long, ClassTypeEntity> classTypeMap = loadByIds(entities.stream()
+                .map(ClassStudentEntity::getClassId)
+                .map(classMap::get)
+                .filter(Objects::nonNull)
+                .map(TeachingClassEntity::getClassTypeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList(), classTypeMapper, ClassTypeEntity::getId);
         return entities.stream()
             .map(entity -> {
                 TeachingClassEntity teachingClass = classMap.get(entity.getClassId());
                 StudentEntity student = studentMap.get(entity.getStudentId());
+                CourseEntity course = teachingClass == null ? null : courseMap.get(teachingClass.getCourseId());
+                ClassTypeEntity classType = teachingClass == null ? null : classTypeMap.get(teachingClass.getClassTypeId());
                 return new ClassStudentView(
                     entity.getId(),
                     entity.getInstitutionId(),
@@ -194,7 +221,9 @@ public class ClassStudentServiceImpl implements ClassStudentService {
                     teachingClass == null ? null : teachingClass.getClassCode(),
                     teachingClass == null ? null : teachingClass.getClassName(),
                     teachingClass == null ? null : teachingClass.getCourseId(),
+                    course == null ? null : course.getCourseName(),
                     teachingClass == null ? null : teachingClass.getClassTypeId(),
+                    classType == null ? null : classType.getTypeName(),
                     entity.getStudentId(),
                     student == null ? null : student.getStudentNo(),
                     student == null ? null : student.getStudentName(),
@@ -206,6 +235,16 @@ public class ClassStudentServiceImpl implements ClassStudentService {
                 );
             })
             .toList();
+    }
+
+    /** 按 ID 批量取实体并转 Map；空集合直接返回空 Map，避免 MyBatis-Plus 拼出 id IN ( ) */
+    private static <E> Map<Long, E> loadByIds(List<Long> ids, BaseMapper<E> mapper,
+                                              Function<E, Long> idGetter) {
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return mapper.selectBatchIds(ids).stream()
+            .collect(Collectors.toMap(idGetter, Function.identity()));
     }
 
     @Override

@@ -24,6 +24,8 @@ import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
 import com.cornerstone.module.education.mapper.AttendanceMapper;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
+import com.cornerstone.module.education.mapper.ClassTypeMapper;
+import com.cornerstone.module.education.mapper.CourseMapper;
 import com.cornerstone.module.education.mapper.ScheduleLessonMapper;
 import com.cornerstone.module.education.mapper.ScheduleTeacherRelMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
@@ -61,6 +63,13 @@ class EducationFourthMainlineValidationTest {
     @Mock
     private StudentMapper studentMapper;
 
+    /** 名册分页视图回带课程/班型名称用；本类只验入班规则，不触发名称补全 */
+    @Mock
+    private CourseMapper courseMapper;
+
+    @Mock
+    private ClassTypeMapper classTypeMapper;
+
     @Mock
     private TeachingClassMapper teachingClassMapper;
 
@@ -94,7 +103,8 @@ class EducationFourthMainlineValidationTest {
     @Test
     void createClassStudentRejectsFullClass() {
         ClassStudentServiceImpl service = new ClassStudentServiceImpl(
-            classStudentMapper, teachingClassMapper, studentMapper, dictValueValidator);
+            classStudentMapper, teachingClassMapper, studentMapper,
+            courseMapper, classTypeMapper, dictValueValidator);
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(1, 1));
         when(studentMapper.selectById(10L)).thenReturn(student());
         when(classStudentMapper.selectCount(any())).thenReturn(0L, 1L);
@@ -107,7 +117,8 @@ class EducationFourthMainlineValidationTest {
     @Test
     void createClassStudentRecalculatesCurrentStudentsFromActiveRelations() {
         ClassStudentServiceImpl service = new ClassStudentServiceImpl(
-            classStudentMapper, teachingClassMapper, studentMapper, dictValueValidator);
+            classStudentMapper, teachingClassMapper, studentMapper,
+            courseMapper, classTypeMapper, dictValueValidator);
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(30, 9));
         when(studentMapper.selectById(10L)).thenReturn(student());
         when(classStudentMapper.selectCount(any())).thenReturn(0L, 2L, 3L);
@@ -122,7 +133,8 @@ class EducationFourthMainlineValidationTest {
     @Test
     void deleteClassStudentRecalculatesCurrentStudents() {
         ClassStudentServiceImpl service = new ClassStudentServiceImpl(
-            classStudentMapper, teachingClassMapper, studentMapper, dictValueValidator);
+            classStudentMapper, teachingClassMapper, studentMapper,
+            courseMapper, classTypeMapper, dictValueValidator);
         ClassStudentEntity relation = new ClassStudentEntity();
         relation.setId(500L);
         relation.setClassId(20L);
@@ -143,7 +155,8 @@ class EducationFourthMainlineValidationTest {
     @Test
     void deleteClassStudentRejectsMissingRelation() {
         ClassStudentServiceImpl service = new ClassStudentServiceImpl(
-            classStudentMapper, teachingClassMapper, studentMapper, dictValueValidator);
+            classStudentMapper, teachingClassMapper, studentMapper,
+            courseMapper, classTypeMapper, dictValueValidator);
         when(classStudentMapper.selectById(999L)).thenReturn(null);
 
         assertThrows(BusinessException.class, () -> service.deleteClassStudent(999L));

@@ -82,6 +82,12 @@ const props = withDefaults(
      * 引擎只按 rowKey 给行加样式,不参与取数。
      */
     highlightRowKeys?: Array<string | number>
+    /**
+     * 查询区初始值(键为 query_json 的 modelKey 或 field)。
+     * 用于深链接把 ?classId= 这类外部条件种进查询栏;只在首次加载配置时合并,
+     * 后续变更由宿主调 applyQuery()。未配置的键忽略。
+     */
+    initialQuery?: Record<string, unknown>
   }>(),
   {
     actionsWidth: 0,
@@ -89,6 +95,7 @@ const props = withDefaults(
     note: '',
     rowKey: 'id',
     fixedParams: () => ({}),
+    initialQuery: () => ({}),
   }
 )
 
@@ -338,6 +345,39 @@ function isRangeField(field?: QueryFieldConfig) {
   return field?.type === 'daterange' || field?.type === 'datetimerange'
 }
 
+/**
+ * 外部写入的查询值统一收敛成「字符串 / 字符串数组 / 空串」：
+ * conditions 组装会对单值做 trim，数字或对象直接写进模型会在取数时抛错。
+ */
+function normalizeQueryValue(value: unknown): string | string[] | null {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item))
+  }
+  if (value === null || value === undefined) {
+    return ''
+  }
+  return String(value)
+}
+
+/** 把外部条件合并进查询模型：只认已配置的字段，未配置的键直接忽略 */
+function applyQueryValues(values: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(values)) {
+    if (key in queryModel) {
+      queryModel[key] = normalizeQueryValue(value)
+    }
+  }
+}
+
+/** type=custom 查询控件写值入口（插槽里拿不到 reactive 对象，统一走这个函数） */
+function setQueryValue(field: QueryFieldConfig, value: unknown) {
+  queryModel[modelKeyOf(field)] = normalizeQueryValue(value)
+}
+
+/** 首次加载配置时并入宿主给的深链条件；resetQuery 不重复并入，重置就是全部清空 */
+function applyInitialQuery() {
+  applyQueryValues(props.initialQuery)
+}
+
 async function loadConfig() {
   configError.value = ''
   config.value = null
@@ -352,6 +392,7 @@ async function loadConfig() {
     page.value = 1
     applyConfiguredSort(parsed)
     initQueryModel(parsed)
+    applyInitialQuery()
     const dictTypes = collectDictTypes(parsed)
     if (dictTypes.length) {
       await dictStore.ensureLoaded(dictTypes)
@@ -948,6 +989,18 @@ defineExpose({
     page.value = 1
     return fetchPage()
   },
+  /** 清空全部查询条件并重查(切换机构后清掉上一个机构的班级/学员等筛选) */
+  resetQuery: () => {
+    resetQuery()
+  },
+  /** 读取当前查询模型(键为 query_json 的 modelKey / field)，宿主按当前筛选预填时用 */
+  getQueryValues: () => ({ ...queryModel }),
+  /** 写入查询条件并回到第一页重查；只认已配置的字段，未配置的键忽略 */
+  applyQuery: (values: Record<string, unknown>) => {
+    applyQueryValues(values)
+    page.value = 1
+    return fetchPage()
+  },
   /**
    * 当前生效的取数参数(含固定参数、分页、排序与查询条件)。
    * 宿主做"按当前筛选导出"时读它,避免自己再维护一份筛选状态。
@@ -1143,6 +1196,14 @@ defineExpose({
             value-format="YYYY-MM-DD"
             class="configurable-list-control"
             :placeholder="field.placeholder || '选择日期'"
+          />
+          <!-- type=custom:宿主按 modelKey 提供 #query-<modelKey> 插槽(远程搜索下拉等) -->
+          <slot
+            v-else
+            :name="`query-${modelKeyOf(field)}`"
+            :field="field"
+            :value="queryModel[modelKeyOf(field)]"
+            :set-value="(value: unknown) => setQueryValue(field, value)"
           />
         </span>
       </FilterBar>

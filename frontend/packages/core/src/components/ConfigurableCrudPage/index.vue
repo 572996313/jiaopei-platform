@@ -25,9 +25,14 @@
         :highlight-row-keys="highlightRowKeys"
         :actions-width="activeCrud?.actionsWidth ?? 0"
         :row-key="effectiveRowKey"
+        :initial-query="initialQuery"
         @loaded="emit('loaded', $event)"
         @current-change="emit('current-change', $event)"
       >
+        <!-- 查询区自定义控件（query_json 的 type=custom）：按 modelKey 转发 #query-<modelKey> -->
+        <template v-for="name in forwardQuerySlots" :key="name" #[name]="slotProps">
+          <slot :name="name" v-bind="slotProps ?? {}" />
+        </template>
         <!-- 只转发宿主真正提供的行内扩展插槽。无条件声明 #row-extra 会让
              ConfigurableList 的 $slots['row-extra'] 恒为真,即使本页没有任何行内动作,
              也会渲染出一列空的「操作」列——行内按钮上移工具栏后尤其明显。 -->
@@ -141,9 +146,13 @@ const props = defineProps<{
   bare?: boolean
   /** 需要淡底高亮的行主键集合(主从页面把搜索命中条目传给明细列表) */
   highlightRowKeys?: Array<string | number>
+  /** 查询区初始值(键为 query_json 的 modelKey),深链接入口把外部条件种进筛选栏 */
+  initialQuery?: Record<string, unknown>
 }>()
 
 const bare = computed(() => props.bare === true)
+/** 查询区初始值：宿主未传时给空对象，避免把 undefined 透传给列表 */
+const initialQuery = computed<Record<string, unknown>>(() => props.initialQuery ?? {})
 
 const listConfigStore = useListConfigStore()
 const formConfigStore = useFormConfigStore()
@@ -238,14 +247,35 @@ async function resetAndReload() {
   await listRef.value?.resetAndReload()
 }
 
+/** 清空查询条件并重查:切换机构后上一个机构的班级/学员等筛选要一起清掉 */
+async function resetQuery() {
+  await listRef.value?.resetQuery()
+}
+
 /** 当前生效的取数参数(固定参数/分页/排序/查询条件),供宿主"按当前筛选导出"等场景使用 */
 function getQueryParams(): Record<string, unknown> {
   return listRef.value?.getQueryParams() ?? {}
 }
 
+/** 当前查询模型(键为 query_json 的 modelKey),宿主按当前筛选预填表单时用 */
+function getQueryValues(): Record<string, string | string[] | null> {
+  return listRef.value?.getQueryValues() ?? {}
+}
+
+/** 写入查询条件并回到第一页重查(深链接 ?classId= 这类入口用) */
+async function applyQuery(values: Record<string, unknown>) {
+  await listRef.value?.applyQuery(values)
+}
+
 function rowName(row?: Record<string, any>): string {
   if (!row) {
     return '该记录'
+  }
+  // 宿主自定义的展示名(如名册页的「学员 · 班级」)优先：
+  // 单行删除走 ctx.formatRowName，工具栏勾选删除走这里的批量正文，两条路径必须显示同一个名字
+  const custom = activeCrud.value?.formatRowName?.(row)
+  if (custom !== null && custom !== undefined && String(custom).trim() !== '') {
+    return String(custom)
   }
   // 页面壳可显式指定展示字段(如文件的 fileName),优先于下面的通用猜测
   const displayField = config.value?.page.displayField?.trim()
@@ -317,6 +347,11 @@ const dialogSafe = computed(() => {
 /** 字段级具名插槽转发名单(仅 field-*),避免把页面壳插槽误传进表单 */
 const forwardFieldSlots = computed(() =>
   Object.keys(slots).filter((name) => name.startsWith('field-'))
+)
+
+/** 查询区自定义控件转发名单(仅 query-*),配合 query_json 的 type=custom */
+const forwardQuerySlots = computed(() =>
+  Object.keys(slots).filter((name) => name.startsWith('query-'))
 )
 
 /** 行内扩展插槽转发名单:宿主没提供就不声明,否则操作列会被空渲染出来 */
@@ -915,7 +950,10 @@ function clearSelection() {
 defineExpose({
   reload,
   resetAndReload,
+  resetQuery,
   getQueryParams,
+  getQueryValues,
+  applyQuery,
   formRef,
   getSelectedRows,
   clearSelection,

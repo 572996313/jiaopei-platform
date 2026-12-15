@@ -91,7 +91,11 @@ export interface ClassStudentViewRecord {
   classCode?: string | null
   className?: string | null
   courseId?: string | null
+  /** 课程名称（分页视图回带，列表直接展示） */
+  courseName?: string | null
   classTypeId?: string | null
+  /** 班型名称（分页视图回带，列表直接展示） */
+  classTypeName?: string | null
   studentId?: string | null
   studentNo?: string | null
   studentName?: string | null

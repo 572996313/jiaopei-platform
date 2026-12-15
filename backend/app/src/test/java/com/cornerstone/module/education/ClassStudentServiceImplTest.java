@@ -17,6 +17,8 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
+import com.cornerstone.module.education.mapper.ClassTypeMapper;
+import com.cornerstone.module.education.mapper.CourseMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
@@ -48,6 +50,9 @@ class ClassStudentServiceImplTest {
     private final ClassStudentMapper classStudentMapper = mock(ClassStudentMapper.class);
     private final TeachingClassMapper teachingClassMapper = mock(TeachingClassMapper.class);
     private final StudentMapper studentMapper = mock(StudentMapper.class);
+    /** 视图回带课程/班型名称用，本测试只关心条件装配，保持空实现即可 */
+    private final CourseMapper courseMapper = mock(CourseMapper.class);
+    private final ClassTypeMapper classTypeMapper = mock(ClassTypeMapper.class);
     private final DictValueValidator dictValueValidator = mock(DictValueValidator.class);
 
     private ClassStudentServiceImpl service;
@@ -62,7 +67,7 @@ class ClassStudentServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ClassStudentServiceImpl(classStudentMapper, teachingClassMapper,
-            studentMapper, dictValueValidator);
+            studentMapper, courseMapper, classTypeMapper, dictValueValidator);
         when(classStudentMapper.selectPage(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 

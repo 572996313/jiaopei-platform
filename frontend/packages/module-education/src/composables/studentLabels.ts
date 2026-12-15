@@ -38,6 +38,11 @@ export function rememberStudentOptions(items: { id: string; studentNo?: string |
   }
 }
 
+export function studentKnownOf(id?: string | null) {
+  void version.value
+  return id ? labels.get(id) ?? null : null
+}
+
 export function studentLabelOf(id?: string | null) {
   void version.value
   if (!id) {
