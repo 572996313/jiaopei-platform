@@ -48,11 +48,14 @@ public class InstitutionController {
         return ApiResponse.success("组织选项已加载", institutionService.listInstitutionOptions(keyword));
     }
 
-    @Operation(summary = "获取组织架构树", description = "平台管理员返回全量；其他账号只返回自己所在节点及其子树")
+    @Operation(summary = "获取组织架构树",
+        description = "平台管理员返回全量；其他账号只返回自己所在节点及其子树。"
+            + "keyword 按组织名称模糊匹配，命中节点会连同其祖先一并返回")
     @GetMapping("/tree")
     @RequiresPermission("tenant:read")
-    public ApiResponse<List<InstitutionTreeNodeView>> tree() {
-        return ApiResponse.success("组织架构已加载", institutionService.listInstitutionTree());
+    public ApiResponse<List<InstitutionTreeNodeView>> tree(
+        @RequestParam(required = false) String keyword) {
+        return ApiResponse.success("组织架构已加载", institutionService.listInstitutionTree(keyword));
     }
 
     @Operation(summary = "创建机构")

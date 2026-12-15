@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -84,5 +85,18 @@ class InstitutionControllerWebTest {
             .andExpect(jsonPath("$.success").value(true))
             .andExpect(jsonPath("$.data[0].orgCode").value("ORG001"))
             .andExpect(jsonPath("$.data[0].orgName").value("测试机构"));
+    }
+
+    @Test
+    void treePassesKeywordToService() throws Exception {
+        given(institutionService.listInstitutionTree("测试")).willReturn(List.of());
+
+        mockMvc.perform(get("/api/organizations/institutions/tree")
+                .param("keyword", "测试")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true));
+
+        verify(institutionService).listInstitutionTree("测试");
     }
 }

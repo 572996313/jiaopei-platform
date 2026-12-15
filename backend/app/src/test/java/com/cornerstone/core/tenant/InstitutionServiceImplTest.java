@@ -129,6 +129,16 @@ class InstitutionServiceImplTest {
     }
 
     @Test
+    void updateInstitutionRejectsLegacyDraftStatus() {
+        login(1L, Set.of("PLATFORM_ADMIN"));
+        when(institutionMapper.selectById(10L)).thenReturn(institution(10L, null, "/10/", 1, 0));
+
+        assertThrows(BusinessException.class, () -> service.updateInstitution(10L,
+            new InstitutionUpdateRequest("组织10", null, null, "COMPANY", 0, "draft",
+                null, null, null, null)));
+    }
+
+    @Test
     void updateInstitutionRejectsMovingUnderOwnDescendant() {
         login(1L, Set.of("PLATFORM_ADMIN"));
         InstitutionEntity node = institution(10L, null, "/10/", 1, 0);
@@ -148,12 +158,32 @@ class InstitutionServiceImplTest {
         InstitutionEntity child = institution(11L, 10L, "/10/11/", 2, 0);
         when(institutionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(root, child));
 
-        var tree = service.listInstitutionTree();
+        var tree = service.listInstitutionTree(null);
 
         assertEquals(1, tree.size());
         assertEquals(10L, tree.get(0).id());
         assertEquals(1, tree.get(0).children().size());
         assertEquals(11L, tree.get(0).children().get(0).id());
+    }
+
+    @Test
+    void listInstitutionTreeKeywordKeepsMatchedNodeAndAncestors() {
+        login(1L, Set.of("PLATFORM_ADMIN"));
+        InstitutionEntity root = institution(10L, null, "/10/", 1, 0);
+        InstitutionEntity child = institution(11L, 10L, "/10/11/", 2, 0);
+        InstitutionEntity grandchild = institution(12L, 11L, "/10/11/12/", 3, 0);
+        when(institutionMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(root, child, grandchild));
+
+        var tree = service.listInstitutionTree("组织12");
+
+        // 只有 12 命中，但 10、11 作为祖先保留，层级不能断
+        assertEquals(1, tree.size());
+        assertEquals(10L, tree.get(0).id());
+        assertEquals(11L, tree.get(0).children().get(0).id());
+        assertEquals(12L, tree.get(0).children().get(0).children().get(0).id());
+
+        assertTrue(service.listInstitutionTree("不存在").isEmpty());
     }
 
     @Test

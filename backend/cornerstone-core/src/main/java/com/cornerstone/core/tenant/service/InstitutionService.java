@@ -21,8 +21,15 @@ public interface InstitutionService {
     /**
      * 组织架构树：平台管理员返回全量；其他账号只返回自己所在节点及其子树。
      * 组织维护只对平台管理员开放，普通账号拿到树也只用于展示，不能改。
+     *
+     * @param keyword 组织名称关键字；非空时只保留命中的节点及其祖先，保证树结构不断
      */
-    List<InstitutionTreeNodeView> listInstitutionTree();
+    List<InstitutionTreeNodeView> listInstitutionTree(String keyword);
+
+    /** 兼容旧调用方：等价于 {@link #listInstitutionTree(String)} 传 null（不筛选）。 */
+    default List<InstitutionTreeNodeView> listInstitutionTree() {
+        return listInstitutionTree(null);
+    }
 
     InstitutionEntity createInstitution(InstitutionCreateRequest request);
 

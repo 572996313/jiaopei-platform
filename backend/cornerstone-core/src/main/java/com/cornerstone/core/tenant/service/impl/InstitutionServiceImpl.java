@@ -17,6 +17,7 @@ import com.cornerstone.core.tenant.service.support.InstitutionReferenceCounter;
 import com.cornerstone.core.tenant.service.support.InstitutionReferenceCounter.InstitutionReferenceBlocker;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,9 @@ public class InstitutionServiceImpl implements InstitutionService {
     /** 组织类型白名单：集团 / 企业 / 分支机构 */
     private static final Set<String> ORG_TYPES = Set.of("GROUP", "COMPANY", "BRANCH");
     private static final String DEFAULT_ORG_TYPE = "COMPANY";
+    /** 组织状态白名单：启用 / 停用（草稿已取消） */
+    private static final Set<String> ORG_STATUSES = Set.of("active", "disabled");
+    private static final String DEFAULT_ORG_STATUS = "active";
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 
     private final InstitutionMapper institutionMapper;
@@ -101,11 +105,12 @@ public class InstitutionServiceImpl implements InstitutionService {
     }
 
     @Override
-    public List<InstitutionTreeNodeView> listInstitutionTree() {
+    public List<InstitutionTreeNodeView> listInstitutionTree(String keyword) {
         LambdaQueryWrapper<InstitutionEntity> wrapper = new LambdaQueryWrapper<InstitutionEntity>()
             .orderByAsc(InstitutionEntity::getOrgLevel)
             .orderByAsc(InstitutionEntity::getSortNo)
             .orderByAsc(InstitutionEntity::getOrgCode);
+        List<InstitutionEntity> rows;
         AuthenticatedUser user = AuthContext.currentUser().orElse(null);
         if (user != null && !isPlatformAdmin(user)) {
             if (user.orgId() == null) {
@@ -118,11 +123,42 @@ public class InstitutionServiceImpl implements InstitutionService {
             String selfPath = self.getOrgPath();
             if (selfPath == null || selfPath.isBlank()) {
                 // 迁移前的存量行理论上已被回填；这里兜底只返回自己，避免 likeRight(null) 拼出意外条件
-                return buildTree(List.of(self));
+                rows = List.of(self);
+            } else {
+                wrapper.likeRight(InstitutionEntity::getOrgPath, selfPath);
+                rows = institutionMapper.selectList(wrapper);
             }
-            wrapper.likeRight(InstitutionEntity::getOrgPath, selfPath);
+        } else {
+            rows = institutionMapper.selectList(wrapper);
         }
-        return buildTree(institutionMapper.selectList(wrapper));
+        return buildTree(filterByKeyword(rows, keyword));
+    }
+
+    /**
+     * 按组织名称收窄节点：命中节点连同祖先一起保留，树结构不会断开。
+     * 祖先不在当前账号可见范围内时自然缺席，buildTree 会把剩余节点提升为根。
+     */
+    private List<InstitutionEntity> filterByKeyword(List<InstitutionEntity> rows, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return rows;
+        }
+        String value = keyword.trim().toLowerCase(Locale.ROOT);
+        Map<Long, InstitutionEntity> byId = new LinkedHashMap<>();
+        for (InstitutionEntity row : rows) {
+            byId.put(row.getId(), row);
+        }
+        Set<Long> kept = new HashSet<>();
+        for (InstitutionEntity row : rows) {
+            if (row.getOrgName() == null || !row.getOrgName().toLowerCase(Locale.ROOT).contains(value)) {
+                continue;
+            }
+            InstitutionEntity current = row;
+            // keep.add 返回 false 说明已经走到已保留的祖先，直接结束，避免路径异常时死循环
+            while (current != null && kept.add(current.getId())) {
+                current = current.getParentId() == null ? null : byId.get(current.getParentId());
+            }
+        }
+        return rows.stream().filter(row -> kept.contains(row.getId())).toList();
     }
 
     private List<InstitutionTreeNodeView> buildTree(List<InstitutionEntity> rows) {
@@ -201,7 +237,7 @@ public class InstitutionServiceImpl implements InstitutionService {
         entity.setDistrictCode(request.districtCode());
         entity.setAddress(request.address());
         entity.setTimezone(request.timezone() == null || request.timezone().isBlank() ? "Asia/Shanghai" : request.timezone());
-        entity.setStatus(request.status() == null || request.status().isBlank() ? "draft" : request.status());
+        entity.setStatus(normalizeStatus(request.status()));
         entity.setOpenedAt(request.openedAt());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -243,7 +279,7 @@ public class InstitutionServiceImpl implements InstitutionService {
         entity.setOrgType(normalizeOrgType(request.orgType()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         if (request.status() != null && !request.status().isBlank()) {
-            entity.setStatus(request.status());
+            entity.setStatus(normalizeStatus(request.status()));
         }
         entity.setContactName(normalizeToNull(request.contactName()));
         entity.setContactPhone(normalizeToNull(request.contactPhone()));
@@ -327,6 +363,18 @@ public class InstitutionServiceImpl implements InstitutionService {
             throw new BusinessException(ResultCode.NOT_FOUND, "上级组织不存在：" + parentId);
         }
         return parent;
+    }
+
+    /** 状态收敛为启用/停用；留空按启用兜底，未知值直接拒绝，避免草稿等旧值再写回库。 */
+    private String normalizeStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return DEFAULT_ORG_STATUS;
+        }
+        String normalized = status.trim();
+        if (!ORG_STATUSES.contains(normalized)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "组织状态只能是 active 或 disabled");
+        }
+        return normalized;
     }
 
     private String normalizeOrgType(String value) {

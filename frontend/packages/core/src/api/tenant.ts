@@ -86,8 +86,10 @@ export function fetchInstitutionOptions(keyword?: string) {
   })
 }
 
-export function fetchInstitutionTree() {
-  return requestGet<InstitutionTreeNode[]>('/organizations/institutions/tree')
+export function fetchInstitutionTree(keyword?: string) {
+  return requestGet<InstitutionTreeNode[]>('/organizations/institutions/tree', {
+    keyword: keyword || undefined,
+  })
 }
 
 export function createInstitution(payload: InstitutionCreatePayload) {
