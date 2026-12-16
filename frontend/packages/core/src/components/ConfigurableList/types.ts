@@ -84,6 +84,8 @@ export interface ListActionConfig {
   buttonType?: ListButtonType
   /** 权限码,当前用户无该权限时按钮隐藏(不渲染) */
   permission?: string
+  /** 页面功能键；配置后优先按功能判权（业务驱动的按钮显隐），未配置才回退权限码 */
+  featureKey?: string
 }
 
 /**

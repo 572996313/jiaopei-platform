@@ -221,6 +221,8 @@ export interface RoleDataScopeUpdatePayload {
 
 export interface RoleMenuUpdatePayload {
   menuIds: string[]
+  /** 不传=不改动页面功能授权；传了=整组替换 */
+  featureIds?: string[]
   /** 不传=不改动数据范围；传了=按维度整组替换 */
   dataScopes?: RoleDataScopeUpdatePayload[]
   /** 不传=不改动方案；空串=清空（跟随端默认方案）；非空=挂到指定方案 */
@@ -344,10 +346,79 @@ export interface ActionCatalog {
   gaps: ActionCatalogGap[]
 }
 
+/** 功能可访问的接口；接口已不存在时 exists=false，path 为空 */
+export interface FeatureApiView {
+  handlerKey: string
+  httpMethod: string
+  path?: string | null
+  summary: string
+  controllerName?: string | null
+  exists: boolean
+}
+
+/** 页面功能（角色授权与页面功能维护共用） */
+export interface FeatureView {
+  id: string
+  pageMenuId: string
+  pageMenuCode?: string | null
+  pageMenuName?: string | null
+  featureKey: string
+  featureName: string
+  description?: string | null
+  sensitive?: boolean | null
+  builtIn?: boolean | null
+  sortNo?: number | null
+  status?: string | null
+  remark?: string | null
+  apis: FeatureApiView[]
+  updatedAt?: string | null
+}
+
+/** 按侧边栏分组返回的页面与功能 */
+export interface FeaturePage {
+  menuId: string
+  menuCode: string
+  menuName: string
+  path?: string | null
+  groupId?: string | null
+  groupName?: string | null
+  features: FeatureView[]
+}
+
+/** 接口选择器中的一项；boundFeatureNames 仅包含启用功能 */
+export interface FeatureEndpointView {
+  handlerKey: string
+  httpMethod: string
+  path: string
+  summary: string
+  controllerName?: string | null
+  moduleLabel?: string | null
+  write?: boolean | null
+  boundFeatureNames: string[]
+}
+
+export interface FeatureEndpointCatalog {
+  endpoints: FeatureEndpointView[]
+  unboundWriteCount: number
+}
+
+export interface FeatureSavePayload {
+  pageMenuId: string
+  featureName: string
+  description?: string
+  sensitive?: boolean
+  sortNo?: number
+  status?: string
+  remark?: string
+  handlerKeys: string[]
+}
+
 export interface RoleAuthorization {
   roleId: string
   menuIds: string[]
   presetPermissionCodes: string[]
+  /** 角色已授权的页面功能ID（第二阶段前的旧码派生仍以上 permissions 为准） */
+  featureIds: string[]
   dataScopes: RoleDataScopeView[]
   /** 角色显式挂载的方案编码；null=跟随端默认方案 */
   dataScopeScheme?: string | null
@@ -565,6 +636,60 @@ export function fetchActionCatalog(roleId?: string) {
   )
 }
 
+function normalizeFeature(feature: FeatureView): FeatureView {
+  return {
+    ...feature,
+    id: String(feature.id),
+    pageMenuId: String(feature.pageMenuId),
+    apis: (feature.apis || []).map((api) => ({ ...api })),
+  }
+}
+
+function normalizeFeaturePage(page: FeaturePage): FeaturePage {
+  return {
+    ...page,
+    menuId: String(page.menuId),
+    groupId: page.groupId == null ? null : String(page.groupId),
+    features: (page.features || []).map(normalizeFeature),
+  }
+}
+
+/** 页面功能清单：按侧边栏分组，角色授权与页面功能维护共用 */
+export function fetchFeaturePages() {
+  return requestGet<FeaturePage[]>('/system/features/pages').then((pages) =>
+    (pages || []).map(normalizeFeaturePage)
+  )
+}
+
+export function fetchFeatureDetail(id: string) {
+  return requestGet<FeatureView>(`/system/features/${id}`).then(normalizeFeature)
+}
+
+/** 运行时接口目录：绑定到功能时按 handlerKey，不按 URL 通配 */
+export function fetchFeatureEndpointCatalog() {
+  return requestGet<FeatureEndpointCatalog>('/system/features/endpoint-catalog').then(
+    (catalog) => ({
+      endpoints: (catalog.endpoints || []).map((endpoint) => ({
+        ...endpoint,
+        boundFeatureNames: endpoint.boundFeatureNames || [],
+      })),
+      unboundWriteCount: catalog.unboundWriteCount || 0,
+    })
+  )
+}
+
+export function createSystemFeature(payload: FeatureSavePayload) {
+  return requestPost<FeatureView>('/system/features', payload).then(normalizeFeature)
+}
+
+export function updateSystemFeature(id: string, payload: FeatureSavePayload) {
+  return requestPut<FeatureView>(`/system/features/${id}`, payload).then(normalizeFeature)
+}
+
+export function deleteSystemFeature(id: string) {
+  return requestDelete<void>(`/system/features/${id}`)
+}
+
 function normalizeRoleDataScope(scope: RoleDataScopeView): RoleDataScopeView {
   return {
     ...scope,
@@ -586,6 +711,7 @@ function normalizeRoleAuthorization(result: RoleAuthorization): RoleAuthorizatio
     ...result,
     roleId: String(result.roleId),
     menuIds: (result.menuIds || []).map((item) => String(item)),
+    featureIds: (result.featureIds || []).map((item) => String(item)),
     presetPermissionCodes: result.presetPermissionCodes || [],
     dataScopes: (result.dataScopes || []).map(normalizeRoleDataScope),
   }

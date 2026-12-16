@@ -20,9 +20,10 @@ import com.cornerstone.core.auth.service.impl.AuthApplicationServiceImpl;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
+import com.cornerstone.core.system.feature.FeatureGrantService;
+import com.cornerstone.core.system.feature.FeatureGrantService.RoleFeatureSnapshot;
 import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
-import com.cornerstone.core.system.service.SystemMenuService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -58,6 +59,7 @@ class AuthApplicationServiceImplTest {
     private final JwtTokenService jwtTokenService = jwtTokenService();
     /** 历史兜底方案：所有角色参与全部维度，等价于改造前的「管理后台才套范围」之外的空解析器场景 */
     private final RoleDataScopeSchemeService roleDataScopeSchemeService = roleDataScopeSchemeService();
+    private final FeatureGrantService featureGrantService = featureGrantService();
     private final UserAccessTokenService userAccessTokenService = new UserAccessTokenService(
         userAccountMapper,
         roleMapper,
@@ -65,7 +67,7 @@ class AuthApplicationServiceImplTest {
         tokenCacheService,
         jwtTokenService,
         systemConfigService,
-        mock(SystemMenuService.class),
+        featureGrantService,
         // 无业务模块注册端判定时，签发结果落回 admin
         List.of(),
         // 无业务模块注册数据范围时，登录快照不限制
@@ -298,6 +300,13 @@ class AuthApplicationServiceImplTest {
         RoleDataScopeSchemeService schemeService = mock(RoleDataScopeSchemeService.class);
         when(schemeService.resolveForRoles(any(), any())).thenReturn(RoleSchemeAssignment.legacy());
         return schemeService;
+    }
+
+    private static FeatureGrantService featureGrantService() {
+        FeatureGrantService service = mock(FeatureGrantService.class);
+        when(service.loadForRoles(any())).thenReturn(new RoleFeatureSnapshot(Set.of(), Set.of()));
+        when(service.allLegacyCodes()).thenReturn(Set.of());
+        return service;
     }
 
     private void authenticate() {

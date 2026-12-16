@@ -17,6 +17,7 @@ import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
+import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.ActionCatalogService;
@@ -57,6 +58,8 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private final RoleMapper roleMapper;
     private final ActionCatalogService actionCatalogService;
     private final RoleDataScopeService roleDataScopeService;
+    /** 页面功能授权：与菜单节点授权同事务保存，登录快照按功能集合生成 */
+    private final FeatureGrantService featureGrantService;
     /**
      * 会话失效入口。用 ObjectProvider 延迟解析而不是直接构造注入：
      * AuthApplicationServiceImpl → UserAccessTokenService → SystemMenuService 已经成环，
@@ -69,6 +72,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     public SystemMenuServiceImpl(SystemMenuMapper menuMapper, SystemRoleMenuMapper roleMenuMapper,
                                  RoleMapper roleMapper, ActionCatalogService actionCatalogService,
                                  RoleDataScopeService roleDataScopeService,
+                                 FeatureGrantService featureGrantService,
                                  ObjectProvider<AuthApplicationService> authApplicationService,
                                  ObjectMapper objectMapper) {
         this.menuMapper = menuMapper;
@@ -76,6 +80,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         this.roleMapper = roleMapper;
         this.actionCatalogService = actionCatalogService;
         this.roleDataScopeService = roleDataScopeService;
+        this.featureGrantService = featureGrantService;
         this.authApplicationService = authApplicationService;
         this.objectMapper = objectMapper;
     }
@@ -246,7 +251,8 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             role.getDataScopeScheme(),
             scheme.schemeLabel(),
             scheme.schemeHint(),
-            scheme.inherited());
+            scheme.inherited(),
+            featureGrantService.roleFeatureIds(roleId));
     }
 
     @Override
@@ -270,6 +276,28 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             .filter(menu -> PORTAL_ADMIN.equals(menu.getPortal()) && TYPE_MENU.equals(menu.getMenuType()))
             .map(SystemMenuEntity::getId)
             .collect(Collectors.toSet());
+
+        // 功能授权可选；null=旧版前端未提交，保持原功能授权不动。
+        Set<Long> requestedFeatureIds = request.featureIds() == null
+            ? null
+            : new LinkedHashSet<>(request.featureIds());
+        if (requestedFeatureIds != null && !requestedFeatureIds.isEmpty()) {
+            Map<Long, Long> pageIdByFeature =
+                featureGrantService.pageIdByFeatureId(requestedFeatureIds);
+            if (pageIdByFeature.size() != requestedFeatureIds.size()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "部分功能不存在，请刷新页面后重试");
+            }
+            Set<Long> requestedPageIds = requested.stream()
+                .filter(pageIds::contains)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+            for (Map.Entry<Long, Long> entry : pageIdByFeature.entrySet()) {
+                if (!requestedPageIds.contains(entry.getValue())) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "功能所属页面未勾选，请刷新页面后重试");
+                }
+            }
+        }
+        Set<Long> existingFeatureIds = new LinkedHashSet<>(featureGrantService.roleFeatureIds(roleId));
 
         // 只有页面节点需要补祖先目录；按钮节点的 parent 不一定就是它的业务页面
         // （如「档案维护」挂在教师页下，却同时给学员页的写操作授权）。
@@ -321,9 +349,14 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         }
         // 数据范围与页面/按钮授权同事务保存；null 表示旧前端未提交这一块，保持原范围不动
         roleDataScopeService.replace(roleId, institutionId, request.dataScopes());
-        // 只有页面/按钮授权真的变了才踢会话：权限快照写在令牌里，范围变化由查询侧按库实时收窄，
+        Set<Long> finalFeatureIds = new LinkedHashSet<>(existingFeatureIds);
+        if (requestedFeatureIds != null) {
+            featureGrantService.replaceRoleFeatures(roleId, requestedFeatureIds);
+            finalFeatureIds = requestedFeatureIds;
+        }
+        // 只有页面/按钮/功能授权真的变了才踢会话：权限快照写在令牌里，范围变化由查询侧按库实时收窄，
         // 不必强制重新登录。仅调整数据范围却把整批用户踢下线，是很突兀的副作用。
-        if (!finalMenuIds.equals(existingMenuIds)) {
+        if (!finalMenuIds.equals(existingMenuIds) || !finalFeatureIds.equals(existingFeatureIds)) {
             authApplicationService.getObject().invalidateUserSessionsByRole(roleId);
         }
         // 方案可能刚被改过，重新读取角色以返回最新的方案挂载值
@@ -335,7 +368,8 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             updated.getDataScopeScheme(),
             scheme.schemeLabel(),
             scheme.schemeHint(),
-            scheme.inherited());
+            scheme.inherited(),
+            new ArrayList<>(finalFeatureIds));
     }
 
     @Override
@@ -384,9 +418,8 @@ public class SystemMenuServiceImpl implements SystemMenuService {
                 .eq(SystemMenuEntity::getVisible, Boolean.TRUE)
                 .eq(SystemMenuEntity::getPortal, portal))
             .stream()
-            .filter(menu -> menu.getPermissionCode() == null
-                || menu.getPermissionCode().isBlank()
-                || user.permissions().contains(menu.getPermissionCode()))
+            // 页面入口只看角色是否被授予该页面；按钮/接口能做什么由页面功能授权决定，
+            // 不再用页面节点上的旧权限码二次过滤，否则只读角色会被整页挡掉。
             .sorted(menuComparator())
             .toList();
         return buildTree(menus);

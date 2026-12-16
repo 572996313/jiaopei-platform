@@ -16,6 +16,8 @@ import java.util.Set;
  * @param dataScopeIds 兼容字段：校区白名单；null=不限制，空集=没有任何可见节点（拒绝而非放开）
  * @param departmentId 所属部门；null=未分配。部门级/部门及以下级以它为锚点
  * @param dataScopes   各维度的数据范围；null 或缺失的维度=不限制
+ * @param featureIds   已授权的页面功能ID；null=升级前旧会话（回退旧权限码链路），空集=没有任何功能
+ * @param featureKeys  已授权功能业务键；供前端按功能显隐按钮，旧会话为 null
  */
 public record AuthenticatedUser(
     Long userId,
@@ -28,7 +30,9 @@ public record AuthenticatedUser(
     String dataScopeKey,
     Set<Long> dataScopeIds,
     Long departmentId,
-    Map<String, DataScopeAssignment> dataScopes
+    Map<String, DataScopeAssignment> dataScopes,
+    Set<Long> featureIds,
+    Set<String> featureKeys
 ) {
 
     /**
@@ -42,7 +46,7 @@ public record AuthenticatedUser(
                              Set<String> permissions,
                              Boolean forceChangePassword,
                              String portal) {
-        this(userId, orgId, username, roles, permissions, forceChangePassword, portal, null, null, null, null);
+        this(userId, orgId, username, roles, permissions, forceChangePassword, portal, null, null, null, null, null, null);
     }
 
     /** 兼容只带单个校区维度的存量调用点。 */
@@ -56,7 +60,40 @@ public record AuthenticatedUser(
                              String dataScopeKey,
                              Set<Long> dataScopeIds) {
         this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
-            dataScopeKey, dataScopeIds, null, null);
+            dataScopeKey, dataScopeIds, null, null, null, null);
+    }
+
+    /** 兼容尚未带页面功能字段的调用点。 */
+    public AuthenticatedUser(Long userId,
+                             Long orgId,
+                             String username,
+                             Set<String> roles,
+                             Set<String> permissions,
+                             Boolean forceChangePassword,
+                             String portal,
+                             String dataScopeKey,
+                             Set<Long> dataScopeIds,
+                             Long departmentId,
+                             Map<String, DataScopeAssignment> dataScopes) {
+        this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
+            dataScopeKey, dataScopeIds, departmentId, dataScopes, null, null);
+    }
+
+    /** 兼容只带功能ID、尚未带功能键的调用点。 */
+    public AuthenticatedUser(Long userId,
+                             Long orgId,
+                             String username,
+                             Set<String> roles,
+                             Set<String> permissions,
+                             Boolean forceChangePassword,
+                             String portal,
+                             String dataScopeKey,
+                             Set<Long> dataScopeIds,
+                             Long departmentId,
+                             Map<String, DataScopeAssignment> dataScopes,
+                             Set<Long> featureIds) {
+        this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
+            dataScopeKey, dataScopeIds, departmentId, dataScopes, featureIds, null);
     }
 
     /**

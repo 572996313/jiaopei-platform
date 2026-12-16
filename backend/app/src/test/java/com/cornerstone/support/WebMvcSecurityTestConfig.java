@@ -83,7 +83,8 @@ public class WebMvcSecurityTestConfig {
                     "13800000000",
                     LocalDateTime.of(2026, 11, 22, 9, 30),
                     LocalDateTime.of(2026, 10, 1, 8, 0),
-                    List.of("平台管理员")
+                    List.of("平台管理员"),
+                    List.of()
                 );
             }
 

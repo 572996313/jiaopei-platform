@@ -11,6 +11,7 @@ import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
+import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.ActionCatalogService;
@@ -49,7 +50,7 @@ class SystemMenuServiceImplTest {
         AuthApplicationService authApplicationService = mock(AuthApplicationService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
-            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService),
+            mock(RoleDataScopeService.class), mock(FeatureGrantService.class), authApplicationServiceProvider(authApplicationService),
             new ObjectMapper());
 
         RoleEntity role = new RoleEntity();
@@ -86,7 +87,7 @@ class SystemMenuServiceImplTest {
         ActionCatalogService actionCatalogService = mock(ActionCatalogService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, actionCatalogService,
-            mock(RoleDataScopeService.class), authApplicationServiceProvider(authApplicationService),
+            mock(RoleDataScopeService.class), mock(FeatureGrantService.class), authApplicationServiceProvider(authApplicationService),
             new ObjectMapper());
 
         RoleEntity role = new RoleEntity();
@@ -129,7 +130,7 @@ class SystemMenuServiceImplTest {
             mock(SystemRoleMenuMapper.class),
             mock(RoleMapper.class),
             mock(ActionCatalogService.class),
-            mock(RoleDataScopeService.class),
+            mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper()
         );
@@ -192,7 +193,7 @@ class SystemMenuServiceImplTest {
             mock(SystemRoleMenuMapper.class),
             mock(RoleMapper.class),
             mock(ActionCatalogService.class),
-            mock(RoleDataScopeService.class),
+            mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper());
     }
@@ -210,7 +211,7 @@ class SystemMenuServiceImplTest {
         RoleMapper roleMapper = mock(RoleMapper.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
             menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
-            mock(RoleDataScopeService.class),
+            mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper());
 

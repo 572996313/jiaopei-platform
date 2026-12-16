@@ -1,0 +1,140 @@
+package com.cornerstone.core.system.feature;
+
+import com.cornerstone.core.auth.annotation.RequiresPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+/**
+ * 运行时接口目录：从 Spring MVC 的 {@link RequestMappingHandlerMapping} 读取真实处理器，
+ * 供「页面功能」的接口选择器使用，也供启动引导器把旧权限码绑定到功能。
+ *
+ * <p>不解析源码、不靠 URL 通配：绑定键是控制器方法的全限定签名，接口换路径不影响授权。</p>
+ */
+@Component
+public class FeatureEndpointCatalog {
+
+    private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "DELETE", "PATCH");
+    private static final List<String> EXCLUDED_PREFIXES = List.of(
+        "/api/auth", "/v3/api-docs", "/swagger", "/error", "/actuator", "/api/health"
+    );
+
+    private final RequestMappingHandlerMapping handlerMapping;
+
+    public FeatureEndpointCatalog(RequestMappingHandlerMapping handlerMapping) {
+        this.handlerMapping = handlerMapping;
+    }
+
+    /** 生成 HandlerMethod 的稳定键：类#方法(参数全限定名,...)。 */
+    public static String handlerKey(HandlerMethod handlerMethod) {
+        Class<?> controllerClass = ClassUtils.getUserClass(handlerMethod.getBeanType());
+        String parameters = Arrays.stream(handlerMethod.getMethod().getParameterTypes())
+            .map(Class::getName)
+            .collect(Collectors.joining(","));
+        return controllerClass.getName() + "#" + handlerMethod.getMethod().getName() + "(" + parameters + ")";
+    }
+
+    /** 全部业务接口，已排除认证、文档、健康检查与错误页。 */
+    public List<FeatureEndpointDescriptor> list() {
+        List<FeatureEndpointDescriptor> endpoints = new ArrayList<>();
+        handlerMapping.getHandlerMethods().forEach((mapping, handlerMethod) -> {
+            if (!(handlerMethod instanceof HandlerMethod method)) {
+                return;
+            }
+            FeatureEndpointDescriptor descriptor = describe(mapping, method);
+            if (descriptor != null) {
+                endpoints.add(descriptor);
+            }
+        });
+        endpoints.sort(Comparator
+            .comparing(FeatureEndpointDescriptor::moduleLabel)
+            .thenComparing(FeatureEndpointDescriptor::controllerName)
+            .thenComparing(FeatureEndpointDescriptor::path)
+            .thenComparing(FeatureEndpointDescriptor::httpMethod));
+        return endpoints;
+    }
+
+    public Set<String> handlerKeys() {
+        return list().stream()
+            .map(FeatureEndpointDescriptor::handlerKey)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private FeatureEndpointDescriptor describe(RequestMappingInfo mapping, HandlerMethod handlerMethod) {
+        Class<?> controllerClass = ClassUtils.getUserClass(handlerMethod.getBeanType());
+        if (controllerClass.getName().startsWith("org.springframework.")) {
+            return null;
+        }
+        Set<String> paths = mapping.getPatternValues().stream()
+            .filter(this::includePath)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (paths.isEmpty()) {
+            return null;
+        }
+        Set<String> httpMethods = mapping.getMethodsCondition().getMethods().stream()
+            .map(RequestMethod::name)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        String httpMethod = httpMethods.isEmpty() ? "ANY" : String.join(",", httpMethods);
+        boolean write = httpMethods.stream().anyMatch(WRITE_METHODS::contains);
+        Operation operation = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), Operation.class);
+        String summary = operation == null ? null : operation.summary();
+        if (summary == null || summary.isBlank()) {
+            summary = handlerMethod.getMethod().getName();
+        }
+        Tag tag = AnnotatedElementUtils.findMergedAnnotation(controllerClass, Tag.class);
+        String controllerName = tag == null ? null : tag.name();
+        if (controllerName == null || controllerName.isBlank()) {
+            controllerName = controllerClass.getSimpleName().replace("Controller", "");
+        }
+        RequiresPermission required = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), RequiresPermission.class);
+        if (required == null) {
+            required = AnnotatedElementUtils.findMergedAnnotation(controllerClass, RequiresPermission.class);
+        }
+        return new FeatureEndpointDescriptor(
+            handlerKey(handlerMethod),
+            httpMethod,
+            String.join("、", paths),
+            summary,
+            controllerName,
+            controllerClass.getName(),
+            moduleLabel(controllerClass.getName()),
+            write,
+            required == null ? null : required.value()
+        );
+    }
+
+    private boolean includePath(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        return EXCLUDED_PREFIXES.stream().noneMatch(path::startsWith);
+    }
+
+    private String moduleLabel(String className) {
+        if (className.contains(".module.education.")) {
+            return "业务模块";
+        }
+        if (className.contains(".module.organization.")) {
+            return "组织与场地";
+        }
+        if (className.contains(".core.")) {
+            return "平台底座";
+        }
+        return "其他模块";
+    }
+}

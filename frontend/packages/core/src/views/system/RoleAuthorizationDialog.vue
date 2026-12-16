@@ -1,18 +1,18 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="授权页面与按钮"
-    width="920px"
+    title="授权页面与功能"
+    width="1000px"
     top="6vh"
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="education-dialog-context">
-      <div><strong>角色:</strong>{{ role?.roleName || '-' }}</div>
-      <div><strong>角色编码:</strong>{{ role?.roleCode || '-' }}</div>
-      <div><strong>机构:</strong>{{ institutionStore.currentInstitutionName }}</div>
+      <div><strong>角色：</strong>{{ role?.roleName || '-' }}</div>
+      <div><strong>角色编码：</strong>{{ role?.roleCode || '-' }}</div>
+      <div><strong>机构：</strong>{{ institutionStore.currentInstitutionName }}</div>
       <div class="role-auth-summary">
-        已授权 {{ grantedPageCount }} 个页面、{{ grantedActionCount }} 项操作
+        已授权 {{ checkedPageIds.length }} 个页面、{{ checkedFeatureIds.length }} 项功能
       </div>
     </div>
 
@@ -20,15 +20,6 @@
       v-if="errorText"
       :title="errorText"
       type="error"
-      show-icon
-      :closable="false"
-      class="education-alert"
-    />
-
-    <el-alert
-      v-if="catalog && catalog.gaps.length > 0"
-      :title="`按钮授权目录存在 ${catalog.gaps.length} 处配置缺口，请联系平台管理员在菜单管理中补齐`"
-      type="warning"
       show-icon
       :closable="false"
       class="education-alert"
@@ -57,14 +48,15 @@
             >
               <el-checkbox
                 :model-value="isPageChecked(page)"
-                :disabled="isPageCsvLocked(page)"
                 @click.stop
-                @change="togglePage(page)"
+                @change="togglePage(page, $event as boolean)"
               />
               <span class="role-auth-page-name" :title="page.menuName">{{ page.menuName }}</span>
-              <el-tag v-if="isPageCsvLocked(page)" size="small" type="warning" effect="plain">锁定</el-tag>
-              <el-tag v-else-if="pageStateTag(page)" size="small" effect="plain">
-                {{ pageStateTag(page) }}
+              <el-tag v-if="page.features.length === 0" size="small" type="info" effect="plain">
+                只读
+              </el-tag>
+              <el-tag v-else-if="isPageChecked(page)" size="small" effect="plain">
+                {{ checkedFeatureCountOf(page) }}/{{ activeFeaturesOf(page).length }}
               </el-tag>
             </div>
           </template>
@@ -81,66 +73,43 @@
             </div>
             <el-checkbox
               :model-value="isPageChecked(activePage)"
-              :disabled="isPageCsvLocked(activePage)"
-              @change="togglePage(activePage)"
+              @change="togglePage(activePage, $event as boolean)"
             >
               授予本页访问
             </el-checkbox>
           </header>
 
-          <div v-if="activePage.actions.length === 0" class="role-auth-empty">
-            本页没有可配置的操作；勾选左侧页面即可进入并查看。
+          <div v-if="activePage.features.length === 0" class="role-auth-empty">
+            本页暂未维护功能；勾选左侧页面即可进入并查看。
           </div>
 
           <div v-else class="role-auth-action-list">
             <div
-              v-for="action in activePage.actions"
-              :key="action.actionKey"
+              v-for="feature in activePage.features"
+              :key="feature.id"
               class="role-auth-action"
-              :class="{ 'is-locked': isActionCsvLocked(action) }"
+              :class="{ 'is-disabled-feature': isFeatureDisabled(feature) }"
             >
               <el-checkbox
-                :model-value="isActionChecked(action, activePage)"
-                :disabled="
-                  !isPageChecked(activePage) ||
-                  action.mode === 'uiOnly' ||
-                  isActionCsvLocked(action)
-                "
-                @change="toggleAction(action)"
+                :model-value="isFeatureChecked(feature)"
+                :disabled="!isPageChecked(activePage) || isFeatureDisabled(feature)"
+                @change="toggleFeature(feature, $event as boolean)"
               >
-                <span class="role-auth-action-label">{{ action.label }}</span>
+                <span class="role-auth-action-label">{{ feature.featureName }}</span>
               </el-checkbox>
-              <div v-if="action.description" class="role-auth-action-desc">
-                {{ action.description }}
+              <div v-if="feature.description" class="role-auth-action-desc">
+                {{ feature.description }}
               </div>
               <div class="role-auth-action-tags">
-                <el-tag v-if="action.sensitive" size="small" type="danger" effect="plain">
+                <el-tag v-if="feature.sensitive" size="small" type="danger" effect="plain">
                   敏感
                 </el-tag>
-                <el-tooltip
-                  v-if="action.mode === 'linked'"
-                  content="与其他页面共用一项权限，勾选任意一个会同时开启这些操作"
-                  placement="top"
-                >
-                  <el-tag size="small" effect="plain">同码联动</el-tag>
-                </el-tooltip>
-                <el-tag v-if="action.mode === 'uiOnly'" size="small" type="info" effect="plain">
-                  跟随页面
+                <el-tag v-if="isFeatureDisabled(feature)" size="small" type="info" effect="plain">
+                  已停用
                 </el-tag>
-                <el-tag
-                  v-if="isActionCsvLocked(action)"
-                  size="small"
-                  type="warning"
-                  effect="plain"
-                >
-                  由历史预设权限授予
+                <el-tag v-else size="small" effect="plain">
+                  {{ feature.apis.length }} 个接口
                 </el-tag>
-              </div>
-              <div v-if="isActionCsvLocked(action)" class="role-auth-action-locked">
-                该权限来自角色历史上直接配置的权限码，请使用列表中的「高级视图」清理。
-              </div>
-              <div v-else-if="action.gap" class="role-auth-action-locked">
-                {{ action.gap }}
               </div>
             </div>
           </div>
@@ -154,7 +123,7 @@
       :closable="false"
       show-icon
       class="role-auth-session-tip"
-      title="保存后，持有该角色的在线用户会被要求重新登录，新授权随即生效。数据范围请在「配置数据范围」里单独维护。"
+      title="勾选页面即可进入并按全部功能授权；只读角色取消页内功能即可。保存后，持有该角色的在线用户需重新登录，新授权随即生效。数据范围请在「配置数据范围」里单独维护。"
     />
 
     <template #footer>
@@ -170,16 +139,11 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  fetchActionCatalog,
+  fetchFeaturePages,
   fetchRoleAuthorization,
   updateRoleAuthorization,
 } from '@cornerstone/core/api/system'
-import type {
-  ActionCatalog,
-  ActionCatalogAction,
-  ActionCatalogPage,
-  SystemRoleSummary,
-} from '@cornerstone/core/api/system'
+import type { FeaturePage, FeatureView, SystemRoleSummary } from '@cornerstone/core/api/system'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { toMessage } from './shared'
 
@@ -200,48 +164,27 @@ const institutionId = computed(() => institutionStore.currentInstitutionId)
 const loading = ref(false)
 const saving = ref(false)
 const errorText = ref('')
-const catalog = ref<ActionCatalog | null>(null)
-/** 当前勾选的节点 id（页面、按钮与目录；目录只在打开时存在，保存时由后端补齐） */
-const grantedIds = ref<string[]>([])
-const presetCodes = ref<string[]>([])
+const pages = ref<FeaturePage[]>([])
+/** 已勾选进入的页面ID */
+const checkedPageIds = ref<string[]>([])
+/** 已勾选的功能ID */
+const checkedFeatureIds = ref<string[]>([])
 const activePageId = ref('')
 const pageKeyword = ref('')
 
-const pages = computed(() => catalog.value?.pages ?? [])
-
-const allActions = computed(() =>
-  pages.value.flatMap((page) => page.actions.map((action) => ({ page, action })))
-)
-
-/** 同一权限码下的动作共用一个授权节点，勾一个即全开（Phase 0 的同码联动口径） */
-const actionsByPermission = computed(() => {
-  const groups = new Map<string, ActionCatalogAction[]>()
-  for (const { action } of allActions.value) {
-    if (action.mode === 'uiOnly' || !action.permissionCode) {
-      continue
-    }
-    const list = groups.get(action.permissionCode) ?? []
-    list.push(action)
-    groups.set(action.permissionCode, list)
-  }
-  return groups
-})
-
-const lockedCodes = computed(() => new Set(presetCodes.value))
-
-interface ActionCatalogPageGroup {
+interface FeaturePageGroup {
   id: string
   name: string
-  pages: ActionCatalogPage[]
+  pages: FeaturePage[]
 }
 
 /**
  * 左侧页面按侧边栏的顶层分组排列（后端已按「分组 sortNo → 组内页面 sortNo」排好），
- * 这里只把连续的同组页面切成一段；关键字过滤后空组自然消失。
+ * 关键字过滤后空组自然消失。
  */
-const filteredPageGroups = computed<ActionCatalogPageGroup[]>(() => {
+const filteredPageGroups = computed<FeaturePageGroup[]>(() => {
   const keyword = pageKeyword.value.trim().toLowerCase()
-  const groups: ActionCatalogPageGroup[] = []
+  const groups: FeaturePageGroup[] = []
   for (const page of pages.value) {
     if (
       keyword &&
@@ -266,62 +209,14 @@ const filteredPageGroups = computed<ActionCatalogPageGroup[]>(() => {
 })
 
 /** 顶层散页自成一组：不再重复渲染与页面同名的组标题 */
-function isStandaloneGroup(group: ActionCatalogPageGroup) {
+function isStandaloneGroup(group: FeaturePageGroup) {
   return group.pages.length === 1 && group.pages[0].menuId === group.id
 }
 
-const activePage = computed<ActionCatalogPage | null>(() => {
+const activePage = computed<FeaturePage | null>(() => {
   const found = pages.value.find((page) => page.menuId === activePageId.value)
   return found ?? pages.value[0] ?? null
 })
-
-const grantedPageCount = computed(
-  () => pages.value.filter((page) => isPageChecked(page)).length
-)
-
-const grantedActionCount = computed(
-  () => allActions.value.filter(({ page, action }) => isActionChecked(action, page)).length
-)
-
-function isCodeCsvLocked(code?: string | null) {
-  return Boolean(code && lockedCodes.value.has(code))
-}
-
-function isPageCsvLocked(page: ActionCatalogPage) {
-  return isCodeCsvLocked(page.readPermissionCode)
-}
-
-function isPageChecked(page: ActionCatalogPage) {
-  return grantedIds.value.includes(page.menuId) || isPageCsvLocked(page)
-}
-
-function isActionCsvLocked(action: ActionCatalogAction) {
-  return action.mode !== 'uiOnly' && (action.grantedByCsv === true || isCodeCsvLocked(action.permissionCode))
-}
-
-function isActionChecked(action: ActionCatalogAction, page: ActionCatalogPage) {
-  if (action.mode === 'uiOnly') {
-    return isPageChecked(page)
-  }
-  if (isActionCsvLocked(action)) {
-    return true
-  }
-  return Boolean(action.grantMenuId && grantedIds.value.includes(action.grantMenuId))
-}
-
-function pageStateTag(page: ActionCatalogPage) {
-  if (!isPageChecked(page)) {
-    return ''
-  }
-  const checkedActions = page.actions.filter((action) => isActionChecked(action, page)).length
-  if (page.actions.length === 0) {
-    return '只读'
-  }
-  if (page.actions.some((action) => action.grantMenuId === page.menuId)) {
-    return '读写同码'
-  }
-  return checkedActions > 0 ? `可操作 ${checkedActions} 项` : '只读'
-}
 
 const activePageHint = computed(() => {
   const page = activePage.value
@@ -329,88 +224,66 @@ const activePageHint = computed(() => {
     return ''
   }
   if (!isPageChecked(page)) {
-    return '页面未授权：勾选「授予本页访问」后才能配置操作。'
+    return '页面未授权：勾选后才能配置本页功能。'
   }
-  if (page.actions.some((action) => action.grantMenuId === page.menuId)) {
-    return '本页读写同码：勾选页面即获得全部操作，取消任一操作会同时失去页面访问。'
+  if (page.features.length === 0) {
+    return '本页只提供查看，没有需要单独授权的操作。'
   }
-  return '勾选操作即授予对应按钮；保存后未勾选的按钮在该角色侧隐藏，接口同时拒绝。'
+  return '页面已授权：勾选页面时会选中该页当时已有的全部启用功能；取消功能即收回对应按钮与接口，页面本身仍可进入。页面以后新增的功能需要回到这里重新勾选。'
 })
 
-function togglePage(page: ActionCatalogPage) {
-  if (isPageCsvLocked(page)) {
-    return
-  }
-  const next = new Set(grantedIds.value)
-  if (next.has(page.menuId)) {
-    next.delete(page.menuId)
-    // 页面撤销后，仅服务本页的写节点一并撤销；被其他已授权页面共用的码保留
-    // （如教师/学员共用 education_profile_write，撤掉教师页时学员页的写权限不能跟着没）
-    const otherGrantedPages = pages.value.filter(
-      (candidate) => candidate.menuId !== page.menuId && next.has(candidate.menuId)
-    )
-    for (const action of page.actions) {
-      if (!action.grantMenuId || action.grantMenuId === page.menuId) {
-        continue
-      }
-      const sharedByOtherPage = otherGrantedPages.some((candidate) =>
-        candidate.actions.some(
-          (other) => other.mode !== 'uiOnly' && other.grantMenuId === action.grantMenuId
-        )
-      )
-      if (!sharedByOtherPage) {
-        next.delete(action.grantMenuId)
+function isPageChecked(page: FeaturePage) {
+  return checkedPageIds.value.includes(page.menuId)
+}
+
+function togglePage(page: FeaturePage, checked: boolean | string | number) {
+  const nextPages = new Set(checkedPageIds.value)
+  const nextFeatures = new Set(checkedFeatureIds.value)
+  if (Boolean(checked)) {
+    nextPages.add(page.menuId)
+    // 勾页面 = 进入页面并默认获得全部启用功能；停用功能不自动授予。
+    for (const feature of page.features) {
+      if (!isFeatureDisabled(feature)) {
+        nextFeatures.add(feature.id)
       }
     }
   } else {
-    next.add(page.menuId)
-    // 勾页面 = 本页全部操作：读取已不再挂码，写行按钮跟着页面一起授，
-    // 不再让操作员在一页里逐项勾；要只读角色仍可单独取消某个按钮。
-    for (const action of page.actions) {
-      if (action.mode === 'uiOnly' || !action.grantMenuId) {
-        continue
-      }
-      next.add(action.grantMenuId)
+    nextPages.delete(page.menuId)
+    for (const feature of page.features) {
+      nextFeatures.delete(feature.id)
     }
   }
-  grantedIds.value = [...next]
+  checkedPageIds.value = [...nextPages]
+  checkedFeatureIds.value = [...nextFeatures]
 }
 
-function toggleAction(action: ActionCatalogAction) {
-  if (action.mode === 'uiOnly' || isActionCsvLocked(action)) {
+function activeFeaturesOf(page: FeaturePage) {
+  return page.features.filter((feature) => !isFeatureDisabled(feature))
+}
+
+function checkedFeatureCountOf(page: FeaturePage) {
+  return activeFeaturesOf(page).filter((feature) => isFeatureChecked(feature)).length
+}
+
+function isFeatureChecked(feature: FeatureView) {
+  return checkedFeatureIds.value.includes(feature.id)
+}
+
+function isFeatureDisabled(feature: FeatureView) {
+  return feature.status === 'disabled'
+}
+
+function toggleFeature(feature: FeatureView, checked: boolean | string | number) {
+  if (isFeatureDisabled(feature)) {
     return
   }
-  const group = action.permissionCode
-    ? actionsByPermission.value.get(action.permissionCode) ?? [action]
-    : [action]
-  const grantIds = group
-    .map((item) => item.grantMenuId)
-    .filter((id): id is string => Boolean(id))
-  const currentlyChecked = grantIds.some((id) => grantedIds.value.includes(id))
-  const next = new Set(grantedIds.value)
-  for (const id of grantIds) {
-    if (currentlyChecked) {
-      next.delete(id)
-    } else {
-      next.add(id)
-    }
+  const next = new Set(checkedFeatureIds.value)
+  if (Boolean(checked)) {
+    next.add(feature.id)
+  } else {
+    next.delete(feature.id)
   }
-  grantedIds.value = [...next]
-}
-
-function collectMenuIds() {
-  // 只提交目录内的节点；目录之外的既有权（如小程序端页面）后端会原样保留，
-  // 这里若一起回传反而会被"不在可授权目录内"的校验拒绝。
-  const managed = new Set<string>()
-  for (const page of pages.value) {
-    managed.add(page.menuId)
-  }
-  for (const { action } of allActions.value) {
-    if (action.grantMenuId) {
-      managed.add(action.grantMenuId)
-    }
-  }
-  return grantedIds.value.filter((id) => managed.has(id))
+  checkedFeatureIds.value = [...next]
 }
 
 async function load() {
@@ -420,20 +293,39 @@ async function load() {
   }
   loading.value = true
   errorText.value = ''
-  catalog.value = null
-  grantedIds.value = []
-  presetCodes.value = []
+  pages.value = []
+  checkedPageIds.value = []
+  checkedFeatureIds.value = []
   activePageId.value = ''
   pageKeyword.value = ''
   try {
-    const [catalogResult, authorization] = await Promise.all([
-      fetchActionCatalog(role.id),
+    const [pageResult, authorization] = await Promise.all([
+      fetchFeaturePages(),
       fetchRoleAuthorization(role.id, institutionId.value),
     ])
-    catalog.value = catalogResult
-    grantedIds.value = authorization.menuIds
-    presetCodes.value = authorization.presetPermissionCodes
-    activePageId.value = catalogResult.pages[0]?.menuId ?? ''
+    pages.value = pageResult
+    const knownPageIds = new Set(pageResult.map((page) => page.menuId))
+    const pageIdByFeatureId = new Map<string, string>()
+    for (const page of pageResult) {
+      for (const feature of page.features) {
+        pageIdByFeatureId.set(feature.id, page.menuId)
+      }
+    }
+    // 页面入口以角色已授权页面为准；功能授权存在但页面授权缺失时补上页面，
+    // 避免回显只勾功能却进不去页面的矛盾状态。
+    const checkedPages = new Set(
+      authorization.menuIds.filter((menuId) => knownPageIds.has(menuId))
+    )
+    const checkedFeatures = [...authorization.featureIds]
+    for (const featureId of checkedFeatures) {
+      const pageId = pageIdByFeatureId.get(featureId)
+      if (pageId) {
+        checkedPages.add(pageId)
+      }
+    }
+    checkedPageIds.value = [...checkedPages]
+    checkedFeatureIds.value = checkedFeatures
+    activePageId.value = pageResult[0]?.menuId ?? ''
   } catch (error) {
     errorText.value = toMessage(error, '角色授权加载失败')
   } finally {
@@ -451,7 +343,8 @@ async function submit() {
     await updateRoleAuthorization(
       props.role.id,
       {
-        menuIds: collectMenuIds(),
+        menuIds: [...checkedPageIds.value],
+        featureIds: [...checkedFeatureIds.value],
       },
       institutionId.value
     )
@@ -482,9 +375,9 @@ watch(
 
 .role-auth-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   gap: 16px;
-  min-height: 380px;
+  min-height: 420px;
 }
 
 .role-auth-pages {
@@ -497,7 +390,7 @@ watch(
 .role-auth-page-list {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 420px;
+  max-height: 460px;
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--border);
@@ -540,7 +433,6 @@ watch(
   background: var(--tint-bg);
 }
 
-/* 组内页面缩进一级，和外面侧边栏的「目录 → 页面」看起来是同一种层级 */
 .role-auth-page-item.is-child {
   padding-left: 24px;
 }
@@ -589,13 +481,13 @@ watch(
 .role-auth-action-list {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 360px;
+  max-height: 400px;
   overflow: auto;
   padding-top: 8px;
 }
 
 .role-auth-action {
-  padding: 8px 6px;
+  padding: 9px 6px;
   border-radius: 6px;
 }
 
@@ -603,8 +495,8 @@ watch(
   border-top: 1px dashed var(--border);
 }
 
-.role-auth-action.is-locked {
-  background: var(--tint-bg);
+.role-auth-action.is-disabled-feature {
+  opacity: 0.65;
 }
 
 .role-auth-action-label {
@@ -623,12 +515,6 @@ watch(
   flex-wrap: wrap;
   gap: 6px;
   margin: 4px 0 0 24px;
-}
-
-.role-auth-action-locked {
-  margin: 4px 0 0 24px;
-  font-size: 12px;
-  color: var(--el-color-warning, #e6a23c);
 }
 
 .role-auth-empty {

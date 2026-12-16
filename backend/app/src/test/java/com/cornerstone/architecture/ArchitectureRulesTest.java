@@ -2,6 +2,7 @@ package com.cornerstone.architecture;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureManaged;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -86,6 +87,18 @@ class ArchitectureRulesTest {
             }
         };
 
+    /**
+     * 页面功能目录纳管的控制器不声明旧权限码：写接口准入由
+     * FeaturePermissionInterceptor 按功能绑定判定，未绑定写接口一律拒绝。
+     */
+    private static final DescribedPredicate<JavaClass> NOT_FEATURE_MANAGED =
+        new DescribedPredicate<>("未标记 @FeatureManaged") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                return !javaClass.isAnnotatedWith(FeatureManaged.class);
+            }
+        };
+
     @BeforeAll
     static void importClasses() {
         productionClasses = new ClassFileImporter()
@@ -106,9 +119,10 @@ class ArchitectureRulesTest {
     void writeEndpointsMustRequirePermission() {
         methods().that(WRITE_MAPPING_METHODS)
             .and().areDeclaredInClassesThat(JavaClass.Predicates
-                .resideInAnyPackage("com.cornerstone..").and(NOT_AUTH_CONTROLLER))
+                .resideInAnyPackage("com.cornerstone..").and(NOT_AUTH_CONTROLLER)
+                .and(NOT_FEATURE_MANAGED))
             .should().beAnnotatedWith(RequiresPermission.class)
-            .because("AGENTS.md 安全约定：写接口必须声明 @RequiresPermission（auth 自助接口包除外）")
+            .because("AGENTS.md 安全约定：写接口必须声明 @RequiresPermission（auth 自助接口包与 @FeatureManaged 目录除外）")
             .check(productionClasses);
     }
 

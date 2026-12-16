@@ -20,7 +20,8 @@ import com.cornerstone.core.auth.service.PortalResolver;
 import com.cornerstone.core.auth.service.TokenCacheService;
 import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
-import com.cornerstone.core.system.service.SystemMenuService;
+import com.cornerstone.core.system.feature.FeatureGrantService;
+import com.cornerstone.core.system.feature.FeatureGrantService.RoleFeatureSnapshot;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,7 +49,8 @@ public class UserAccessTokenService {
     private final TokenCacheService tokenCacheService;
     private final JwtTokenService jwtTokenService;
     private final SystemConfigService systemConfigService;
-    private final SystemMenuService systemMenuService;
+    /** 页面功能授权快照：登录时把角色的功能集合写入会话 */
+    private final FeatureGrantService featureGrantService;
     /** 各业务模块提供的端判定，按装配顺序取第一个非空结果 */
     private final List<PortalResolver> portalResolvers;
     /** 各业务模块提供的数据范围解析；没有实现 = 不限制（模块未装配时行为不变） */
@@ -59,7 +61,7 @@ public class UserAccessTokenService {
     public UserAccessTokenService(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
                                   UserRoleRelMapper userRoleRelMapper, TokenCacheService tokenCacheService,
                                   JwtTokenService jwtTokenService, SystemConfigService systemConfigService,
-                                  SystemMenuService systemMenuService,
+                                  FeatureGrantService featureGrantService,
                                   List<PortalResolver> portalResolvers,
                                   List<RoleDataScopeResolver> roleDataScopeResolvers,
                                   RoleDataScopeSchemeService roleDataScopeSchemeService) {
@@ -69,7 +71,7 @@ public class UserAccessTokenService {
         this.tokenCacheService = tokenCacheService;
         this.jwtTokenService = jwtTokenService;
         this.systemConfigService = systemConfigService;
-        this.systemMenuService = systemMenuService;
+        this.featureGrantService = featureGrantService;
         this.portalResolvers = portalResolvers;
         this.roleDataScopeResolvers = roleDataScopeResolvers;
         this.roleDataScopeSchemeService = roleDataScopeSchemeService;
@@ -97,7 +99,9 @@ public class UserAccessTokenService {
             campus == null ? null : CAMPUS_DIMENSION_KEY,
             campus == null ? null : Set.copyOf(campus.values()),
             user.getDepartmentId(),
-            Map.copyOf(dataScopes)
+            Map.copyOf(dataScopes),
+            snapshot.featureIds(),
+            snapshot.featureKeys()
         );
         String accessToken = jwtTokenService.issue(authenticatedUser, tokenExpireHours, TimeUnit.HOURS);
         tokenCacheService.storeToken(accessToken, authenticatedUser, tokenExpireHours, TimeUnit.HOURS);
@@ -145,10 +149,21 @@ public class UserAccessTokenService {
     public record RolePermissionSnapshot(
         Set<String> roleCodes,
         Set<String> permissionCodes,
-        List<Long> roleIds
+        List<Long> roleIds,
+        Set<Long> featureIds,
+        Set<String> featureKeys
     ) {
         public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes) {
-            this(roleCodes, permissionCodes, List.of());
+            this(roleCodes, permissionCodes, List.of(), Set.of(), Set.of());
+        }
+
+        public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes, List<Long> roleIds) {
+            this(roleCodes, permissionCodes, roleIds, Set.of(), Set.of());
+        }
+
+        public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes,
+                                      List<Long> roleIds, Set<Long> featureIds) {
+            this(roleCodes, permissionCodes, roleIds, featureIds, Set.of());
         }
     }
 
@@ -187,7 +202,7 @@ public class UserAccessTokenService {
         List<UserRoleRelEntity> relations = userRoleRelMapper.selectList(new LambdaQueryWrapper<UserRoleRelEntity>()
             .eq(UserRoleRelEntity::getUserId, userId));
         if (relations.isEmpty()) {
-            return new RolePermissionSnapshot(Set.of(), Set.of(), List.of());
+            return new RolePermissionSnapshot(Set.of(), Set.of(), List.of(), Set.of(), Set.of());
         }
         List<Long> roleIds = relations.stream()
             .map(UserRoleRelEntity::getRoleId)
@@ -197,16 +212,26 @@ public class UserAccessTokenService {
             .filter(role -> "active".equalsIgnoreCase(role.getStatus()))
             .toList();
         Set<String> roleCodes = new LinkedHashSet<>();
-        Set<String> permissionCodes = new LinkedHashSet<>();
         List<Long> activeRoleIds = new ArrayList<>();
         for (RoleEntity role : roles) {
             roleCodes.add(role.getRoleCode());
             activeRoleIds.add(role.getId());
-            permissionCodes.addAll(splitPermissionCodes(role.getPermissionCodes()));
         }
-        // 按钮权限模型：角色勾选的菜单/按钮节点上的权限码与角色 CSV 码取并集
-        permissionCodes.addAll(systemMenuService.getPermissionCodesByRoleIds(activeRoleIds));
-        return new RolePermissionSnapshot(roleCodes, permissionCodes, List.copyOf(activeRoleIds));
+        // 页面功能是权限的主来源：功能携带的旧权限码派生给前端按钮与过渡期旧接口。
+        // 角色 CSV 中尚未被任何功能接管的码继续保留（小程序 miniapp:access 属此类），
+        // 已被功能接管的码不再从 CSV 二次放行，否则收回功能后旧码仍会继续生效。
+        RoleFeatureSnapshot featureSnapshot = featureGrantService.loadForRoles(activeRoleIds);
+        Set<String> permissionCodes = new LinkedHashSet<>(featureSnapshot.legacyPermissionCodes());
+        Set<String> featureOwnedCodes = featureGrantService.allLegacyCodes();
+        for (RoleEntity role : roles) {
+            for (String code : splitPermissionCodes(role.getPermissionCodes())) {
+                if (!featureOwnedCodes.contains(code)) {
+                    permissionCodes.add(code);
+                }
+            }
+        }
+        return new RolePermissionSnapshot(roleCodes, permissionCodes, List.copyOf(activeRoleIds),
+            featureSnapshot.featureIds(), featureSnapshot.featureKeys());
     }
 
     private List<String> splitPermissionCodes(String raw) {

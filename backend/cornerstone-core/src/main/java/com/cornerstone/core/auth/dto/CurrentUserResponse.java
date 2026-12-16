@@ -29,6 +29,8 @@ public record CurrentUserResponse(
     @Schema(description = "密码最近更新时间")
     LocalDateTime passwordUpdatedAt,
     @Schema(description = "角色名称(与 roles 一一对应;角色已删或无名称时回落角色码)")
-    List<String> roleNames
+    List<String> roleNames,
+    @Schema(description = "已授权的页面功能键;前端新按钮按功能显隐,旧按钮仍用 permissions")
+    List<String> featureKeys
 ) {
 }

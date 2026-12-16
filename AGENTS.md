@@ -205,26 +205,46 @@ pnpm dev:h5            # H5 调试
 
   **新增 `SystemConfigService.getConfigValue/getIntConfig/getBooleanConfig` 读取的 key 时，必须同步在 `app/` 迁移里种入 `sys_system_config` 并登记进上面的清单**——只写代码默认值回落等于隐藏配置：系统参数页看不见也改不了（V47 就是补的这两条历史欠账）。
 
-## 权限码与菜单节点的分配规则（必填）
+## 页面功能 → 接口授权（必填，2026-12 落地；权限码进入过渡期）
 
-一句话判据：**只勾这个页面，这一页到底能不能用？** 业务读取已改为登录即可（V113），所以勾页面 = 入口可见 + 能读；写操作随页面一起勾（授权弹窗 `togglePage` 会把本页按钮节点一并授出），单独取消某个按钮才是只读岗。
+一句话判据：**业务说“这个页面要有新增/编辑”，就建一条页面功能；功能勾给角色，接口按功能放行。** 角色授权不再让业务理解权限码、同码联动。
 
-1. **业务读取码已清零（V113 起）**：`education:read`/`organization:read`/`announcement:read` 不再存在，业务模块 GET 接口登录即可，机构/校区范围由服务层 `OrgScopeGuard`/`DepartmentScopeGuard`/`InstitutionScopeGuard`/`CampusScopeGuard` 兜住；页面节点 `permission_code` 留空，可见性只由 `sys_role_menu` 决定。**不要再新增业务读取码**，否则又回到"为了给码必须勾基础页"的耦合。系统管理页仍按原规则把码挂在页面节点上（见 V62/底座 V105），读写共用单码。**机构列表例外已解除**：底座 `GET /api/organizations/institutions` 改为登录即可（不再挂 `tenant:read`），平台管理员返回全量、其他账号只返回本机构——`AppLayout` 启动即调它填机构芯片、各业务页的 `institutionId` 也取自该 store，所以业务角色不再需要勾组织页。`tenant:read` 现挂在组织架构页 29 与部门管理页 30 两个页面节点上（组织树与部门树 GET 都要它，两页各挂一份，只勾部门管理的角色也能读树），`tenant:write` 由 125（组织架构维护）与 126（部门维护）承载，仍拦建组织/部门等写接口。**「机构资料」页与 `GET|PUT /api/system/institution/current` 已下线**（教培 V152 / core V141），组织资料统一在「组织架构」页维护。
-2. **写/操作码挂 `button` 节点**（`visible=0`，不进导航）：新增/编辑/删除/导入/维护一类，勾了才给。按钮节点仍受后端 `@RequiresPermission` 硬拦，前端隐藏按钮只是体验。授权弹窗勾页面时会把本页全部按钮节点一起授出，客户不用逐项勾。
-3. **`catalog`（目录）节点永不挂码**：它是分组不是能力。
-4. **读写共用单码的页面（`system:user:manage` 一族，GET 也拦同一个码）把码挂在页面节点上，不再配同名"维护"按钮**。页面与按钮挂同一个码 = 勾哪个都等价，纯重复且会让人以为勾页面不够（历史上 103「菜单维护」与 109「功能权限查看」就是同一个 `system:menu:manage` 挂两处）。代价是这类页面没有"只看不动"的只读岗——要拆 `read`/`manage` 得连后端注解、角色 CSV、下游一起改，属于另一批。
-5. **接口只需登录的页面不挂码**（如权限码总览，它的两个 GET 无 `@RequiresPermission`），节点只做导航。给它挂码等于"勾了这个页面就白送一个管理能力"，那是越权不是授权。业务读取接口按 V113 统一走这条。
-6. **同一个码在同一页面只挂一处**；写码允许跨页面共用（如 `education:profile:write` 同时服务教师/学员页），这是有意设计，不要把一页拆成多条写码。
-7. 权限码的**中文名权威源是前端登记表**（见「前端模块划分与装配」的权限码标签条目），菜单节点名只作兜底与"挂在哪"的说明。V113 起业务读码不再登记。
-8. **撤销授权有两条路**：角色 `permission_codes` CSV ∪ 已勾节点带的码（`UserAccessTokenService`），任一授予即生效，两边都要撤。V113 已把三个业务读码从 CSV 清掉；写码两条路仍都存在。
-9. 改 `sys_menu` 里**底座种下的行**（id 1~14、18、101~111、115、124 这批）必须两边各写一份迁移且内容一字不差：底座 `cornerstone/migration/V10n`、教培 `app/.../db/migration/V6n`（见「模块装配与开关」的双轨规则）。业务页面/按钮（15~25、112~123）与预设角色（110/111）只在教培侧，改它只写 `app/` 那份。
-10. 权限码变更后要**重登才生效**（快照写进 JWT）；管理接口侧的会话失效链路见「安全与数据一致性约定」第 2 条。**只改数据范围不算权限码变更**，不踢会话（见「角色数据范围：多维度六档」）。
-11. **写码按"页面域"拆，不按"动作"拆**（V74 把 `education:write` 拆成六码就是这条）：`education:schedule:write`（排课计划/规则/校历/课次增删改）、`education:attendance:write`（保存课次点名）、`education:attendance:manage`（代点任意课次）、`education:class:write`（班级/入班即报名/邀约码）、`education:profile:write`（教师与学员档案、导入、绑号）、`education:catalog:write`（课程/课程分类/班型）。判据是"机构里有没有这么一个人：只做这类事、不碰别的"——教师能点名但不能改排课，教务能排课但不能改教师档案。**不要**为"新增/编辑/删除"各配一码，那只会让操作员在一页上勾三个。
-12. **数据范围不靠权限码数量解决，用双码 + 服务端兜底**：一个码回答"能不能做"，"能对哪些行做"必须由业务校验兜住。点名是唯一的样例——只有 `education:attendance:write` 的账号在 `AttendanceServiceImpl#assertLessonMarkableByCurrentUser` 里被限定为**本人授课的课次**（按 `jp_schedule_teacher_rel` + `jp_teacher.user_id` 反查），持 `education:attendance:manage` 才跳过这层。新增同类"本人范围"写操作照此办理：粗码进 `manage`、细码走数据范围校验，不要在权限码上带 `:mine`、`:own` 一类后缀。
-13. **文件接口的码**：上传 `system:file:upload`（POST，必须授给全部在职角色，否则业务表单一上传就 403）；文件管理页/删除/清理孤儿 `system:file:manage`。`GET /api/system/files/{fileId}` 与 `/content` 只要求登录 + 同机构，**不挂码**——所有业务页面的图片都走这两条，挂码等于每个角色都要单独授一次、漏授就整页图片 403。
-13. **预设角色只挂菜单节点，`permission_codes` 留空**（V74 的 `INSTITUTION_ADMIN`/`TEACHER`）：节点是唯一事实源，页面勾选即生效，避免"CSV 与节点两份账"。代价是角色弹窗不能再强制"至少一个权限码"（`RoleManagementView.beforeSubmit` 已放开），也意味着**撤销预设角色的授权只能撤节点**。种子必须同时写 `sys_role_menu`，只写角色行会导致登录后侧边栏为空（导航只认节点）。
+### 模型
 
-自查：`权限码总览` 页（`/system/permission-overview`）的「未登记码」和「已登记未挂菜单」两组必须都是空的；非空即说明有码只存在于 CSV/列表按钮配置而没有节点承载，或反之。
+1. `sys_feature`（页面功能）：`page_menu_id` 挂页面菜单，`feature_key` 全局唯一业务键，`feature_name` 业务看得懂的名字；`legacy_permission_code` 只用于承接存量权限码，新功能留空。
+2. `sys_feature_api`（功能→接口）：`handler_key = 控制器全限定类名#方法名(参数类型全名,...)`，精确到方法；一个功能可绑多个接口，一个接口也可被多个功能绑定。
+3. `sys_role_feature`（角色→功能）：角色授权的唯一事实源。页面入口仍由 `sys_role_menu` 的页面节点决定。
+4. 维护页 `/system/features`（菜单 `system_features`）：平台管理员维护，业务驱动；左侧页面、右侧功能，编辑功能时从接口目录勾选要放行的接口（支持按模块/控制器整组勾、搜索、方法过滤）。
+
+### 授权与拦截口径
+
+1. **页面 = 入口 + 默认全功能**：授权弹窗勾页面即授出该页全部启用功能；取消勾选页面会同时撤掉该页全部功能。单项功能可单独取消，得到“能进页面但只读/部分可用”的岗位。
+2. **接口按功能判定**：`FeaturePermissionInterceptor` 拦截 `/api/**`（排除 `/api/auth/**`）。
+   - 已绑定功能的接口：会话 `featureIds` 与绑定功能有交集才放行。
+   - **未绑定的 GET 允许登录访问**（与 V113 的业务读取口径一致）。
+   - **未绑定的写接口直接拒绝**（提示中文“接口未绑定页面功能”）。发布前维护页/接口目录的「未绑定写接口」计数必须为 0。
+   - `PLATFORM_ADMIN` 角色跳过动态判定。
+3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐，列表操作配置优先用 `featureKey`；`v-permission` 仅过渡期保留。前端隐藏不是安全边界，接口仍由后端拦。
+4. **功能停用/删除/改绑后必须刷新缓存并踢掉持有角色的会话**（`SystemFeatureServiceImpl` 已统一处理），否则旧令牌还能按旧快照访问。
+5. 新增接口时：先确认所属页面已存在功能；若属于新业务能力，先在维护页建功能并绑定接口；不要为了省事把接口留空绑定——未绑定写接口会在运行期 403。
+
+### 过渡期兼容（当前状态）
+
+1. `AuthenticatedUser` 同时携带旧 `permissions` 与新 `featureIds`/`featureKeys`；旧会话（无 `featureIds`）退回按 `@RequiresPermission` 判定，新会话按功能判定。
+2. `legacy_permission_code` 把功能映射回旧权限码，供尚未改造的 `v-permission`、列表按钮和旧注解继续工作。
+3. 角色 `permission_codes` CSV 只保留“没有任何功能认领”的孤儿码（如 `miniapp:access`）；已由功能承载的码不再从 CSV 授权，避免撤销功能后旧码仍然生效。菜单按钮节点带的码不再参与换发令牌。
+4. 迁移脚本必须双轨同体：底座 `cornerstone/migration/V177`、`V178` 与教培 `app/.../db/migration/V197`、`V198`。`sensitive` 是 MySQL 8 关键字，列名用 `sensitive_flag`，实体属性也不能叫 `sensitive`（MyBatis-Plus 会生成未转义别名 `AS sensitive`）。
+5. 存量数据由 `FeatureBootstrap` 一次性播种（仅当 `sys_feature` 为空）：动作目录→功能、菜单权限码→兜底功能、孤儿码→功能、旧注解接口按相同权限码粗绑定、角色菜单/CSV→角色功能。播种后以维护页为准。
+
+### 自查
+
+- 维护页「未绑定写接口」为 0；接口目录里每个写接口都能看到所属功能。
+- 用非平台管理员账号验证：撤掉某功能后，该功能绑定的写接口返回 403，页面仍能进入（若页面仍授权）。
+- 权限码总览页的“未登记码/已登记未挂菜单”仍保持为空（过渡期规则继续有效）。
+
+### 第二阶段（待办）：移除权限码
+
+目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`；②删除 `@RequiresPermission` 与 `PermissionGuardAspect` 的权限码分支；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code` 与 `FeatureBootstrap` 兼容逻辑。完成前，新增功能一律走功能键，不得再新增权限码。
 
 ## 角色数据范围：多维度六档（必填，2026-12 落地）
 

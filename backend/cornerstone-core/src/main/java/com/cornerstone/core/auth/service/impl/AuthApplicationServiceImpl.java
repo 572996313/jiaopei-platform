@@ -114,7 +114,10 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             user.dataScopeIds(),
             // 部门与多维度范围同理：漏传会让部门级/个人级在第二次请求起变成"不限制"
             user.departmentId(),
-            user.dataScopes()
+            user.dataScopes(),
+            // 页面功能授权同样是登录快照的一部分；漏传会让功能权限在第二次请求起全部丢失
+            user.featureIds(),
+            user.featureKeys()
         );
     }
 
@@ -142,7 +145,10 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             user.getPhone(),
             user.getLastLoginAt(),
             user.getPasswordUpdatedAt(),
-            resolveRoleNames(roleCodes)
+            resolveRoleNames(roleCodes),
+            authenticatedUser.featureKeys() == null
+                ? List.of()
+                : new ArrayList<>(authenticatedUser.featureKeys())
         );
     }
 

@@ -826,10 +826,13 @@ function dictQueryValue(field: QueryFieldConfig): string {
 /** 配置了按钮(即使空数组)即进入配置模式,忽略 #actions 插槽 */
 const hasActionsConfig = computed(() => config.value?.actions !== undefined)
 
-/** 按权限码过滤后的按钮配置;无 permission 视为公开 */
+/** 按功能键/权限码过滤后的按钮配置;都未配置视为公开 */
 const actionConfigs = computed<ListActionConfig[]>(() => {
   const configured = config.value?.actions ?? []
   return configured.filter((action) => {
+    if (action.featureKey) {
+      return auth.hasFeature(action.featureKey)
+    }
     if (!action.permission) {
       return true
     }

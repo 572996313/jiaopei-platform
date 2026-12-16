@@ -35,6 +35,7 @@ export const useAuthStore = defineStore('auth', {
     displayName: (state) =>
       state.currentUser?.displayName || state.currentUser?.username || '未登录',
     permissions: (state) => state.currentUser?.permissions || [],
+    featureKeys: (state) => state.currentUser?.featureKeys || [],
   },
 
   actions: {
@@ -141,6 +142,11 @@ export const useAuthStore = defineStore('auth', {
 
     hasPermission(permissionCode: string) {
       return this.permissions.includes(permissionCode)
+    },
+
+    /** 按页面功能键判权：第二阶段迁移后的按钮/列表动作使用它 */
+    hasFeature(featureKey: string) {
+      return this.featureKeys.includes(featureKey)
     },
 
     hasMenuAccess(signals: string[]) {

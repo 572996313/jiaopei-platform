@@ -154,6 +154,13 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/NavigationView.vue'),
   },
   {
+    // 页面功能维护：业务人员按页面维护「有哪些功能、功能能访问哪些接口」。
+    // 角色授权不再直接维护权限码，接口准入按功能绑定判定。
+    path: 'system/features',
+    name: 'system-features',
+    component: () => import('@cornerstone/core/views/system/FeatureManagementView.vue'),
+  },
+  {
     // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
     // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
     // 操作日志 / 系统参数（V164）、文件管理（V167）、组织架构（V165）、部门管理（V166）

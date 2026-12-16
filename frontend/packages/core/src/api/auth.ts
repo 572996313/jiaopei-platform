@@ -48,6 +48,8 @@ export interface CurrentUserResponse {
   passwordUpdatedAt?: string | null
   /** 角色名称，与 roles 一一对应；角色已删时回落角色码 */
   roleNames?: string[]
+  /** 已授权的页面功能键；新按钮可用它做显隐，旧按钮继续用 permissions */
+  featureKeys?: string[]
 }
 
 export interface ChangePasswordPayload {
