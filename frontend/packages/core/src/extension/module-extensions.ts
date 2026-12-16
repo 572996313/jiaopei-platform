@@ -295,3 +295,157 @@ export function registerBannerChips(items: BannerChipDefinition[]) {
 export function contributedBannerChips(): BannerChipDefinition[] {
   return bannerChipContributions
 }
+
+/**
+ * ================= 工作台通用能力扩展点 =================
+ * 工作台是底座通用能力：卡片样式（类型）、取数能力（Data Adapter）与上下文参数
+ * 都由这里注册，底座运行时只按名字查表，不认识任何具体业务。
+ */
+
+/** 工作台卡片类型：一种样式 = 一个通用渲染能力 + 若干类型专属配置字段 */
+export interface WorkbenchCardTypeDefinition {
+  /** 类型名，存 sys_workbench_card.card_type，如 stat/list/timeline/links/kv */
+  type: string
+  /** 管理页下拉里的中文说明 */
+  label: string
+  description?: string
+  /** 搭建器左侧组件面板的分组名；未传归到「通用卡片」 */
+  group?: string
+  /** 搭建器组件面板图标 */
+  icon?: Component
+  /** 类型专属配置字段；管理页按它生成 settings 区域的可视化表单 */
+  fields?: Array<{
+    key: string
+    label: string
+    kind: 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'items'
+    options?: Array<{ label: string; value: string }>
+    placeholder?: string
+    /** kind=items 时每个条目的字段定义（入口卡等数组配置用可视化行编辑） */
+    itemFields?: Array<{
+      key: string
+      label: string
+      kind: 'text' | 'textarea' | 'select'
+      options?: Array<{ label: string; value: string }>
+      placeholder?: string
+    }>
+  }>
+  /** 渲染卡片正文的组件，收 props.data（取数组装后的数据）与 props.card */
+  component: Component
+  /** 新建卡片时的默认 settings */
+  defaultSettings?: () => Record<string, any>
+}
+
+const workbenchCardTypes = new Map<string, WorkbenchCardTypeDefinition>()
+
+export function registerWorkbenchCardType(definition: WorkbenchCardTypeDefinition) {
+  workbenchCardTypes.set(definition.type, definition)
+}
+
+export function getWorkbenchCardType(type: string): WorkbenchCardTypeDefinition | undefined {
+  return workbenchCardTypes.get(type)
+}
+
+export function workbenchCardTypeChoices(): Array<{ value: string; label: string }> {
+  return Array.from(workbenchCardTypes.values()).map((item) => ({
+    value: item.type,
+    label: item.label,
+  }))
+}
+
+/** 全部已登记卡片类型定义（搭建器组件面板按 group/icon 分组展示） */
+export function workbenchCardTypeDefinitions(): WorkbenchCardTypeDefinition[] {
+  return Array.from(workbenchCardTypes.values())
+}
+
+/** 工作台运行时上下文：范围/日期等由底座与模块经上下文参数贡献 */
+export interface WorkbenchRuntimeContext {
+  institutionId?: string | null
+  campusId?: string | null
+  userId?: string | null
+  /** 今天（yyyy-MM-dd），{{today}} 取它 */
+  today: string
+  workbenchCode: string
+  /** 同一次刷新内多张卡片共享的请求缓存（按 key 复用 Promise，避免重复请求） */
+  cache: Map<string, Promise<any>>
+}
+
+/** 命名取数器：应对多接口聚合或派生计算（如今日课表 + 点名进度） */
+export type WorkbenchDataAdapter = (
+  params: Record<string, string>,
+  context: WorkbenchRuntimeContext
+) => Promise<any>
+
+export interface WorkbenchDataAdapterDefinition {
+  name: string
+  label: string
+  description?: string
+  /** 取数器支持的参数说明（管理页/开发查看配置时提示） */
+  params?: Array<{ name: string; label: string; placeholder?: string; defaultValue?: string }>
+  load: WorkbenchDataAdapter
+}
+
+const workbenchDataAdapters = new Map<string, WorkbenchDataAdapterDefinition>()
+
+export function registerWorkbenchDataAdapter(definition: WorkbenchDataAdapterDefinition) {
+  workbenchDataAdapters.set(definition.name, definition)
+}
+
+export function getWorkbenchDataAdapter(
+  name: string
+): WorkbenchDataAdapterDefinition | undefined {
+  return workbenchDataAdapters.get(name)
+}
+
+export function workbenchDataAdapterChoices(): Array<{
+  value: string
+  label: string
+  description?: string
+  params?: Array<{ name: string; label: string; placeholder?: string; defaultValue?: string }>
+}> {
+  return Array.from(workbenchDataAdapters.values()).map((item) => ({
+    value: item.name,
+    label: item.label,
+    description: item.description,
+    params: item.params,
+  }))
+}
+
+/** 工作台上下文参数：配置里写 {{name}}，运行时按登记顺序解析成实际值 */
+export interface WorkbenchContextParamDefinition {
+  name: string
+  label: string
+  resolve: () => string | number | null | undefined
+  /**
+   * 可选：读卡片配置/取数前先初始化这个参数（如校区范围要等机构默认校区拉回来）。
+   * 运行时会在解析占位之前 await 所有登记的 init，失败不拦其它参数。
+   */
+  init?: () => Promise<void> | void
+}
+
+const workbenchContextParams = new Map<string, WorkbenchContextParamDefinition>()
+
+export function registerWorkbenchContextParam(definition: WorkbenchContextParamDefinition) {
+  workbenchContextParams.set(definition.name, definition)
+}
+
+export function contributedWorkbenchContextParams(): WorkbenchContextParamDefinition[] {
+  return Array.from(workbenchContextParams.values())
+}
+
+/**
+ * 首页（固定页签）登记：页签栏把登记的路由当作固定页签，
+ * 不可关闭、不可被批量关闭、不可被上限淘汰。底座不写死 /dashboard，
+ * 由壳工程在装配清单登记自己的首页。
+ */
+const homePages: string[] = []
+
+export function registerHomePage(path: string) {
+  if (!path || !path.startsWith('/') || homePages.includes(path)) {
+    return
+  }
+  homePages.push(path)
+}
+
+export function contributedHomePages(): string[] {
+  return [...homePages]
+}

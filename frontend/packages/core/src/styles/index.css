@@ -1698,6 +1698,31 @@ body {
   grid-column: span 2;
 }
 
+.panel-card-span3 {
+  grid-column: span 3;
+}
+
+.panel-card-full {
+  grid-column: 1 / -1;
+}
+
+/* 工作台卡片高度档：通过 CSS 变量同时驱动运行时工作台与管理页搭建器画布 */
+.workbench-card-size-compact {
+  --workbench-card-padding: 12px 14px;
+  --workbench-card-min-height: 0px;
+  --workbench-card-body-max: 160px;
+}
+
+.workbench-card-size-standard {
+  --workbench-card-min-height: 240px;
+  --workbench-card-body-max: 300px;
+}
+
+.workbench-card-size-tall {
+  --workbench-card-min-height: 340px;
+  --workbench-card-body-max: 460px;
+}
+
 .panel-title {
   margin-bottom: 16px;
   font-size: 18px;
@@ -3338,6 +3363,10 @@ html.dark .app-shell .el-button--primary:not(.is-plain):not(.is-text):not(.is-li
 
   .panel-card-wide {
     grid-column: span 2;
+  }
+
+  .panel-card-span3 {
+    grid-column: 1 / -1;
   }
 }
 

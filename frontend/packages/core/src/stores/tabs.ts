@@ -95,6 +95,11 @@ export const useTabsStore = defineStore('tabs', {
     activePath: '' as string,
     /** 每个路径用过的最大 seq，关掉重开要拿到新号，避免命中上次遗留的缓存实例 */
     seqSeed: {} as Record<string, number>,
+    /**
+     * 固定页签的路径（壳工程经 registerHomePage 登记，底座不写死 /dashboard）。
+     * 固定在页签栏最前：没有关闭按钮、右键菜单与批量关闭关不掉、上限淘汰不碰、拖拽不参与排序。
+     */
+    pinedPaths: [] as string[],
   }),
 
   getters: {
@@ -105,6 +110,68 @@ export const useTabsStore = defineStore('tabs', {
   },
 
   actions: {
+    /**
+     * 登记固定页签路径，并把已在栏内的固定页签按登记顺序排到最前。
+     * 由外壳在装配清单登记完首页后调用；重复调用结果不变。
+     */
+    setPinedPaths(paths: string[]) {
+      const normalized: string[] = []
+      for (const path of paths) {
+        if (path && path.startsWith('/') && !normalized.includes(path)) {
+          normalized.push(path)
+        }
+      }
+      this.pinedPaths = normalized
+      this.arrangePined()
+    },
+
+    /** 某页签是否固定页签（固定页签不提供关闭，也不参与拖拽排序） */
+    isPined(path: string): boolean {
+      return this.pinedPaths.includes(path)
+    },
+
+    /** 把固定页签按登记顺序排到最前，其它页签保持原有相对顺序 */
+    arrangePined() {
+      const pined: PageTab[] = []
+      for (const path of this.pinedPaths) {
+        const tab = this.tabs.find((item) => item.path === path)
+        if (tab) {
+          pined.push(tab)
+        }
+      }
+      const rests = this.tabs.filter((item) => !this.pinedPaths.includes(item.path))
+      this.tabs = [...pined, ...rests]
+    },
+
+    /**
+     * 补齐固定页签：即使还没访问过，固定页签也要出现在页签栏里。
+     * 已存在就更新地址与标题（菜单树晚到也能改标题），不抢 activePath。
+     */
+    ensurePined(pages: VisitedPage[]) {
+      let changed = false
+      for (const page of pages) {
+        if (!this.pinedPaths.includes(page.path)) {
+          continue
+        }
+        const existing = this.tabs.find((item) => item.path === page.path)
+        if (existing) {
+          existing.fullPath = page.fullPath
+          if (page.label) {
+            existing.label = page.label
+          }
+          changed = true
+        } else {
+          const seq = (this.seqSeed[page.path] ?? -1) + 1
+          this.seqSeed[page.path] = seq
+          this.tabs.push({ ...page, seq })
+          changed = true
+        }
+      }
+      if (changed) {
+        this.arrangePined()
+      }
+    },
+
     /** 路由落定后登记页签：已存在就更新地址与标题，不存在则新开 */
     open(tab: VisitedPage) {
       const existing = this.tabs.find((item) => item.path === tab.path)
@@ -118,7 +185,10 @@ export const useTabsStore = defineStore('tabs', {
         this.seqSeed[tab.path] = seq
         this.tabs.push({ ...tab, seq })
         if (this.tabs.length > MAX_OPEN_TABS) {
-          const victim = this.tabs.find((item) => item.path !== tab.path)
+          // 上限淘汰只挑普通页签：固定页签永远留在栏内
+          const victim = this.tabs.find(
+            (item) => item.path !== tab.path && !this.pinedPaths.includes(item.path)
+          )
           if (victim) {
             this.tabs.splice(this.tabs.indexOf(victim), 1)
           }
@@ -176,7 +246,8 @@ export const useTabsStore = defineStore('tabs', {
           closing = this.tabs.slice(index + 1).map((item) => item.path)
           break
       }
-      const closed = new Set(closing)
+      // 固定页签不能被任何关闭方式带走（含右键"关闭其他/左右侧"）
+      const closed = new Set(closing.filter((item) => !this.pinedPaths.includes(item)))
       const survivors = this.tabs.filter((item) => !closed.has(item.path))
       const activeIndex = this.tabs.findIndex((item) => item.path === this.activePath)
       this.tabs = survivors
@@ -192,13 +263,18 @@ export const useTabsStore = defineStore('tabs', {
       return next.fullPath
     },
 
-    /** 拖拽排序：把 from 位置的页签搬到 to 位置 */
+    /** 拖拽排序：把 from 位置的页签搬到 to 位置；固定页签不参与排序，只能落在固定区之后 */
     move(from: number, to: number) {
       if (from === to || from < 0 || to < 0 || from >= this.tabs.length) {
         return
       }
+      const pinedCount = this.tabs.filter((item) => this.pinedPaths.includes(item.path)).length
+      if (from < pinedCount) {
+        return
+      }
       const [tab] = this.tabs.splice(from, 1)
-      this.tabs.splice(Math.min(to, this.tabs.length), 0, tab)
+      const target = Math.max(pinedCount, Math.min(to, this.tabs.length))
+      this.tabs.splice(target, 0, tab)
     },
 
     /**
@@ -241,6 +317,7 @@ export const useTabsStore = defineStore('tabs', {
       this.history = []
       this.activePath = ''
       this.seqSeed = {}
+      // pinedPaths 属于构建期登记、不属于上一个账号的浏览现场，保留到下个账号登录后照样固定
       writePages(HISTORY_STORAGE_KEY, this.history)
     },
 

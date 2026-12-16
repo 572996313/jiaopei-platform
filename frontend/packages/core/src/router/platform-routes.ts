@@ -100,6 +100,11 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/FormConfigManagementView.vue'),
   },
   {
+    path: 'system/workbenches',
+    name: 'system-workbenches',
+    component: () => import('@cornerstone/core/views/system/WorkbenchManagementView.vue'),
+  },
+  {
     path: 'system/permission-overview',
     name: 'system-permission-overview',
     component: () => import('@cornerstone/core/views/system/PermissionOverviewView.vue'),

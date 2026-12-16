@@ -404,8 +404,9 @@
               :class="{
                 'is-active': tab.path === tabs.activePath,
                 'is-dragging': draggingIndex === index,
+                'is-pined': tabs.isPined(tab.path),
               }"
-              draggable="true"
+              :draggable="tabs.isPined(tab.path) ? 'false' : 'true'"
               @click="activateTab(tab.path)"
               @auxclick="onTabAuxClick(tab.path, $event)"
               @contextmenu.prevent="openTabMenu(tab, $event)"
@@ -415,8 +416,9 @@
               @dragend="draggingIndex = null"
             >
               <span class="app-tab-label">{{ tab.label || tab.path }}</span>
+              <!-- 固定页签（首页）不给关闭按钮，右键菜单与批量关闭也关不掉 -->
               <el-icon
-                v-if="tabs.closable"
+                v-if="!tabs.isPined(tab.path) && tabs.closable"
                 class="app-tab-action"
                 title="关闭页签"
                 @click.stop="closeTab(tab.path)"
@@ -626,6 +628,7 @@ import UserProfileDialog from '@cornerstone/core/components/UserProfileDialog.vu
 import {
   contributedBannerActions,
   contributedBannerChips,
+  contributedHomePages,
 } from '@cornerstone/core/extension/module-extensions'
 import { useBranding } from '@cornerstone/core/composables/use-branding'
 import { useFavoritePages } from '@cornerstone/core/composables/use-favorites'
@@ -841,6 +844,22 @@ function titleOfPath(path: string): string | null {
 
 const tabs = useTabsStore()
 
+/**
+ * 固定页签（首页）：由壳工程在装配清单经 registerHomePage 登记，底座不写死 /dashboard。
+ * 即使还没访问过，也要先补在页签栏最前，且任何关闭方式都带不走。
+ */
+tabs.setPinedPaths(contributedHomePages())
+
+function ensurePinedTabs() {
+  tabs.ensurePined(
+    contributedHomePages().map((path) => ({
+      path,
+      fullPath: path,
+      label: titleOfPath(path) || '',
+    }))
+  )
+}
+
 /** 路由落定即登记页签;纯 redirect 记录没有组件,不占页签 */
 watch(
   () => route.fullPath,
@@ -856,8 +875,21 @@ watch(
     }
     tabs.open(page)
     tabs.rememberVisit(page)
+    if (auth.currentUser) {
+      ensurePinedTabs()
+    }
   },
   { immediate: true }
+)
+
+/** 登录完成（含退出后重新登录）把固定页签补回栏内 */
+watch(
+  () => auth.currentUser,
+  (user) => {
+    if (user) {
+      ensurePinedTabs()
+    }
+  }
 )
 
 /** 菜单树晚到或后台改过菜单名:所有页签(含未激活的)按最新菜单重算标题 */
@@ -871,6 +903,9 @@ watch(
       }
     }
     tabs.renameVisits(titleOfPath)
+    if (auth.currentUser) {
+      ensurePinedTabs()
+    }
   }
 )
 
@@ -925,8 +960,8 @@ function closeTab(path: string) {
 }
 
 function onTabAuxClick(path: string, event: MouseEvent) {
-  // 浏览器习惯:中键点页签即关闭
-  if (event.button === 1 && tabs.closable) {
+  // 浏览器习惯:中键点页签即关闭；固定页签不带关闭
+  if (event.button === 1 && tabs.closable && !tabs.isPined(path)) {
     closeTab(path)
   }
 }
@@ -950,12 +985,23 @@ const tabMenuActions = computed<Array<{ label: string; action: TabMenuAction; en
   () => {
     const index = tabMenuIndex.value
     const total = tabs.tabs.length
+    const targetPined = tabMenu.value ? tabs.isPined(tabMenu.value.path) : false
+    /** 可关闭的普通页签（固定页签任何模式都关不掉，不能为它点亮菜单项） */
+    const closableOther = (from: number, to: number): boolean =>
+      tabs.tabs.slice(from, to).some((item) => !tabs.isPined(item.path))
+    const closableExceptTarget = tabs.tabs.some(
+      (item) => item.path !== tabMenu.value?.path && !tabs.isPined(item.path)
+    )
     return [
       { label: '刷新页面', action: 'refresh', enabled: true },
-      { label: '关闭当前', action: 'single', enabled: total > 1 },
-      { label: '关闭其他', action: 'others', enabled: total > 1 },
-      { label: '关闭左侧', action: 'left', enabled: index > 0 },
-      { label: '关闭右侧', action: 'right', enabled: index >= 0 && index < total - 1 },
+      { label: '关闭当前', action: 'single', enabled: total > 1 && !targetPined },
+      { label: '关闭其他', action: 'others', enabled: closableExceptTarget },
+      { label: '关闭左侧', action: 'left', enabled: index > 0 && closableOther(0, index) },
+      {
+        label: '关闭右侧',
+        action: 'right',
+        enabled: index >= 0 && index < total - 1 && closableOther(index + 1, total),
+      },
     ]
   }
 )
@@ -989,6 +1035,10 @@ function runTabMenu(action: TabMenuAction) {
 const draggingIndex = ref<number | null>(null)
 
 function onTabDragStart(index: number, event: DragEvent) {
+  if (tabs.tabs[index] && tabs.isPined(tabs.tabs[index].path)) {
+    // 固定页签钉在栏最前，不参与拖拽排序
+    return
+  }
   draggingIndex.value = index
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'

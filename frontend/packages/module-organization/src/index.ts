@@ -6,9 +6,11 @@ import {
   registerBannerChips,
   registerListRenderer,
   registerPermissionLabels,
+  registerWorkbenchContextParam,
 } from '@cornerstone/core/extension/module-extensions'
 import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
+import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { timeSlotTemplateLabelOf } from '@cornerstone/module-organization/composables/timeSlotLabels'
 import { WEEKDAY_OPTIONS } from '@cornerstone/module-organization/views/components/time-slot-utils'
 import { classroomResourcePage } from '@cornerstone/module-organization/views/classroomDefinition'
@@ -188,6 +190,18 @@ registerListRenderer({
 /** 机构切换/退出登录时清空本模块维护的教学范围（校区/学期） */
 onInstitutionReset(() => {
   useEducationScopeStore().reset()
+})
+
+/**
+ * 工作台上下文参数：配置里写 {{campusId}} 时解析成当前校区范围（整数值，未选=空串表示全部校区）。
+ * 底座不认识"校区"这个业务概念，所以由组织模块经扩展点贡献。
+ */
+registerWorkbenchContextParam({
+  name: 'campusId',
+  label: '当前校区范围（来自横幅校区芯片）',
+  init: () =>
+    useEducationScopeStore().initScope(useInstitutionStore().currentInstitutionId),
+  resolve: () => useEducationScopeStore().campusId,
 })
 
 /**

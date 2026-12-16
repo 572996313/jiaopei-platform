@@ -2,6 +2,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import { Calendar } from '@element-plus/icons-vue'
 import {
   registerBranding,
+  registerHomePage,
   registerNavItems,
 } from '@cornerstone/core/extension/module-extensions'
 // 顺序有含义：模块入口的扩展点注册是 import 副作用，先 import 的先登记
@@ -25,10 +26,17 @@ export const projectChildRoutes: RouteRecordRaw[] = [
   {
     path: 'dashboard',
     name: 'dashboard',
-    component: () => import('@/views/dashboard/DashboardView.vue'),
+    // 工作台已是底座通用能力：页面只按配置渲染卡片，业务取数由模块登记的取数器提供
+    component: () => import('@cornerstone/core/views/workbench/WorkbenchView.vue'),
   },
   ...installedModuleRoutes.flat(),
 ]
+
+/**
+ * 固定页签（首页）：页签栏把登记的路径钉在最前，不可关闭、不可淘汰、不可拖走。
+ * 底座不写死 /dashboard，由壳工程在这里登记自己的首页。
+ */
+registerHomePage('/dashboard')
 
 /**
  * 壳工程自己的导航项与品牌文案。

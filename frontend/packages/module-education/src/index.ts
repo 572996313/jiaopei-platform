@@ -8,6 +8,8 @@ import {
   registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
 import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
+// 副作用 import：登记教务工作台的九个命名取数器（统计卡/清单/提醒/节奏/资源摘要）
+import '@cornerstone/module-education/workbenchCards'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { classTypeResourcePage } from '@cornerstone/module-education/views/course/classTypeDefinition'
 import { courseCategoryLabelOf } from '@cornerstone/module-education/composables/courseLabels'

@@ -159,6 +159,7 @@ export function useSystemPermissions() {
     canManageDicts: auth.hasPermission('system:dict:manage'),
     canManageListConfigs: auth.hasPermission('system:list-config:manage'),
     canManageFormConfigs: auth.hasPermission('system:form-config:manage'),
+    canManageWorkbenches: auth.hasPermission('system:workbench:manage'),
     canManageDataSources: auth.hasPermission('system:data-source:manage'),
     canManageDynamicTables: auth.hasPermission('system:dynamic-table:manage'),
     canManageAuthProviders: auth.hasPermission('system:auth-provider:manage'),
