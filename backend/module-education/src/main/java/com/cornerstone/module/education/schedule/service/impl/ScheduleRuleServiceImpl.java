@@ -20,6 +20,7 @@ import com.cornerstone.module.education.schedule.dto.ScheduleSlotCell;
 import com.cornerstone.module.education.schedule.service.ScheduleRuleService;
 import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuard;
 import com.cornerstone.module.education.schedule.support.ScheduleRuleSupport;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
@@ -146,6 +147,13 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
 
     /** 规则表没有校区列，可见性由目标对象（班级/教师/教室）的校区决定；教师未分配校区视为机构通用。 */
     private void assertTargetVisible(ScheduleRuleEntity entity) {
+        // 班级维度的规则按目标班级收窄；教师/教室级规则影响多个班级，班级受限角色一律不可见
+        if (ScheduleRuleSupport.TARGET_CLASS.equals(entity.getTargetType())) {
+            ClassScopeGuard.assertClass(entity.getTargetId(), "排课规则");
+        } else if (ClassScopeGuard.restricted()) {
+            throw new BusinessException(ResultCode.FORBIDDEN,
+                "当前角色只能查看所属班级的排课规则");
+        }
         Set<Long> campusIds = CampusScopeGuard.campusIds();
         if (campusIds == null) {
             return;
@@ -175,6 +183,16 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
 
     /** 受限角色按目标对象的校区收窄列表，用子查询避免把几百个目标 ID 拉到内存。 */
     private void applyTargetScope(LambdaQueryWrapper<ScheduleRuleEntity> wrapper) {
+        Set<Long> classIds = ClassScopeGuard.classIds();
+        if (classIds != null) {
+            if (classIds.isEmpty()) {
+                wrapper.apply("1 = 0");
+                return;
+            }
+            // 班级白名单之外不再展示教师/教室级规则：它们会作用到其他班级
+            String classList = classIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+            wrapper.apply("target_type = 'class' AND target_id IN (" + classList + ")");
+        }
         Set<Long> campusIds = CampusScopeGuard.campusIds();
         if (campusIds == null) {
             return;
@@ -227,6 +245,7 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
             if (!Objects.equals(teachingClass.getInstitutionId(), request.institutionId())) {
                 throw new BusinessException(ResultCode.BAD_REQUEST, "班级与规则的机构不一致");
             }
+            ClassScopeGuard.assertClass(teachingClass.getId(), "排课规则");
             targetCampusId = teachingClass.getCampusId();
         } else if (ScheduleRuleSupport.TARGET_TEACHER.equals(targetType)) {
             TeacherEntity teacher = teacherMapper.selectById(request.targetId());
@@ -252,6 +271,9 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "规则对象类型只能是班级、教师或教室");
         }
         // 受限角色只能给授权校区内的对象建/改规则；教师未分配校区（NULL）属于机构通用，同样不允许
+        if (!ScheduleRuleSupport.TARGET_CLASS.equals(targetType)) {
+            ClassScopeGuard.assertUnrestricted("维护教师/教室级排课规则");
+        }
         CampusScopeGuard.assertNullableCampus(targetCampusId, "排课规则");
 
         List<ScheduleSlotCell> slots = request.slots().stream()

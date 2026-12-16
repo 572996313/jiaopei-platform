@@ -35,6 +35,7 @@ import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -141,6 +142,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         }
         CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
         if (classId != null) {
+            ClassScopeGuard.assertClass(classId, "课次");
             wrapper.eq(ScheduleLessonEntity::getClassId, classId);
         }
         if (lessonDate != null) {
@@ -194,7 +196,9 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             wrapper.eq(ScheduleLessonEntity::getCampusId, query.getCampusId());
         }
         CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         if (query.getClassId() != null) {
+            ClassScopeGuard.assertClass(query.getClassId(), "课次");
             wrapper.eq(ScheduleLessonEntity::getClassId, query.getClassId());
         }
         if (query.getPlanId() != null) {
@@ -280,7 +284,9 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             wrapper.eq(ScheduleLessonEntity::getCampusId, campusId);
         }
         CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         if (classId != null) {
+            ClassScopeGuard.assertClass(classId, "课次");
             wrapper.eq(ScheduleLessonEntity::getClassId, classId);
         }
         return toViews(lessonMapper.selectList(wrapper), pendingMakeupOnly);
@@ -312,6 +318,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         ScheduleInstitutionGuard.assertOwn(request.institutionId(), SUBJECT);
         // 课次的校区由班级决定，写入口直接按课次校区校验
         CampusScopeGuard.assertCampus(request.campusId(), "课次");
+        ClassScopeGuard.assertClass(request.classId(), "课次");
         TeachingClassEntity teachingClass = classMapper.selectById(request.classId());
         if (teachingClass == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "班级不存在：" + request.classId());
@@ -881,6 +888,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         }
         ScheduleInstitutionGuard.assertOwn(entity.getInstitutionId(), SUBJECT);
         CampusScopeGuard.assertCampus(entity.getCampusId(), "课次");
+        ClassScopeGuard.assertClass(entity.getClassId(), "课次");
         return entity;
     }
 

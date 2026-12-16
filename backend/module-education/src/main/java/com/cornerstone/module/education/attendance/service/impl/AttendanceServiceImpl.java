@@ -34,6 +34,7 @@ import com.cornerstone.module.education.mapper.ScheduleTeacherRelMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
@@ -139,8 +140,9 @@ public class AttendanceServiceImpl implements AttendanceService {
             return List.of();
         }
         List<ScheduleLessonEntity> lessons = scheduleLessonMapper.selectBatchIds(lessonIds).stream()
-            // 调用方可能传入未按范围收窄的课次 id，这里再兜一层，避免回显到其他校区
+            // 调用方可能传入未按范围收窄的课次 id，这里再兜一层，避免回显到其他校区/班级
             .filter(lesson -> CampusScopeGuard.canAccess(lesson.getCampusId()))
+            .filter(lesson -> ClassScopeGuard.canAccess(lesson.getClassId()))
             .toList();
         if (lessons.isEmpty()) {
             return List.of();
@@ -206,7 +208,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Transactional
     public AttendanceEntity createAttendance(AttendanceCreateRequest request) {
         TeachingClassEntity teachingClass = requireClass(request.classId());
-        CampusScopeGuard.assertCampus(teachingClass.getCampusId(), "考勤");
+        EducationCampusScopeSupport.assertClassWritable(teachingClass, "考勤");
         StudentEntity student = requireStudent(request.studentId());
         ScheduleLessonEntity lesson = request.lessonId() == null ? null : requireAttendanceAllowedLesson(request.lessonId());
         Long institutionId = request.institutionId() == null ? teachingClass.getInstitutionId() : request.institutionId();
@@ -241,6 +243,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     public AttendanceLessonPageView getLessonAttendancePage(Long lessonId) {
         ScheduleLessonEntity lesson = requireAttendanceAllowedLesson(lessonId);
         CampusScopeGuard.assertCampus(lesson.getCampusId(), "考勤");
+        ClassScopeGuard.assertClass(lesson.getClassId(), "考勤");
         return buildLessonAttendancePage(lesson);
     }
 
@@ -249,6 +252,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     public AttendanceLessonPageView saveLessonAttendance(AttendanceLessonBatchSaveRequest request) {
         ScheduleLessonEntity lesson = requireAttendanceAllowedLesson(request.lessonId());
         CampusScopeGuard.assertCampus(lesson.getCampusId(), "考勤");
+        ClassScopeGuard.assertClass(lesson.getClassId(), "考勤");
         assertLessonMarkableByCurrentUser(lesson);
         List<ClassStudentEntity> classStudents = listActiveClassStudents(lesson.getClassId(), lesson.getLessonDate());
         Map<Long, ClassStudentEntity> classStudentMap = classStudents.stream()
@@ -494,11 +498,12 @@ public class AttendanceServiceImpl implements AttendanceService {
             return new AttendanceStudentDetailResponse(studentId, student.getStudentNo(), student.getStudentName(),
                 dateFrom, dateTo, EMPTY_TOTALS, List.of());
         }
-        if (CampusScopeGuard.restricted()) {
-            // 与学员列表同口径：没有任何班级落在可访问校区的学员，对外表现为"不存在"
+        if (CampusScopeGuard.restricted() || ClassScopeGuard.restricted()) {
+            // 与学员列表同口径：没有任何班级落在可访问校区 ∩ 班级白名单的学员，对外表现为"不存在"
             LambdaQueryWrapper<TeachingClassEntity> visibleClasses = new LambdaQueryWrapper<TeachingClassEntity>()
                 .in(TeachingClassEntity::getId, classIds);
             CampusScopeGuard.apply(visibleClasses, TeachingClassEntity::getCampusId);
+            ClassScopeGuard.apply(visibleClasses, TeachingClassEntity::getId);
             Long visible = teachingClassMapper.selectCount(visibleClasses);
             if (visible == null || visible == 0) {
                 throw new BusinessException(ResultCode.NOT_FOUND, "学员不存在：" + studentId);
@@ -581,7 +586,11 @@ public class AttendanceServiceImpl implements AttendanceService {
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "考勤汇总");
         }
+        if (classId != null) {
+            ClassScopeGuard.assertClass(classId, "考勤汇总");
+        }
         CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         return scheduleLessonMapper.selectList(wrapper);
     }
 
@@ -595,8 +604,9 @@ public class AttendanceServiceImpl implements AttendanceService {
             .in(ScheduleLessonEntity::getLessonStatus, ATTENDANCE_ALLOWED_LESSON_STATUSES)
             .orderByAsc(ScheduleLessonEntity::getLessonDate)
             .orderByAsc(ScheduleLessonEntity::getStartTime);
-        // 学员的全部归属关系可能横跨校区，明细只能取可访问校区内的课次
+        // 学员的全部归属关系可能横跨校区/班级，明细只能取可访问范围内的课次
         CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         return scheduleLessonMapper.selectList(wrapper);
     }
 

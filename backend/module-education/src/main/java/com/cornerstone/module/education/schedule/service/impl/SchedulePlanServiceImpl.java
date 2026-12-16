@@ -36,6 +36,7 @@ import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -131,7 +132,9 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
             wrapper.eq(SchedulePlanEntity::getCampusId, query.getCampusId());
         }
         CampusScopeGuard.apply(wrapper, SchedulePlanEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, SchedulePlanEntity::getClassId);
         if (query.getClassId() != null) {
+            ClassScopeGuard.assertClass(query.getClassId(), "排课计划");
             wrapper.eq(SchedulePlanEntity::getClassId, query.getClassId());
         }
         if (query.getStatus() != null && !query.getStatus().isBlank()) {
@@ -306,6 +309,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         }
         ScheduleInstitutionGuard.assertOwn(entity.getInstitutionId(), SUBJECT);
         CampusScopeGuard.assertCampus(entity.getCampusId(), "排课计划");
+        ClassScopeGuard.assertClass(entity.getClassId(), "排课计划");
         return entity;
     }
 
@@ -465,6 +469,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         // 预览/提交/更新都先过这一关：请求声明的机构必须就是登录机构，下面的资料归属校验才成立
         ScheduleInstitutionGuard.assertOwn(request.institutionId(), SUBJECT);
         CampusScopeGuard.assertCampus(request.campusId(), "排课计划");
+        ClassScopeGuard.assertClass(request.classId(), "排课计划");
         TeachingClassEntity teachingClass = classMapper.selectById(request.classId());
         if (teachingClass == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "班级不存在：" + request.classId());

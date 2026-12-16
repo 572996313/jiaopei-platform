@@ -16,7 +16,6 @@ import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.education.teachingclass.dto.ClassTeacherCreateRequest;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
 import com.cornerstone.module.education.teachingclass.service.ClassTeacherService;
-import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -86,7 +85,7 @@ public class ClassTeacherServiceImpl implements ClassTeacherService {
         ClassTeacherEntity entity = requireClassTeacher(id);
         TeachingClassEntity teachingClass = teachingClassMapper.selectById(entity.getClassId());
         if (teachingClass != null) {
-            CampusScopeGuard.assertCampus(teachingClass.getCampusId(), "班级教师关系");
+            EducationCampusScopeSupport.assertClassWritable(teachingClass, "班级教师关系");
         }
         Long previousPrimaryTeacherId = teachingClass == null ? null : teachingClass.getTeacherId();
         // 物理删除：关系行没有留存价值，删掉后同一「班级/教师/角色/入任日期」可以重新添加
@@ -219,7 +218,7 @@ public class ClassTeacherServiceImpl implements ClassTeacherService {
         if (!Objects.equals(teachingClass.getInstitutionId(), institutionId)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "班级不属于该机构：" + teachingClass.getClassCode());
         }
-        CampusScopeGuard.assertCampus(teachingClass.getCampusId(), "班级教师关系");
+        EducationCampusScopeSupport.assertClassWritable(teachingClass, "班级教师关系");
         return teachingClass;
     }
 

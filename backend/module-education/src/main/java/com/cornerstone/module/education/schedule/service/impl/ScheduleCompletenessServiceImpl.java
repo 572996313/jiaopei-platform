@@ -14,6 +14,7 @@ import com.cornerstone.module.education.schedule.dto.ScheduleCompletenessRespons
 import com.cornerstone.module.education.schedule.dto.ScheduleSlotCell;
 import com.cornerstone.module.education.schedule.service.ScheduleCompletenessService;
 import com.cornerstone.module.education.schedule.support.SchedulePlanExpander;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.TermMapper;
@@ -101,6 +102,9 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
         if (query.getCampusId() != null) {
             CampusScopeGuard.assertCampus(query.getCampusId(), "排课完成度");
         }
+        if (query.getClassId() != null) {
+            ClassScopeGuard.assertClass(query.getClassId(), "排课完成度");
+        }
         LambdaQueryWrapper<SchedulePlanEntity> planWrapper = new LambdaQueryWrapper<SchedulePlanEntity>()
             .eq(SchedulePlanEntity::getInstitutionId, institutionId)
             .eq(SchedulePlanEntity::getStatus, STATUS_ACTIVE)
@@ -110,8 +114,9 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
             .ge(SchedulePlanEntity::getEndDate, weekFrom)
             .le(SchedulePlanEntity::getStartDate, weekTo)
             .orderByAsc(SchedulePlanEntity::getStartDate);
-        // 报表按计划校区收窄，受限角色看不到其他校区的完成度
+        // 报表按计划校区 ∩ 班级白名单收窄，受限角色看不到范围外的完成度
         CampusScopeGuard.apply(planWrapper, SchedulePlanEntity::getCampusId);
+        ClassScopeGuard.apply(planWrapper, SchedulePlanEntity::getClassId);
         List<SchedulePlanEntity> plans = planMapper.selectList(planWrapper);
         if (plans.isEmpty()) {
             return new ScheduleCompletenessResponse(weekFrom, weekTo, weeks, List.of(),

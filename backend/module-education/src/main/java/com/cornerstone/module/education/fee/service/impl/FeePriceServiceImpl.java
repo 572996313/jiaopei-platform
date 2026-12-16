@@ -10,6 +10,7 @@ import com.cornerstone.module.education.fee.dto.FeePriceUpdateRequest;
 import com.cornerstone.module.education.fee.mapper.FeeItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeePriceMapper;
 import com.cornerstone.module.education.fee.service.FeePriceService;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.math.BigDecimal;
@@ -48,6 +49,8 @@ public class FeePriceServiceImpl implements FeePriceService {
         }
         // 0 = 全校区价目，对所有受限角色可见
         CampusScopeGuard.applyWithAllSentinel(wrapper, FeePriceEntity::getCampusId, 0L);
+        // 0 = 全班级通用价目，班级受限角色同样可见（否则自己班级套用的底价会凭空消失）
+        ClassScopeGuard.applyWithAllSentinel(wrapper, FeePriceEntity::getClassId, 0L);
         wrapper.orderByAsc(FeePriceEntity::getFeeItemId)
             .orderByAsc(FeePriceEntity::getCampusId)
             .orderByAsc(FeePriceEntity::getClassId)
@@ -66,6 +69,7 @@ public class FeePriceServiceImpl implements FeePriceService {
         long termId = request.termOrAny();
         long studentId = request.studentOrAny();
         assertCampusWritable(campusId);
+        assertClassWritable(classId);
         assertAtLeastOnePrice(request.monthlyPrice(), request.dailyPrice());
         assertUniqueScope(institutionId, request.feeItemId(), campusId, classId, termId, studentId, null);
 
@@ -94,6 +98,7 @@ public class FeePriceServiceImpl implements FeePriceService {
     public FeePriceEntity updatePrice(Long id, FeePriceUpdateRequest request) {
         FeePriceEntity existing = requirePrice(id);
         assertCampusWritable(existing.getCampusId());
+        assertClassWritable(existing.getClassId());
         if (request.monthlyPrice() != null) {
             existing.setMonthlyPrice(scale(request.monthlyPrice()));
         }
@@ -115,6 +120,7 @@ public class FeePriceServiceImpl implements FeePriceService {
     public void deletePrice(Long id) {
         FeePriceEntity existing = requirePrice(id);
         assertCampusWritable(existing.getCampusId());
+        assertClassWritable(existing.getClassId());
         feePriceMapper.physicalDeleteById(id);
     }
 
@@ -152,6 +158,11 @@ public class FeePriceServiceImpl implements FeePriceService {
         } else {
             CampusScopeGuard.assertCampus(campusId, "收费价目");
         }
+    }
+
+    /** 0 = 全班级通用价目：与校区哨兵同口径，受限角色只能维护白名单内班级的价目。 */
+    private void assertClassWritable(Long classId) {
+        ClassScopeGuard.assertClassOrAll(classId == null ? 0L : classId, "收费价目", 0L);
     }
 
     private void assertAtLeastOnePrice(BigDecimal monthlyPrice, BigDecimal dailyPrice) {

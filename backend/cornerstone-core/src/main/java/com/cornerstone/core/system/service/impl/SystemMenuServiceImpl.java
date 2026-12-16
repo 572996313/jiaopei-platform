@@ -15,6 +15,7 @@ import com.cornerstone.core.system.dto.MenuCreateRequest;
 import com.cornerstone.core.system.dto.MenuUpdateRequest;
 import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
+import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
@@ -335,6 +336,20 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             scheme.schemeLabel(),
             scheme.schemeHint(),
             scheme.inherited());
+    }
+
+    @Override
+    @Transactional
+    public RoleAuthorizationView updateRoleDataScope(Long roleId, RoleDataScopeSaveRequest request,
+                                                     Long institutionId) {
+        requireRole(roleId);
+        // 先落方案再保存维度：replace 按角色当前生效方案校验，方案外的维度会被拒绝。
+        if (request.dataScopeScheme() != null) {
+            roleDataScopeService.updateRoleScheme(roleId, request.dataScopeScheme());
+        }
+        roleDataScopeService.replace(roleId, institutionId, request.dataScopes());
+        // 数据范围在查询侧按库实时收窄，不失效在线会话。
+        return getRoleAuthorization(roleId, institutionId);
     }
 
     @Override

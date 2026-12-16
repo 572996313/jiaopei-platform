@@ -9,6 +9,7 @@ import com.cornerstone.core.auth.service.SystemRoleService;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
+import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.service.SystemMenuService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -79,8 +80,8 @@ public class SystemRoleController {
     }
 
     @Operation(summary = "保存角色授权",
-        description = "只接受按钮授权目录内的页面与操作节点；自动补目录祖先。页面/按钮授权变化时该角色在线会话立即失效，"
-            + "只调整数据范围不踢会话（范围在查询侧按库实时收窄）")
+        description = "只接受按钮授权目录内的页面与操作节点；自动补目录祖先。只改页面/按钮授权，不动数据范围；"
+            + "页面/按钮授权变化时该角色在线会话立即失效")
     @PutMapping("/{roleId}/authorizations")
     @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> updateAuthorizations(
@@ -89,5 +90,17 @@ public class SystemRoleController {
         @Valid @RequestBody RoleMenuUpdateRequest request) {
         return ApiResponse.success("角色授权已更新",
             systemMenuService.updateRoleAuthorization(roleId, request, institutionId));
+    }
+
+    @Operation(summary = "保存角色数据范围",
+        description = "只更新数据范围方案与各维度节点，不改页面/按钮授权；范围在查询侧按库实时收窄，不踢会话")
+    @PutMapping("/{roleId}/data-scopes")
+    @RequiresPermission("system:role:manage")
+    public ApiResponse<RoleAuthorizationView> updateDataScopes(
+        @PathVariable Long roleId,
+        @RequestParam(required = false) Long institutionId,
+        @Valid @RequestBody RoleDataScopeSaveRequest request) {
+        return ApiResponse.success("角色数据范围已更新",
+            systemMenuService.updateRoleDataScope(roleId, request, institutionId));
     }
 }

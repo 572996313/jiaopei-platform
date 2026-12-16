@@ -227,6 +227,13 @@ export interface RoleMenuUpdatePayload {
   dataScopeScheme?: string
 }
 
+/** 数据范围的独立保存请求（与页面/按钮授权分开维护） */
+export interface RoleDataScopeSavePayload {
+  dataScopes: RoleDataScopeUpdatePayload[]
+  /** 空串=清空（跟随端默认方案）；不传=不改动方案 */
+  dataScopeScheme?: string
+}
+
 /** 数据范围方案：声明某个端默认参与哪些维度；不提供「不限制」，平台管理员不受限仍由代码判定 */
 export interface RoleDataScopeScheme {
   id: string
@@ -642,7 +649,7 @@ export function deleteRoleDataScopeScheme(id: string) {
 }
 
 /**
- * 保存角色授权：提交页面/按钮节点与数据范围，后端同事务保存并自动补目录祖先。
+ * 保存角色授权：只提交页面/按钮节点，后端同事务保存并自动补目录祖先。
  * 注意：本接口不接收 permissionCodes，历史 CSV 不会被它改动。
  */
 export function updateRoleAuthorization(
@@ -652,6 +659,22 @@ export function updateRoleAuthorization(
 ) {
   return requestPut<RoleAuthorization>(
     `/system/roles/${roleId}/authorizations`,
+    payload,
+    institutionId ? { institutionId } : undefined
+  ).then(normalizeRoleAuthorization)
+}
+
+/**
+ * 保存角色数据范围：只提交方案与各维度节点，不触碰页面/按钮授权。
+ * 数据范围在查询侧按库实时收窄，不会踢在线用户。
+ */
+export function updateRoleDataScope(
+  roleId: string,
+  payload: RoleDataScopeSavePayload,
+  institutionId?: string | null
+) {
+  return requestPut<RoleAuthorization>(
+    `/system/roles/${roleId}/data-scopes`,
     payload,
     institutionId ? { institutionId } : undefined
   ).then(normalizeRoleAuthorization)

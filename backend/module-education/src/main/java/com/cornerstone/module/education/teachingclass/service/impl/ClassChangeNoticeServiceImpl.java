@@ -8,6 +8,8 @@ import com.cornerstone.module.education.mapper.ClassChangeNoticeMapper;
 import com.cornerstone.module.education.mapper.ClassTeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
+import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,8 +48,10 @@ public class ClassChangeNoticeServiceImpl implements ClassChangeNoticeService {
         if (noticeStatus != null && !noticeStatus.isBlank()) {
             wrapper.eq(ClassChangeNoticeEntity::getNoticeStatus, noticeStatus.trim());
         }
-        // 通知的校区由班级带出；未带校区的历史行按机构通用处理，受限角色仍可见
+        // 通知的校区由班级带出；未带校区的历史行按机构通用处理，受限角色仍可见。
+        // 班级维度另有白名单时再按 class_id 收窄，保证「只让看这些班」不被校区条件放宽。
         CampusScopeGuard.applyIncludingNull(wrapper, ClassChangeNoticeEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, ClassChangeNoticeEntity::getClassId);
         return classChangeNoticeMapper.selectList(wrapper);
     }
 
@@ -90,8 +94,9 @@ public class ClassChangeNoticeServiceImpl implements ClassChangeNoticeService {
         } else {
             return List.of();
         }
-        // 同步会写通知行，必须先按可访问校区收窄班级，避免受限角色借同步接口触达其他校区
-        CampusScopeGuard.apply(wrapper, TeachingClassEntity::getCampusId);
+        // 同步会写通知行，必须先按可访问校区 ∩ 班级白名单收窄班级，
+        // 避免受限角色借同步接口触达其他校区或其他班级
+        EducationCampusScopeSupport.applyClassVisible(wrapper, TeachingClassEntity::getId);
         return teachingClassMapper.selectList(wrapper);
     }
 

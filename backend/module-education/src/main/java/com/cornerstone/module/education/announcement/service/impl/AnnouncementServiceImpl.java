@@ -28,6 +28,7 @@ import com.cornerstone.module.education.mapper.MsgAnnouncementMapper;
 import com.cornerstone.module.education.mapper.MsgAnnouncementReceiverMapper;
 import com.cornerstone.module.education.mapper.MsgAnnouncementTemplateMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.DictValueValidator;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -402,23 +403,51 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private void assertScopeVisible(String campusScope, String campusCsv, String classCsv,
                                     Long institutionId, String subject) {
         Set<Long> campusIds = CampusScopeGuard.campusIds();
-        if (campusIds == null) {
+        Set<Long> allowedClassIds = ClassScopeGuard.classIds();
+        if (campusIds == null && allowedClassIds == null) {
             return;
         }
-        if (campusIds.isEmpty()) {
-            throw new BusinessException(ResultCode.FORBIDDEN, "当前角色没有任何可访问校区");
+        if ((campusIds != null && campusIds.isEmpty()) || (allowedClassIds != null && allowedClassIds.isEmpty())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "当前角色没有任何可访问的" + subject);
         }
+        // 机构级公告（all）不按班级维度收窄
         if (SCOPE_ALL.equals(campusScope)) {
+            return;
+        }
+        List<Long> scopeClassIds = splitIds(classCsv);
+        if (allowedClassIds != null) {
+            if (!scopeClassIds.isEmpty()) {
+                if (campusIds == null) {
+                    if (scopeClassIds.stream().anyMatch(allowedClassIds::contains)) {
+                        return;
+                    }
+                } else {
+                    Long visible = classMapper.selectCount(new LambdaQueryWrapper<TeachingClassEntity>()
+                        .eq(TeachingClassEntity::getInstitutionId, institutionId)
+                        .in(TeachingClassEntity::getId, scopeClassIds)
+                        .in(TeachingClassEntity::getId, allowedClassIds)
+                        .in(TeachingClassEntity::getCampusId, campusIds));
+                    if (visible != null && visible > 0) {
+                        return;
+                    }
+                }
+                throw new BusinessException(ResultCode.FORBIDDEN, "无权访问其他班级的" + subject);
+            }
+            // 未限定班级的校区级公告：没有校区维度时放行，有校区维度继续按校区判断
+            if (campusIds == null) {
+                return;
+            }
+        }
+        if (campusIds == null) {
             return;
         }
         if (splitIds(campusCsv).stream().anyMatch(campusIds::contains)) {
             return;
         }
-        List<Long> classIds = splitIds(classCsv);
-        if (!classIds.isEmpty()) {
+        if (!scopeClassIds.isEmpty()) {
             Long visible = classMapper.selectCount(new LambdaQueryWrapper<TeachingClassEntity>()
                 .eq(TeachingClassEntity::getInstitutionId, institutionId)
-                .in(TeachingClassEntity::getId, classIds)
+                .in(TeachingClassEntity::getId, scopeClassIds)
                 .in(TeachingClassEntity::getCampusId, campusIds));
             if (visible != null && visible > 0) {
                 return;
@@ -427,26 +456,50 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         throw new BusinessException(ResultCode.FORBIDDEN, "无权访问其他校区的" + subject);
     }
 
-    /** 公告与模板共用同一套可见性 SQL：全校区可见，或所选校区/班级与可访问校区有交集。 */
+    /**
+     * 公告与模板共用同一套可见性 SQL：全机构可见，或所选校区/班级与可访问范围有交集。
+     * 班级维度受限时，班级限定的公告只按班级白名单判断；未限定班级的校区公告仍按校区判断。
+     */
     private <T> void applyScopeVisibility(LambdaQueryWrapper<T> wrapper, Long institutionId, String tableName) {
         Set<Long> campusIds = CampusScopeGuard.campusIds();
-        if (campusIds == null) {
+        Set<Long> allowedClassIds = ClassScopeGuard.classIds();
+        if (campusIds == null && allowedClassIds == null) {
             return;
         }
-        if (campusIds.isEmpty()) {
+        if ((campusIds != null && campusIds.isEmpty()) || (allowedClassIds != null && allowedClassIds.isEmpty())) {
             wrapper.apply("1 = 0");
             return;
         }
-        String campusIdList = campusIds.stream().map(String::valueOf).collect(Collectors.joining(","));
-        String classSql = CampusScopeGuard.accessibleClassIdSql(institutionId, campusIds);
-        wrapper.and(w -> w
-            .apply("campus_scope = 'all'")
-            .or()
-            .apply("EXISTS (SELECT 1 FROM jp_campus c WHERE c.deleted = 0 AND c.id IN (" + campusIdList + ")"
-                + " AND FIND_IN_SET(c.id, " + tableName + ".campus_ids) > 0)")
-            .or()
-            .apply("EXISTS (SELECT 1 FROM jp_class cl WHERE cl.deleted = 0 AND cl.id IN (" + classSql + ")"
-                + " AND FIND_IN_SET(cl.id, " + tableName + ".class_ids) > 0)"));
+        List<Long> campusIdList = campusIds == null ? List.of() : List.copyOf(campusIds);
+        String classScopeSql;
+        if (allowedClassIds != null) {
+            String allowedClassCsv = allowedClassIds.stream().map(String::valueOf)
+                .collect(Collectors.joining(","));
+            classScopeSql = "SELECT cl.id FROM jp_class cl WHERE cl.deleted = 0"
+                + " AND cl.institution_id = " + institutionId
+                + (campusIdList.isEmpty() ? ""
+                    : " AND cl.campus_id IN (" + joinIds(campusIdList) + ")")
+                + " AND cl.id IN (" + allowedClassCsv + ")";
+        } else {
+            classScopeSql = CampusScopeGuard.accessibleClassIdSql(institutionId, campusIds);
+        }
+        wrapper.and(w -> {
+            w.apply("campus_scope = 'all'");
+            if (!campusIdList.isEmpty()) {
+                String campusCsv = joinIds(campusIdList);
+                if (allowedClassIds == null) {
+                    w.or().apply("EXISTS (SELECT 1 FROM jp_campus c WHERE c.deleted = 0 AND c.id IN (" + campusCsv + ")"
+                        + " AND FIND_IN_SET(c.id, " + tableName + ".campus_ids) > 0)");
+                } else {
+                    // 班级受限角色：限定班级的公告统一走班级白名单，校区分支只匹配未限定班级的校区公告
+                    w.or().apply("(class_ids IS NULL OR class_ids = '')"
+                        + " AND EXISTS (SELECT 1 FROM jp_campus c WHERE c.deleted = 0 AND c.id IN (" + campusCsv + ")"
+                        + " AND FIND_IN_SET(c.id, " + tableName + ".campus_ids) > 0)");
+                }
+            }
+            w.or().apply("EXISTS (SELECT 1 FROM jp_class cl WHERE cl.deleted = 0 AND cl.id IN (" + classScopeSql + ")"
+                + " AND FIND_IN_SET(cl.id, " + tableName + ".class_ids) > 0)");
+        });
     }
 
     private void applyCampusVisibility(LambdaQueryWrapper<MsgAnnouncementEntity> wrapper, Long institutionId) {
@@ -548,11 +601,15 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         List<Long> classIds = rawClassIds == null ? List.of()
             : rawClassIds.stream().filter(Objects::nonNull).distinct().toList();
         if (SCOPE_ALL.equals(campusScope)) {
-            // 全校区公告对所有人可见，只有不受校区范围限制的角色能发
+            // 全校区公告对所有人可见，只有不受校区/班级范围限制的角色能发
             CampusScopeGuard.assertUnrestricted("发布全校区公告");
+            ClassScopeGuard.assertUnrestricted("发布全校区公告");
             campusIds = List.of();
         } else if (campusIds.isEmpty()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "指定校区范围至少要选一个校区");
+        } else if (classIds.isEmpty() && ClassScopeGuard.restricted()) {
+            // 班级受限角色只能向授权班级发布，不能面向整个校区群发
+            throw new BusinessException(ResultCode.FORBIDDEN, "当前角色只能向授权班级发布公告");
         }
         requireScopeOwnedByInstitution(campusIds, classIds, institutionId);
         return new Range(typeCode, audienceCodes, campusScope, campusIds, classIds);
@@ -584,7 +641,10 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                     .select(TeachingClassEntity::getId, TeachingClassEntity::getCampusId)
                     .eq(TeachingClassEntity::getInstitutionId, institutionId)
                     .in(TeachingClassEntity::getId, classIds))
-                .forEach(entity -> CampusScopeGuard.assertCampus(entity.getCampusId(), "公告班级范围"));
+                .forEach(entity -> {
+                    CampusScopeGuard.assertCampus(entity.getCampusId(), "公告班级范围");
+                    ClassScopeGuard.assertClass(entity.getId(), "公告班级范围");
+                });
         }
     }
 

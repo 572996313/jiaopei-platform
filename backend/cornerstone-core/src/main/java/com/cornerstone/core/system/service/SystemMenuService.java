@@ -4,6 +4,7 @@ import com.cornerstone.core.system.dto.MenuCreateRequest;
 import com.cornerstone.core.system.dto.MenuUpdateRequest;
 import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
+import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import java.util.List;
 import java.util.Set;
@@ -50,6 +51,13 @@ public interface SystemMenuService {
      */
     RoleAuthorizationView updateRoleAuthorization(Long roleId, RoleMenuUpdateRequest request,
                                                  Long institutionId);
+
+    /**
+     * 只保存数据范围（方案 + 各维度），不触碰页面/按钮授权。
+     * 数据范围在查询侧按库实时收窄，因此不失效在线会话。
+     */
+    RoleAuthorizationView updateRoleDataScope(Long roleId, RoleDataScopeSaveRequest request,
+                                              Long institutionId);
 
     Set<String> getPermissionCodesByRoleIds(List<Long> roleIds);
 

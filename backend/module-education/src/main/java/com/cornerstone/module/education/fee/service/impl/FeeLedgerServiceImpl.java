@@ -52,6 +52,7 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.TermMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -389,10 +390,12 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
             wrapper.eq(FeeLedgerEntity::getCampusId, query.getCampusId());
         }
         CampusScopeGuard.apply(wrapper, FeeLedgerEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, FeeLedgerEntity::getClassId);
         if (query.getTermId() != null) {
             wrapper.eq(FeeLedgerEntity::getTermId, query.getTermId());
         }
         if (query.getClassId() != null) {
+            ClassScopeGuard.assertClass(query.getClassId(), "收费台账");
             wrapper.eq(FeeLedgerEntity::getClassId, query.getClassId());
         }
         if (query.getStudentId() != null) {

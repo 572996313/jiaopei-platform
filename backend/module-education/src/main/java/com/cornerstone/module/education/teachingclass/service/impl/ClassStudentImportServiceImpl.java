@@ -13,6 +13,7 @@ import com.cornerstone.module.education.dto.XlsxImportRowView;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.DictValueValidator;
 import com.cornerstone.module.education.support.XlsxImportSupport;
 import com.cornerstone.module.education.support.XlsxImportTemplate;
@@ -174,6 +175,7 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
             .eq(TeachingClassEntity::getInstitutionId, institutionId)
             .in(TeachingClassEntity::getClassCode, codes);
         CampusScopeGuard.apply(wrapper, TeachingClassEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, TeachingClassEntity::getId);
         for (TeachingClassEntity teachingClass : teachingClassMapper.selectList(wrapper)) {
             classesByCode.computeIfAbsent(teachingClass.getClassCode(), key -> new ArrayList<>())
                 .add(teachingClass);

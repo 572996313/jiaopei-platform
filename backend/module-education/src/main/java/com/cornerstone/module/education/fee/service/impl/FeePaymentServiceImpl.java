@@ -14,6 +14,7 @@ import com.cornerstone.module.education.fee.mapper.FeeLedgerItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeeLedgerMapper;
 import com.cornerstone.module.education.fee.mapper.FeePaymentMapper;
 import com.cornerstone.module.education.fee.service.FeePaymentService;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.fee.support.FeeBillingEngine;
 import com.cornerstone.module.education.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
@@ -147,6 +148,7 @@ public class FeePaymentServiceImpl implements FeePaymentService {
         }
         InstitutionScopeGuard.assertOwn(ledger.getInstitutionId(), "收费台账");
         CampusScopeGuard.assertCampus(ledger.getCampusId(), "收费台账");
+        ClassScopeGuard.assertClass(ledger.getClassId(), "收费台账");
         return ledger;
     }
 

@@ -260,7 +260,7 @@ public class ClassStudentServiceImpl implements ClassStudentService {
     @Transactional
     public ClassStudentEntity createClassStudent(ClassStudentCreateRequest request) {
         TeachingClassEntity teachingClass = requireClass(request.classId());
-        CampusScopeGuard.assertCampus(teachingClass.getCampusId(), "班级学员");
+        EducationCampusScopeSupport.assertClassWritable(teachingClass, "班级学员");
         StudentEntity student = requireStudent(request.studentId());
         Long institutionId = request.institutionId() == null ? teachingClass.getInstitutionId() : request.institutionId();
         if (!Objects.equals(teachingClass.getInstitutionId(), institutionId) || !Objects.equals(student.getInstitutionId(), institutionId)) {
@@ -304,7 +304,7 @@ public class ClassStudentServiceImpl implements ClassStudentService {
             throw new BusinessException(ResultCode.NOT_FOUND, "班级学员关系不存在：" + id);
         }
         TeachingClassEntity owningClass = requireClass(existing.getClassId());
-        CampusScopeGuard.assertCampus(owningClass.getCampusId(), "班级学员");
+        EducationCampusScopeSupport.assertClassWritable(owningClass, "班级学员");
         classStudentMapper.deletePhysicallyById(id);
         TeachingClassEntity teachingClass = teachingClassMapper.selectById(existing.getClassId());
         if (teachingClass != null) {

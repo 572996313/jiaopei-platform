@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.domain.RoleDataScopeEntity;
+import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -28,6 +30,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeS
 import com.cornerstone.module.education.teachingclass.service.ClassTeacherService;
 import com.cornerstone.module.education.teachingclass.service.TeachingClassService;
 import com.cornerstone.module.education.teachingclass.support.LessonTargetConverter;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +77,10 @@ public class TeachingClassServiceImpl implements TeachingClassService {
     private final ClassChangeNoticeService classChangeNoticeService;
     private final ClassTeacherService classTeacherService;
     private final CodeRuleService codeRuleService;
+    /** 删除班级前检查角色数据范围引用；纯单测构造可不传 */
+    private final RoleDataScopeMapper roleDataScopeMapper;
 
+    /** 纯单测构造：没有角色范围表时跳过删除前的引用检查。 */
     public TeachingClassServiceImpl(TeachingClassMapper teachingClassMapper, InstitutionMapper institutionMapper,
                                     CampusMapper campusMapper, TermMapper termMapper, TeacherMapper teacherMapper,
                                     CourseMapper courseMapper, ClassTypeMapper classTypeMapper,
@@ -81,6 +88,20 @@ public class TeachingClassServiceImpl implements TeachingClassService {
                                     ClassChangeNoticeService classChangeNoticeService,
                                     ClassTeacherService classTeacherService,
                                     CodeRuleService codeRuleService) {
+        this(teachingClassMapper, institutionMapper, campusMapper, termMapper, teacherMapper,
+            courseMapper, classTypeMapper, classStudentMapper, classChangeNoticeService,
+            classTeacherService, codeRuleService, null);
+    }
+
+    @Autowired
+    public TeachingClassServiceImpl(TeachingClassMapper teachingClassMapper, InstitutionMapper institutionMapper,
+                                    CampusMapper campusMapper, TermMapper termMapper, TeacherMapper teacherMapper,
+                                    CourseMapper courseMapper, ClassTypeMapper classTypeMapper,
+                                    ClassStudentMapper classStudentMapper,
+                                    ClassChangeNoticeService classChangeNoticeService,
+                                    ClassTeacherService classTeacherService,
+                                    CodeRuleService codeRuleService,
+                                    RoleDataScopeMapper roleDataScopeMapper) {
         this.teachingClassMapper = teachingClassMapper;
         this.institutionMapper = institutionMapper;
         this.campusMapper = campusMapper;
@@ -92,6 +113,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         this.classChangeNoticeService = classChangeNoticeService;
         this.classTeacherService = classTeacherService;
         this.codeRuleService = codeRuleService;
+        this.roleDataScopeMapper = roleDataScopeMapper;
     }
 
     @Override
@@ -117,6 +139,8 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         }
         // 受限角色即使不传 campusId 也要按白名单收窄；先于客户端条件应用
         CampusScopeGuard.apply(wrapper, QUERY.column("campusId"));
+        // 班级维度再叠一层：可见班级 = 校区允许的班级 ∩ 班级白名单
+        ClassScopeGuard.apply(wrapper, QUERY.column("id"));
         if (query.getTermId() != null) {
             wrapper.eq(QUERY.column("termId"), query.getTermId());
         }
@@ -276,6 +300,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         }
         // 客户端 campusId 只是额外收窄；受限角色即使不传也要按白名单过滤
         CampusScopeGuard.apply(wrapper, TeachingClassEntity::getCampusId);
+        ClassScopeGuard.apply(wrapper, TeachingClassEntity::getId);
         if (termId != null) {
             wrapper.eq(TeachingClassEntity::getTermId, termId);
         }
@@ -286,6 +311,8 @@ public class TeachingClassServiceImpl implements TeachingClassService {
     public TeachingClassEntity createClass(TeachingClassCreateRequest request) {
         InstitutionScopeGuard.assertOwn(request.institutionId(), "班级");
         CampusScopeGuard.assertCampus(request.campusId(), "班级");
+        // 受限角色新建的班级不会自动进入自己的白名单，等于建完就看不见；直接拒绝更直观
+        ClassScopeGuard.assertUnrestricted("新建班级");
         validateRequest(request);
         int capacityLimit = normalizeCapacityLimit(request.capacityLimit());
         String classCode = codeRuleService.resolveForCreate("class", request.classCode());
@@ -380,6 +407,17 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         if (activeStudents != null && activeStudents > 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "班级仍有在读学员：" + existing.getClassCode() + "，请先移出班级学员");
+        }
+        // 被角色数据范围引用的班级不能删：删掉后授权行只剩一个查不到的 ID，角色会静默少看一个班
+        if (roleDataScopeMapper != null) {
+            Long refs = roleDataScopeMapper.selectCount(new LambdaQueryWrapper<RoleDataScopeEntity>()
+                .eq(RoleDataScopeEntity::getInstitutionId, existing.getInstitutionId())
+                .eq(RoleDataScopeEntity::getScopeType, ClassScopeGuard.DIMENSION_KEY)
+                .eq(RoleDataScopeEntity::getScopeValue, id));
+            if (refs != null && refs > 0) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "该班级仍被 " + refs + " 个角色数据范围引用，请先在角色数据范围里移除后再删除");
+            }
         }
         teachingClassMapper.deleteById(id);
     }
@@ -488,6 +526,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         if (teachingClass == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "班级不存在：" + id);
         }
+        ClassScopeGuard.assertClass(teachingClass.getId(), "班级");
         return teachingClass;
     }
 

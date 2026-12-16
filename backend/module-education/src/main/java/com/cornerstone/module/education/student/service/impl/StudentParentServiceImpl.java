@@ -16,6 +16,7 @@ import com.cornerstone.module.education.student.dto.StudentParentCreateRequest;
 import com.cornerstone.module.education.student.dto.StudentParentPageQuery;
 import com.cornerstone.module.education.student.dto.StudentParentView;
 import com.cornerstone.module.education.student.service.StudentParentService;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.DictValueValidator;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
@@ -218,9 +219,9 @@ public class StudentParentServiceImpl implements StudentParentService {
         return student;
     }
 
-    /** 与学员列表同口径：没有任何班级落在可访问校区的学员，对外表现为"不存在"。 */
+    /** 与学员列表同口径：没有任何班级落在可访问校区 ∩ 班级白名单的学员，对外表现为"不存在"。 */
     private void assertStudentVisible(Long studentId) {
-        if (!CampusScopeGuard.restricted()) {
+        if (!CampusScopeGuard.restricted() && !ClassScopeGuard.restricted()) {
             return;
         }
         LambdaQueryWrapper<StudentEntity> wrapper = new LambdaQueryWrapper<StudentEntity>()

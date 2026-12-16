@@ -25,6 +25,7 @@ import com.cornerstone.module.education.schedule.service.ScheduleCompletenessSer
 import com.cornerstone.module.education.schedule.support.ScheduleGapPlanner;
 import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuard;
 import com.cornerstone.module.education.schedule.support.ScheduleTeacherLock;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -166,6 +167,10 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
 
     @Override
     public List<ScheduleAutoBatchView> listBatches(Long institutionId, Long campusId) {
+        // 自动排课批次覆盖整个校区，班级受限角色看到的历史批次无法按班级解释，直接不展示
+        if (ClassScopeGuard.restricted()) {
+            return List.of();
+        }
         Long scopedInstitution = ScheduleInstitutionGuard.resolveForQuery(institutionId, SUBJECT);
         LambdaQueryWrapper<ScheduleAutoBatchEntity> wrapper = new LambdaQueryWrapper<ScheduleAutoBatchEntity>()
             .eq(ScheduleAutoBatchEntity::getInstitutionId, scopedInstitution)
@@ -220,6 +225,7 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
         }
         ScheduleInstitutionGuard.assertOwn(entity.getInstitutionId(), SUBJECT);
         CampusScopeGuard.assertCampus(entity.getCampusId(), "自动排课批次");
+        ClassScopeGuard.assertUnrestricted("撤销自动排课批次");
         return entity;
     }
 
@@ -232,6 +238,8 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
     private Scoped prepare(ScheduleAutoBatchRequest request) {
         ScheduleInstitutionGuard.assertOwn(request.institutionId(), SUBJECT);
         CampusScopeGuard.assertCampus(request.campusId(), "自动排课批次");
+        // 批次按校区补齐全部班级，班级受限角色执行会把范围外的班也排进去
+        ClassScopeGuard.assertUnrestricted("执行自动排课");
         CampusEntity campus = campusMapper.selectById(request.campusId());
         if (campus == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "校区不存在：" + request.campusId());

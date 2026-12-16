@@ -13,6 +13,7 @@ import com.cornerstone.module.education.mapper.ClassTypeMapper;
 import com.cornerstone.module.education.mapper.CourseMapper;
 import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.XlsxImportSupport;
 import com.cornerstone.module.education.support.XlsxImportTemplate;
 import com.cornerstone.module.education.teachingclass.dto.ClassImportRow;
@@ -91,12 +92,15 @@ public class ClassImportServiceImpl implements ClassImportService {
 
     @Override
     public XlsxImportResult preview(MultipartFile file) {
+        // 导入等于批量新建班级；班级受限角色不能新增白名单外的班级，直接挡在预览之前
+        ClassScopeGuard.assertUnrestricted("导入班级");
         return validate(parse(file), XlsxImportSupport.requireInstitution("班级档案"));
     }
 
     @Override
     @Transactional
     public XlsxImportResult commit(MultipartFile file) {
+        ClassScopeGuard.assertUnrestricted("导入班级");
         Long institutionId = XlsxImportSupport.requireInstitution("班级档案");
         List<Plan> plans = parse(file);
         XlsxImportResult checked = validate(plans, institutionId);

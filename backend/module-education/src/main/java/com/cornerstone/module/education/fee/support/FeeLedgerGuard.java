@@ -10,6 +10,7 @@ import com.cornerstone.module.education.fee.mapper.FeeLedgerItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeeLedgerMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
+import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.TermMapper;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
@@ -49,6 +50,7 @@ public class FeeLedgerGuard {
         }
         InstitutionScopeGuard.assertOwn(ledger.getInstitutionId(), "收费台账");
         CampusScopeGuard.assertCampus(ledger.getCampusId(), "收费台账");
+        ClassScopeGuard.assertClass(ledger.getClassId(), "收费台账");
         return ledger;
     }
 
@@ -78,6 +80,7 @@ public class FeeLedgerGuard {
             throw new BusinessException(ResultCode.BAD_REQUEST, "班级不属于该机构：" + clazz.getClassName());
         }
         CampusScopeGuard.assertCampus(clazz.getCampusId(), "收费台账");
+        ClassScopeGuard.assertClass(clazz.getId(), "收费台账");
         return clazz;
     }
 
