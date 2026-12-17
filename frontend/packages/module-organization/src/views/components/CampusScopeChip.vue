@@ -16,7 +16,6 @@
         :value="item.id"
       >
         <span class="campus-option-name">{{ campusLabel(item) }}</span>
-        <span v-if="item.id === preferredCampusId" class="campus-option-flag">默认</span>
       </el-option>
     </el-select>
   </div>
@@ -35,8 +34,7 @@ const ALL_CAMPUS = '__all__'
 
 const scopeStore = useEducationScopeStore()
 const institutionStore = useInstitutionStore()
-const { campusId, campuses, preferredCampusId, campusRestricted, allCampusesLabel } =
-  storeToRefs(scopeStore)
+const { campusId, campuses, campusRestricted, allCampusesLabel } = storeToRefs(scopeStore)
 /** 受限且只有一个可访问校区时，「全部」与那个校区是同一份数据，不再给无意义的下拉档 */
 const showAllOption = computed(() => !campusRestricted.value || campuses.value.length > 1)
 
@@ -81,12 +79,5 @@ watch(
 
 .campus-option-name {
   float: left;
-}
-
-.campus-option-flag {
-  float: right;
-  margin-left: 12px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 </style>

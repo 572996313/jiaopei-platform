@@ -21,18 +21,12 @@ import { classroomResourcePage } from '@cornerstone/module-organization/views/cl
  * 所以壳工程装配清单必须引到本文件（只挂路由不引入口 = 扩展点不生效）。
  */
 
-/** 组织模块路由：校区与学期 / 校区默认账号 / 教室 / 时段模板 / 节次明细 */
+/** 组织模块路由：校区与学期 / 教室 / 时段模板 / 节次明细 */
 export const organizationRoutes: RouteRecordRaw[] = [
   {
     path: 'campus',
     name: 'campus',
     component: () => import('@cornerstone/module-organization/views/CampusManagementView.vue'),
-  },
-  {
-    path: 'campus-accounts',
-    name: 'campus-accounts',
-    component: () =>
-      import('@cornerstone/module-organization/views/CampusAccountManagementView.vue'),
   },
   // 教室管理（/classrooms）已迁菜单驱动：菜单节点 component=configurable-list，
   // 由兜底路由 MenuDrivenPage 渲染 ConfigurableListPage；配置装不下的部分在

@@ -30,9 +30,7 @@ public class OrganizationSchemaMaintenanceContributor implements SchemaMaintenan
             new SchemaMaintenanceEntry("jp_time_slot_template", "时间段模板", "/time-slots",
                 "按校区维护的节次模板"),
             new SchemaMaintenanceEntry("jp_time_slot", "节次明细", "/time-slot-list",
-                "模板展开后的具体节次，排课按它落课"),
-            new SchemaMaintenanceEntry("jp_user_campus_pref", "校区默认账号", "/campus-accounts",
-                "账号的默认校区偏好（按校区成组维护）")
+                "模板展开后的具体节次，排课按它落课")
         );
     }
 }

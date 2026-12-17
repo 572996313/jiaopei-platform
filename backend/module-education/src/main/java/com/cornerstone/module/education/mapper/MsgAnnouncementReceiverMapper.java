@@ -72,8 +72,7 @@ public interface MsgAnnouncementReceiverMapper extends BaseMapper<MsgAnnouncemen
     /**
      * 全部登录账号档：机构下启用状态的账号。
      *
-     * <p>账号本身没有校区归属（jp_user_campus_pref 只是列表页的默认筛选偏好），
-     * 所以这一档不受校区范围约束，前端勾选时要说明。</p>
+     * <p>账号本身没有校区归属，所以这一档不受校区范围约束，前端勾选时要说明。</p>
      */
     @Select("SELECT ua.id FROM sys_user_account ua "
         + "WHERE ua.deleted = 0 AND ua.status = 'active' AND ua.institution_id = #{institutionId}")

@@ -7,7 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * 组织模块（校区/学期/教室/时间段/校区默认账号）的按钮授权项登记。
+ * 组织模块（校区/学期/教室/时间段）的按钮授权项登记。
  *
  * <p>这些页面的写操作共用 {@code organization:write} 与「组织档案维护」按钮节点（116），
  * 现阶段一律登记为 {@link ActionMode#LINKED}：客户能看到每个按钮，但勾一个会联动同码按钮。
@@ -20,7 +20,6 @@ public class OrganizationActionCatalogContributor implements ActionCatalogContri
     private static final String PAGE_CLASSROOMS = "organization_classrooms";
     private static final String PAGE_TIME_SLOTS = "organization_time_slots";
     private static final String PAGE_TIME_SLOT_LIST = "organization_time_slot_list";
-    private static final String PAGE_CAMPUS_ACCOUNTS = "organization_campus_accounts";
     private static final String GRANT_WRITE = "organization_master_data_write";
     private static final String WRITE = "organization:write";
 
@@ -56,11 +55,7 @@ public class OrganizationActionCatalogContributor implements ActionCatalogContri
             linked(PAGE_TIME_SLOT_LIST, "time-slot-edit", "编辑节次", "修改节次起止时间", 20),
             linked(PAGE_TIME_SLOT_LIST, "time-slot-delete", "删除节次", "被课次引用时只能停用", 30),
             sensitive(PAGE_TIME_SLOT_LIST, "time-slot-clean-references", "清理已删课次引用",
-                "删除引用该节次的已删除课次及其考勤，不可恢复", 40),
-
-            // 校区默认账号
-            linked(PAGE_CAMPUS_ACCOUNTS, "campus-account-set-default", "设为本校区默认",
-                "指定该校区新增档案时默认归属的登录账号", 10)
+                "删除引用该节次的已删除课次及其考勤，不可恢复", 40)
         );
     }
 
