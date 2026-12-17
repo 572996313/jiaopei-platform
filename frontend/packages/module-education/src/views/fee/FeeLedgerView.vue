@@ -1,22 +1,77 @@
 <template>
-  <section class="education-page">
-    <article v-if="pageError" class="panel-card">
+  <!--
+    收费台账：配置化列表 + 薄宿主（对齐排课管理 V184）。
+    列 / 查询 / 按钮全部来自 sys_list_config（resource_code=education-fee-ledgers），
+    本页只保留配置装不下的部分：学期/班级两个查询控件、建账/收款/逐月出勤/批量生成四个弹窗
+    与两个导出。机构/校区走 crud.fixedParams 强制附加，不进 query_json——范围是安全边界。
+  -->
+  <section v-if="pageError" class="education-page">
+    <article class="panel-card">
       <el-alert :title="pageError" type="error" show-icon :closable="false" />
     </article>
+  </section>
 
-    <div class="table-toolbar">
-      <el-button v-if="canWrite" type="primary" @click="openGenerateDialog">生成台账</el-button>
-      <el-button v-if="canWrite" @click="openLedgerDialog('create')">新增台账</el-button>
-      <el-button :loading="exportingMatrix" @click="exportMatrix">导出收费出勤表</el-button>
-      <el-button :loading="exportingDetail" @click="exportDetail">导出明细</el-button>
-      <el-button @click="helpVisible = true">帮助</el-button>
-      <el-button :icon="Refresh" circle :loading="loading" @click="refreshAll" />
-    </div>
+  <section v-if="!ready && !pageError" class="education-page">
+    <article class="panel-card">
+      <div class="fee-loading-tip">页面加载中…</div>
+    </article>
+  </section>
 
-    <FilterBar :loading="tableLoading" @query="reloadFirstPage" @reset="resetFilters">
-      <span class="filter-bar-group">
-        <span class="filter-bar-group-label">学期</span>
-        <el-select v-model="termId" placeholder="学期" clearable filterable style="width: 180px">
+  <ConfigurableCrudPage
+    v-if="ready"
+    ref="ledgerPageRef"
+    resource-code="education-fee-ledgers"
+    :crud="ledgerCrud"
+    @loaded="handleLoaded"
+  >
+    <!-- 查询区：query_json 里学期/班级是 type=custom，按 modelKey 渲染对应插槽 -->
+    <template #query-termId="{ value, setValue }">
+      <el-select
+        :model-value="String(value ?? '')"
+        class="fee-query-term"
+        placeholder="筛选学期"
+        clearable
+        filterable
+        @update:model-value="(next: string | null | undefined) => setTermQuery(next, setValue)"
+      >
+        <el-option
+          v-for="term in terms"
+          :key="term.id"
+          :label="term.termName || term.termCode || `学期 #${term.id}`"
+          :value="String(term.id)"
+        />
+      </el-select>
+    </template>
+    <template #query-classId="{ value, setValue }">
+      <ClassSelect
+        :model-value="String(value ?? '')"
+        :institution-id="institutionId"
+        placeholder="筛选班级"
+        @update:model-value="(next: string | undefined) => setClassQuery(next, setValue)"
+      />
+    </template>
+  </ConfigurableCrudPage>
+
+  <el-dialog v-model="generateVisible" title="按在班名册生成台账" width="560px">
+    <el-alert
+      v-if="generateError"
+      :title="generateError"
+      type="error"
+      show-icon
+      :closable="false"
+      class="education-alert"
+    />
+    <el-form
+      ref="generateFormRef"
+      :model="generateForm"
+      :rules="generateRules"
+      label-position="top"
+      class="education-form"
+      scroll-to-error
+      @submit.prevent
+    >
+      <el-form-item label="学期" prop="termId">
+        <el-select v-model="generateForm.termId" placeholder="选择学期" style="width: 100%">
           <el-option
             v-for="term in terms"
             :key="term.id"
@@ -24,191 +79,58 @@
             :value="String(term.id)"
           />
         </el-select>
-      </span>
-      <span class="filter-bar-group">
-        <span class="filter-bar-group-label">班级</span>
-        <ClassSelect v-model="classId" :institution-id="institutionId" placeholder="筛选班级" />
-      </span>
-      <span class="filter-bar-group">
-        <span class="filter-bar-group-label">关键字</span>
-        <el-input
-          v-model="keyword"
-          placeholder="学号 / 姓名 / 班级名"
-          clearable
-          @keyup.enter="reloadFirstPage"
+      </el-form-item>
+      <el-form-item label="班级" prop="classId">
+        <ClassSelect
+          v-model="generateForm.classId"
+          :institution-id="institutionId"
+          :term-id="generateForm.termId || null"
         />
-      </span>
-    </FilterBar>
-
-    <article class="panel-card education-panel">
-      <TableFillBox v-slot="{ height }">
-        <el-table
-          :data="rows"
-          border
-          row-key="id"
-          highlight-current-row
-          v-loading="tableLoading"
-          :height="height"
-          :empty-text="
-            tableLoading ? '' : '当前筛选范围下没有收费台账，点击「生成台账」按在班名册批量建账。'
-          "
-        >
-          <el-table-column prop="studentNo" label="学号" width="130" fixed="left" />
-          <el-table-column
-            prop="studentName"
-            label="姓名"
-            width="110"
-            fixed="left"
-            show-overflow-tooltip
-          />
-          <el-table-column prop="className" label="班级" min-width="150" show-overflow-tooltip />
-          <el-table-column prop="termName" label="学期" width="140" show-overflow-tooltip />
-          <el-table-column label="应收" width="132" align="right">
-            <template #default="{ row }">{{ moneyText(row.receivable) }}</template>
-          </el-table-column>
-          <el-table-column label="实收" width="132" align="right">
-            <template #default="{ row }">{{ moneyText(row.paid) }}</template>
-          </el-table-column>
-          <el-table-column label="未收费" width="132" align="right">
-            <template #default="{ row }">
-              <span :class="{ 'fee-prepaid': Number(row.unpaid ?? 0) < 0 }">
-                {{ moneyText(row.unpaid) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="合计发生" width="132" align="right">
-            <template #default="{ row }">{{ moneyText(row.totalOccurrence) }}</template>
-          </el-table-column>
-          <el-table-column label="结余（可退）" width="140" align="right">
-            <template #default="{ row }">
-              <b>{{ moneyText(row.balance) }}</b>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.status === 'settled' ? 'info' : 'success'">
-                {{ row.status === 'settled' ? '已结清' : '在收' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
-          <el-table-column v-if="canWrite" label="操作" width="250" fixed="right">
-            <template #default="{ row }">
-              <div class="table-actions">
-                <el-button link type="primary" @click="openLedgerDialog('edit', row)"
-                  >编辑</el-button
-                >
-                <el-button link type="primary" @click="openPayment(row)">收款</el-button>
-                <el-button link type="primary" @click="openMonthly(row)">逐月/出勤</el-button>
-                <el-button link type="danger" @click="confirmDelete(row)">删除</el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableFillBox>
-
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        class="panel-pagination"
-        :total="total"
-        :page-sizes="[20, 50, 100, 200, 500, 1000]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @current-change="loadRows"
-        @size-change="reloadFirstPage"
-      />
-    </article>
-
-    <el-dialog v-model="generateVisible" title="按在班名册生成台账" width="560px">
-      <el-alert
-        v-if="generateError"
-        :title="generateError"
-        type="error"
-        show-icon
-        :closable="false"
-        class="education-alert"
-      />
-      <el-form
-        ref="generateFormRef"
-        :model="generateForm"
-        :rules="generateRules"
-        label-position="top"
-        class="education-form"
-        scroll-to-error
-        @submit.prevent
-      >
-        <el-form-item label="学期" prop="termId">
-          <el-select v-model="generateForm.termId" placeholder="选择学期" style="width: 100%">
-            <el-option
-              v-for="term in terms"
-              :key="term.id"
-              :label="term.termName || term.termCode || `学期 #${term.id}`"
-              :value="String(term.id)"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="班级" prop="classId">
-          <ClassSelect
-            v-model="generateForm.classId"
-            :institution-id="institutionId"
-            :term-id="generateForm.termId || null"
-          />
-        </el-form-item>
-      </el-form>
-      <el-alert
-        title="只为名册里还没有该学期台账的学员建账；已存在的学员会跳过，不会覆盖已录入的收费数据。"
-        type="info"
-        show-icon
-        :closable="false"
-      />
-      <template #footer>
-        <el-button @click="generateVisible = false">取消</el-button>
-        <el-button type="primary" :loading="generating" @click="submitGenerate">开始生成</el-button>
-      </template>
-    </el-dialog>
-
-    <FeeLedgerDialog
-      v-model="ledgerDialogVisible"
-      :mode="ledgerDialogMode"
-      :institution-id="institutionId || ''"
-      :fee-items="feeItems"
-      :terms="terms"
-      :ledger="editingLedger"
-      :default-term-id="termId"
-      :default-class-id="classId"
-      @saved="refreshAfterChange"
+      </el-form-item>
+    </el-form>
+    <el-alert
+      title="只为名册里还没有该学期台账的学员建账；已存在的学员会跳过，不会覆盖已录入的收费数据。"
+      type="info"
+      show-icon
+      :closable="false"
     />
+    <template #footer>
+      <el-button @click="generateVisible = false">取消</el-button>
+      <el-button type="primary" :loading="generating" @click="submitGenerate">开始生成</el-button>
+    </template>
+  </el-dialog>
 
-    <FeePaymentDialog
-      v-model="paymentVisible"
-      :ledger="activeLedger"
-      @changed="refreshAfterChange"
-    />
+  <FeeLedgerDialog
+    v-model="ledgerDialogVisible"
+    :mode="ledgerDialogMode"
+    :institution-id="String(institutionId || '')"
+    :fee-items="feeItems"
+    :terms="terms"
+    :ledger="editingLedger"
+    :default-term-id="termId"
+    :default-class-id="classId"
+    @saved="refreshAfterChange"
+  />
 
-    <FeeMonthlyDialog
-      v-model="monthlyVisible"
-      :ledger="activeLedger"
-      @changed="refreshAfterChange"
-    />
+  <FeePaymentDialog v-model="paymentVisible" :ledger="activeLedger" @changed="refreshAfterChange" />
 
-    <PageHelpDialog v-model="helpVisible" title="收费台账说明" :sections="helpSections" />
-  </section>
+  <FeeMonthlyDialog v-model="monthlyVisible" :ledger="activeLedger" @changed="refreshAfterChange" />
 </template>
 
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
-import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
-import FilterBar from '@cornerstone/core/components/FilterBar.vue'
-import { useAuthStore } from '@cornerstone/core/stores/auth'
+import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
+import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import { toMessage } from '@cornerstone/core/utils/error'
 import { trimToUndefined } from '@cornerstone/core/utils/text'
 import { useEducationScope } from '@cornerstone/module-education/composables/useEducationScope'
-import { classLabelOf } from '@cornerstone/module-education/composables/classLabels'
+import {
+  classLabelOf,
+  rememberClassOptions,
+} from '@cornerstone/module-education/composables/classLabels'
 import ClassSelect from '../components/ClassSelect.vue'
 import FeeLedgerDialog from './FeeLedgerDialog.vue'
 import FeePaymentDialog from './FeePaymentDialog.vue'
@@ -219,44 +141,26 @@ import {
   exportFeeMatrix,
   fetchFeeItems,
   fetchFeeLedger,
-  fetchFeeLedgerPage,
   generateFeeLedgers,
-  moneyText,
   type FeeItemRecord,
   type FeeLedgerDetailView,
-  type FeeLedgerRowView,
 } from '@cornerstone/module-education/api/fee'
 
+type QuerySetter = (value: unknown) => void
+
 const institutionStore = useInstitutionStore()
-
-/** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
-const helpVisible = ref(false)
-const helpSections = [
-  {
-    title: '金额口径',
-    text: '结余 = 实收 − 合计发生，即可退金额；未收费为负表示预收。',
-  },
-  {
-    title: '导出收费出勤表',
-    text: '需先选学期与班级，导出 3 个 sheet：家长情况 / 收费内容 / 出勤明细。',
-  },
-]
-const auth = useAuthStore()
 const { institutionId, campusId, terms, loadScope } = useEducationScope()
-const canWrite = computed(() => auth.hasPermission('education:fee:write'))
 
-const rows = ref<FeeLedgerRowView[]>([])
-const feeItems = ref<FeeItemRecord[]>([])
+/** 页面初始化（机构/范围字典）完成后才挂列表，避免首取缺机构参数 */
+const ready = ref(false)
+const pageError = ref('')
+
+/** 当前查询条件镜像（每次列表取数后按 queryModel 同步），供建账预填与导出文件名使用 */
 const termId = ref<string | null>(null)
 const classId = ref<string | null>(null)
 const keyword = ref('')
-const page = ref(1)
-const pageSize = ref(20)
-const total = ref(0)
 
-const loading = ref(false)
-const tableLoading = ref(false)
-const pageError = ref('')
+const feeItems = ref<FeeItemRecord[]>([])
 
 const generateVisible = ref(false)
 const generateError = ref('')
@@ -281,6 +185,69 @@ const activeLedger = ref<FeeLedgerDetailView | null>(null)
 const exportingMatrix = ref(false)
 const exportingDetail = ref(false)
 
+const ledgerPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
+
+/** 弹窗等后续动作需要的主要 CRUD 实现；表格列/查询/按钮由 sys_list_config 驱动 */
+const ledgerCrud = computed<CrudPageOptions>(() => ({
+  resourceName: '收费台账',
+  fixedParams: {
+    ...(institutionId.value ? { institutionId: institutionId.value } : {}),
+    ...(campusId.value ? { campusId: campusId.value } : {}),
+  },
+  /** 删除确认框要说清「哪个学员、哪个班、哪个学期」，与原先手写文案一致 */
+  formatRowName: (row) => {
+    const student = row?.studentName || row?.studentNo || '该学员'
+    const clazz = row?.className || '未知班级'
+    const term = row?.termName || '未知学期'
+    return `${student} · ${clazz} / ${term}`
+  },
+  deleteApi: (id) => deleteFeeLedger(id),
+  actionExtras: {
+    delete: {
+      confirmTitle: '删除确认',
+      confirmMessage: '确定删除 {name} 的收费台账吗？已有收款流水时会被后端拒绝，请先删除收款。',
+      successMessage: () => '收费台账已删除',
+    },
+  },
+  extraActions: {
+    'fee-ledger-generate': {
+      handler: () => {
+        openGenerateDialog()
+      },
+    },
+    'fee-ledger-create': {
+      handler: () => {
+        void openLedgerDialog('create')
+      },
+    },
+    'fee-ledger-export-matrix': {
+      handler: () => exportMatrix(),
+      toolbarDisabled: () => exportingMatrix.value,
+      toolbarDisabledTip: () => (exportingMatrix.value ? '正在导出收费出勤表…' : ''),
+    },
+    'fee-ledger-export-detail': {
+      handler: () => exportDetail(),
+      toolbarDisabled: () => exportingDetail.value,
+      toolbarDisabledTip: () => (exportingDetail.value ? '正在导出明细…' : ''),
+    },
+    'fee-ledger-edit': {
+      handler: (row) => {
+        void openLedgerDialog('edit', row)
+      },
+    },
+    'fee-ledger-payment': {
+      handler: (row) => {
+        void openPayment(row)
+      },
+    },
+    'fee-ledger-monthly': {
+      handler: (row) => {
+        void openMonthly(row)
+      },
+    },
+  },
+}))
+
 const termNameMap = computed(
   () =>
     new Map(
@@ -291,11 +258,14 @@ const termNameMap = computed(
     )
 )
 
-async function loadLookups() {
+/** 范围字典：学期列表与收费项目（建账弹窗用） */
+async function refreshLookups() {
   if (!institutionId.value) {
     feeItems.value = []
+    terms.value = []
     return
   }
+  pageError.value = ''
   try {
     await loadScope()
     feeItems.value = await fetchFeeItems({ institutionId: institutionId.value })
@@ -304,73 +274,29 @@ async function loadLookups() {
   }
 }
 
-async function loadRows() {
-  if (!institutionId.value) {
-    rows.value = []
-    total.value = 0
-    return
-  }
-  tableLoading.value = true
-  pageError.value = ''
-  try {
-    const result = await fetchFeeLedgerPage({
-      institutionId: institutionId.value,
-      campusId: campusId.value || undefined,
-      termId: termId.value,
-      classId: classId.value,
-      keyword: trimToUndefined(keyword.value),
-      page: page.value,
-      pageSize: pageSize.value,
-    })
-    rows.value = result.records
-    total.value = result.total
-  } catch (error) {
-    rows.value = []
-    total.value = 0
-    pageError.value = toMessage(error, '收费台账加载失败')
-  } finally {
-    tableLoading.value = false
-  }
+/** 列表每次取数后：回填班级名称缓存、同步查询镜像，供建账预填与导出文件名读取 */
+function handleLoaded(payload: { records: Record<string, any>[] }) {
+  rememberClassOptions(
+    payload.records
+      .filter((row) => row.classId)
+      .map((row) => ({
+        id: String(row.classId),
+        className: row.className ?? null,
+        classCode: row.classCode ?? null,
+      }))
+  )
+  const values = ledgerPageRef.value?.getQueryValues() ?? {}
+  termId.value = values.termId ? String(values.termId) : null
+  classId.value = values.classId ? String(values.classId) : null
+  keyword.value = values.keyword ? String(values.keyword) : ''
 }
 
-function reloadFirstPage() {
-  page.value = 1
-  void loadRows()
+function setTermQuery(next: string | null | undefined, setValue: QuerySetter) {
+  setValue(next ? String(next) : '')
 }
 
-async function refreshAll() {
-  loading.value = true
-  try {
-    await loadLookups()
-    await loadRows()
-  } finally {
-    loading.value = false
-  }
-}
-
-function resetFilters() {
-  termId.value = null
-  classId.value = null
-  keyword.value = ''
-  reloadFirstPage()
-}
-
-async function refreshAfterChange() {
-  const pageTotal = total.value
-  // 收款/逐月弹窗改完后顶部汇总还读着打开时的快照，先把详情重新拉一遍再刷列表
-  if (activeLedger.value) {
-    try {
-      activeLedger.value = await fetchFeeLedger(activeLedger.value.id)
-    } catch {
-      // 列表刷新才是主反馈，详情这一下失败不额外打断操作
-    }
-  }
-  await loadRows()
-  // 删掉当页最后一条后页码可能落到空页，夹回实有最后一页
-  if (rows.value.length === 0 && pageTotal > 0 && page.value > 1) {
-    page.value = Math.max(1, Math.ceil((pageTotal - 1) / pageSize.value))
-    await loadRows()
-  }
+function setClassQuery(next: string | null | undefined, setValue: QuerySetter) {
+  setValue(next ?? '')
 }
 
 function openGenerateDialog() {
@@ -409,7 +335,8 @@ async function submitGenerate() {
         `每份自动建 ${result.itemCount} 个收费项目行`
     )
     generateVisible.value = false
-    reloadFirstPage()
+    // 新台账是「新增行」，回到第一页重查；空对象不会清掉当前筛选
+    await ledgerPageRef.value?.applyQuery({})
   } catch (error) {
     generateError.value = toMessage(error, '批量建账失败')
   } finally {
@@ -417,16 +344,16 @@ async function submitGenerate() {
   }
 }
 
-async function loadLedgerDetail(row: FeeLedgerRowView) {
+async function loadLedgerDetail(row: Record<string, any>) {
   try {
-    return await fetchFeeLedger(row.id)
+    return await fetchFeeLedger(String(row.id))
   } catch (error) {
     ElMessage.error(toMessage(error, '收费台账详情加载失败'))
     return null
   }
 }
 
-async function openLedgerDialog(mode: 'create' | 'edit', row?: FeeLedgerRowView) {
+async function openLedgerDialog(mode: 'create' | 'edit', row?: Record<string, any>) {
   ledgerDialogMode.value = mode
   if (mode === 'edit' && row) {
     const detail = await loadLedgerDetail(row)
@@ -440,7 +367,10 @@ async function openLedgerDialog(mode: 'create' | 'edit', row?: FeeLedgerRowView)
   ledgerDialogVisible.value = true
 }
 
-async function openPayment(row: FeeLedgerRowView) {
+async function openPayment(row?: Record<string, any>) {
+  if (!row) {
+    return
+  }
   const detail = await loadLedgerDetail(row)
   if (!detail) {
     return
@@ -449,7 +379,10 @@ async function openPayment(row: FeeLedgerRowView) {
   paymentVisible.value = true
 }
 
-async function openMonthly(row: FeeLedgerRowView) {
+async function openMonthly(row?: Record<string, any>) {
+  if (!row) {
+    return
+  }
   const detail = await loadLedgerDetail(row)
   if (!detail) {
     return
@@ -458,24 +391,16 @@ async function openMonthly(row: FeeLedgerRowView) {
   monthlyVisible.value = true
 }
 
-async function confirmDelete(row: FeeLedgerRowView) {
-  try {
-    await ElMessageBox.confirm(
-      `确定删除 ${row.studentName || row.studentNo} 在「${row.className} / ${row.termName}」的收费台账吗？` +
-        '已有收款流水时会被后端拒绝，请先删除收款。',
-      '删除确认',
-      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
+async function refreshAfterChange() {
+  // 收款/逐月弹窗改完后顶部汇总还读着打开时的快照，先把详情重新拉一遍再刷列表
+  if (activeLedger.value) {
+    try {
+      activeLedger.value = await fetchFeeLedger(activeLedger.value.id)
+    } catch {
+      // 列表刷新才是主反馈，详情这一下失败不额外打断操作
+    }
   }
-  try {
-    await deleteFeeLedger(row.id)
-    ElMessage.success('收费台账已删除')
-    await refreshAfterChange()
-  } catch (error) {
-    ElMessage.error(toMessage(error, '删除收费台账失败'))
-  }
+  await ledgerPageRef.value?.reload()
 }
 
 function exportParams() {
@@ -527,26 +452,74 @@ async function exportDetail() {
   }
 }
 
-watch(institutionId, () => {
+/** 换机构/换校区时把挂着的弹窗关掉，避免用旧范围的台账继续操作 */
+function closeDialogs() {
+  generateVisible.value = false
+  ledgerDialogVisible.value = false
+  paymentVisible.value = false
+  monthlyVisible.value = false
+  activeLedger.value = null
+}
+
+watch(institutionId, async (next, prev) => {
+  // 首次装载机构（null → 首个机构）由 initializePage 处理，这里不抢跑
+  if (!next || !prev) {
+    return
+  }
+  // fixedParams 经 props 下发，要等父组件重渲染后子组件才拿到新机构；先等一拍再取数
+  await nextTick()
+  closeDialogs()
   termId.value = null
   classId.value = null
-  void refreshAll()
+  keyword.value = ''
+  await refreshLookups()
+  if (!ready.value) {
+    return
+  }
+  await ledgerPageRef.value?.resetQuery()
 })
 
-watch(campusId, () => {
+watch(campusId, async (next, prev) => {
+  if (!next && !prev) {
+    return
+  }
   // 校区芯片是全站范围，换了就把本页选中的班级一起清掉（它可能属于旧校区）
   classId.value = null
-  reloadFirstPage()
+  if (!ready.value) {
+    return
+  }
+  await nextTick()
+  await ledgerPageRef.value?.applyQuery({ classId: '' })
 })
 
-onMounted(async () => {
-  await institutionStore.loadInstitutions()
-  await refreshAll()
+async function initializePage() {
+  pageError.value = ''
+  try {
+    await institutionStore.loadInstitutions()
+    if (!institutionId.value) {
+      pageError.value = '请先选择机构范围'
+      return
+    }
+    await refreshLookups()
+    ready.value = true
+  } catch (error) {
+    pageError.value = toMessage(error, '页面初始化失败')
+  }
+}
+
+onMounted(() => {
+  initializePage()
 })
 </script>
 
 <style scoped>
-.fee-prepaid {
-  color: var(--el-color-warning);
+.fee-loading-tip {
+  padding: 32px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.fee-query-term {
+  width: 180px;
 }
 </style>

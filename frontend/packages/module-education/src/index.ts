@@ -23,6 +23,7 @@ import {
   lessonStatusTagType,
   timeSlotOptionLabel,
 } from '@cornerstone/module-education/utils/schedule'
+import { moneyText } from '@cornerstone/module-education/api/fee'
 
 /**
  * 教务模块入口：对外只暴露路由清单。
@@ -267,6 +268,37 @@ registerListRenderer({
       labelMap[status] ?? (status || '—')
     )
   },
+})
+
+/* ===== 收费台账的金额渲染器 =====
+ * 收费页的金额口径是「最多 4 位小数、至少 2 位」，与底座 amountCurrency 的
+ * 「¥ + 2 位」不是同一套；未收费为负数表示预收要标黄，结余是可退金额要加粗。
+ * 这三个口径只有收费业务在用，不进底座渲染器表。
+ */
+
+registerListRenderer({
+  name: 'feeMoney',
+  label: 'feeMoney(收费金额，最多 4 位小数)',
+  render: (row, column) => h('span', moneyText(row[column.prop])),
+})
+
+registerListRenderer({
+  name: 'feeUnpaid',
+  label: 'feeUnpaid(未收费；负数=预收，标黄)',
+  render: (row, column) => {
+    const value = row[column.prop]
+    return h(
+      'span',
+      { style: Number(value ?? 0) < 0 ? 'color:var(--el-color-warning)' : undefined },
+      moneyText(value)
+    )
+  },
+})
+
+registerListRenderer({
+  name: 'feeBalance',
+  label: 'feeBalance(结余/可退金额，加粗)',
+  render: (row, column) => h('b', moneyText(row[column.prop])),
 })
 
 /* ===== 排课管理的单元格渲染器 =====
