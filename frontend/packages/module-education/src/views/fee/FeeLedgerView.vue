@@ -292,6 +292,14 @@ function handleLoaded(payload: { records: Record<string, any>[] }) {
         classCode: row.classCode ?? null,
       }))
   )
+  syncQueryMirrors()
+}
+
+/**
+ * 动作触发时把镜像对齐到筛选区当前值。
+ * 只选条件、还没点「查询」时列表不会取数，@loaded 也不会来，读旧镜像会误判成「没选学期」。
+ */
+function syncQueryMirrors() {
   const values = ledgerPageRef.value?.getQueryValues() ?? {}
   termId.value = values.termId ? String(values.termId) : null
   classId.value = values.classId ? String(values.classId) : null
@@ -307,6 +315,7 @@ function setClassQuery(next: string | null | undefined, setValue: QuerySetter) {
 }
 
 function openGenerateDialog() {
+  syncQueryMirrors()
   generateError.value = ''
   generateForm.termId = termId.value || ''
   generateForm.classId = classId.value || ''
@@ -361,6 +370,8 @@ async function loadLedgerDetail(row: Record<string, any>) {
 }
 
 async function openLedgerDialog(mode: 'create' | 'edit', row?: Record<string, any>) {
+  // 新建时弹窗按当前筛选预填学期/班级，先对齐镜像再打开
+  syncQueryMirrors()
   ledgerDialogMode.value = mode
   if (mode === 'edit' && row) {
     const detail = await loadLedgerDetail(row)
@@ -432,6 +443,7 @@ function exportPrefix() {
 }
 
 async function exportMatrix() {
+  syncQueryMirrors()
   if (!termId.value || !classId.value) {
     ElMessage.warning('导出收费出勤表请先选择学期与班级，表按同一班同一学期生成')
     return
@@ -448,6 +460,7 @@ async function exportMatrix() {
 }
 
 async function exportDetail() {
+  syncQueryMirrors()
   exportingDetail.value = true
   try {
     const prefix = exportPrefix()
@@ -461,6 +474,7 @@ async function exportDetail() {
 
 /** 合表版：每班一张 sheet、按学员块对齐；学期必选，班级可选（不选就导整个学期） */
 async function exportSheet() {
+  syncQueryMirrors()
   if (!termId.value) {
     ElMessage.warning('导出合表请先选择学期，月份列按学期起止生成')
     return

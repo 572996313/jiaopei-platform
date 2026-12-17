@@ -38,10 +38,10 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  * <pre>
  *   第 1 行  标题：校区 + 班级 + 学期 + 收费出勤表（整行合并）
  *   第 2 行  单位：元（整行合并、右对齐）
- *   第 3 行  表头（上）：序号/学号/姓名 | 家长情况(跨 4 列) | 收费列 | 出勤费用情况(跨月份列) | 合计发生/结余/备注
- *   第 4 行  表头（下）：父亲 / 父亲电话 / 母亲 / 支付宝绑定电话 | 8月 9月 …
+ *   第 3 行  表头（上）：序号/学号/姓名 | 家长情况(跨 5 列) | 收费列 | 出勤费用情况(跨月份列) | 合计发生/结余/备注
+ *   第 4 行  表头（下）：父亲 / 父亲电话 / 母亲 / 母亲电话 / 支付宝绑定电话 | 8月 9月 …
  *   学员块   出勤天数行 + 每个收费项目一行 + 小计行；
- *            序号/学号/姓名/父亲/父亲电话/母亲/支付宝绑定电话/备注 在块内纵向合并
+ *            序号/学号/姓名/父亲/父亲电话/母亲/母亲电话/支付宝绑定电话/备注 在块内纵向合并
  *   表尾     出勤天数合计行 + 各项目逐月合计行 + 总计行
  * </pre>
  *
@@ -63,18 +63,19 @@ public final class FeeMatrixCombinedExportBuilder {
     private static final int COL_FATHER = 3;
     private static final int COL_FATHER_PHONE = 4;
     private static final int COL_MOTHER = 5;
-    private static final int COL_ALIPAY_PHONE = 6;
-    private static final int COL_ITEM = 7;
-    private static final int COL_MONTHS = 8;
-    private static final int COL_STANDARD = 9;
-    private static final int COL_OPENING = 10;
-    private static final int COL_DEDUCTION = 11;
-    private static final int COL_RECEIVABLE = 12;
-    private static final int COL_PAID = 13;
-    private static final int COL_UNPAID = 14;
-    private static final int COL_STATUS = 15;
-    private static final int COL_DAILY_RATE = 16;
-    private static final int FIRST_MONTH_COL = 17;
+    private static final int COL_MOTHER_PHONE = 6;
+    private static final int COL_ALIPAY_PHONE = 7;
+    private static final int COL_ITEM = 8;
+    private static final int COL_MONTHS = 9;
+    private static final int COL_STANDARD = 10;
+    private static final int COL_OPENING = 11;
+    private static final int COL_DEDUCTION = 12;
+    private static final int COL_RECEIVABLE = 13;
+    private static final int COL_PAID = 14;
+    private static final int COL_UNPAID = 15;
+    private static final int COL_STATUS = 16;
+    private static final int COL_DAILY_RATE = 17;
+    private static final int FIRST_MONTH_COL = 18;
 
     private FeeMatrixCombinedExportBuilder() {
     }
@@ -152,12 +153,19 @@ public final class FeeMatrixCombinedExportBuilder {
 
         setColumnWidths(sheet, months.size());
         sheet.createFreezePane(3, FIRST_DATA_ROW);
-        // 打印：A3 横向、缩到一页宽、每页重复表头两行与前 3 列（序号/学号/姓名）
+        // 打印：A3 横向、缩到一页宽、每页重复表头两行与前 3 列（序号/学号/姓名）；
+        // 页边距压到 0.25 英寸，少缩一点、打印字号就能大一点
         sheet.setFitToPage(true);
         sheet.getPrintSetup().setPaperSize((short) 8); // 8 = Excel 纸张代码 A3
         sheet.getPrintSetup().setLandscape(true);
         sheet.getPrintSetup().setFitWidth((short) 1);
         sheet.getPrintSetup().setFitHeight((short) 0);
+        sheet.setMargin(Sheet.LeftMargin, 0.25);
+        sheet.setMargin(Sheet.RightMargin, 0.25);
+        sheet.setMargin(Sheet.TopMargin, 0.4);
+        sheet.setMargin(Sheet.BottomMargin, 0.4);
+        // 打开即缩到 85%：列压窄后 1920 屏一屏能看到全部字段，1366 屏也不用横向拖
+        sheet.setZoom(85);
         sheet.setRepeatingRows(new CellRangeAddress(HEADER_TOP_ROW, HEADER_ROW, -1, -1));
         sheet.setRepeatingColumns(new CellRangeAddress(-1, -1, COL_INDEX, COL_STUDENT_NAME));
     }
@@ -182,7 +190,7 @@ public final class FeeMatrixCombinedExportBuilder {
     private static void writeTitle(Sheet sheet, Styles styles, int totalColumn,
                                    ClassSheet classSheet) {
         Row titleRow = sheet.createRow(TITLE_ROW);
-        titleRow.setHeightInPoints(28);
+        titleRow.setHeightInPoints(24);
         Cell title = titleRow.createCell(COL_INDEX);
         title.setCellValue(joinTitle(classSheet.campusName(), classSheet.className(),
             classSheet.termName()));
@@ -210,6 +218,9 @@ public final class FeeMatrixCombinedExportBuilder {
                                     String termName, int totalColumn) {
         Row top = sheet.createRow(HEADER_TOP_ROW);
         Row bottom = sheet.createRow(HEADER_ROW);
+        // 9 号字两行表头各给 20 磅，既放得下「家长情况」也放得下「支付宝绑定电话」不折行
+        top.setHeightInPoints(20);
+        bottom.setHeightInPoints(20);
         for (int column = COL_INDEX; column <= totalColumn; column++) {
             setText(top, column, "", styles.header);
             setText(bottom, column, "", styles.header);
@@ -237,12 +248,13 @@ public final class FeeMatrixCombinedExportBuilder {
             }
         }
 
-        // 家长情况横跨四列，下一行再分父/母
+        // 家长情况横跨五列，下一行再分父/母与支付宝绑定电话
         setText(top, COL_FATHER, "家长情况", styles.header);
         merge(sheet, HEADER_TOP_ROW, HEADER_TOP_ROW, COL_FATHER, COL_ALIPAY_PHONE);
         setText(bottom, COL_FATHER, "父亲", styles.header);
         setText(bottom, COL_FATHER_PHONE, "父亲电话", styles.header);
         setText(bottom, COL_MOTHER, "母亲", styles.header);
+        setText(bottom, COL_MOTHER_PHONE, "母亲电话", styles.header);
         setText(bottom, COL_ALIPAY_PHONE, "支付宝绑定电话", styles.header);
 
         // 月份组表头：出勤费用情况
@@ -333,11 +345,14 @@ public final class FeeMatrixCombinedExportBuilder {
             father == null ? "" : father.parentPhone(), styles.text);
         setText(sheet.getRow(blockStart), COL_MOTHER, mother == null ? "" : mother.parentName(),
             styles.text);
-        setText(sheet.getRow(blockStart), COL_ALIPAY_PHONE, alipayPhone(student.parents(), mother),
+        setText(sheet.getRow(blockStart), COL_MOTHER_PHONE,
+            mother == null ? "" : mother.parentPhone(), styles.text);
+        setText(sheet.getRow(blockStart), COL_ALIPAY_PHONE, alipayPhone(student.parents()),
             styles.text);
         setText(sheet.getRow(blockStart), tail + 2, student.remark(), styles.text);
         for (int column : new int[]{COL_INDEX, COL_STUDENT_NO, COL_STUDENT_NAME,
-            COL_FATHER, COL_FATHER_PHONE, COL_MOTHER, COL_ALIPAY_PHONE, tail + 2}) {
+            COL_FATHER, COL_FATHER_PHONE, COL_MOTHER, COL_MOTHER_PHONE, COL_ALIPAY_PHONE,
+            tail + 2}) {
             mergeIfMultiple(sheet, blockStart, blockEnd, column);
         }
         return blockEnd + 1;
@@ -443,11 +458,8 @@ public final class FeeMatrixCombinedExportBuilder {
             .orElse(null);
     }
 
-    /** 支付宝绑定电话优先取母亲维护的，其次取主联系人；都没有就留空。 */
-    private static String alipayPhone(List<ParentContact> parents, ParentContact mother) {
-        if (mother != null && mother.alipayPhone() != null && !mother.alipayPhone().isBlank()) {
-            return mother.alipayPhone();
-        }
+    /** 支付宝绑定电话只取主联系人维护的号码；主联系人没维护就留空，不拿其他家长的电话顶替。 */
+    private static String alipayPhone(List<ParentContact> parents) {
         if (parents == null) {
             return "";
         }
@@ -456,6 +468,7 @@ public final class FeeMatrixCombinedExportBuilder {
             .map(ParentContact::alipayPhone)
             .filter(phone -> phone != null && !phone.isBlank())
             .findFirst()
+            .map(String::trim)
             .orElse("");
     }
 
@@ -515,18 +528,22 @@ public final class FeeMatrixCombinedExportBuilder {
 
     // ------------------------------------------------------------------ 版式辅助
 
+    /**
+     * 列宽按「9 号字一屏放下」压过：家长区从四列变五列后仍要一页宽，序号/月数/日标准这类
+     * 窄字段再各让 1~2 个字位，金额列只保证 5 位数带千分位不折行。
+     */
     private static void setColumnWidths(Sheet sheet, int monthCount) {
-        int[] fixed = {6, 14, 12, 12, 14, 12, 16, 14, 10, 12, 12, 12, 12, 12, 12, 10, 10};
+        int[] fixed = {5, 13, 9, 9, 12, 9, 12, 14, 11, 8, 10, 10, 10, 10, 10, 10, 8, 8};
         for (int index = 0; index < fixed.length; index++) {
             sheet.setColumnWidth(index, fixed[index] * 256);
         }
         for (int index = 0; index < monthCount; index++) {
-            sheet.setColumnWidth(FIRST_MONTH_COL + index, 10 * 256);
+            sheet.setColumnWidth(FIRST_MONTH_COL + index, 9 * 256);
         }
         int tail = FIRST_MONTH_COL + monthCount;
-        sheet.setColumnWidth(tail, 14 * 256);
-        sheet.setColumnWidth(tail + 1, 13 * 256);
-        sheet.setColumnWidth(tail + 2, 26 * 256);
+        sheet.setColumnWidth(tail, 11 * 256);
+        sheet.setColumnWidth(tail + 1, 10 * 256);
+        sheet.setColumnWidth(tail + 2, 18 * 256);
     }
 
     private static void mergeIfMultiple(Sheet sheet, int firstRow, int lastRow, int column) {
@@ -590,16 +607,25 @@ public final class FeeMatrixCombinedExportBuilder {
         private final AmountStyle qty;
 
         private Styles(XSSFWorkbook workbook) {
+            // 全表 9 号宋体：默认字体同时决定列宽单位，统一后同样字数的列物理宽度更窄；
+            // 家长区加一列、月份列又多，靠字体与列宽一起收，才不用删字段也能一屏/一页宽放下
+            Font defaultFont = workbook.getFontAt(0);
+            defaultFont.setFontName("宋体");
+            defaultFont.setFontHeightInPoints((short) 9);
+
             Font titleFont = workbook.createFont();
+            titleFont.setFontName("宋体");
             titleFont.setBold(true);
-            titleFont.setFontHeightInPoints((short) 15);
+            titleFont.setFontHeightInPoints((short) 14);
             title = workbook.createCellStyle();
             title.setFont(titleFont);
             title.setAlignment(HorizontalAlignment.CENTER);
             title.setVerticalAlignment(VerticalAlignment.CENTER);
 
             Font headerFont = workbook.createFont();
+            headerFont.setFontName("宋体");
             headerFont.setBold(true);
+            headerFont.setFontHeightInPoints((short) 9);
             header = bordered(workbook);
             header.setFont(headerFont);
             header.setAlignment(HorizontalAlignment.CENTER);
@@ -607,31 +633,41 @@ public final class FeeMatrixCombinedExportBuilder {
             header.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
             header.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
+            Font dataFont = workbook.createFont();
+            dataFont.setFontName("宋体");
+            dataFont.setFontHeightInPoints((short) 9);
+
             text = bordered(workbook);
+            text.setFont(dataFont);
             text.setVerticalAlignment(VerticalAlignment.CENTER);
             text.setWrapText(true);
 
             textRight = bordered(workbook);
+            textRight.setFont(dataFont);
             textRight.setAlignment(HorizontalAlignment.RIGHT);
             textRight.setVerticalAlignment(VerticalAlignment.CENTER);
 
             Font boldFont = workbook.createFont();
+            boldFont.setFontName("宋体");
             boldFont.setBold(true);
+            boldFont.setFontHeightInPoints((short) 9);
             bold = bordered(workbook);
             bold.setFont(boldFont);
             bold.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            money = amountStyle(workbook, "#,##0.####", "#,##0");
-            price = amountStyle(workbook, "#,##0.######", "#,##0");
-            qty = amountStyle(workbook, "0.####", "0");
+            money = amountStyle(workbook, dataFont, "#,##0.####", "#,##0");
+            price = amountStyle(workbook, dataFont, "#,##0.######", "#,##0");
+            qty = amountStyle(workbook, dataFont, "0.####", "0");
         }
 
-        private static AmountStyle amountStyle(XSSFWorkbook workbook, String decimalFormat,
-                                               String integerFormat) {
+        private static AmountStyle amountStyle(XSSFWorkbook workbook, Font font,
+                                               String decimalFormat, String integerFormat) {
             CellStyle decimal = bordered(workbook);
+            decimal.setFont(font);
             decimal.setDataFormat(workbook.createDataFormat().getFormat(decimalFormat));
             decimal.setVerticalAlignment(VerticalAlignment.CENTER);
             CellStyle integral = bordered(workbook);
+            integral.setFont(font);
             integral.setDataFormat(workbook.createDataFormat().getFormat(integerFormat));
             integral.setVerticalAlignment(VerticalAlignment.CENTER);
             return new AmountStyle(decimal, integral);

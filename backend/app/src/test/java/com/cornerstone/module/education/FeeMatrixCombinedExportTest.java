@@ -38,10 +38,21 @@ class FeeMatrixCombinedExportTest {
 
     private static final int HEADER_TOP_ROW = 2;
     private static final int HEADER_ROW = 3;
-    private static final int FIRST_MONTH_COLUMN = 17;
-    /** 两个月 → 月份列 R/S，合计发生 T，结余 U，备注 V。 */
+    private static final int COL_MOTHER_PHONE = 6;
+    private static final int COL_ALIPAY_PHONE = 7;
+    private static final int COL_ITEM = 8;
+    private static final int COL_MONTHS = 9;
+    private static final int COL_STANDARD = 10;
+    private static final int COL_RECEIVABLE = 13;
+    private static final int COL_PAID = 14;
+    private static final int COL_UNPAID = 15;
+    private static final int COL_STATUS = 16;
+    private static final int COL_DAILY_RATE = 17;
+    private static final int FIRST_MONTH_COLUMN = 18;
+    /** 两个月 → 月份列 S/T，合计发生 U，结余 V，备注 W。 */
     private static final int TOTAL_COLUMN = FIRST_MONTH_COLUMN + 2;
     private static final int BALANCE_COLUMN = TOTAL_COLUMN + 1;
+    private static final int REMARK_COLUMN = BALANCE_COLUMN + 1;
 
     @Test
     void 每个班一张sheet且标题与两行表头对齐() throws IOException {
@@ -59,9 +70,10 @@ class FeeMatrixCombinedExportTest {
             assertEquals("父亲", text(sheet, HEADER_ROW, 3));
             assertEquals("父亲电话", text(sheet, HEADER_ROW, 4));
             assertEquals("母亲", text(sheet, HEADER_ROW, 5));
-            assertEquals("支付宝绑定电话", text(sheet, HEADER_ROW, 6));
-            assertEquals("收费内容", text(sheet, HEADER_TOP_ROW, 7));
-            assertEquals("日标准", text(sheet, HEADER_TOP_ROW, 16));
+            assertEquals("母亲电话", text(sheet, HEADER_ROW, COL_MOTHER_PHONE));
+            assertEquals("支付宝绑定电话", text(sheet, HEADER_ROW, COL_ALIPAY_PHONE));
+            assertEquals("收费内容", text(sheet, HEADER_TOP_ROW, COL_ITEM));
+            assertEquals("日标准", text(sheet, HEADER_TOP_ROW, COL_DAILY_RATE));
             assertEquals("26 年下半年出勤费用情况", text(sheet, HEADER_TOP_ROW, FIRST_MONTH_COLUMN));
             assertEquals("8月", text(sheet, HEADER_ROW, FIRST_MONTH_COLUMN));
             assertEquals("9月", text(sheet, HEADER_ROW, FIRST_MONTH_COLUMN + 1));
@@ -70,7 +82,8 @@ class FeeMatrixCombinedExportTest {
             assertEquals("备注", text(sheet, HEADER_TOP_ROW, BALANCE_COLUMN + 1));
 
             assertTrue(hasMerge(sheet, HEADER_TOP_ROW, HEADER_ROW, 0, 0), "序号应纵跨两行表头");
-            assertTrue(hasMerge(sheet, HEADER_TOP_ROW, HEADER_TOP_ROW, 3, 6), "家长情况应横跨四列");
+            assertTrue(hasMerge(sheet, HEADER_TOP_ROW, HEADER_TOP_ROW, 3, COL_ALIPAY_PHONE),
+                "家长情况应横跨五列");
             assertTrue(hasMerge(sheet, HEADER_TOP_ROW, HEADER_TOP_ROW,
                 FIRST_MONTH_COLUMN, FIRST_MONTH_COLUMN + 1), "月份组标题应横跨月份列");
         }
@@ -87,36 +100,39 @@ class FeeMatrixCombinedExportTest {
             assertEquals("张父", text(sheet, 4, 3));
             assertEquals("13800000001", text(sheet, 4, 4));
             assertEquals("张母", text(sheet, 4, 5));
-            assertEquals("13900000002", text(sheet, 4, 6), "支付宝绑定电话优先取母亲维护的");
-            assertEquals("出勤天数", text(sheet, 4, 7));
+            assertEquals("13800000002", text(sheet, 4, COL_MOTHER_PHONE), "母亲电话单独成列");
+            assertEquals("13900000001", text(sheet, 4, COL_ALIPAY_PHONE),
+                "支付宝绑定电话只取主联系人（这里是父亲）维护的");
+            assertEquals("出勤天数", text(sheet, 4, COL_ITEM));
             assertEquals(9.0, number(sheet, 4, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(0.0, number(sheet, 4, FIRST_MONTH_COLUMN + 1), 0.001);
 
-            assertEquals("保教费", text(sheet, 5, 7));
-            assertEquals(5.5, number(sheet, 5, 8), 0.001);
-            assertEquals(1500.0, number(sheet, 5, 9), 0.001);
-            assertEquals("", text(sheet, 5, 16), "按月项目不显示日标准");
+            assertEquals("保教费", text(sheet, 5, COL_ITEM));
+            assertEquals(5.5, number(sheet, 5, COL_MONTHS), 0.001);
+            assertEquals(1500.0, number(sheet, 5, COL_STANDARD), 0.001);
+            assertEquals("", text(sheet, 5, COL_DAILY_RATE), "按月项目不显示日标准");
             assertEquals(750.0, number(sheet, 5, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(750.0, number(sheet, 5, TOTAL_COLUMN), 0.001);
 
-            assertEquals("伙食费", text(sheet, 6, 7));
-            assertEquals(30.0, number(sheet, 6, 16), 0.001, "按天项目单独占日标准列");
+            assertEquals("伙食费", text(sheet, 6, COL_ITEM));
+            assertEquals(30.0, number(sheet, 6, COL_DAILY_RATE), 0.001, "按天项目单独占日标准列");
             assertEquals(270.0, number(sheet, 6, FIRST_MONTH_COLUMN), 0.001);
 
-            assertEquals("延时费", text(sheet, 7, 7), "配置里启用但没建行的项目也占位");
+            assertEquals("延时费", text(sheet, 7, COL_ITEM), "配置里启用但没建行的项目也占位");
             assertEquals("", text(sheet, 7, FIRST_MONTH_COLUMN));
 
-            assertEquals("小计", text(sheet, 8, 7));
-            assertEquals(11850.0, number(sheet, 8, 12), 0.001);
-            assertEquals(12600.0, number(sheet, 8, 13), 0.001);
-            assertEquals(-750.0, number(sheet, 8, 14), 0.001);
-            assertEquals("在收", text(sheet, 8, 15), "实际情况放在小计行");
+            assertEquals("小计", text(sheet, 8, COL_ITEM));
+            assertEquals(11850.0, number(sheet, 8, COL_RECEIVABLE), 0.001);
+            assertEquals(12600.0, number(sheet, 8, COL_PAID), 0.001);
+            assertEquals(-750.0, number(sheet, 8, COL_UNPAID), 0.001);
+            assertEquals("在收", text(sheet, 8, COL_STATUS), "实际情况放在小计行");
             assertEquals(1020.0, number(sheet, 8, TOTAL_COLUMN), 0.001);
             assertEquals(11580.0, number(sheet, 8, BALANCE_COLUMN), 0.001);
-            assertEquals("上学期有半托", text(sheet, 4, BALANCE_COLUMN + 1));
+            assertEquals("上学期有半托", text(sheet, 4, REMARK_COLUMN));
             assertEquals("1", text(sheet, 4, 0));
 
-            for (int column : new int[]{0, 1, 2, 3, 4, 5, 6, BALANCE_COLUMN + 1}) {
+            for (int column : new int[]{0, 1, 2, 3, 4, 5, COL_MOTHER_PHONE,
+                COL_ALIPAY_PHONE, REMARK_COLUMN}) {
                 assertTrue(hasMerge(sheet, 4, 8, column, column),
                     "第 " + column + " 列应在学员块内纵向合并");
             }
@@ -124,16 +140,33 @@ class FeeMatrixCombinedExportTest {
     }
 
     @Test
-    void 缺父或母时留空并回落到主联系人的支付宝电话() throws IOException {
+    void 缺父或母时留空并回落到其他联系人的支付宝电话() throws IOException {
         try (XSSFWorkbook workbook = open(build())) {
             Sheet sheet = workbook.getSheetAt(0);
-            // 李四没有父亲，母亲也不是主联系人；支付宝电话回落给主联系人
+            // 李四没有父亲，母亲也不是主联系人；支付宝电话收集不到父母时落到其他联系人
             assertEquals("李四", text(sheet, 9, 2));
             assertEquals("", text(sheet, 9, 3));
             assertEquals("", text(sheet, 9, 4));
             assertEquals("李母", text(sheet, 9, 5));
-            assertEquals("13700000009", text(sheet, 9, 6), "母亲没维护支付宝电话时取主联系人");
-            assertEquals("已结清", text(sheet, 13, 15));
+            assertEquals("13800000003", text(sheet, 9, COL_MOTHER_PHONE));
+            assertEquals("13700000009", text(sheet, 9, COL_ALIPAY_PHONE),
+                "母亲没维护支付宝电话时取其他联系人");
+            assertEquals("已结清", text(sheet, 13, COL_STATUS));
+        }
+    }
+
+    @Test
+    void 父母都维护支付宝电话时只取主联系人的() throws IOException {
+        StudentBlock student = new StudentBlock("S003", "王五",
+            List.of(new ParentContact("father", "王父", "13800000004", "13900000001", false),
+                new ParentContact("mother", "王母", "13800000005", "13900000005", true)),
+            "active", null, List.of(), List.of(), List.of(),
+            money("0"), money("0"), money("0"), money("0"), money("0"));
+        byte[] bytes = FeeMatrixCombinedExportBuilder.build(List.of(
+            classSheet("雅趣小班", List.of(student))));
+        try (XSSFWorkbook workbook = open(bytes)) {
+            assertEquals("13900000005",
+                text(workbook.getSheetAt(0), 4, COL_ALIPAY_PHONE), "父亲的号码不拼接进来");
         }
     }
 
@@ -143,26 +176,42 @@ class FeeMatrixCombinedExportTest {
             Sheet sheet = workbook.getSheetAt(0);
 
             assertEquals("合计", text(sheet, 14, 0));
-            assertEquals("出勤天数", text(sheet, 14, 7));
+            assertEquals("出勤天数", text(sheet, 14, COL_ITEM));
             assertEquals(19.0, number(sheet, 14, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(39.0, number(sheet, 14, TOTAL_COLUMN), 0.001);
 
-            assertEquals("保教费", text(sheet, 15, 7));
+            assertEquals("保教费", text(sheet, 15, COL_ITEM));
             assertEquals(1250.0, number(sheet, 15, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(1500.0, number(sheet, 15, FIRST_MONTH_COLUMN + 1), 0.001);
             assertEquals(2750.0, number(sheet, 15, TOTAL_COLUMN), 0.001);
 
-            assertEquals("伙食费", text(sheet, 16, 7));
+            assertEquals("伙食费", text(sheet, 16, COL_ITEM));
             assertEquals(870.0, number(sheet, 16, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(0.0, number(sheet, 16, FIRST_MONTH_COLUMN + 1), 0.001);
 
-            assertEquals("延时费", text(sheet, 17, 7), "表尾也要给未建行的项目留合计行");
+            assertEquals("延时费", text(sheet, 17, COL_ITEM), "表尾也要给未建行的项目留合计行");
 
             assertEquals("总计", text(sheet, 18, 0));
             assertEquals(2120.0, number(sheet, 18, FIRST_MONTH_COLUMN), 0.001);
             assertEquals(1500.0, number(sheet, 18, FIRST_MONTH_COLUMN + 1), 0.001);
             assertEquals(2620.0, number(sheet, 18, TOTAL_COLUMN), 0.001);
             assertEquals(18980.0, number(sheet, 18, BALANCE_COLUMN), 0.001);
+        }
+    }
+
+    @Test
+    void 全表按九号字收窄列宽并保持一页宽打印() throws IOException {
+        try (XSSFWorkbook workbook = open(build())) {
+            assertEquals(9, (int) workbook.getFontAt(0).getFontHeightInPoints(),
+                "默认字体决定列宽单位，统一 9 号字才能压窄");
+            Sheet sheet = workbook.getSheetAt(0);
+            assertEquals(11 * 256, sheet.getColumnWidth(COL_ITEM));
+            assertEquals(9 * 256, sheet.getColumnWidth(FIRST_MONTH_COLUMN));
+            assertEquals(18 * 256, sheet.getColumnWidth(REMARK_COLUMN));
+            assertTrue(sheet.getFitToPage());
+            assertEquals(1, (int) sheet.getPrintSetup().getFitWidth());
+            assertEquals(0, (int) sheet.getPrintSetup().getFitHeight());
+            assertTrue(sheet.getPrintSetup().getLandscape());
         }
     }
 
