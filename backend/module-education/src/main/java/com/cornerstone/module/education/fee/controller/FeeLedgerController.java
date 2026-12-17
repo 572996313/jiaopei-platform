@@ -93,13 +93,6 @@ public class FeeLedgerController {
         return ApiResponse.success("已按价目表重新取价", feeLedgerService.resolvePrices(id));
     }
 
-    @Operation(summary = "导出收费出勤表(3 个 sheet)",
-            description = "拆成家长情况 / 收费内容 / 出勤明细三张表，各自带班级与单位行、小计与总计")
-    @GetMapping("/export/matrix")
-    public ResponseEntity<byte[]> exportMatrix(@Valid @ParameterObject FeeLedgerPageQuery query) {
-        return xlsx(feeLedgerService.exportMatrix(query), "收费出勤表.xlsx");
-    }
-
     @Operation(summary = "导出收费出勤表(合表版)",
             description = "每个班级一张 sheet，学员块内对齐家长、收费内容与逐月出勤；必须按学期筛选")
     @GetMapping("/export/matrix-combined")

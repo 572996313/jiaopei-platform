@@ -226,8 +226,6 @@ public class EducationActionCatalogContributor implements ActionCatalogContribut
                 "重算发生额", "按当前出勤与标准重算全部逐月发生额", 110),
             linked(PAGE_FEE_LEDGER, "fee-ledger-resolve-prices", GRANT_FEE_WRITE, FEE_WRITE,
                 "重新取价", "按当前价目表覆盖台账标准并重算", 120),
-            uiOnly(PAGE_FEE_LEDGER, "fee-ledger-export-matrix", "导出收费出勤表",
-                "导出与财务手工表同构的矩阵表，只读", 130),
             uiOnly(PAGE_FEE_LEDGER, "fee-ledger-export-sheet", "导出收费出勤表(合表)",
                 "每班一张 sheet，学员块内对齐家长、收费与逐月出勤，只读", 135),
             uiOnly(PAGE_FEE_LEDGER, "fee-ledger-export-detail", "导出明细",

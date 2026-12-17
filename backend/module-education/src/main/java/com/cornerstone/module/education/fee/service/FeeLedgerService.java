@@ -31,13 +31,7 @@ public interface FeeLedgerService {
     /** 按当前出勤与标准重算逐月发生额；ledgerId 优先，否则按 termId + classId 批量。 */
     int recalculate(FeeRecalculateRequest request);
 
-    /** 收费出勤表：三张 sheet（家长情况 / 收费内容 / 出勤明细），POI 手工画并带小计/总计。 */
-    byte[] exportMatrix(FeeLedgerPageQuery query);
-
-    /**
-     * 收费出勤表（合表版）：每班一张 sheet，学员块内对齐家长、收费内容与逐月出勤；
-     * 供财务直接打印，必须按学期筛选。
-     */
+    /** 收费出勤表（合表版）：每班一张 sheet，学员块内对齐家长、收费内容与逐月出勤；必须按学期筛选。 */
     byte[] exportMatrixCombined(FeeLedgerPageQuery query);
 
     /** 一维明细（两张 sheet：台账明细 / 逐月发生）。 */

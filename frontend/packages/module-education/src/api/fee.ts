@@ -328,17 +328,6 @@ export function resolveFeeLedgerPrices(id: string) {
 }
 
 /** 导出沿用列表的筛选条件（分页参数不参与：导出一次给全量） */
-export function exportFeeMatrix(
-  params: Omit<FeeLedgerPageParams, 'page' | 'pageSize' | 'sortField' | 'sortOrder'>,
-  filename: string
-) {
-  return saveBlob(
-    `${LEDGER_BASE}/export/matrix`,
-    filename,
-    params as unknown as Record<string, unknown>
-  )
-}
-
 export function exportFeeDetail(
   params: Omit<FeeLedgerPageParams, 'page' | 'pageSize' | 'sortField' | 'sortOrder'>,
   filename: string

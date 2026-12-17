@@ -43,7 +43,6 @@ import com.cornerstone.module.education.fee.support.FeeBillingEngine;
 import com.cornerstone.module.education.fee.support.FeeLedgerCalculator;
 import com.cornerstone.module.education.fee.support.FeeLedgerGuard;
 import com.cornerstone.module.education.fee.support.FeeMatrixCombinedExportBuilder;
-import com.cornerstone.module.education.fee.support.FeeMatrixExportBuilder;
 import com.cornerstone.module.education.fee.support.FeePriceResolver;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
@@ -298,42 +297,6 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
     }
 
     @Override
-    public byte[] exportMatrix(FeeLedgerPageQuery query) {
-        List<FeeLedgerEntity> ledgers = loadExportLedgers(query);
-        Map<Long, FeeLedgerDetailView> detailsByLedger = ledgers.stream()
-            .collect(Collectors.toMap(FeeLedgerEntity::getId, this::buildDetail,
-                (first, second) -> first, LinkedHashMap::new));
-        // 同一班级一个学期的台账共享表头；导出通常已按学期/班级筛过，取第一份做标题
-        FeeLedgerDetailView first = detailsByLedger.values().iterator().next();
-        if (first.termStartDate() == null || first.termEndDate() == null) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "所选台账的学期没有起止日期，无法按月份生成收费出勤表；请先到学期页补齐日期");
-        }
-        List<YearMonth> months = FeeBillingEngine.termMonths(first.termStartDate(), first.termEndDate());
-
-        List<FeeMatrixExportBuilder.ItemRef> itemRefs = resolveMatrixItems(
-            first.institutionId(), detailsByLedger.values());
-        Map<Long, List<StudentParentEntity>> parentGroups = loadParentGroups(detailsByLedger.values());
-        List<FeeMatrixExportBuilder.StudentBlock> blocks = new ArrayList<>();
-        for (FeeLedgerDetailView detail : detailsByLedger.values()) {
-            List<FeeMatrixExportBuilder.ParentContact> contacts =
-                parentGroups.getOrDefault(detail.studentId(), List.of()).stream()
-                    .map(parent -> new FeeMatrixExportBuilder.ParentContact(
-                        parent.getRelationType(), parent.getParentName(), parent.getParentPhone(),
-                        parent.getAlipayPhone(), Boolean.TRUE.equals(parent.getIsPrimary())))
-                    .toList();
-            blocks.add(new FeeMatrixExportBuilder.StudentBlock(
-                detail.studentNo(), detail.studentName(), contacts,
-                detail.remark(), detail.items(), detail.monthly(), detail.attendance(),
-                detail.receivable(), detail.paid(), detail.unpaid(),
-                detail.totalOccurrence(), detail.balance()));
-        }
-        return FeeMatrixExportBuilder.build(
-            first.campusName(), first.className(), first.termName(),
-            months, itemRefs, blocks);
-    }
-
-    @Override
     public byte[] exportMatrixCombined(FeeLedgerPageQuery query) {
         // 月份列按学期起止生成；没选学期时跨学期台账的月份对不齐，直接拒绝
         if (query.getTermId() == null) {
@@ -350,10 +313,8 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
             detailsByClass.computeIfAbsent(detail.classId(), key -> new ArrayList<>()).add(detail);
         }
         Long institutionId = detailsByLedger.values().iterator().next().institutionId();
-        List<FeeMatrixCombinedExportBuilder.ItemRef> itemRefs = resolveMatrixItems(
-                institutionId, detailsByLedger.values()).stream()
-            .map(ref -> new FeeMatrixCombinedExportBuilder.ItemRef(ref.feeItemId(), ref.itemName()))
-            .toList();
+        List<FeeMatrixCombinedExportBuilder.ItemRef> itemRefs =
+            resolveMatrixItems(institutionId, detailsByLedger.values());
         Map<Long, List<StudentParentEntity>> parentGroups = loadParentGroups(detailsByLedger.values());
         List<FeeMatrixCombinedExportBuilder.ClassSheet> classSheets = new ArrayList<>();
         for (List<FeeLedgerDetailView> details : detailsByClass.values()) {
@@ -855,8 +816,8 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
 
     // ------------------------------------------------------------------ 导出辅助
 
-    private List<FeeMatrixExportBuilder.ItemRef> resolveMatrixItems(Long institutionId,
-                                                                    java.util.Collection<FeeLedgerDetailView> details) {
+    private List<FeeMatrixCombinedExportBuilder.ItemRef> resolveMatrixItems(
+        Long institutionId, java.util.Collection<FeeLedgerDetailView> details) {
         Map<Long, String> ordered = new LinkedHashMap<>();
         feeItemMapper.selectList(new LambdaQueryWrapper<FeeItemEntity>()
                 .eq(FeeItemEntity::getInstitutionId, institutionId)
@@ -872,7 +833,7 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
             }
         }
         return ordered.entrySet().stream()
-            .map(entry -> new FeeMatrixExportBuilder.ItemRef(entry.getKey(), entry.getValue()))
+            .map(entry -> new FeeMatrixCombinedExportBuilder.ItemRef(entry.getKey(), entry.getValue()))
             .toList();
     }
 

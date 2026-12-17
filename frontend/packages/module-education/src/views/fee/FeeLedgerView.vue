@@ -138,7 +138,6 @@ import FeeMonthlyDialog from './FeeMonthlyDialog.vue'
 import {
   deleteFeeLedger,
   exportFeeDetail,
-  exportFeeMatrix,
   exportFeeSheet,
   fetchFeeItems,
   fetchFeeLedger,
@@ -183,7 +182,6 @@ const paymentVisible = ref(false)
 const monthlyVisible = ref(false)
 const activeLedger = ref<FeeLedgerDetailView | null>(null)
 
-const exportingMatrix = ref(false)
 const exportingDetail = ref(false)
 const exportingSheet = ref(false)
 
@@ -222,11 +220,6 @@ const ledgerCrud = computed<CrudPageOptions>(() => ({
         void openLedgerDialog('create')
       },
     },
-    'fee-ledger-export-matrix': {
-      handler: () => exportMatrix(),
-      toolbarDisabled: () => exportingMatrix.value,
-      toolbarDisabledTip: () => (exportingMatrix.value ? '正在导出收费出勤表…' : ''),
-    },
     'fee-ledger-export-detail': {
       handler: () => exportDetail(),
       toolbarDisabled: () => exportingDetail.value,
@@ -238,9 +231,22 @@ const ledgerCrud = computed<CrudPageOptions>(() => ({
       toolbarDisabledTip: () => (exportingSheet.value ? '正在导出合表…' : ''),
     },
     'fee-ledger-edit': {
-      handler: (row) => {
-        void openLedgerDialog('edit', row)
+      // 工具栏动作：点击时 row 为空，目标行在 rows（当前勾选）里；编辑只允许单条
+      handler: (_row, rows) => {
+        const selected = rows ?? []
+        if (selected.length !== 1) {
+          ElMessage.warning(
+            selected.length === 0
+              ? '请先勾选要编辑的台账'
+              : '编辑仅支持单条台账，请只勾选一条'
+          )
+          return
+        }
+        void openLedgerDialog('edit', selected[0])
       },
+      toolbarDisabled: (rows) => rows.length !== 1,
+      toolbarDisabledTip: (rows) =>
+        rows.length === 0 ? '请先勾选要编辑的台账' : '编辑仅支持单条台账，请只勾选一条',
     },
     'fee-ledger-payment': {
       handler: (row) => {
@@ -440,23 +446,6 @@ function exportPrefix() {
   const term = termId.value ? termNameMap.value.get(termId.value) : ''
   const clazz = classId.value ? classLabelOf(classId.value) : ''
   return [safePart(term), safePart(clazz)].filter(Boolean).join('-')
-}
-
-async function exportMatrix() {
-  syncQueryMirrors()
-  if (!termId.value || !classId.value) {
-    ElMessage.warning('导出收费出勤表请先选择学期与班级，表按同一班同一学期生成')
-    return
-  }
-  exportingMatrix.value = true
-  try {
-    const prefix = exportPrefix()
-    await exportFeeMatrix(exportParams(), `${prefix ? `${prefix}-` : ''}收费出勤表.xlsx`)
-  } catch (error) {
-    ElMessage.error(toMessage(error, '导出收费出勤表失败'))
-  } finally {
-    exportingMatrix.value = false
-  }
 }
 
 async function exportDetail() {
