@@ -2,6 +2,7 @@ package com.cornerstone.module.organization;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -176,7 +177,7 @@ class OrganizationSecondMainlineValidationTest {
         when(campusMapper.selectById(99L)).thenReturn(foreignCampus);
 
         BusinessException error = assertThrows(BusinessException.class,
-            () -> service.listTimeSlots(1L, 1L, 99L));
+            () -> service.listTimeSlots(1L, 1L, 99L, null));
 
         assertEquals(ResultCode.FORBIDDEN, error.getResultCode());
         verify(timeSlotMapper, never()).selectList(any());
@@ -189,9 +190,49 @@ class OrganizationSecondMainlineValidationTest {
         when(campusMapper.selectById(99L)).thenReturn(null);
 
         BusinessException error = assertThrows(BusinessException.class,
-            () -> service.listTimeSlots(1L, 1L, 99L));
+            () -> service.listTimeSlots(1L, 1L, 99L, null));
 
         assertEquals(ResultCode.NOT_FOUND, error.getResultCode());
+        verify(timeSlotMapper, never()).selectList(any());
+    }
+
+    /** 查询区筛选走通用 conditions 协议：整表开放后普通列直接按 isNull/eq 收窄，范围条件仍在 */
+    @Test
+    void listTimeSlotsAppliesConditionsOnTopOfScope() {
+        TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        when(timeSlotMapper.selectList(any())).thenReturn(List.of());
+
+        service.listTimeSlots(1L, 1L, null, """
+            [{"field":"templateId","op":"isNull"},
+             {"field":"weekday","op":"eq","value":"3"},
+             {"field":"slotType","op":"in","values":["teaching","self_study"]}]
+            """);
+
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(timeSlotMapper).selectList(captor.capture());
+        QueryWrapper<?> wrapper = captor.getValue();
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("institution_id ="), sql);
+        assertTrue(sql.contains("template_id IS NULL"), sql);
+        assertTrue(sql.contains("weekday ="), sql);
+        assertTrue(sql.contains("slot_type IN"), sql);
+        var values = wrapper.getParamNameValuePairs().values();
+        assertTrue(values.contains(1L) && values.contains(3L), "参数应包含机构与星期：" + values);
+    }
+
+    /** 整表开放也会跳过机构/校区范围列：客户端拿它当筛选条件直接拒绝，不能绕过范围 */
+    @Test
+    void listTimeSlotsRejectsScopeColumnsInConditions() {
+        TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+
+        BusinessException error = assertThrows(BusinessException.class,
+            () -> service.listTimeSlots(1L, 1L, null,
+                "[{\"field\":\"institutionId\",\"op\":\"eq\",\"value\":\"2\"}]"));
+
+        assertEquals(ResultCode.BAD_REQUEST, error.getResultCode());
+        assertTrue(error.getMessage().contains("不支持的查询字段"), error.getMessage());
         verify(timeSlotMapper, never()).selectList(any());
     }
 

@@ -160,6 +160,12 @@ export interface ActionHandler {
 export interface QueryOption {
   label: string
   value: string
+  /**
+   * 选中该选项时使用的查询操作符，缺省沿用字段级 operator（再缺省 eq）。
+   * 用于下拉里混排「为空/不为空」这类不带值的选项（如「手工新增」→ isNull），
+   * 只有打开 queryConditions 走 conditions 协议时生效。
+   */
+  op?: Operator
 }
 
 export interface QueryFieldConfig {

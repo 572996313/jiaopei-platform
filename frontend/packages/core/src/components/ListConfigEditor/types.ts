@@ -12,6 +12,8 @@ import { listRendererChoices } from '@cornerstone/core/extension/module-extensio
 export interface KeyValuePair {
   key: string
   value: string
+  /** 查询下拉选项可带选项级操作符(如「手工新增」→ isNull)，只读保留，编辑时不展示不丢失 */
+  op?: string
 }
 
 /** 列配置(columnsJson 每项) */
@@ -345,6 +347,8 @@ export const QUERY_OPERATOR_OPTIONS = [
   { value: 'lte', label: 'lte(小于等于,仅日期)' },
   { value: 'contains', label: 'contains(包含,仅输入框)' },
   { value: 'in', label: 'in(属于,仅下拉)' },
+  { value: 'isNull', label: 'isNull(为空,不需要查询值)' },
+  { value: 'isNotNull', label: 'isNotNull(不为空,不需要查询值)' },
 ]
 
 export const ACTION_POSITION_OPTIONS = [
@@ -494,15 +498,22 @@ function readStringArray(obj: Record<string, unknown>, key: string): string[] | 
   return value.filter((item): item is string => typeof item === 'string')
 }
 
-/** options 数组(查询/表单下拉的静态选项)→ 行结构 */
+/** options 数组(查询/表单下拉的静态选项)→ 行结构；选项级操作符 op 原样保留 */
 function readOptionPairs(value: unknown): KeyValuePair[] | undefined {
   if (!Array.isArray(value)) {
     return undefined
   }
   return value
-    .map((item) =>
-      isRecord(item) ? { key: String(item.value ?? ''), value: String(item.label ?? '') } : null
-    )
+    .map((item) => {
+      if (!isRecord(item)) {
+        return null
+      }
+      const pair: KeyValuePair = { key: String(item.value ?? ''), value: String(item.label ?? '') }
+      if (typeof item.op === 'string' && item.op.trim()) {
+        pair.op = item.op.trim()
+      }
+      return pair
+    })
     .filter((item): item is KeyValuePair => item !== null)
 }
 
@@ -521,7 +532,13 @@ function optionPairsToJson(pairs: KeyValuePair[] | undefined) {
   if (cleaned.length === 0) {
     return undefined
   }
-  return cleaned.map((item) => ({ label: item.value, value: item.key.trim() }))
+  return cleaned.map((item) => {
+    const option: Record<string, unknown> = { label: item.value, value: item.key.trim() }
+    if (item.op) {
+      option.op = item.op
+    }
+    return option
+  })
 }
 
 /* ----- 列配置 ----- */

@@ -8,18 +8,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.audit.domain.OperLogEntity;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.QueryConditionSupport.ValueType;
 import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
 import com.cornerstone.module.education.domain.entity.CourseEntity;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
+import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -554,6 +558,72 @@ class QueryDefinitionTest {
         assertTrue(exception.getMessage().contains("必须是 JSON 数组"), exception.getMessage());
     }
 
+    /** 整表开放：普通持久化列自动可查，范围列/删除标识/敏感命名/显式排除列不开放 */
+    @Test
+    void 整表开放自动推断普通列并跳过范围与敏感列() {
+        QueryDefinition<TimeSlotEntity> slots = QueryDefinition.open(TimeSlotEntity.class);
+
+        assertEquals(Set.of("eq", "ne", "contains", "in", "isnull", "isnotnull"),
+            slots.conditionSpecs().get("slotName").operators());
+        assertEquals(Set.of("eq", "ne", "gt", "gte", "lt", "lte", "in", "isnull", "isnotnull"),
+            slots.conditionSpecs().get("weekday").operators());
+        assertEquals(ValueType.LOCAL_TIME, slots.conditionSpecs().get("startTime").valueType());
+        assertTrue(slots.conditionSpecs().containsKey("templateId"));
+        assertTrue(slots.sortableColumns().containsKey("weekday"));
+        // 机构/校区是范围列，只能由守卫应用，客户端不能按它筛选；列名仍可取到
+        assertFalse(slots.conditionSpecs().containsKey("institutionId"));
+        assertFalse(slots.conditionSpecs().containsKey("campusId"));
+        assertFalse(slots.sortableColumns().containsKey("institutionId"));
+        assertEquals("institution_id", slots.column("institutionId"));
+        assertFalse(slots.conditionSpecs().containsKey("deleted"));
+        assertFalse(slots.conditionSpecs().containsKey("id"));
+
+        // 同一实体的白名单式定义不受影响：仍然只开放 @QueryField 字段
+        QueryDefinition<TimeSlotEntity> whitelist = QueryDefinition.of(TimeSlotEntity.class);
+        assertTrue(whitelist.conditionSpecs().containsKey("createdAt"));
+        assertFalse(whitelist.conditionSpecs().containsKey("slotName"));
+    }
+
+    @Test
+    void 整表开放按注解细化并排除显式忽略项() {
+        QueryDefinition<OpenTableEntity> definition = QueryDefinition.open(OpenTableEntity.class);
+
+        // 敏感命名兜底、@QueryField(ignore=true)、逻辑删除列、无法推断类型的列都不开放
+        assertFalse(definition.conditionSpecs().containsKey("passwordHash"));
+        assertFalse(definition.conditionSpecs().containsKey("internalNote"));
+        assertFalse(definition.conditionSpecs().containsKey("deleted"));
+        assertFalse(definition.conditionSpecs().containsKey("tags"));
+        // 标了注解的字段：preset 收窄操作符、可改名、sortable 照生效
+        assertEquals(Set.of("contains"), definition.conditionSpecs().get("remark").operators());
+        assertTrue(definition.sortableColumns().containsKey("remark"));
+        assertFalse(definition.sortableColumns().containsKey("displayName"));
+        // 只改了前端字段名的注解仍沿用类型推断的操作符，而不是退化成只有 eq
+        assertEquals(Set.of("eq", "ne", "contains", "in", "isnull", "isnotnull"),
+            definition.conditionSpecs().get("displayName").operators());
+    }
+
+    @Test
+    void 整表开放支持空值判断与时间区间条件() {
+        QueryDefinition<TimeSlotEntity> definition = QueryDefinition.open(TimeSlotEntity.class);
+        QueryWrapper<TimeSlotEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query("""
+            [
+              {"field":"templateId","op":"isNull"},
+              {"field":"weekday","op":"lte","value":"7"},
+              {"field":"startTime","op":"gte","value":"08:00:00"},
+              {"field":"remark","op":"isNotNull"}
+            ]
+            """));
+
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("template_id IS NULL"), sql);
+        assertTrue(sql.contains("weekday <="), sql);
+        assertTrue(sql.contains("start_time >="), sql);
+        assertTrue(sql.contains("remark IS NOT NULL"), sql);
+        assertTrue(wrapper.getParamNameValuePairs().values().contains(LocalTime.of(8, 0)),
+            "时间条件必须绑定为 LocalTime：" + wrapper.getParamNameValuePairs().values());
+    }
+
     private static PageQuery query(String conditions) {
         PageQuery query = new PageQuery();
         query.setConditions(conditions);
@@ -656,5 +726,30 @@ class QueryDefinitionTest {
 
         @QueryField(preset = QueryField.OpsPreset.TEXT)
         private String parentName;
+    }
+
+    /** 整表开放的行为夹具：敏感命名、显式忽略、逻辑删除、不可推断类型、注解细化各一列 */
+    static class OpenTableEntity {
+
+        @TableId
+        private Long id;
+
+        private String name;
+
+        private String passwordHash;
+
+        @QueryField(ignore = true)
+        private String internalNote;
+
+        @QueryField(preset = QueryField.OpsPreset.KEYWORD)
+        private String remark;
+
+        @QueryField(value = "displayName", sortable = false)
+        private String realName;
+
+        @TableLogic
+        private Boolean deleted;
+
+        private List<String> tags;
     }
 }

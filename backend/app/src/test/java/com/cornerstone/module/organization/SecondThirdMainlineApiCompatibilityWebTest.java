@@ -174,7 +174,7 @@ class SecondThirdMainlineApiCompatibilityWebTest {
         given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(classroomService.listClassrooms(any(), any())).willReturn(List.of());
         given(termService.listTerms(any())).willReturn(List.of());
-        given(timeSlotService.listTimeSlots(any(), any(), any())).willReturn(List.of());
+        given(timeSlotService.listTimeSlots(any(), any(), any(), any())).willReturn(List.of());
         given(teacherService.listTeachers(any(), any())).willReturn(List.of());
         given(studentService.listStudents(any(), any())).willReturn(List.of());
         given(teachingClassService.listClasses(any(), any(), any())).willReturn(List.of());
@@ -206,13 +206,25 @@ class SecondThirdMainlineApiCompatibilityWebTest {
                 .param("institutionId", "INST-001")
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());
-        verify(timeSlotService).listTimeSlots(1L, 1L, null);
+        verify(timeSlotService).listTimeSlots(1L, 1L, null, null);
 
         mockMvc.perform(get("/api/organizations/time-slots")
                 .param("campusId", "CMP-002")
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());
-        verify(timeSlotService).listTimeSlots(1L, null, 2L);
+        verify(timeSlotService).listTimeSlots(1L, null, 2L, null);
+    }
+
+    /** 查询区筛选走通用 conditions 协议：原样透传给服务层，机构/校区仍按登录态与入参解析 */
+    @Test
+    void timeSlotListPassesQueryFilters() throws Exception {
+        String conditions = "[{\"field\":\"templateId\",\"op\":\"isNull\"},"
+            + "{\"field\":\"weekday\",\"op\":\"eq\",\"value\":\"3\"}]";
+        mockMvc.perform(get("/api/organizations/time-slots")
+                .param("conditions", conditions)
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk());
+        verify(timeSlotService).listTimeSlots(1L, null, null, conditions);
     }
 
     @Test

@@ -481,9 +481,14 @@ function buildQueryParams(): Record<string, unknown> {
       continue
     }
     if (useConditions) {
+      // 选项级操作符(如「手工新增」→ isNull)优先于字段级 operator，再缺省 eq
+      const optionOp =
+        typeof value === 'string'
+          ? field?.options?.find((option) => option.value === value)?.op
+          : undefined
       conditionEntries.push({
         field: backendField,
-        op: field?.operator ?? 'eq',
+        op: optionOp ?? field?.operator ?? 'eq',
         value: Array.isArray(value) ? undefined : value,
         values: Array.isArray(value) ? value : undefined,
       })

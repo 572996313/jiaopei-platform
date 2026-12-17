@@ -76,19 +76,19 @@ public class ListConfigServiceImpl implements ListConfigService {
     private static final int MAX_PAGE_SORT_COLUMNS = 5;
 
     /**
-     * 查询控件类型:输入框(默认)/下拉/字典下拉/日期/日期区间/日期时间区间。
-     * 区间类型必须同时给 fieldEnd(结束参数名),两个值分别作为接口已有的开始/结束具名参数发出。
+     * 查询控件类型:输入框(默认)/下拉/字典下拉/日期/日期区间/日期时间区间/自定义宿主插槽。
+     * 自定义控件(type=custom)由宿主页面提供 #query-&lt;modelKey&gt; 插槽，配置里只记 field/label/options。
      */
     private static final Set<String> QUERY_FIELD_TYPES = Set.of(
-        "input", "select", "dict-select", "date", "daterange", "datetimerange");
+        "input", "select", "dict-select", "date", "daterange", "datetimerange", "custom");
 
     /** 查询控件类型的中文可选值提示(固定顺序,避免 Set 迭代顺序导致报错文案漂移) */
     private static final String QUERY_FIELD_TYPE_HINT =
-        "input、select、dict-select、date、daterange、datetimerange";
+        "input、select、dict-select、date、daterange、datetimerange、custom";
 
-    /** 查询操作符:与后端 QueryConditionSupport / 消息事件条件同一套词表 */
+    /** 查询操作符:与后端 QueryConditionSupport / 消息事件条件同一套词表（isNull/isNotNull 为空值判断） */
     private static final Set<String> QUERY_OPERATORS =
-        Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in");
+        Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in", "isNull", "isNotNull");
 
     /** 关键字最多匹配几个字段:与 QueryDefinition 的上限保持一致 */
     private static final int MAX_KEYWORD_FIELDS = 20;
@@ -528,7 +528,33 @@ public class ListConfigServiceImpl implements ListConfigService {
         // 区间控件：conditions 模式只用 field（拆 gte/lte 两条），
         // fieldEnd 仅旧平铺模式需要，因此不再强制；旧配置保留 fieldEnd 仍然生效。
         validateQueryOperator(field, type, where);
+        validateQueryOptionOperators(field, where);
         validateKeywordFields(field, type, where);
+    }
+
+    /**
+     * 下拉选项级操作符 options[].op：让某个选项单独走空值判断（如「手工新增」→ isNull），
+     * 其余选项仍按字段级 operator（缺省 eq）。只校验取值在词表内，不限制控件类型。
+     */
+    private void validateQueryOptionOperators(Map<String, Object> field, String where) {
+        Object raw = field.get("options");
+        if (!(raw instanceof List<?> options)) {
+            return;
+        }
+        for (Object item : options) {
+            if (!(item instanceof Map<?, ?> option)) {
+                continue;
+            }
+            Object op = option.get("op");
+            if (op == null) {
+                continue;
+            }
+            if (!(op instanceof String text) || !QUERY_OPERATORS.contains(text)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的选项操作符 op 不支持：" + op
+                        + ",可选值 eq、ne、gt、gte、lt、lte、contains、in、isNull、isNotNull");
+            }
+        }
     }
 
     /**
@@ -586,7 +612,8 @@ public class ListConfigServiceImpl implements ListConfigService {
         }
         if (!QUERY_OPERATORS.contains(operator)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
-                where + " 的 operator 不支持：" + operator + ",可选值 eq、ne、gt、gte、lt、lte、contains、in");
+                where + " 的 operator 不支持：" + operator
+                    + ",可选值 eq、ne、gt、gte、lt、lte、contains、in、isNull、isNotNull");
         }
         String controlType = type == null ? "input" : type;
         // 区间控件自身就表达"从…到…"，再配操作符没有意义（引擎也只会按区间发出）
@@ -617,7 +644,7 @@ public class ListConfigServiceImpl implements ListConfigService {
                 }
             }
             default -> {
-                // eq/ne 不限制控件类型
+                // eq/ne 与空值判断 isNull/isNotNull 不限制控件类型
             }
         }
     }

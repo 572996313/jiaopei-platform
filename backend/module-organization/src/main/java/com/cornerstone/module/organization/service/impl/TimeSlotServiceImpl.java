@@ -1,8 +1,11 @@
 package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
@@ -28,6 +31,13 @@ public class TimeSlotServiceImpl implements TimeSlotService {
     /** 时段类型未选时的回落值，与 jp_time_slot.slot_type 的列默认值一致 */
     private static final String DEFAULT_SLOT_TYPE = "teaching";
 
+    /**
+     * 整表开放查询定义：持久化列（来源模板、星期、类型、状态、起止时间等）自动可查可排，
+     * 列表配置 query_json 加筛选项时不再改后端；机构/校区/删除标识等范围列自动不开放。
+     */
+    private static final QueryDefinition<TimeSlotEntity> QUERY =
+        QueryDefinition.open(TimeSlotEntity.class);
+
     private final TimeSlotMapper timeSlotMapper;
     private final InstitutionMapper institutionMapper;
     private final CampusMapper campusMapper;
@@ -45,21 +55,24 @@ public class TimeSlotServiceImpl implements TimeSlotService {
     }
 
     @Override
-    public List<TimeSlotEntity> listTimeSlots(Long operatorInstitutionId, Long institutionId, Long campusId) {
+    public List<TimeSlotEntity> listTimeSlots(Long operatorInstitutionId, Long institutionId, Long campusId,
+                                              String conditions) {
         Long effectiveInstitutionId = resolveInstitutionId(operatorInstitutionId, institutionId);
-        LambdaQueryWrapper<TimeSlotEntity> wrapper = new LambdaQueryWrapper<TimeSlotEntity>()
-            .eq(TimeSlotEntity::getInstitutionId, effectiveInstitutionId);
+        QueryWrapper<TimeSlotEntity> wrapper = QUERY.newWrapper();
+        wrapper.eq(QUERY.column("institutionId"), effectiveInstitutionId);
         if (campusId != null) {
             validateCampusScope(effectiveInstitutionId, campusId);
             // 本校区 + 机构通用（campus_id 为空），与自动排课引擎取节次的口径一致
-            wrapper.and(scope -> scope.eq(TimeSlotEntity::getCampusId, campusId)
-                .or().isNull(TimeSlotEntity::getCampusId));
+            String campusColumn = QUERY.column("campusId");
+            wrapper.and(scope -> scope.eq(campusColumn, campusId).or().isNull(campusColumn));
         }
         // 受限角色：机构通用时段 + 授权校区的时段
-        CampusScopeGuard.applyIncludingNull(wrapper, TimeSlotEntity::getCampusId);
-        wrapper.orderByAsc(TimeSlotEntity::getWeekday)
-            .orderByAsc(TimeSlotEntity::getSortNo)
-            .orderByAsc(TimeSlotEntity::getStartTime);
+        CampusScopeGuard.applyIncludingNull(wrapper, QUERY.column("campusId"));
+        // 查询区筛选：通用 conditions 协议，叠加在范围之后只做 AND 收窄；字段与操作符按白名单校验
+        QueryConditionSupport.apply(wrapper, conditions, QUERY.conditionSpecs());
+        wrapper.orderByAsc(QUERY.column("weekday"))
+            .orderByAsc(QUERY.column("sortNo"))
+            .orderByAsc(QUERY.column("startTime"));
         return timeSlotMapper.selectList(wrapper);
     }
 

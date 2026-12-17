@@ -143,6 +143,45 @@ class QueryConditionSupportTest {
         assertEquals("a\\%b\\_c\\\\d", QueryConditionSupport.escapeLike("a%b_c\\d"));
     }
 
+    @Test
+    void appliesIsNullAndIsNotNullWithoutValue() {
+        Map<String, FieldSpec<ClassStudentEntity>> specs = Map.of(
+            "classId", FieldSpec.column(ClassStudentEntity::getClassId, ValueType.LONG,
+                "isnull", "isnotnull"));
+        LambdaQueryWrapper<ClassStudentEntity> nullWrapper = new LambdaQueryWrapper<>();
+        QueryConditionSupport.apply(nullWrapper,
+            "[{\"field\":\"classId\",\"op\":\"isNull\",\"value\":\"0\"}]", specs);
+        assertTrue(nullWrapper.getSqlSegment().contains("class_id IS NULL"),
+            nullWrapper.getSqlSegment());
+
+        LambdaQueryWrapper<ClassStudentEntity> notNullWrapper = new LambdaQueryWrapper<>();
+        QueryConditionSupport.apply(notNullWrapper,
+            "[{\"field\":\"classId\",\"op\":\"isNotNull\"}]", specs);
+        assertTrue(notNullWrapper.getSqlSegment().contains("class_id IS NOT NULL"),
+            notNullWrapper.getSqlSegment());
+    }
+
+    @Test
+    void bindsLocalTimeValuesAndRejectsMalformedTime() {
+        Map<String, FieldSpec<Object>> specs = Map.of(
+            "startTime", FieldSpec.column("start_time", ValueType.LOCAL_TIME, "gte", "lte"));
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Object> wrapper =
+            new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+        QueryConditionSupport.apply(wrapper,
+            "[{\"field\":\"startTime\",\"op\":\"gte\",\"value\":\"08:00:00\"}]", specs);
+        assertTrue(wrapper.getSqlSegment().contains("start_time >="), wrapper.getSqlSegment());
+        assertTrue(wrapper.getParamNameValuePairs().values()
+            .contains(java.time.LocalTime.of(8, 0)));
+
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Object> badWrapper =
+            new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> QueryConditionSupport.apply(badWrapper,
+                "[{\"field\":\"startTime\",\"op\":\"gte\",\"value\":\"25:99\"}]", specs));
+        assertEquals(ResultCode.BAD_REQUEST, exception.getResultCode());
+        assertTrue(exception.getMessage().contains("必须是时间"), exception.getMessage());
+    }
+
     private static BiConsumer<LambdaQueryWrapper<ClassStudentEntity>,
         QueryConditionSupport.Condition> studentNameCondition() {
         return (wrapper, condition) -> wrapper.apply(

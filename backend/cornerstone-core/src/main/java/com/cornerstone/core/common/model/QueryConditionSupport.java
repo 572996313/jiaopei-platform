@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -45,9 +46,18 @@ public final class QueryConditionSupport {
 
     private static final int MAX_VALUE_LENGTH = 64;
 
-    /** 与消息事件条件同一套词表：用户口语的 like 对应 contains，不另造同义词 */
+    /**
+     * 与消息事件条件同一套词表：用户口语的 like 对应 contains，不另造同义词。
+     * isnull/isnotnull 是空值判断，不带查询值；入参操作符统一转小写后再匹配，
+     * 所以前端写 isNull/isNotNull 也能识别。
+     */
     private static final Set<String> ALL_OPERATORS =
-        Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in");
+        Set.of("eq", "ne", "gt", "gte", "lt", "lte", "contains", "in", "isnull", "isnotnull");
+
+    /** 空值判断操作符：只判断列是否为 NULL，不接收查询值 */
+    private static final String OP_IS_NULL = "isnull";
+
+    private static final String OP_IS_NOT_NULL = "isnotnull";
 
     /** 前端时间控件传的是 yyyy-MM-dd HH:mm:ss（带空格），ISO 的 T 分隔也接受 */
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
@@ -62,6 +72,7 @@ public final class QueryConditionSupport {
         LONG,
         LOCAL_DATE,
         LOCAL_DATE_TIME,
+        LOCAL_TIME,
         BOOLEAN,
         BIG_DECIMAL,
         /**
@@ -218,6 +229,10 @@ public final class QueryConditionSupport {
     }
 
     private static Condition buildCondition(String field, String op, JsonNode node, ValueType valueType) {
+        if (OP_IS_NULL.equals(op) || OP_IS_NOT_NULL.equals(op)) {
+            // 空值判断不带值：前端下拉里「为空」这类选项的 value 只是界面占位，不参与查询
+            return new Condition(field, op, null, null);
+        }
         if ("in".equals(op)) {
             JsonNode valuesNode = node.get("values");
             if (valuesNode == null || !valuesNode.isArray()) {
@@ -258,6 +273,7 @@ public final class QueryConditionSupport {
             case LONG -> parseLong(field, value);
             case LOCAL_DATE -> parseDate(field, value);
             case LOCAL_DATE_TIME -> parseDateTime(field, value);
+            case LOCAL_TIME -> parseTime(field, value);
             case BOOLEAN -> parseBoolean(field, value);
             case BIG_DECIMAL -> parseDecimal(field, value);
             case STRING -> {
@@ -272,6 +288,14 @@ public final class QueryConditionSupport {
         if ("in".equals(op)) {
             // in 的取值已按值类型校验过，按列类型绑定后交给 MyBatis-Plus
             wrapper.in(column, typedValues(condition.values(), valueType));
+            return;
+        }
+        if (OP_IS_NULL.equals(op)) {
+            wrapper.isNull(column);
+            return;
+        }
+        if (OP_IS_NOT_NULL.equals(op)) {
+            wrapper.isNotNull(column);
             return;
         }
         Object value = typedValue(condition.value(), valueType);
@@ -295,6 +319,14 @@ public final class QueryConditionSupport {
             wrapper.in(column, typedValues(condition.values(), valueType));
             return;
         }
+        if (OP_IS_NULL.equals(op)) {
+            wrapper.isNull(column);
+            return;
+        }
+        if (OP_IS_NOT_NULL.equals(op)) {
+            wrapper.isNotNull(column);
+            return;
+        }
         Object value = typedValue(condition.value(), valueType);
         switch (op) {
             case "eq" -> wrapper.eq(column, value);
@@ -313,6 +345,7 @@ public final class QueryConditionSupport {
             case LONG -> values.stream().map(Long::valueOf).toList();
             case LOCAL_DATE -> values.stream().map(LocalDate::parse).toList();
             case LOCAL_DATE_TIME -> values.stream().map(value -> parseDateTime("", value)).toList();
+            case LOCAL_TIME -> values.stream().map(value -> parseTime("", value)).toList();
             case BOOLEAN -> values.stream().map(value -> parseBoolean("", value)).toList();
             case BIG_DECIMAL -> values.stream().map(value -> new BigDecimal(value)).toList();
             case STRING -> values;
@@ -330,6 +363,7 @@ public final class QueryConditionSupport {
             case LONG -> Long.valueOf(value);
             case LOCAL_DATE -> LocalDate.parse(value);
             case LOCAL_DATE_TIME -> parseDateTime("", value);
+            case LOCAL_TIME -> parseTime("", value);
             case BOOLEAN -> parseBoolean("", value);
             case BIG_DECIMAL -> new BigDecimal(value);
             case STRING -> value;
@@ -380,6 +414,16 @@ public final class QueryConditionSupport {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     "字段 " + field + " 的查询值必须是日期时间(YYYY-MM-DD HH:mm:ss)：" + value);
             }
+        }
+    }
+
+    /** 时间列接受 HH:mm:ss 与 HH:mm 两种写法 */
+    private static LocalTime parseTime(String field, String value) {
+        try {
+            return LocalTime.parse(value);
+        } catch (DateTimeParseException exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "字段 " + field + " 的查询值必须是时间(HH:mm:ss)：" + value);
         }
     }
 

@@ -3,11 +3,27 @@
  *
  * 协议：conditions 是 GET 单参数，值是 JSON 数组字符串。**必须 JSON.stringify 后整体传**——
  * 传数组会被 axios 序列化成 `conditions[0][field]`，Spring 绑不进 String，条件会静默失效。
- * 操作符词表与后端 QueryConditionSupport、消息事件条件同一套：eq/ne/gt/gte/lt/lte/contains/in。
+ * 操作符词表与后端 QueryConditionSupport、消息事件条件同一套：
+ * eq/ne/gt/gte/lt/lte/contains/in，以及空值判断 isNull/isNotNull（不带查询值）。
  */
 
 /** 查询操作符，与后端白名单同词表 */
-export type Operator = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'in'
+export type Operator =
+  | 'eq'
+  | 'ne'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'contains'
+  | 'in'
+  | 'isNull'
+  | 'isNotNull'
+
+/** 空值判断操作符：只判断列是否为 NULL，不需要查询值（后端按小写 isnull/isnotnull 匹配） */
+export function isNullOperator(op: string | undefined | null): boolean {
+  return op === 'isNull' || op === 'isNotNull'
+}
 
 /** 操作符中文标签，配置编辑器与页面提示共用 */
 export const OPERATOR_LABELS: Record<Operator, string> = {
@@ -19,6 +35,8 @@ export const OPERATOR_LABELS: Record<Operator, string> = {
   lte: '小于等于',
   contains: '包含',
   in: '属于（多选）',
+  isNull: '为空',
+  isNotNull: '不为空',
 }
 
 /** 配置编辑器下拉选项（带英文值，便于对照 JSON） */
@@ -61,6 +79,11 @@ export function buildConditionPayload(entries: ConditionEntry[]): ConditionPaylo
         continue
       }
       payload.push({ field: entry.field, op: entry.op, values })
+      continue
+    }
+    if (isNullOperator(entry.op)) {
+      // 空值判断不发 value：下拉里「为空」选项的 value 只是界面占位
+      payload.push({ field: entry.field, op: entry.op })
       continue
     }
     if (isBlank(entry.value)) {

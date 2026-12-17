@@ -4,11 +4,15 @@
     接口 GET /organizations/time-slots 直接返回数组（page_json.paged=false）：
     表头排序走本地比较、不渲染分页器。
     本页只保留代码侧不可配置的部分：
+    - 来源筛选下拉（选项是当前机构的时段模板 +「手工新增」）→ #query-templateId
     - 适用校区下拉（全站校区范围 store 的同一份数据）→ #field-campusId
     - 节次编码 CodeInput（编号规则建议号）→ #field-slotCode
     - 开始/结束时间 el-time-picker，选完自动重算时长 → #field-startTime / #field-endTime
     - 「查看引用」弹窗（引用课次、清理墓碑）→ custom 动作 + extraActions
     机构/校区是范围参数，走 crud.fixedParams 强制附加，不进 query_json。
+    来源/星期/类型/状态是查询区筛选（V199 落库，page_json.queryConditions=true）：
+    走通用 conditions 协议，后端用 QueryDefinition.open(TimeSlotEntity.class) 整表开放，
+    普通列筛选不需要后端逐字段写代码。
     当前校区范围由顶部横幅的校区芯片切换，本页不放第二颗校区下拉。
   -->
   <!--
@@ -22,6 +26,29 @@
     :crud="timeSlotCrud"
     @loaded="handleLoaded"
   >
+    <!--
+      来源筛选的选项是当前机构的时段模板（动态数据），配置里的静态 options 装不下，
+      由宿主提供控件；配置 options 里的「手工新增」带 op=isNull（template_id 为空），
+      其余模板选项沿用字段级 eq，后端按通用 conditions 协议校验并收窄。
+    -->
+    <template #query-templateId="{ field, value, setValue }">
+      <el-select
+        :model-value="String(value ?? '')"
+        class="time-slot-source-filter"
+        placeholder="全部来源"
+        clearable
+        filterable
+        @update:model-value="setValue"
+      >
+        <el-option
+          v-for="item in sourceOptions(field)"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
+    </template>
+
     <!-- 适用校区下拉的选项跟着全站校区范围走，静态配置装不下，由宿主提供控件 -->
     <template #field-campusId="{ model, disabled }">
       <el-select
@@ -223,7 +250,10 @@ function followSavedCampus(savedCampusId?: string | null) {
 /**
  * 来源列显示的是模板名，接口只给 templateId：列表每次取数后把模板清单刷进本机缓存，
  * 渲染器按 id 查名，模板被删时回显「模板 #id」。
+ * 同一份清单兼作查询区「来源」下拉的选项（模板名用于列表回显与筛选，口径一致）。
  */
+const templateOptions = ref<{ label: string; value: string }[]>([])
+
 async function loadTemplates() {
   if (!institutionId.value) {
     return
@@ -231,9 +261,20 @@ async function loadTemplates() {
   try {
     const list = await fetchTimeSlotTemplates(institutionId.value)
     replaceTimeSlotTemplates(list)
+    templateOptions.value = list
+      .filter((item) => Boolean(item.id))
+      .map((item) => ({
+        label: item.templateName || `模板 #${item.id}`,
+        value: String(item.id),
+      }))
   } catch {
-    // 拉不到模板名就回显「模板 #id」，不打断列表
+    // 拉不到模板名就回显「模板 #id」，不打断列表；来源下拉此时只剩「手工新增」
   }
+}
+
+/** 来源下拉选项：配置里的静态项（手工新增，带 op=isNull）+ 当前机构的时段模板（eq） */
+function sourceOptions(field: { options?: { label: string; value: string }[] }) {
+  return [...(field?.options ?? []), ...templateOptions.value]
 }
 
 function handleLoaded() {
@@ -431,14 +472,28 @@ watch(campusId, () => {
   void crudPageRef.value?.resetAndReload()
 })
 
-/** 换机构：列表按新机构重查（模板缓存随列表取数后的 @loaded 一起换新） */
+/**
+ * 换机构：来源下拉的选项（时段模板）跟着机构换，旧模板 id 在新机构下只会筛出空表，
+ * 所以先清掉旧选项、再走 resetQuery 清掉全部筛选重查，而不是保留筛选只重拉。
+ * 新机构的模板清单由下一轮 @loaded 的 loadTemplates 换新。
+ */
 watch(institutionId, () => {
-  void crudPageRef.value?.resetAndReload()
+  templateOptions.value = []
+  crudPageRef.value?.resetQuery()
 })
 
 onMounted(async () => {
   // 机构加载失败由列表自身的错误条展示；校区清单供表单下拉用，拉不到时下拉为空、不影响列表
   await institutionStore.loadInstitutions().catch(() => undefined)
   await scopeStore.loadCampuses(institutionId.value)
+  // 来源下拉的选项在列表首次取数（@loaded）之前就要可用，否则先点开只会看到「手工新增」
+  await loadTemplates()
 })
 </script>
+
+<style scoped>
+/* 来源下拉与其余筛选控件等宽（配置化列表的输入框/下拉是 200px） */
+.time-slot-source-filter {
+  width: 200px;
+}
+</style>

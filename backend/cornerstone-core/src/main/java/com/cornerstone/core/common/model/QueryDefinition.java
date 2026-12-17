@@ -2,6 +2,7 @@ package com.cornerstone.core.common.model;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -14,6 +15,7 @@ import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -50,12 +52,41 @@ import java.util.concurrent.ConcurrentMap;
  * 先应用，再用 {@link #column(String)} 取列名——未注解的字段也能取到列名，
  * 因此守卫不需要为了拿列名而把机构/校区暴露成可查询字段。</p>
  *
+ * <p>两种开放方式，按实体显式二选一（同一实体两类定义分别缓存，互不影响）：</p>
+ * <ul>
+ *   <li>{@link #of(Class)}：白名单显式声明，只有标了 {@link QueryField} 的字段可查可排；</li>
+ *   <li>{@link #open(Class)}：整表默认开放，持久化列按 Java 类型自动推断值类型与操作符，
+ *       {@link QueryField} 降级为细化（改名、收窄操作符、关键字、默认序）与排除
+ *       （{@code ignore=true}）。固定排除主键/逻辑删除/审计列/机构校区范围列，以及
+ *       密码、密钥、令牌类敏感命名；列表配置 {@code query_json} 加一个普通列筛选时
+ *       后端无需再改代码。</li>
+ * </ul>
+ *
  * <p>定义按实体类缓存（字段元数据运行期不变），{@link #defaultSort}/{@link #stableSort}
  * 返回派生副本，不会污染共享缓存。</p>
  */
 public final class QueryDefinition<T> {
 
     private static final ConcurrentMap<Class<?>, QueryDefinition<?>> CACHE = new ConcurrentHashMap<>();
+
+    /** {@link #open(Class)} 的独立缓存：同一实体可以同时有白名单式与整表开放式两种定义 */
+    private static final ConcurrentMap<Class<?>, QueryDefinition<?>> OPEN_CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * 整表开放模式固定不开放的字段名：主键、逻辑删除、审计列，以及机构/校区范围列。
+     * 范围列属于安全边界（AGENTS：机构/校区不进查询白名单），只能由服务层守卫先应用，
+     * 客户端不能按它筛选。列名仍可通过 {@link #column(String)} 取到，守卫不受影响。
+     */
+    private static final Set<String> OPEN_EXCLUDED_PROPERTIES = Set.of(
+        "id", "deleted", "institutionId", "campusId",
+        "createdBy", "updatedBy", "updatedAt", "version");
+
+    /**
+     * 整表开放模式的敏感命名兜底：字段名（转小写）包含任一关键字即不开放，
+     * 避免漏标 {@code @QueryField(ignore=true)} 时密码哈希、令牌类列被拿来逐字符探测。
+     */
+    private static final List<String> OPEN_SENSITIVE_KEYWORDS = List.of(
+        "password", "passwd", "secret", "token", "hash", "salt", "credential", "privatekey");
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -125,7 +156,25 @@ public final class QueryDefinition<T> {
      */
     @SuppressWarnings("unchecked")
     public static <T> QueryDefinition<T> of(Class<T> entityType) {
-        return (QueryDefinition<T>) CACHE.computeIfAbsent(entityType, key -> build(entityType));
+        return (QueryDefinition<T>) CACHE.computeIfAbsent(entityType, key -> build(entityType, false));
+    }
+
+    /**
+     * 整表开放定义：所有持久化列默认可查可排，值类型与默认操作符按 Java 类型推断，
+     * 不再需要逐字段写 {@link QueryField}。
+     *
+     * <p>推断规则：String→STRING（eq/ne/contains/in）、整数与 BigDecimal→LONG/BIG_DECIMAL、
+     * Boolean→BOOLEAN、LocalDate/LocalDateTime/LocalTime→对应时间类型（区间比较），
+     * 全部另加 isnull/isnotnull 空值判断；无法识别的类型（如枚举、集合）静默跳过。</p>
+     *
+     * <p>自动不开放：{@link TableLogic} 列、主键、审计列、机构/校区范围列、敏感命名，
+     * 以及显式标了 {@code @QueryField(ignore=true)} 的字段。标了 {@link QueryField} 的字段
+     * 仍按注解细化（字段名、操作符组合、默认序、关键字、sortable）。</p>
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> QueryDefinition<T> open(Class<T> entityType) {
+        return (QueryDefinition<T>) OPEN_CACHE.computeIfAbsent(entityType,
+            key -> build(entityType, true));
     }
 
     /**
@@ -461,7 +510,7 @@ public final class QueryDefinition<T> {
         return column;
     }
 
-    private static <T> QueryDefinition<T> build(Class<T> entityType) {
+    private static <T> QueryDefinition<T> build(Class<T> entityType, boolean open) {
         Map<String, String> allColumns = new LinkedHashMap<>();
         Map<String, FieldMeta> byRequestName = new LinkedHashMap<>();
         Map<String, FieldSpec<T>> conditionSpecs = new LinkedHashMap<>();
@@ -489,18 +538,34 @@ public final class QueryDefinition<T> {
                     idColumn = column;
                 }
                 QueryField annotation = field.getAnnotation(QueryField.class);
-                if (annotation == null) {
+                if (annotation != null && annotation.ignore()) {
+                    // ignore 是「显式排除」，与开放模式无关：白名单模式标了也不开放
                     continue;
                 }
-                ValueType valueType = resolveValueType(annotation, field);
-                Set<String> operators = resolveOperators(entityType, field, annotation);
+                if (!open) {
+                    if (annotation == null) {
+                        continue;
+                    }
+                } else if (!openFieldAllowed(field, annotation)) {
+                    continue;
+                }
+                // 整表开放 + 无注解列：类型推断不出来（枚举、集合等）就静默跳过，不拖垮整张表
+                ValueType valueType = annotation != null
+                    ? resolveValueType(annotation, field) : inferValueType(field);
+                if (valueType == null) {
+                    continue;
+                }
+                Set<String> operators = resolveOperators(entityType, field, annotation, valueType, open);
                 validateOperators(entityType, field, operators, valueType);
-                if (annotation.defaultSort() != QueryField.SortOrder.NONE) {
+                boolean sortable = annotation == null || annotation.sortable();
+                String requestName = annotation == null || annotation.value().isBlank()
+                    ? field.getName() : annotation.value();
+                if (annotation != null && annotation.defaultSort() != QueryField.SortOrder.NONE) {
                     if (defaultSortField != null) {
                         throw new IllegalStateException("实体 " + entityType.getSimpleName()
                             + " 只能声明一个默认排序字段：" + defaultSortField + " 与 " + field.getName());
                     }
-                    if (!annotation.sortable()) {
+                    if (!sortable) {
                         throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
                             + field.getName() + " 声明了默认排序，但 sortable=false");
                     }
@@ -508,19 +573,17 @@ public final class QueryDefinition<T> {
                     defaultSorts.add(new SortKey(field.getName(),
                         annotation.defaultSort() == QueryField.SortOrder.ASC));
                 }
-                FieldMeta meta = new FieldMeta(field.getName(), column, valueType, operators,
-                    annotation.sortable());
-                String requestName = annotation.value().isBlank() ? field.getName() : annotation.value();
+                FieldMeta meta = new FieldMeta(field.getName(), column, valueType, operators, sortable);
                 if (byRequestName.putIfAbsent(requestName, meta) != null) {
                     throw new IllegalStateException("实体 " + entityType.getSimpleName()
                         + " 的查询字段名重复：" + requestName);
                 }
                 conditionSpecs.put(requestName,
                     FieldSpec.column(column, valueType, operators.toArray(String[]::new)));
-                if (annotation.sortable()) {
+                if (sortable) {
                     sortableColumns.put(requestName, column);
                 }
-                if (annotation.keyword()) {
+                if (annotation != null && annotation.keyword()) {
                     // 关键字靠 LIKE 实现，没有 contains 的字段标 keyword=true 属于配置错误
                     if (!operators.contains("contains")) {
                         throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
@@ -543,24 +606,49 @@ public final class QueryDefinition<T> {
             sortableColumns, keywordColumns, idColumn, List.copyOf(defaultSorts));
     }
 
+    /** 整表开放模式的字段排除：逻辑删除列、固定排除列、敏感命名（ignore 在调用方先处理） */
+    private static boolean openFieldAllowed(Field field, QueryField annotation) {
+        if (annotation != null && annotation.ignore()) {
+            return false;
+        }
+        if (field.isAnnotationPresent(TableLogic.class)) {
+            return false;
+        }
+        String name = field.getName();
+        if (OPEN_EXCLUDED_PROPERTIES.contains(name)) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (String keyword : OPEN_SENSITIVE_KEYWORDS) {
+            if (lower.contains(keyword)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
-     * 解析字段允许的操作符：{@code preset} 与 {@code ops} 只能二选一，都没配时按 {@code eq}。
-     * 同时声明属于服务端配置错误，启动期直接失败，避免两套组合悄悄叠加。
+     * 解析字段允许的操作符：{@code preset} 与 {@code ops} 只能二选一，都声明属于服务端配置错误。
+     * 整表开放模式下注解两者都没配时用按类型推断的默认组合；白名单模式仍按 {@code eq}。
      */
-    private static Set<String> resolveOperators(Class<?> entityType, Field field, QueryField annotation) {
-        QueryField.OpsPreset preset = annotation.preset();
-        String[] declared = annotation.ops();
-        if (preset != QueryField.OpsPreset.NONE && declared.length > 0) {
-            throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
-                + field.getName() + " 的 preset 与 ops 只能二选一");
+    private static Set<String> resolveOperators(Class<?> entityType, Field field, QueryField annotation,
+                                                ValueType valueType, boolean open) {
+        if (annotation != null) {
+            QueryField.OpsPreset preset = annotation.preset();
+            String[] declared = annotation.ops();
+            if (preset != QueryField.OpsPreset.NONE && declared.length > 0) {
+                throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
+                    + field.getName() + " 的 preset 与 ops 只能二选一");
+            }
+            if (preset != QueryField.OpsPreset.NONE) {
+                return normalizeOperators(preset.operators());
+            }
+            if (declared.length > 0) {
+                return normalizeOperators(declared);
+            }
         }
-        if (preset != QueryField.OpsPreset.NONE) {
-            return normalizeOperators(preset.operators());
-        }
-        if (declared.length > 0) {
-            return normalizeOperators(declared);
-        }
-        return Set.of("eq");
+        // 注解只用来改名/排序/关键字（或整表开放下根本没注解）时，操作符按类型推断
+        return open ? defaultOperators(valueType) : Set.of("eq");
     }
 
     private static Set<String> normalizeOperators(String[] declared) {
@@ -569,6 +657,24 @@ public final class QueryDefinition<T> {
             normalized.add(operator.trim().toLowerCase(Locale.ROOT));
         }
         return normalized;
+    }
+
+    /**
+     * 整表开放模式的默认操作符组合：字符串可模糊/多选，数值与时间可比较区间，
+     * 布尔只做相等/不等；所有类型都带空值判断。
+     */
+    private static Set<String> defaultOperators(ValueType valueType) {
+        Set<String> operators = new LinkedHashSet<>();
+        switch (valueType) {
+            case STRING -> operators.addAll(List.of("eq", "ne", "contains", "in"));
+            case BOOLEAN -> operators.addAll(List.of("eq", "ne"));
+            case LONG, BIG_DECIMAL, LOCAL_DATE, LOCAL_DATE_TIME, LOCAL_TIME ->
+                operators.addAll(List.of("eq", "ne", "gt", "gte", "lt", "lte", "in"));
+            case AUTO -> throw new IllegalStateException("查询字段的值类型未推断");
+        }
+        operators.add("isnull");
+        operators.add("isnotnull");
+        return operators;
     }
 
     private static void validateOperators(Class<?> entityType, Field field, Set<String> operators,
@@ -596,6 +702,16 @@ public final class QueryDefinition<T> {
         if (annotation.type() != ValueType.AUTO) {
             return annotation.type();
         }
+        ValueType inferred = inferValueType(field);
+        if (inferred != null) {
+            return inferred;
+        }
+        throw new IllegalStateException("实体字段 " + field.getName()
+            + " 无法推断查询值类型，请显式声明 @QueryField(type=...)");
+    }
+
+    /** 按 Java 类型推断查询值类型；无法推断返回 null（整表开放模式静默跳过该列） */
+    private static ValueType inferValueType(Field field) {
         Class<?> type = field.getType();
         if (type == String.class) {
             return ValueType.STRING;
@@ -613,11 +729,13 @@ public final class QueryDefinition<T> {
         if (type == LocalDateTime.class) {
             return ValueType.LOCAL_DATE_TIME;
         }
+        if (type == LocalTime.class) {
+            return ValueType.LOCAL_TIME;
+        }
         if (type == BigDecimal.class) {
             return ValueType.BIG_DECIMAL;
         }
-        throw new IllegalStateException("实体字段 " + field.getName()
-            + " 无法推断查询值类型，请显式声明 @QueryField(type=...)");
+        return null;
     }
 
     private static String resolveColumn(Field field) {

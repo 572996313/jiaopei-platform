@@ -3,6 +3,7 @@ package com.cornerstone.module.organization.controller;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
@@ -34,15 +35,21 @@ public class TimeSlotController {
     }
 
     @Operation(summary = "获取时间段列表",
-        description = "按机构筛选(仅限登录用户所属机构);传 campusId 时只返回该校区的时间段与机构通用时间段(campus_id 为空),不传返回该机构全部")
+        description = "按机构筛选(仅限登录用户所属机构);传 campusId 时只返回该校区的时间段与机构通用时间段(campus_id 为空),"
+            + "不传返回该机构全部。查询区筛选走通用 conditions 协议(JSON 数组字符串,如 "
+            + "[{\"field\":\"status\",\"op\":\"eq\",\"value\":\"active\"}]):字段白名单由实体整表开放自动推导"
+            + "(来源 templateId 按 isNull 判断手工新增、星期 weekday、类型 slotType、状态 status 等),"
+            + "只在该机构/校区范围之内收窄")
     @GetMapping
     public ApiResponse<List<TimeSlotEntity>> list(@RequestParam(required = false) String institutionId,
-                                                 @RequestParam(required = false) String campusId) {
+                                                 @RequestParam(required = false) String campusId,
+                                                 ConditionQuery query) {
         Long operatorInstitutionId = AuthContext.requireUser().orgId();
         return ApiResponse.success("时间段列表已加载",
             timeSlotService.listTimeSlots(operatorInstitutionId,
                 ExternalIdParser.parseOptional(institutionId, "institutionId"),
-                ExternalIdParser.parseOptional(campusId, "campusId")));
+                ExternalIdParser.parseOptional(campusId, "campusId"),
+                query.getConditions()));
     }
 
     @Operation(summary = "创建时间段")
