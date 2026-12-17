@@ -42,7 +42,10 @@ WORKDIR /app
 # compose 端口映射与健康检查仍打 8080，表现为 unhealthy + 502 且日志不提示端口问题。
 # docker-compose.prod.yml 的 environment.SERVER_PORT 是同值的第二道保险。
 ENV SERVER_PORT=8080
-ENV JAVA_OPTS=""
+# 时区：该镜像默认 UTC，而业务时间全部来自 LocalDateTime.now()。TZ 管系统时间，
+# -Duser.timezone 管 JVM（JDK 的 TimeZone.getDefault() 优先读该系统属性），两层都固定，避免落库时间差 8 小时。
+ENV TZ=Asia/Shanghai
+ENV JAVA_OPTS="-Duser.timezone=Asia/Shanghai"
 
 COPY --from=build /workspace/backend/app/target/*.jar /app/app.jar
 

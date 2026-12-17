@@ -44,6 +44,9 @@ services:
     env_file:
       - prod.env
     environment:
+      # 时区：镜像默认 UTC。MySQL 会话时区再单独用 command 里的 --default-time-zone 固定，
+      # 两者一起保证 NOW()/CURDATE()（提醒巡检、邀请过期）按北京时间计算。
+      TZ: Asia/Shanghai
       MYSQL_DATABASE: ${DB_NAME:-jiaopei_platform}
       MYSQL_USER: ${DB_USERNAME:-jiaopei}
       MYSQL_PASSWORD: ${DB_PASSWORD:-jiaopei_change_me}
@@ -53,6 +56,10 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      # 会话时区固定东八区：v_msg_lesson_execution 等视图里的 NOW()/CURDATE() 要和用户
+      # 录入的课次时间（本地墙钟）比较，MySQL 默认 UTC 会让提醒巡检晚 8 小时。这里用数值偏移，
+      # 不依赖 MySQL 时区表是否已导入（用 Asia/Shanghai 需要 mysql_tzinfo_to_sql）。
+      - --default-time-zone=+08:00
       # MySQL 8.4 已移除 --default-authentication-plugin(8.0 deprecated / 8.4 移除),
       # 改用 authentication_policy。这里保持 caching_sha2_password(8.4 默认即此值,显式写明更可读)。
       - --authentication_policy=caching_sha2_password,,
@@ -137,6 +144,10 @@ services:
     # 再展开 JAVA_OPTS——那样会被 compose 当成环境变量插值，且现场通常是空值。
     command: ["java", "-jar", "/app/app.jar"]
     environment:
+      # 时区：alpine 镜像默认 UTC。TZ 管容器系统时间（date、运维日志），JVM 再用下面的
+      # -Duser.timezone 显式固定——业务时间全部来自 LocalDateTime.now()，JVM 默认时区就是
+      # 落库值，漏一处就会整体差 8 小时，所以两层都写，不依赖镜像默认行为。
+      TZ: Asia/Shanghai
       SERVER_PORT: 8080
       DB_HOST: mysql
       DB_PORT: 3306
@@ -169,7 +180,10 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
-      JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:-}
+      # 时区追加在 prod.env 的 BACKEND_JAVA_OPTS 之后：已部署服务器不改 prod.env 也能生效。
+      # 用 -Duser.timezone 而不是只靠 TZ：JDK 的 java.util.TimeZone.getDefault() 优先读这个
+      # 系统属性（LocalDateTime.now() 走 Clock.systemDefaultZone()），不受镜像 tzdata/TZ 行为变化影响。
+      JAVA_TOOL_OPTIONS: "${BACKEND_JAVA_OPTS:-} -Duser.timezone=Asia/Shanghai"
     depends_on:
       mysql:
         condition: service_healthy
