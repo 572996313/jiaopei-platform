@@ -2,6 +2,8 @@ package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport;
@@ -10,6 +12,7 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
+import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -34,9 +37,14 @@ public class TimeSlotServiceImpl implements TimeSlotService {
     /**
      * 整表开放查询定义：持久化列（来源模板、星期、类型、状态、起止时间等）自动可查可排，
      * 列表配置 query_json 加筛选项时不再改后端；机构/校区/删除标识等范围列自动不开放。
+     * 默认序与页面不点表头时的阅读顺序一致：星期 → 排序号 → 开始时间，主键作稳定兜底。
      */
     private static final QueryDefinition<TimeSlotEntity> QUERY =
-        QueryDefinition.open(TimeSlotEntity.class);
+        QueryDefinition.open(TimeSlotEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("weekday", true),
+                new QueryDefinition.SortKey("sortNo", true),
+                new QueryDefinition.SortKey("startTime", true));
 
     private final TimeSlotMapper timeSlotMapper;
     private final InstitutionMapper institutionMapper;
@@ -57,6 +65,32 @@ public class TimeSlotServiceImpl implements TimeSlotService {
     @Override
     public List<TimeSlotEntity> listTimeSlots(Long operatorInstitutionId, Long institutionId, Long campusId,
                                               String conditions) {
+        QueryWrapper<TimeSlotEntity> wrapper = scopedWrapper(operatorInstitutionId, institutionId, campusId);
+        // 查询区筛选：通用 conditions 协议，叠加在范围之后只做 AND 收窄；字段与操作符按白名单校验
+        QueryConditionSupport.apply(wrapper, conditions, QUERY.conditionSpecs());
+        wrapper.orderByAsc(QUERY.column("weekday"))
+            .orderByAsc(QUERY.column("sortNo"))
+            .orderByAsc(QUERY.column("startTime"));
+        return timeSlotMapper.selectList(wrapper);
+    }
+
+    @Override
+    public PageResult<TimeSlotEntity> pageTimeSlots(Long operatorInstitutionId, TimeSlotPageQuery query) {
+        QueryWrapper<TimeSlotEntity> wrapper =
+            scopedWrapper(operatorInstitutionId, query.getInstitutionId(), query.getCampusId());
+        // conditions + 客户端排序 + 默认序（星期 → 排序号 → 开始时间，主键兜底）一次应用
+        QUERY.apply(wrapper, query);
+        Page<TimeSlotEntity> page = timeSlotMapper.selectPage(
+            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+        return PageResult.of(page, page.getRecords());
+    }
+
+    /**
+     * 列表分页与全量数组共用的范围收窄：机构强制隔离 + 校区归属校验 + 受限角色校区范围。
+     * 之后才能叠加客户端 conditions，保证任何筛选都只收窄、不放宽。
+     */
+    private QueryWrapper<TimeSlotEntity> scopedWrapper(Long operatorInstitutionId, Long institutionId,
+                                                       Long campusId) {
         Long effectiveInstitutionId = resolveInstitutionId(operatorInstitutionId, institutionId);
         QueryWrapper<TimeSlotEntity> wrapper = QUERY.newWrapper();
         wrapper.eq(QUERY.column("institutionId"), effectiveInstitutionId);
@@ -68,12 +102,7 @@ public class TimeSlotServiceImpl implements TimeSlotService {
         }
         // 受限角色：机构通用时段 + 授权校区的时段
         CampusScopeGuard.applyIncludingNull(wrapper, QUERY.column("campusId"));
-        // 查询区筛选：通用 conditions 协议，叠加在范围之后只做 AND 收窄；字段与操作符按白名单校验
-        QueryConditionSupport.apply(wrapper, conditions, QUERY.conditionSpecs());
-        wrapper.orderByAsc(QUERY.column("weekday"))
-            .orderByAsc(QUERY.column("sortNo"))
-            .orderByAsc(QUERY.column("startTime"));
-        return timeSlotMapper.selectList(wrapper);
+        return wrapper;
     }
 
     /** 校区必须属于这家机构，否则传别人的校区 id 就能探到它的节次安排 */

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -68,6 +69,7 @@ import com.cornerstone.module.organization.dto.ClassroomUpdateRequest;
 import com.cornerstone.module.organization.dto.TermCreateRequest;
 import com.cornerstone.module.organization.dto.TermUpdateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
+import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.ClassroomService;
 import com.cornerstone.module.organization.service.TermService;
@@ -75,6 +77,7 @@ import com.cornerstone.module.organization.service.TimeSlotService;
 import com.cornerstone.support.WebMvcSecurityTestConfig;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -175,6 +178,8 @@ class SecondThirdMainlineApiCompatibilityWebTest {
         given(classroomService.listClassrooms(any(), any())).willReturn(List.of());
         given(termService.listTerms(any())).willReturn(List.of());
         given(timeSlotService.listTimeSlots(any(), any(), any(), any())).willReturn(List.of());
+        given(timeSlotService.pageTimeSlots(any(), any())).willReturn(
+            new com.cornerstone.core.common.api.PageResult<>(List.of(), 0, 1, 20));
         given(teacherService.listTeachers(any(), any())).willReturn(List.of());
         given(studentService.listStudents(any(), any())).willReturn(List.of());
         given(teachingClassService.listClasses(any(), any(), any())).willReturn(List.of());
@@ -225,6 +230,37 @@ class SecondThirdMainlineApiCompatibilityWebTest {
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());
         verify(timeSlotService).listTimeSlots(1L, null, null, conditions);
+    }
+
+    /** 列表页改分页后：/page 接分页参数与同一套 conditions，机构/校区仍走范围参数 */
+    @Test
+    void timeSlotPageAcceptsPagingAndConditions() throws Exception {
+        String conditions = """
+            [{"field":"weekday","op":"eq","value":"3"},
+             {"field":"status","op":"eq","value":"active"}]
+            """;
+
+        mockMvc.perform(get("/api/organizations/time-slots/page")
+                .param("page", "2")
+                .param("pageSize", "20")
+                .param("institutionId", "1")
+                .param("campusId", "2")
+                .param("sortField", "startTime")
+                .param("sortOrder", "desc")
+                .param("conditions", conditions)
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<TimeSlotPageQuery> captor = ArgumentCaptor.forClass(TimeSlotPageQuery.class);
+        verify(timeSlotService).pageTimeSlots(eq(1L), captor.capture());
+        TimeSlotPageQuery query = captor.getValue();
+        assertEquals(2, query.getPage());
+        assertEquals(20, query.getPageSize());
+        assertEquals(1L, query.getInstitutionId());
+        assertEquals(2L, query.getCampusId());
+        assertEquals("startTime", query.getSortField());
+        assertEquals("desc", query.getSortOrder());
+        assertEquals(conditions, query.getConditions());
     }
 
     @Test

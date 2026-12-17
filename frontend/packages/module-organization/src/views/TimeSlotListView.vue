@@ -1,8 +1,11 @@
 <template>
   <!--
     节次明细：配置化列表（resource_code=organization-time-slots）。
-    接口 GET /organizations/time-slots 直接返回数组（page_json.paged=false）：
-    表头排序走本地比较、不渲染分页器。
+    数据量会持续增长，列表走服务端分页（page_json.paged=true，
+    接口 GET /organizations/time-slots/page 返回分页结果），表头排序也由服务端按白名单执行，
+    未点表头时后端按「星期 → 排序号 → 开始时间」升序。
+    全量数组接口 GET /organizations/time-slots 仍保留给时段模板页还原网格，本页不再调用。
+    「适用校区」是范围列、不在排序白名单里，配置里已把该列 sortable 关掉（V200）。
     本页只保留代码侧不可配置的部分：
     - 来源筛选下拉（选项是当前机构的时段模板 +「手工新增」）→ #query-templateId
     - 适用校区下拉（全站校区范围 store 的同一份数据）→ #field-campusId
@@ -467,7 +470,7 @@ async function deleteReferencedSlot() {
   }
 }
 
-/** 横幅切校区：列表按新范围重查（全量模式没有页码，resetAndReload 会回第一页） */
+/** 横幅切校区：列表按新范围重查（resetAndReload 会清筛选状态并回到第一页） */
 watch(campusId, () => {
   void crudPageRef.value?.resetAndReload()
 })

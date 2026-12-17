@@ -3,16 +3,19 @@ package com.cornerstone.module.organization.controller;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
+import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.TimeSlotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,8 +38,9 @@ public class TimeSlotController {
     }
 
     @Operation(summary = "获取时间段列表",
-        description = "按机构筛选(仅限登录用户所属机构);传 campusId 时只返回该校区的时间段与机构通用时间段(campus_id 为空),"
-            + "不传返回该机构全部。查询区筛选走通用 conditions 协议(JSON 数组字符串,如 "
+        description = "全量数组接口,保留给时段模板页还原网格用。按机构筛选(仅限登录用户所属机构);"
+            + "传 campusId 时只返回该校区的时间段与机构通用时间段(campus_id 为空),不传返回该机构全部。"
+            + "查询区筛选走通用 conditions 协议(JSON 数组字符串,如 "
             + "[{\"field\":\"status\",\"op\":\"eq\",\"value\":\"active\"}]):字段白名单由实体整表开放自动推导"
             + "(来源 templateId 按 isNull 判断手工新增、星期 weekday、类型 slotType、状态 status 等),"
             + "只在该机构/校区范围之内收窄")
@@ -50,6 +54,15 @@ public class TimeSlotController {
                 ExternalIdParser.parseOptional(institutionId, "institutionId"),
                 ExternalIdParser.parseOptional(campusId, "campusId"),
                 query.getConditions()));
+    }
+
+    @Operation(summary = "时间段分页列表",
+        description = "列表页使用的分页接口:范围与 conditions 筛选口径同全量列表,另支持按白名单字段排序"
+            + "(sortField/sortOrder 或 sorts);不传排序时按星期、排序号、开始时间升序")
+    @GetMapping("/page")
+    public ApiResponse<PageResult<TimeSlotEntity>> page(@Valid @ParameterObject TimeSlotPageQuery query) {
+        return ApiResponse.success("时间段分页列表已加载",
+            timeSlotService.pageTimeSlots(AuthContext.requireUser().orgId(), query));
     }
 
     @Operation(summary = "创建时间段")

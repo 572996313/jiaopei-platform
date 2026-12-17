@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
@@ -14,6 +16,7 @@ import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.ClassroomCreateRequest;
 import com.cornerstone.module.organization.dto.TermCreateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
+import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -234,6 +237,37 @@ class OrganizationSecondMainlineValidationTest {
         assertEquals(ResultCode.BAD_REQUEST, error.getResultCode());
         assertTrue(error.getMessage().contains("不支持的查询字段"), error.getMessage());
         verify(timeSlotMapper, never()).selectList(any());
+    }
+
+    /** 列表页改分页后：范围、conditions、默认序照样叠加在同一条 SQL，分页参数只决定页大小 */
+    @Test
+    void pageTimeSlotsAppliesScopeConditionsAndDefaultOrder() {
+        TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        when(timeSlotMapper.selectPage(any(), any())).thenReturn(new Page<>(2, 20));
+        TimeSlotPageQuery query = new TimeSlotPageQuery();
+        query.setPage(2);
+        query.setPageSize(20);
+        query.setConditions("[{\"field\":\"weekday\",\"op\":\"eq\",\"value\":\"3\"}]");
+
+        PageResult<TimeSlotEntity> result = service.pageTimeSlots(1L, query);
+
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(timeSlotMapper).selectPage(any(), captor.capture());
+        QueryWrapper<?> wrapper = captor.getValue();
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("institution_id ="), sql);
+        assertTrue(sql.contains("weekday ="), sql);
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(1L), sql);
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(3L), sql);
+        // 不点表头时按星期 → 排序号 → 开始时间阅读顺序，主键兜底保证翻页稳定
+        int weekdayIndex = sql.indexOf("ORDER BY weekday");
+        assertTrue(weekdayIndex >= 0, sql);
+        int sortNoIndex = sql.indexOf("sort_no ASC", weekdayIndex);
+        int startTimeIndex = sql.indexOf("start_time ASC", weekdayIndex);
+        assertTrue(sortNoIndex > weekdayIndex && startTimeIndex > sortNoIndex, sql);
+        assertEquals(2, result.page());
+        assertEquals(20, result.pageSize());
     }
 
     /** 全站范围「全部校区」会走到这条路：只能看本机构校区里的教室 */
