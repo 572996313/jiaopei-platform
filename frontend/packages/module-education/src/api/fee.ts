@@ -350,6 +350,18 @@ export function exportFeeDetail(
   )
 }
 
+/** 合表版：每班一张 sheet、按学员块对齐；必须带学期，班级可选（不选就导整个学期） */
+export function exportFeeSheet(
+  params: Omit<FeeLedgerPageParams, 'page' | 'pageSize' | 'sortField' | 'sortOrder'>,
+  filename: string
+) {
+  return saveBlob(
+    `${LEDGER_BASE}/export/matrix-combined`,
+    filename,
+    params as unknown as Record<string, unknown>
+  )
+}
+
 // ------------------------------------------------------------------ 收款流水
 
 export function fetchFeePayments(params: { ledgerId?: string; ledgerItemId?: string }) {

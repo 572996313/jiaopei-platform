@@ -100,6 +100,13 @@ public class FeeLedgerController {
         return xlsx(feeLedgerService.exportMatrix(query), "收费出勤表.xlsx");
     }
 
+    @Operation(summary = "导出收费出勤表(合表版)",
+            description = "每个班级一张 sheet，学员块内对齐家长、收费内容与逐月出勤；必须按学期筛选")
+    @GetMapping("/export/matrix-combined")
+    public ResponseEntity<byte[]> exportMatrixCombined(@Valid @ParameterObject FeeLedgerPageQuery query) {
+        return xlsx(feeLedgerService.exportMatrixCombined(query), "收费出勤表(合表).xlsx");
+    }
+
     @Operation(summary = "导出台账明细(一维)", description = "一个工作簿两张 sheet：台账明细(每学员每项目一行) / 逐月发生")
     @GetMapping("/export/detail")
     public ResponseEntity<byte[]> exportDetail(@Valid @ParameterObject FeeLedgerPageQuery query) {

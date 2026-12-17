@@ -42,6 +42,7 @@ import com.cornerstone.module.education.fee.service.FeeLedgerService;
 import com.cornerstone.module.education.fee.support.FeeBillingEngine;
 import com.cornerstone.module.education.fee.support.FeeLedgerCalculator;
 import com.cornerstone.module.education.fee.support.FeeLedgerGuard;
+import com.cornerstone.module.education.fee.support.FeeMatrixCombinedExportBuilder;
 import com.cornerstone.module.education.fee.support.FeeMatrixExportBuilder;
 import com.cornerstone.module.education.fee.support.FeePriceResolver;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
@@ -330,6 +331,66 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         return FeeMatrixExportBuilder.build(
             first.campusName(), first.className(), first.termName(),
             months, itemRefs, blocks);
+    }
+
+    @Override
+    public byte[] exportMatrixCombined(FeeLedgerPageQuery query) {
+        // 月份列按学期起止生成；没选学期时跨学期台账的月份对不齐，直接拒绝
+        if (query.getTermId() == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "导出收费出勤表(合表)请先选择学期，月份列按学期起止生成");
+        }
+        List<FeeLedgerEntity> ledgers = loadExportLedgers(query);
+        Map<Long, FeeLedgerDetailView> detailsByLedger = ledgers.stream()
+            .collect(Collectors.toMap(FeeLedgerEntity::getId, this::buildDetail,
+                (first, second) -> first, LinkedHashMap::new));
+        // 按班级分组：一个班一张 sheet；台账已按班级/学员排序，LinkedHashMap 保序
+        Map<Long, List<FeeLedgerDetailView>> detailsByClass = new LinkedHashMap<>();
+        for (FeeLedgerDetailView detail : detailsByLedger.values()) {
+            detailsByClass.computeIfAbsent(detail.classId(), key -> new ArrayList<>()).add(detail);
+        }
+        Long institutionId = detailsByLedger.values().iterator().next().institutionId();
+        List<FeeMatrixCombinedExportBuilder.ItemRef> itemRefs = resolveMatrixItems(
+                institutionId, detailsByLedger.values()).stream()
+            .map(ref -> new FeeMatrixCombinedExportBuilder.ItemRef(ref.feeItemId(), ref.itemName()))
+            .toList();
+        Map<Long, List<StudentParentEntity>> parentGroups = loadParentGroups(detailsByLedger.values());
+        List<FeeMatrixCombinedExportBuilder.ClassSheet> classSheets = new ArrayList<>();
+        for (List<FeeLedgerDetailView> details : detailsByClass.values()) {
+            FeeLedgerDetailView head = details.get(0);
+            if (head.termStartDate() == null || head.termEndDate() == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "所选台账的学期没有起止日期，无法按月份生成收费出勤表；请先到学期页补齐日期");
+            }
+            List<YearMonth> months =
+                FeeBillingEngine.termMonths(head.termStartDate(), head.termEndDate());
+            if (months.isEmpty()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "学期起止日期无效（结束早于开始），无法按月份生成收费出勤表；请先到学期页修正");
+            }
+            List<FeeMatrixCombinedExportBuilder.StudentBlock> blocks = details.stream()
+                .map(detail -> new FeeMatrixCombinedExportBuilder.StudentBlock(
+                    detail.studentNo(), detail.studentName(),
+                    toCombinedParents(parentGroups.getOrDefault(detail.studentId(), List.of())),
+                    detail.status(), detail.remark(),
+                    detail.items(), detail.monthly(), detail.attendance(),
+                    detail.receivable(), detail.paid(), detail.unpaid(),
+                    detail.totalOccurrence(), detail.balance()))
+                .toList();
+            classSheets.add(new FeeMatrixCombinedExportBuilder.ClassSheet(
+                head.campusName(), head.className(), head.termName(),
+                months, itemRefs, blocks));
+        }
+        return FeeMatrixCombinedExportBuilder.build(classSheets);
+    }
+
+    private List<FeeMatrixCombinedExportBuilder.ParentContact> toCombinedParents(
+        List<StudentParentEntity> parents) {
+        return parents.stream()
+            .map(parent -> new FeeMatrixCombinedExportBuilder.ParentContact(
+                parent.getRelationType(), parent.getParentName(), parent.getParentPhone(),
+                parent.getAlipayPhone(), Boolean.TRUE.equals(parent.getIsPrimary())))
+            .toList();
     }
 
     @Override

@@ -13,7 +13,9 @@
 --   2) FeeLedgerView.vue 改为 ConfigurableCrudPage 薄宿主，学期/班级走 #query-* 插槽，
 --      机构/校区走 crud.fixedParams；
 --   3) 查询保持平铺参数（queryConditions=false）：后端 buildWrapper 只认平铺参数；
---      列一律不开 sortable——学号/姓名/班级是联表回带，金额是服务端现算，没有排序白名单。
+--      列一律不开 sortable——学号/姓名/班级是联表回带，金额是服务端现算，没有排序白名单；
+--   4) 「导出合表」对应 /export/matrix-combined：每班一张 sheet、按学员块对齐，
+--      老的三 sheet「导出收费出勤表」保留。
 --
 -- 菜单 144（education_fee_ledger）仍指向静态路由 education/FeeLedgerView，
 -- 本次不改菜单节点，已授权角色无需重新授权。
@@ -52,6 +54,7 @@ VALUES
    {"action":"fee-ledger-generate","label":"生成台账","position":"toolbar","buttonType":"primary","permission":"education:fee:write","actionType":"custom"},
    {"action":"fee-ledger-create","label":"新增台账","position":"toolbar","permission":"education:fee:write","actionType":"custom"},
    {"action":"fee-ledger-export-matrix","label":"导出收费出勤表","position":"toolbar","actionType":"custom"},
+   {"action":"fee-ledger-export-sheet","label":"导出合表","position":"toolbar","actionType":"custom"},
    {"action":"fee-ledger-export-detail","label":"导出明细","position":"toolbar","actionType":"custom"},
    {"action":"fee-ledger-edit","label":"编辑","position":"row","buttonType":"primary","permission":"education:fee:write","actionType":"custom"},
    {"action":"fee-ledger-payment","label":"收款","position":"row","buttonType":"primary","permission":"education:fee:write","actionType":"custom"},
@@ -59,7 +62,7 @@ VALUES
    {"action":"fee-ledger-delete","label":"删除","position":"row","buttonType":"danger","permission":"education:fee:write","actionType":"delete"}
  ]',
  NULL,
- '{"paged":true,"rowKey":"id","displayField":"studentName","queryConditions":false,"emptyText":"当前筛选范围下没有收费台账，点击「生成台账」按在班名册批量建账。","description":"金额口径：结余 = 实收 − 合计发生，即可退金额；未收费为负表示预收。导出收费出勤表需先选学期与班级，按 3 个 sheet 输出：家长情况 / 收费内容 / 出勤明细。"}',
+ '{"paged":true,"rowKey":"id","displayField":"studentName","queryConditions":false,"emptyText":"当前筛选范围下没有收费台账，点击「生成台账」按在班名册批量建账。","description":"金额口径：结余 = 实收 − 合计发生，即可退金额；未收费为负表示预收。导出收费出勤表需先选学期与班级；导出合表只需学期，不选班级时按班级分 sheet 输出。"}',
  NULL,
  NULL,
  'active', '收费台账列表（配置化；建账/收款/逐月/生成与导出留在宿主）', 0);

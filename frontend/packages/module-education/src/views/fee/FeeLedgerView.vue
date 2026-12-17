@@ -139,6 +139,7 @@ import {
   deleteFeeLedger,
   exportFeeDetail,
   exportFeeMatrix,
+  exportFeeSheet,
   fetchFeeItems,
   fetchFeeLedger,
   generateFeeLedgers,
@@ -184,6 +185,7 @@ const activeLedger = ref<FeeLedgerDetailView | null>(null)
 
 const exportingMatrix = ref(false)
 const exportingDetail = ref(false)
+const exportingSheet = ref(false)
 
 const ledgerPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 
@@ -229,6 +231,11 @@ const ledgerCrud = computed<CrudPageOptions>(() => ({
       handler: () => exportDetail(),
       toolbarDisabled: () => exportingDetail.value,
       toolbarDisabledTip: () => (exportingDetail.value ? '正在导出明细…' : ''),
+    },
+    'fee-ledger-export-sheet': {
+      handler: () => exportSheet(),
+      toolbarDisabled: () => exportingSheet.value,
+      toolbarDisabledTip: () => (exportingSheet.value ? '正在导出合表…' : ''),
     },
     'fee-ledger-edit': {
       handler: (row) => {
@@ -449,6 +456,23 @@ async function exportDetail() {
     ElMessage.error(toMessage(error, '导出明细失败'))
   } finally {
     exportingDetail.value = false
+  }
+}
+
+/** 合表版：每班一张 sheet、按学员块对齐；学期必选，班级可选（不选就导整个学期） */
+async function exportSheet() {
+  if (!termId.value) {
+    ElMessage.warning('导出合表请先选择学期，月份列按学期起止生成')
+    return
+  }
+  exportingSheet.value = true
+  try {
+    const prefix = exportPrefix()
+    await exportFeeSheet(exportParams(), `${prefix ? `${prefix}-` : ''}收费出勤表(合表).xlsx`)
+  } catch (error) {
+    ElMessage.error(toMessage(error, '导出合表失败'))
+  } finally {
+    exportingSheet.value = false
   }
 }
 
