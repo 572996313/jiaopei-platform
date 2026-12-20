@@ -48,8 +48,8 @@ public record SchedulePlanRequest(
     @NotNull(message = "生效截止日期不能为空") LocalDate endDate,
     @Schema(description = "跳过日期列表(寒暑假/停课日,展开时整日略过)")
     List<LocalDate> skipDates,
-    @Schema(description = "计划状态(active=启用,inactive=停用;不传默认启用;停用仅停止展开,不影响已生成课次)",
-            allowableValues = {"active", "inactive"})
+    @Schema(description = "计划状态(active=启用,disabled=停用;不传默认启用;停用仅停止展开,不影响已生成课次)",
+            allowableValues = {"active", "disabled"})
     @Size(max = 16, message = "计划状态长度不能超过16个字符") String status,
     @Schema(description = "备注(≤500字符)")
     @Size(max = 500, message = "备注长度不能超过500个字符") String remark

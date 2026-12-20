@@ -1,6 +1,7 @@
 package com.cornerstone.core.system.feature;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
@@ -54,7 +55,7 @@ public class FeaturePermissionCache {
     /** 从库重建缓存；管理页保存、功能删除和启动引导完成后调用。 */
     public synchronized void refresh() {
         List<Long> activeFeatureIds = featureMapper.selectList(new LambdaQueryWrapper<SystemFeatureEntity>()
-                .eq(SystemFeatureEntity::getStatus, "active"))
+                .eq(SystemFeatureEntity::getStatus, CommonStatus.ACTIVE))
             .stream()
             .map(SystemFeatureEntity::getId)
             .toList();

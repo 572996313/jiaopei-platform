@@ -24,7 +24,7 @@ public class CampusEntity extends BaseEntity {
     private String districtCode;
     private String address;
     private Integer capacityLimit;
-    @Schema(description = "状态(planning=规划中,active=启用中,suspended=暂停中,closed=已关闭)", allowableValues = {"planning", "active", "suspended", "closed"})
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     private String status;
     private LocalDate openedAt;
     private Integer sortNo;

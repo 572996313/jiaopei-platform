@@ -68,51 +68,34 @@ registerListRenderer({
   },
 })
 
+/** 教室状态：启用/停用（V207 起状态只有两档，维护等旧语义并入停用），与 common_status 字典同色 */
 registerListRenderer({
   name: 'classroomStatus',
   label: 'classroomStatus(教室状态标签)',
-  render: (row) => {
-    const map: Record<string, { label: string; type: 'info' | 'warning' }> = {
-      idle: { label: '空闲', type: 'info' },
-      occupied: { label: '占用', type: 'info' },
-      maintenance: { label: '维护', type: 'warning' },
-    }
-    const item = map[String(row.status ?? '')]
-    return h(ElTag, { type: item?.type ?? 'info', size: 'small' }, () =>
-      item?.label ?? (row.status ? String(row.status) : '-')
-    )
-  },
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
 })
 
-/** 校区状态：规划中/启用中/暂停中/已关闭，只有「启用中」用成功色，其余中性 */
+/** 校区状态：启用/停用（V207 起状态只有两档，规划/暂停/关闭等旧语义并入停用），与 common_status 字典同色 */
 registerListRenderer({
   name: 'campusStatus',
   label: 'campusStatus(校区状态标签)',
-  render: (row) => {
-    const value = String(row.status ?? '')
-    const label =
-      value === 'active'
-        ? '启用中'
-        : value === 'suspended'
-          ? '暂停中'
-          : value === 'closed'
-            ? '已关闭'
-            : '规划中'
-    const type: 'success' | 'warning' | 'info' =
-      value === 'active' ? 'success' : value === 'suspended' ? 'warning' : 'info'
-    return h(ElTag, { type, size: 'small' }, () => label)
-  },
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
 })
 
-/** 学期状态：启用/草稿/归档，只有「启用」用成功色 */
+/** 学期状态：启用/停用（V207 起状态只有两档，草稿/归档等旧语义取消），与 common_status 字典同色 */
 registerListRenderer({
   name: 'termStatus',
   label: 'termStatus(学期状态标签)',
-  render: (row) => {
-    const value = String(row.status ?? '')
-    const label = value === 'active' ? '启用' : value === 'archived' ? '归档' : '草稿'
-    return h(ElTag, { type: value === 'active' ? 'success' : 'info', size: 'small' }, () => label)
-  },
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
 })
 
 /** 学期起止日期：两个字段合成一列，与改造前手写页的「开始 至 结束」口径一致 */

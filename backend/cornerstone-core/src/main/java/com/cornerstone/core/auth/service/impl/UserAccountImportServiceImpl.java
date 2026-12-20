@@ -20,6 +20,7 @@ import com.cornerstone.core.auth.service.UserAccountImportService;
 import com.cornerstone.core.auth.service.support.UserAccountImportTemplate;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -56,8 +57,6 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class UserAccountImportServiceImpl implements UserAccountImportService {
 
-    private static final String ACTIVE = "active";
-    private static final String DISABLED = "disabled";
     private static final int MAX_ROWS = 500;
     private static final int USERNAME_MAX = 64;
     private static final int DISPLAY_NAME_MAX = 128;
@@ -246,11 +245,12 @@ public class UserAccountImportServiceImpl implements UserAccountImportService {
 
     private void checkStatus(Plan plan) {
         if (plan.status == null) {
-            plan.status = ACTIVE;
+            plan.status = CommonStatus.ACTIVE;
             return;
         }
-        if (!ACTIVE.equals(plan.status) && !DISABLED.equals(plan.status)) {
-            plan.errors.add("状态只能填 " + ACTIVE + "（启用）或 " + DISABLED + "（停用），留空按启用");
+        if (!CommonStatus.ALL.contains(plan.status)) {
+            plan.errors.add("状态只能填 " + CommonStatus.ACTIVE + "（启用）或 " + CommonStatus.DISABLED
+                + "（停用），留空按启用");
         }
     }
 
@@ -394,7 +394,7 @@ public class UserAccountImportServiceImpl implements UserAccountImportService {
 
         UserAccountImportRowView toView() {
             return new UserAccountImportRowView(rowNum, username, displayName, phone, roleCodes,
-                status == null ? ACTIVE : status, errors.isEmpty(),
+                status == null ? CommonStatus.ACTIVE : status, errors.isEmpty(),
                 errors.isEmpty() ? null : String.join("；", errors),
                 notices.isEmpty() ? null : String.join("；", notices),
                 existingUserId);

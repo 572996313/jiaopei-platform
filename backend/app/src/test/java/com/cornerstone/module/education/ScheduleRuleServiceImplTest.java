@@ -204,11 +204,11 @@ class ScheduleRuleServiceImplTest {
         when(ruleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
         service.updateRule(900L, new ScheduleRuleRequest(1L, "forbidden", "class", 100L,
-            List.of(new ScheduleSlotCell(2, 501L)), null, null, "inactive", "改期"));
+            List.of(new ScheduleSlotCell(2, 501L)), null, null, "disabled", "改期"));
 
         ArgumentCaptor<ScheduleRuleEntity> captor = ArgumentCaptor.forClass(ScheduleRuleEntity.class);
         verify(ruleMapper).updateById(captor.capture());
-        assertEquals("inactive", captor.getValue().getStatus());
+        assertEquals("disabled", captor.getValue().getStatus());
 
         BusinessException error = assertThrows(BusinessException.class,
             () -> service.updateRule(900L, new ScheduleRuleRequest(2L, "forbidden", "class", 100L,

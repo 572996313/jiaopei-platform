@@ -52,16 +52,15 @@ const form = ref({
   weeklyLessonsMode: 'weekly',
   weeklyLessonsInput: '',
   totalLessons: '',
-  status: 'planning',
+  status: 'active',
   openedAt: '',
   remark: '',
 })
 
+// 班级状态：V207 起只有 启用/停用 两档，新建即启用
 const statusOptions = [
-  { value: 'planning', label: '规划中' },
   { value: 'active', label: '启用' },
-  { value: 'inactive', label: '停用' },
-  { value: 'closed', label: '已结课' },
+  { value: 'disabled', label: '停用' },
 ]
 const modeOptions = [
   { value: 'weekly', label: '按周填写' },
@@ -210,7 +209,7 @@ async function loadDetail() {
       totalLessons: detail.totalLessons === null || detail.totalLessons === undefined
         ? ''
         : String(detail.totalLessons),
-      status: detail.status || 'planning',
+      status: detail.status || 'active',
       openedAt: detail.openedAt || '',
       remark: detail.remark || '',
     }
@@ -283,7 +282,7 @@ function onTeacherChange(event: { detail: { value: string | number } }) {
 
 function onStatusChange(event: { detail: { value: string | number } }) {
   statusIndex.value = Number(event.detail.value)
-  form.value.status = statusOptions[statusIndex.value]?.value || 'planning'
+  form.value.status = statusOptions[statusIndex.value]?.value || 'active'
 }
 
 function onModeChange(event: { detail: { value: string | number } }) {
@@ -350,7 +349,7 @@ async function submit() {
     weeklyLessonsMode: form.value.weeklyLessonsMode,
     weeklyLessonsInput: weeklyInput,
     totalLessons,
-    status: form.value.status || 'planning',
+    status: form.value.status || 'active',
     openedAt: form.value.openedAt || null,
     remark: form.value.remark.trim(),
   }

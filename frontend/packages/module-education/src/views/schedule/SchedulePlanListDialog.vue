@@ -19,7 +19,7 @@
       />
       <el-select v-model="filterStatus" placeholder="筛选状态" clearable @change="reload">
         <el-option label="启用" value="active" />
-        <el-option label="停用" value="inactive" />
+        <el-option label="停用" value="disabled" />
       </el-select>
     </div>
 

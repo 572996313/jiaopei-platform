@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import com.cornerstone.core.common.status.CommonStatus;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataValidation;
@@ -33,9 +34,9 @@ public final class XlsxImportTemplate {
     public static final String CLASS_STUDENT_SHEET = "分班导入";
     public static final String GUIDE_SHEET = "填写说明";
 
-    /** 班级状态是代码判定值，模板下拉与导入都只认这组代码，中文含义写在说明页 */
+    /** 班级状态是代码判定值，只保留启停两档（CommonStatus 口径），模板下拉与导入都只认这组代码，中文含义写在说明页 */
     private static final List<String> CLASS_STATUS_CODES =
-        List.of("planning", "active", "inactive", "closed");
+        List.of(CommonStatus.ACTIVE, CommonStatus.DISABLED);
 
     /** Excel 显式下拉的公式串上限是 255 字符，字典条目多了必须放弃下拉而不是让模板下载直接报错 */
     private static final int DROPDOWN_VALUE_BUDGET = 200;
@@ -106,9 +107,9 @@ public final class XlsxImportTemplate {
             "     课程编码 / 班型编码 / 主讲教师编码：选填，分别见课程、班型、教师页的编码。",
             "     容量上限：选填，填 0 或留空表示不限人数。",
             "     每周应上节数：选填，正整数，用于自动排课与课时完成度；留空表示未设定。",
-            "     开班日期：选填，文本形式填 2026-03-05；可以填未来的日期（规划中的班）。",
-            "     状态：选填，填 planning / active / inactive / closed 之一，",
-            "          分别对应 规划中 / 启用 / 停用 / 已结课，留空按 planning。",
+            "     开班日期：选填，文本形式填 2026-03-05；可以填未来的日期（提前建档）。",
+            "     状态：选填，填 active / disabled 之一，",
+            "          分别对应 启用 / 停用，留空按启用。",
             "     备注：选填。",
             "",
             "三、本模板只建班级，不建校区 / 学期 / 课程 / 班型 / 教师：这些要先在对应页面维护好。",

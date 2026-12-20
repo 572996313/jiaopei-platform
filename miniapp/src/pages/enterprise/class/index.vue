@@ -59,12 +59,11 @@ const termOptions = computed(() => [
     label: item.termName || item.termCode || '未命名学期',
   })),
 ])
+// 班级状态：V207 起只有 启用/停用 两档
 const statusOptions = [
   { value: '', label: '全部' },
-  { value: 'planning', label: '规划中' },
   { value: 'active', label: '启用' },
-  { value: 'inactive', label: '停用' },
-  { value: 'closed', label: '已结课' },
+  { value: 'disabled', label: '停用' },
 ]
 // 已生效的筛选与面板里的草稿分开，点「查询」才改动列表
 const campusIndex = ref(0)

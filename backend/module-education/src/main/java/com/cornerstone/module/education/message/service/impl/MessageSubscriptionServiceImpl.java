@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
 import com.cornerstone.module.education.domain.entity.ClassTeacherEntity;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
@@ -212,7 +213,7 @@ public class MessageSubscriptionServiceImpl implements MessageSubscriptionServic
             }
             List<Long> classIds = classTeacherMapper.selectList(new LambdaQueryWrapper<ClassTeacherEntity>()
                     .eq(ClassTeacherEntity::getTeacherId, teacher.getId())
-                    .eq(ClassTeacherEntity::getStatus, "active"))
+                    .eq(ClassTeacherEntity::getStatus, CommonStatus.ACTIVE))
                 .stream()
                 .map(ClassTeacherEntity::getClassId)
                 .toList();

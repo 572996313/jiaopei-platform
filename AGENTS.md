@@ -548,10 +548,22 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
    - 模板下拉与说明页给中文条目名；导入侧先 `valueByLabel(类型码)`（`item_name → item_value`）反查再校验，因此**中文和 `item_value` 都认**——"导出 → 改几格 → 原样传回"是最常见用法，只认代码等于逼操作员先把整列翻译回去。
    - 报错里的允许值写成 `中文(代码)`（`DictValueValidator#describe`）：模板下拉显示"男"、报错说"可选值：male/female/unknown"，操作员不知道自己哪儿错。
    - **留空/为 null 的值不参与翻译**：不可变 `Map`（`Map.of`）对 null 键直接抛 NPE，症状是"字典列留空反而 500"，查表前先挡掉 null 与空串（参照 `TeacherImportServiceImpl#labelToValue`）。测试里用真实 `Map.of` 当 stub 才能复现，别写成对 null 宽容的假实现把它盖掉。
-   - **代码判定的状态值不翻译**（如教师 `status=active/suspended/left`）：导出与模板都写代码值，别为了"好看"把它塞进字典（边界见本节开头）。
+   - **代码判定的状态值不翻译**（如课次 `lesson_status=scheduled/completed/...`、名册在班状态、实体启停 `active/disabled`）：导出与模板都写代码值，别为了"好看"把它塞进字典（边界见本节开头）。教师状态曾是这里的例子，V64 起已判定为纯展示标签入字典 `teacher_status`，导出走 `labels()` 翻译——判据见下节「状态口径」。
 6. **标签颜色以字典条目为默认、列表配置可覆盖**（V186~V190 / core V169~V173）：`sys_dict_item.tag_type` 存 `primary/success/info/warning/danger`（空 = 不渲染标签），在字典管理页条目弹窗维护；列表 `type: dict` 列与只读详情的渲染优先级是**列级 `tagTypeMap` → 字典条目 `tag_type` → 纯文本**，页面要换色只改 `tagTypeMap`，不要为了颜色另写渲染器。字典条目是跨页共用的，改 `common_status` 这类公共字典的颜色会影响所有页面。
 7. **字典引用索引与删除守卫**：`DictUsageService#listUsages`（`GET /api/system/dicts/types/{typeCode}/usages`）逐条解析 `sys_list_config`（列/筛选；`dialog_json.formKey` 存在时忽略旧 `form_json`）、`sys_form_config` 与 `source_type=dict` 的 `sys_data_source`，精确匹配 `dictType`（`optionsLoader=status` 视为 `common_status` 引用），不用 LIKE；字典管理页「查看引用」抽屉展示同一结果。`SystemDictServiceImpl#deleteType` 先查引用再查条目，被引用时用中文消息列出前几处来源并拒绝删除。
 8. **`common_status` 只放启用/停用**：`pending_activation` 已拆到 `user_status`（用户管理与小程序账号的列表列/筛选/弹窗专用）；新增管理页的状态列一律用 `common_status`，用户域才用 `user_status`。新建表单的状态默认值取 `defaultStatusValue(options)`（显式找 `active`），不要取 `options[0]`。
+
+## 状态口径（基座统一，V207 定稿）
+
+**基座只内置一种状态语义：启用(active)/停用(disabled)。** 事实源是 `com.cornerstone.core.common.status.CommonStatus`（常量 + `requireValidOrDefault(fieldLabel, value)` 新建校验 / `requireValidIfPresent(fieldLabel, value)` 更新校验，非法值 `BAD_REQUEST`）；`common_status` 字典只服务前端渲染与下拉，**不参与后端判定**。全库实体状态列只允许这两个值，由各服务写路径白名单保证。
+
+1. **禁止"摆设状态"**：不再新增 规划中/草稿/归档/暂停/已关闭/停办/空闲/占用/维护中 之类的实体状态档——实体不用了就是停用，新建即启用。V207 已把 campus（planning/suspended/closed）、class（planning/inactive/closed）、term（draft/archived）、classroom（idle/occupied/maintenance）与 9 张 inactive 表全部归一为 active/disabled，列默认值统一 `active`。
+2. **删除不走状态列**：`deleted`（BaseEntity `@TableLogic`）负责删除；**页面下线也不许用状态列当墓碑**——历史迁移曾给 sys_menu 写 `status='inactive'` 作下线标记，V207 起下线= `deleted=1`，status 归 disabled，全库不再存在 inactive 值。
+3. **是否入字典的判据（V64 裁决成文）**：看**是否存在代码分支依赖该值的具体取值**——依赖（启停、课次状态、名册在班等）在代码里白名单校验、不入字典；纯展示标签（教师/学员状态）入字典让运维扩值。
+4. **保留的工作流/事实状态**（不是摆设状态，各自成域、不在 CommonStatus 管辖内）：公告 `draft/published/recalled`、变更通知 `pending/resolved`、课次 `lesson_status`、考勤 `attendance_status`、名册 `active/quit/graduated/reserved`、学员 `student_status`、教师 `teacher_status`、消息双轨（系统 active/resolved/expired + 人工 open/in_progress/done/closed）、台账 `active=在收/settled=已结清`、排课批次 `completed/rolled_back`、用户域 `user_status`（含 pending_activation）。
+5. **布尔开关 vs 状态列的边界**：只有一个"是否"语义且无扩展可能（如编码规则是否启用自动取号、消息源是否订阅）用 `enabled TINYINT(1)`；需要展示标签、未来可能扩档的用 `status` 列。
+6. **前端同色**：启停列的标签与颜色跟 `common_status` 字典走（active=启用/success，disabled=停用/info）。存量 renderer（`campusStatus`/`termStatus`/`classroomStatus`/`classStatus`/`courseStatus`/`classTypeStatus`/`timeSlotStatus`）已是两档实现，**新页面状态列直接 `type=dict dictType=common_status`**，不再注册新 renderer；`buildToggleStatusHandler` 启停动作也只认 active/disabled。
+7. **配置 JSON 里的状态选项**（sys_list_config 的 query_json/form_json、sys_form_config 的 config_json）只写 `active/disabled` 两档选项，默认值显式 `active`；历史 inactive/planning 等已由 V207 精确替换，新种子不许再出现旧值。
 
 ## 前端模块划分与装配（阶段三 起为 pnpm workspace）
 
@@ -762,8 +774,8 @@ C 与 D 的边界判据是**"这几个块有没有非看不可的关联"**：改
 2. **枚举型字段**额外用 `allowableValues` 列码值，`description` 给“码=含义”对照：
 
    ```java
-   @Schema(description = "出勤状态(PRESENT=出勤,ABSENT=缺勤,LATE=迟到,LEAVE=请假)",
-           allowableValues = {"PRESENT", "ABSENT", "LATE", "LEAVE"})
+   @Schema(description = "出勤状态(present=出勤,absent=缺勤,late=迟到,leave=请假)",
+           allowableValues = {"present", "absent", "late", "leave"})
    private String attendanceStatus;
    ```
 

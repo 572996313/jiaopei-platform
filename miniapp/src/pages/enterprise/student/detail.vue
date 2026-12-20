@@ -59,9 +59,8 @@ const parentSubmitting = ref(false)
 const parentFormError = ref('')
 const parentStatusOptions = [
   { value: 'active', label: '启用' },
-  // PC 端家长联系人写的是 inactive；DTO 注释写 disabled。两个值后端都照存，
-  // 这里统一按 PC 的口径写 inactive，避免小程序改过之后 PC 把「停用」显示成「启用」。
-  { value: 'inactive', label: '停用' },
+  // V207 起两端统一只写 disabled（旧 inactive 已由迁移归一，PC 端同步改口径）
+  { value: 'disabled', label: '停用' },
 ]
 const statusIndex = ref(0)
 const relationIndex = ref(0)
@@ -249,7 +248,7 @@ function openParentEdit(row: StudentParentRecord) {
     alipayPhone: row.alipayPhone || '',
     isPrimary: Boolean(row.isPrimary),
     isEmergencyContact: Boolean(row.isEmergencyContact),
-    status: row.status === 'disabled' || row.status === 'inactive' ? 'inactive' : 'active',
+    status: row.status === 'disabled' ? 'disabled' : 'active',
     remark: row.remark || '',
   }
   relationIndex.value = Math.max(

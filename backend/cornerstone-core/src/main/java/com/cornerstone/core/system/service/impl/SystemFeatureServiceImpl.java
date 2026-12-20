@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
@@ -45,8 +46,6 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
 
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_MENU = "menu";
-    private static final String ACTIVE = "active";
-    private static final String DISABLED = "disabled";
 
     private final SystemFeatureMapper featureMapper;
     private final SystemFeatureApiMapper featureApiMapper;
@@ -94,7 +93,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
 
         List<SystemMenuEntity> pages = menus.stream()
             .filter(menu -> TYPE_MENU.equals(menu.getMenuType()))
-            .filter(menu -> menu.getStatus() == null || ACTIVE.equalsIgnoreCase(menu.getStatus()))
+            .filter(menu -> menu.getStatus() == null || CommonStatus.ACTIVE.equalsIgnoreCase(menu.getStatus()))
             .sorted(Comparator
                 .comparingInt((SystemMenuEntity menu) -> sortNoOf(groupByPageId.get(menu.getId())))
                 .thenComparing(menu -> menuCodeOf(groupByPageId.get(menu.getId())))
@@ -147,7 +146,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
     public FeatureEndpointCatalogView endpointCatalog() {
         Map<String, List<String>> boundNamesByKey = new HashMap<>();
         List<SystemFeatureEntity> activeFeatures = featureMapper.selectList(
-                new LambdaQueryWrapper<SystemFeatureEntity>().eq(SystemFeatureEntity::getStatus, ACTIVE));
+                new LambdaQueryWrapper<SystemFeatureEntity>().eq(SystemFeatureEntity::getStatus, CommonStatus.ACTIVE));
         Map<Long, String> featureNameById = activeFeatures.stream()
             .collect(Collectors.toMap(SystemFeatureEntity::getId, SystemFeatureEntity::getFeatureName));
         if (!featureNameById.isEmpty()) {
@@ -305,15 +304,10 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         entity.setRemark(trimToNull(request.remark()));
     }
 
+    /** 功能状态：留空按启用兜底，兼容大写写法后统一走 {@link CommonStatus} 校验 */
     private String normalizeStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return ACTIVE;
-        }
-        String value = status.trim().toLowerCase();
-        if (!ACTIVE.equals(value) && !DISABLED.equals(value)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "功能状态只能是 active 或 disabled");
-        }
-        return value;
+        String value = status == null ? null : status.trim().toLowerCase();
+        return CommonStatus.requireValidOrDefault("功能状态", value);
     }
 
     private List<String> validateHandlerKeys(List<String> requested, Set<String> existingKeys) {
@@ -368,7 +362,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
             || !TYPE_MENU.equals(page.getMenuType())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "所属页面不存在或不是管理端页面节点");
         }
-        if (page.getStatus() != null && !ACTIVE.equalsIgnoreCase(page.getStatus())) {
+        if (page.getStatus() != null && !CommonStatus.ACTIVE.equalsIgnoreCase(page.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "所属页面已停用，不能维护功能");
         }
         return page;

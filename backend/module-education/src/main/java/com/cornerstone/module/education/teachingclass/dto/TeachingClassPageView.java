@@ -31,7 +31,7 @@ public record TeachingClassPageView(
     @Schema(description = "课时目标录入口径(weekly=按周,monthly=按月)") String weeklyLessonsMode,
     @Schema(description = "课时目标录制原值(monthly 时是每月节数)") Integer weeklyLessonsInput,
     @Schema(description = "整班总课时") Integer totalLessons,
-    @Schema(description = "状态(planning=规划中,active=启用,inactive=停用,closed=已结课)") String status,
+    @Schema(description = "状态(active=启用,disabled=停用)") String status,
     @Schema(description = "开班日期") LocalDate openedAt,
     @Schema(description = "备注") String remark
 ) {

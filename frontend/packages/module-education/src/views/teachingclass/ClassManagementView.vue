@@ -165,7 +165,7 @@ function buildClassPayload(form: Record<string, any>) {
     weeklyLessonsMode: target.mode ?? 'weekly',
     weeklyLessonsInput: target.input ?? null,
     totalLessons: target.total ?? null,
-    status: form.status || 'planning',
+    status: form.status || 'active',
     remark: trimToUndefined(form.remark),
   }
 }
@@ -247,7 +247,7 @@ const classCrud = computed<CrudPageOptions>(() => ({
           input: clazz.weeklyLessonsInput ?? null,
           total: clazz.totalLessons ?? null,
         },
-        status: clazz.status ?? 'planning',
+        status: clazz.status ?? 'active',
         openedAt: clazz.openedAt ?? '',
         remark: clazz.remark ?? '',
       }
@@ -264,7 +264,7 @@ const classCrud = computed<CrudPageOptions>(() => ({
       teacherId: '',
       capacityLimit: 0,
       lessonTarget: { mode: 'weekly', input: null, total: null },
-      status: 'planning',
+      status: 'active',
       openedAt: '',
       remark: '',
     }

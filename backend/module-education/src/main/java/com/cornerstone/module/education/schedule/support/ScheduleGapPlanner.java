@@ -1,6 +1,7 @@
 package com.cornerstone.module.education.schedule.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ScheduleLessonEntity;
 import com.cornerstone.module.education.domain.entity.SchedulePlanEntity;
 import com.cornerstone.module.education.domain.entity.ScheduleTeacherRelEntity;
@@ -48,11 +49,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScheduleGapPlanner {
 
-    /** 会占住格子的课次状态，与计划展开器同口径（已停课的课次不占位，可以另排补课）。 */
-    private static final List<String> OCCUPYING_STATUSES = List.of("scheduled", "rescheduled", "makeup");
     /** 节次里不参与排课的类型：课间是空档，排进课表会让整天的节次表失真。 */
     private static final String SLOT_TYPE_BREAK = "break";
-    private static final String PLAN_STATUS_ACTIVE = "active";
+    /** 节次启停取值：jp_time_slot 归组织域，本轮状态归一不动它的值系 */
     private static final String SLOT_STATUS_ACTIVE = "active";
     /** 停排日格子的罚分：大到只有"实在没位置"时才会被选上。 */
     private static final int CLOSED_DAY_PENALTY = 100;
@@ -172,7 +171,7 @@ public class ScheduleGapPlanner {
                                       List<ScheduleAutoFailure> failures) {
         List<SchedulePlanEntity> plans = planMapper.selectList(new LambdaQueryWrapper<SchedulePlanEntity>()
             .eq(SchedulePlanEntity::getClassId, classRow.classId())
-            .eq(SchedulePlanEntity::getStatus, PLAN_STATUS_ACTIVE));
+            .eq(SchedulePlanEntity::getStatus, CommonStatus.ACTIVE));
         if (plans.isEmpty()) {
             failures.add(new ScheduleAutoFailure(classRow.classId(), classRow.className(), null,
                 "没有启用中的排课计划，引擎无法判定教师与教室"));
@@ -239,7 +238,7 @@ public class ScheduleGapPlanner {
         lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
                 .in(ScheduleLessonEntity::getClassId, classIds)
                 .between(ScheduleLessonEntity::getLessonDate, from, to)
-                .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES))
+                .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES))
             .forEach(lesson -> {
                 classKeys.computeIfAbsent(lesson.getClassId() + "#" + lesson.getLessonDate(), key -> new HashSet<>())
                     .add(cellKey(lesson.getTimeSlotId()));
@@ -250,7 +249,7 @@ public class ScheduleGapPlanner {
             lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
                     .in(ScheduleLessonEntity::getClassroomId, classroomIds)
                     .between(ScheduleLessonEntity::getLessonDate, from, to)
-                    .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES))
+                    .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES))
                 .forEach(lesson -> roomKeys
                     .computeIfAbsent(lesson.getClassroomId() + "#" + lesson.getLessonDate(), key -> new HashSet<>())
                     .add(cellKey(lesson.getTimeSlotId())));
@@ -285,7 +284,7 @@ public class ScheduleGapPlanner {
         }
         List<ScheduleLessonEntity> lessons = lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
             .in(ScheduleLessonEntity::getId, lessonIds)
-            .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES));
+            .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES));
         Map<Long, List<Long>> teachersByLesson = new HashMap<>();
         teacherRelMapper.selectList(new LambdaQueryWrapper<ScheduleTeacherRelEntity>()
                 .in(ScheduleTeacherRelEntity::getLessonId, lessonIds))

@@ -14,6 +14,7 @@ import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.RoleDataScopeDimensionView;
@@ -38,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeService {
 
-    private static final String ACTIVE = "active";
     /** 「跟随端默认」的预览占位符：前端的空串会被请求参数清洗掉，用此非法方案编码传递意图 */
     public static final String DEFAULT_PREVIEW_CODE = "@default";
     /** 管理后台端标识；与 PortalResolver.ADMIN 一致，此处不反向依赖 auth.service 以免语义漂移 */
@@ -105,7 +105,7 @@ public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeServic
         entity.setSchemeHint(normalizeNullable(request.schemeHint()));
         entity.setIsDefault(isDefault);
         entity.setIsSystem(Boolean.FALSE);
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("数据范围方案状态", request.status()));
         entity.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
         entity.setDeleted(Boolean.FALSE);
         schemeMapper.insert(entity);
@@ -129,7 +129,7 @@ public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeServic
         entity.setAppliesPortal(portal);
         entity.setSchemeHint(normalizeNullable(request.schemeHint()));
         entity.setIsDefault(isDefault);
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("数据范围方案状态", request.status()));
         entity.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
         schemeMapper.updateById(entity);
         replaceDimensions(id, keys);
@@ -250,7 +250,7 @@ public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeServic
     }
 
     private static boolean isActive(RoleDataScopeSchemeEntity scheme) {
-        return ACTIVE.equalsIgnoreCase(scheme.getStatus());
+        return CommonStatus.ACTIVE.equalsIgnoreCase(scheme.getStatus());
     }
 
     private List<String> dimensionKeys(Long schemeId) {
@@ -388,7 +388,7 @@ public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeServic
     private void assertDefaultUnique(String portal, Long excludeId) {
         LambdaQueryWrapper<RoleDataScopeSchemeEntity> wrapper =
             new LambdaQueryWrapper<RoleDataScopeSchemeEntity>()
-                .eq(RoleDataScopeSchemeEntity::getStatus, ACTIVE)
+                .eq(RoleDataScopeSchemeEntity::getStatus, CommonStatus.ACTIVE)
                 .eq(RoleDataScopeSchemeEntity::getIsDefault, Boolean.TRUE);
         if (portal == null || portal.isBlank()) {
             wrapper.and(w -> w.isNull(RoleDataScopeSchemeEntity::getAppliesPortal)
@@ -442,11 +442,6 @@ public class RoleDataScopeSchemeServiceImpl implements RoleDataScopeSchemeServic
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private String defaultStatus(String status) {
-        String normalized = normalizeNullable(status);
-        return normalized == null ? ACTIVE : normalized;
     }
 
     private String requireText(String value, String message) {

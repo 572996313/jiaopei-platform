@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
@@ -43,8 +44,6 @@ import java.util.stream.Collectors;
 
 @Service
 public class PermissionOverviewServiceImpl implements PermissionOverviewService {
-
-    private static final String ACTIVE = "active";
 
     private final RequestMappingHandlerMapping handlerMapping;
     private final RoleMapper roleMapper;
@@ -127,7 +126,7 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
         // 启用且带权限码的菜单节点:权限码 → 中文名列表。按钮节点优先,其次页面节点
         // (读取码挂在页面节点上,只查按钮会让下拉退化成裸权限码)
         Map<String, List<String>> menuNamesByCode = systemMenuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
-                .eq(SystemMenuEntity::getStatus, ACTIVE)
+                .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
                 .isNotNull(SystemMenuEntity::getPermissionCode)
                 .ne(SystemMenuEntity::getPermissionCode, ""))
             .stream()
@@ -149,7 +148,7 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
 
     private List<RoleEntity> activeRoles() {
         return roleMapper.selectList(new LambdaQueryWrapper<RoleEntity>()
-            .eq(RoleEntity::getStatus, ACTIVE));
+            .eq(RoleEntity::getStatus, CommonStatus.ACTIVE));
     }
 
     /**

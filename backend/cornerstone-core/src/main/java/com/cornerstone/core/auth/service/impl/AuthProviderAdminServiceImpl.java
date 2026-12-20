@@ -15,9 +15,9 @@ import com.cornerstone.core.auth.social.AuthProviderRegistry;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.security.SensitiveCipher;
+import com.cornerstone.core.common.status.CommonStatus;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,9 +36,6 @@ import org.springframework.util.StringUtils;
 @Service
 public class AuthProviderAdminServiceImpl implements AuthProviderAdminService {
 
-    private static final String STATUS_ACTIVE = "active";
-    private static final String STATUS_DISABLED = "disabled";
-    private static final Set<String> STATUSES = Set.of(STATUS_ACTIVE, STATUS_DISABLED);
     private static final String OAUTH2 = "OAUTH2";
 
     private final ThirdPartyAuthProviderMapper providerMapper;
@@ -86,7 +83,7 @@ public class AuthProviderAdminServiceImpl implements AuthProviderAdminService {
         entity.setProviderCode(providerCode);
         applyEditable(entity, request, providerType, status, extraConfig);
         entity.setClientSecret(encryptSecret(request.clientSecret()));
-        if (STATUS_ACTIVE.equals(status)) {
+        if (CommonStatus.ACTIVE.equals(status)) {
             assertLoginReady(entity);
         }
         try {
@@ -114,7 +111,7 @@ public class AuthProviderAdminServiceImpl implements AuthProviderAdminService {
         if (StringUtils.hasText(request.clientSecret())) {
             entity.setClientSecret(encryptSecret(request.clientSecret()));
         }
-        if (STATUS_ACTIVE.equals(status)) {
+        if (CommonStatus.ACTIVE.equals(status)) {
             assertLoginReady(entity);
         }
         writeAllFields(entity);
@@ -223,10 +220,12 @@ public class AuthProviderAdminServiceImpl implements AuthProviderAdminService {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 
+    /** 认证源状态必填且只收 启用/停用 两档，口径与 {@link CommonStatus} 对齐 */
     private String normalizeStatus(String value) {
         String status = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        if (!STATUSES.contains(status)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "状态只能是 active 或 disabled");
+        if (!CommonStatus.ALL.contains(status)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "认证源状态取值无效，可选值：active(启用)/disabled(停用)");
         }
         return status;
     }

@@ -185,7 +185,7 @@ registerListRenderer({
   render: (row) => h('span', courseCategoryLabelOf(row.categoryId)),
 })
 
-/** 课程的启用状态：active=启用，其余按停用展示（与改造前手写页的标签口径一致） */
+/** 课程的启用状态：active=启用，disabled=停用（V207 起全库状态只有两档） */
 registerListRenderer({
   name: 'courseStatus',
   label: 'courseStatus(课程启用状态标签)',
@@ -246,28 +246,14 @@ registerListRenderer({
   },
 })
 
-/** 班级状态标签：planning/active/inactive/closed 四档，中文名与后端枚举一致 */
+/** 班级状态标签：V207 起只有 启用/停用 两档（规划/停办/已结课等旧语义并入停用），与 common_status 字典同色 */
 registerListRenderer({
   name: 'classStatus',
   label: 'classStatus(班级状态标签)',
-  render: (row) => {
-    const status = row.status ? String(row.status) : ''
-    const labelMap: Record<string, string> = {
-      planning: '规划中',
-      active: '启用',
-      inactive: '停用',
-      closed: '已结课',
-    }
-    const tagMap: Record<string, 'info' | 'success' | 'warning' | 'danger'> = {
-      planning: 'info',
-      active: 'success',
-      inactive: 'info',
-      closed: 'warning',
-    }
-    return h(ElTag, { type: tagMap[status] ?? 'info', size: 'small' }, () =>
-      labelMap[status] ?? (status || '—')
-    )
-  },
+  render: (row) =>
+    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
+      row.status === 'active' ? '启用' : '停用'
+    ),
 })
 
 /* ===== 收费台账的金额渲染器 =====

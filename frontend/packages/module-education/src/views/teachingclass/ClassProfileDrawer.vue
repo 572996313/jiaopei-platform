@@ -293,7 +293,7 @@
         <el-form-item label="关系状态">
           <el-select v-model="teacherForm.status">
             <el-option label="启用" value="active" />
-            <el-option label="停用" value="inactive" />
+            <el-option label="停用" value="disabled" />
           </el-select>
         </el-form-item>
         <el-form-item label="生效日期">
@@ -456,17 +456,9 @@ const drawerTitle = computed(() =>
 )
 
 const statusLabel = computed(() => teachingClassStatusLabel(currentClass.value?.status))
-const statusTagType = computed(() => {
-  switch (currentClass.value?.status) {
-    case 'active':
-      return 'success'
-    case 'closed':
-      return 'warning'
-    case 'inactive':
-    default:
-      return 'info'
-  }
-})
+const statusTagType = computed(() =>
+  currentClass.value?.status === 'active' ? 'success' : 'info'
+)
 
 const teacherMap = computed(
   () =>
@@ -643,25 +635,16 @@ function classTeacherRoleLabel(role?: string | null) {
 }
 
 function classTeacherStatusLabel(status?: string | null) {
-  return status === 'inactive' ? '停用' : '启用'
+  return status === 'disabled' ? '停用' : '启用'
 }
 
 function classTeacherStatusTagType(status?: string | null) {
-  return status === 'inactive' ? 'info' : 'success'
+  return status === 'disabled' ? 'info' : 'success'
 }
 
+/** 班级状态：V207 起只有 启用/停用 两档（规划/停办/已结课等旧语义并入停用） */
 function teachingClassStatusLabel(status?: string | null) {
-  switch (status) {
-    case 'active':
-      return '启用'
-    case 'inactive':
-      return '停用'
-    case 'closed':
-      return '已结课'
-    case 'planning':
-    default:
-      return '规划中'
-  }
+  return status === 'active' ? '启用' : '停用'
 }
 
 async function loadLookups() {

@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
 import com.cornerstone.core.system.action.ActionMode;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
@@ -300,7 +301,7 @@ public class FeatureBootstrap implements ApplicationRunner {
         feature.setSensitiveFlag(Boolean.TRUE.equals(sensitive));
         feature.setBuiltIn(Boolean.TRUE.equals(builtIn));
         feature.setSortNo(sortNo == null ? 0 : sortNo);
-        feature.setStatus("active");
+        feature.setStatus(CommonStatus.ACTIVE);
         return feature;
     }
 

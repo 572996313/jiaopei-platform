@@ -11,6 +11,7 @@ import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.ArrayList;
@@ -27,8 +28,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AccountCandidateService {
-
-    private static final String ACTIVE = "active";
 
     private final UserAccountMapper userAccountMapper;
     private final UserRoleRelMapper userRoleRelMapper;
@@ -56,7 +55,7 @@ public class AccountCandidateService {
         List<Long> distinct = new ArrayList<>(new LinkedHashSet<>(userIds));
         Map<Long, UserAccountEntity> users = loadUsers(distinct);
         return distinct.stream()
-            .filter(id -> users.containsKey(id) && ACTIVE.equalsIgnoreCase(users.get(id).getStatus()))
+            .filter(id -> users.containsKey(id) && CommonStatus.ACTIVE.equalsIgnoreCase(users.get(id).getStatus()))
             .toList();
     }
 
@@ -69,7 +68,7 @@ public class AccountCandidateService {
         int index = 0;
         for (Long userId : new ArrayList<>(new LinkedHashSet<>(userIds))) {
             UserAccountEntity user = users.get(userId);
-            if (user == null || !ACTIVE.equalsIgnoreCase(user.getStatus())) {
+            if (user == null || !CommonStatus.ACTIVE.equalsIgnoreCase(user.getStatus())) {
                 continue;
             }
             String portal = userAccessTokenService.resolvePortal(
@@ -121,7 +120,7 @@ public class AccountCandidateService {
         List<Long> roleIds = relations.stream().map(UserRoleRelEntity::getRoleId).distinct().toList();
         Map<Long, RoleEntity> roles = new HashMap<>();
         for (RoleEntity role : roleMapper.selectBatchIds(roleIds)) {
-            if (ACTIVE.equalsIgnoreCase(role.getStatus())) {
+            if (CommonStatus.ACTIVE.equalsIgnoreCase(role.getStatus())) {
                 roles.put(role.getId(), role);
             }
         }

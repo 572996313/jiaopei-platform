@@ -3,6 +3,7 @@ package com.cornerstone.module.education.schedule.support;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ScheduleRuleEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -43,8 +44,13 @@ public class ScheduleRuleSupport {
     public static final String TARGET_CLASS = "class";
     public static final String TARGET_TEACHER = "teacher";
     public static final String TARGET_CLASSROOM = "classroom";
-    public static final String STATUS_ACTIVE = "active";
-    public static final String STATUS_INACTIVE = "inactive";
+
+    /**
+     * 会占住排课格子的课次状态（lesson_status 是事实型状态，不在基座启停两档管辖内），
+     * 与计划展开器同口径：已停课的课次让出格子，可以另排补课。
+     * 排课计划/缺口补排/自动排课三处共用这一份清单，防止口径漂移。
+     */
+    public static final List<String> OCCUPYING_LESSON_STATUSES = List.of("scheduled", "rescheduled", "makeup");
 
     private static final String[] WEEKDAY_LABELS = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
 
@@ -104,7 +110,7 @@ public class ScheduleRuleSupport {
     private LambdaQueryWrapper<ScheduleRuleEntity> activeScope(Long institutionId) {
         return new LambdaQueryWrapper<ScheduleRuleEntity>()
             .eq(ScheduleRuleEntity::getInstitutionId, institutionId)
-            .eq(ScheduleRuleEntity::getStatus, STATUS_ACTIVE);
+            .eq(ScheduleRuleEntity::getStatus, CommonStatus.ACTIVE);
     }
 
     private Map<Long, String> slotNames(List<Rule> rules) {

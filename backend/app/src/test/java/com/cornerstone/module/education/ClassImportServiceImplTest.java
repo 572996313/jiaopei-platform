@@ -195,19 +195,20 @@ class ClassImportServiceImplTest {
     }
 
     @Test
-    void invalidStatusIsRejectedAndBlankFallsBackToPlanning() {
+    void invalidStatusIsRejectedAndBlankFallsBackToActive() {
         XlsxImportResult result = service.preview(workbook(List.of(
             row("K001", "一班", "C001", "", "", "", "", "", "", "", "resigned", ""),
             row("K002", "二班", "C001", "", "", "", "", "", "", "", "", ""))));
 
         assertTrue(result.rows().get(0).error().contains("状态取值无效"), result.rows().get(0).error());
-        assertTrue(result.rows().get(0).error().contains("planning"), result.rows().get(0).error());
-        assertEquals("planning", result.rows().get(1).cells().get("status"));
+        // 状态归一后只认 active/disabled，报错文案也按启停两档口径给出
+        assertTrue(result.rows().get(0).error().contains("active(启用)"), result.rows().get(0).error());
+        assertEquals("active", result.rows().get(1).cells().get("status"));
     }
 
     @Test
     void futureOpenedAtIsAllowed() {
-        // 规划中的班本来就可以填未来的开班日期，不能照搬入职/入学日期的"不能晚于今天"
+        // 提前建档的班本来就可以填未来的开班日期，不能照搬入职/入学日期的"不能晚于今天"
         XlsxImportRowView view = service.preview(workbook(List.of(
             row("K001", "一班", "C001", "", "", "", "", "", "",
                 LocalDate.now().plusMonths(2).toString(), "", "")))).rows().get(0);
@@ -324,7 +325,7 @@ class ClassImportServiceImplTest {
 
     @Test
     void templateGuideExplainsStatusCodeValues() throws IOException {
-        // 班级状态是代码判定值，模板不翻译，必须在说明页用中文解释，否则操作员看不懂 planning
+        // 班级状态是代码判定值，模板不翻译，必须在说明页用中文解释，否则操作员看不懂 active
         StringBuilder guide = new StringBuilder();
         try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(service.buildTemplate()))) {
             Sheet sheet = book.getSheet("填写说明");
@@ -335,8 +336,8 @@ class ClassImportServiceImplTest {
                 }
             }
         }
-        assertTrue(guide.toString().contains("planning / active / inactive / closed"), guide.toString());
-        assertTrue(guide.toString().contains("规划中"), guide.toString());
+        assertTrue(guide.toString().contains("active / disabled"), guide.toString());
+        assertTrue(guide.toString().contains("启用"), guide.toString());
     }
 
     @Test

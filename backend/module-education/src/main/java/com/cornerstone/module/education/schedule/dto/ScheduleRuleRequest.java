@@ -35,7 +35,7 @@ public record ScheduleRuleRequest(
     LocalDate startDate,
     @Schema(description = "生效截止日期(空=不限)")
     LocalDate endDate,
-    @Schema(description = "规则状态(active=启用,inactive=停用;不传默认启用)", allowableValues = {"active", "inactive"})
+    @Schema(description = "规则状态(active=启用,disabled=停用;不传默认启用)", allowableValues = {"active", "disabled"})
     @Size(max = 16, message = "规则状态长度不能超过16个字符") String status,
     @Schema(description = "批注(≤500字符)")
     @Size(max = 500, message = "批注长度不能超过500个字符") String remark

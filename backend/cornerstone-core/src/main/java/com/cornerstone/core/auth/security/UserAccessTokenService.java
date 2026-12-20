@@ -17,6 +17,7 @@ import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.auth.service.PortalResolver;
 import com.cornerstone.core.auth.service.TokenCacheService;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
 import com.cornerstone.core.system.feature.FeatureGrantService;
@@ -191,7 +192,7 @@ public class UserAccessTokenService {
             .distinct()
             .toList();
         List<RoleEntity> roles = roleMapper.selectBatchIds(roleIds).stream()
-            .filter(role -> "active".equalsIgnoreCase(role.getStatus()))
+            .filter(role -> CommonStatus.ACTIVE.equalsIgnoreCase(role.getStatus()))
             .toList();
         Set<String> roleCodes = new LinkedHashSet<>();
         List<Long> activeRoleIds = new ArrayList<>();

@@ -39,7 +39,7 @@ public class ClassImportController {
 
     @Operation(summary = "下载班级档案导入模板",
         description = "返回 xlsx 模板：第一个工作表是要填的数据页，第二个工作表是填写说明；"
-            + "班级状态下拉为代码判定值 planning/active/inactive/closed，含义见说明页")
+            + "班级状态下拉为代码判定值 active/disabled，含义见说明页")
     @RequiresPermission("education:class:write")
     @GetMapping("/template")
     public ResponseEntity<byte[]> template() {

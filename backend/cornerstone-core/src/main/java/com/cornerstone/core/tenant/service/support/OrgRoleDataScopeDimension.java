@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.util.Collection;
@@ -80,7 +81,7 @@ public class OrgRoleDataScopeDimension implements RoleDataScopeDimension {
                 row.getOrgName(),
                 row.getStatus(),
                 // 停用组织仍返回，便于从已授权列表里移除；前端置灰
-                row.getStatus() == null || !"disabled".equalsIgnoreCase(row.getStatus()),
+                row.getStatus() == null || !CommonStatus.DISABLED.equalsIgnoreCase(row.getStatus()),
                 row.getParentId()))
             .toList();
     }

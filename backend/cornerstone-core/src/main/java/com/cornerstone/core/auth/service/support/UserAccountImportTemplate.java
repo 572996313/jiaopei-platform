@@ -13,6 +13,7 @@ import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellRangeAddressList;
+import com.cornerstone.core.common.status.CommonStatus;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
@@ -35,7 +36,7 @@ public final class UserAccountImportTemplate {
     private static final int[] COLUMN_WIDTHS = {22, 18, 18, 16, 28, 14, 28};
 
     /** 状态下拉：服务端只认这两个值，填别的会被逐行判错而不是静默当成启用 */
-    private static final String[] STATUS_VALUES = {"active", "disabled"};
+    private static final String[] STATUS_VALUES = {CommonStatus.ACTIVE, CommonStatus.DISABLED};
 
     private static final int LAST_EDITABLE_ROW = 5000;
 

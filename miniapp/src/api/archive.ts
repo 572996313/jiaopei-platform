@@ -319,32 +319,13 @@ export function fetchTeachers(params?: { institutionId?: string | null; campusId
 
 // ---------------------------------------------------------------- 展示辅助
 
+/** 班级状态：V207 起只有 启用/停用 两档（规划/停办/已结课等旧语义并入停用） */
 export function classStatusLabel(status?: string | null) {
-  switch (status) {
-    case 'active':
-      return '启用'
-    case 'inactive':
-      return '停用'
-    case 'closed':
-      return '已结课'
-    case 'planning':
-    default:
-      return '规划中'
-  }
+  return status === 'active' ? '启用' : '停用'
 }
 
 export function classStatusTone(status?: string | null) {
-  switch (status) {
-    case 'active':
-      return 'green'
-    case 'inactive':
-      return 'orange'
-    case 'closed':
-      return ''
-    case 'planning':
-    default:
-      return 'blue'
-  }
+  return status === 'active' ? 'green' : 'orange'
 }
 
 export function classStudentStatusLabel(status?: string | null) {
@@ -394,8 +375,9 @@ export function studentStatusTone(status?: string | null) {
   }
 }
 
+/** 家长联系人状态：V207 起 PC 端只写 disabled（旧 inactive 已归一） */
 export function parentStatusLabel(status?: string | null) {
-  return status === 'disabled' || status === 'inactive' ? '停用' : '启用'
+  return status === 'disabled' ? '停用' : '启用'
 }
 
 /** 空串转 undefined，供可选文本字段使用 */

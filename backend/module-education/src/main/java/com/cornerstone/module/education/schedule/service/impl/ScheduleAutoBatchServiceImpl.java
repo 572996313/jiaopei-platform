@@ -24,6 +24,7 @@ import com.cornerstone.module.education.schedule.service.ScheduleAutoBatchServic
 import com.cornerstone.module.education.schedule.service.ScheduleCompletenessService;
 import com.cornerstone.module.education.schedule.support.ScheduleGapPlanner;
 import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuard;
+import com.cornerstone.module.education.schedule.support.ScheduleRuleSupport;
 import com.cornerstone.module.education.schedule.support.ScheduleTeacherLock;
 import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
@@ -58,11 +59,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
 
     private static final String SUBJECT = "自动排课批次";
+    /** 校区启停取值：jp_campus 归组织域，本轮状态归一不动它的值系，只用于"停用校区不能自动排课"的守卫 */
     private static final String STATUS_ACTIVE = "active";
     private static final String BATCH_COMPLETED = "completed";
     private static final String BATCH_ROLLED_BACK = "rolled_back";
-    /** 与计划展开器同口径：只有这三种状态占住格子，已停课的课次可以让位给补课。 */
-    private static final List<String> OCCUPYING_STATUSES = List.of("scheduled", "rescheduled", "makeup");
     /** 批次清单不翻页：它是"刚才那几次补排在干什么"的回溯入口，超过一屏说明没人会看。 */
     private static final int BATCH_LIST_LIMIT = 20;
 
@@ -197,7 +197,8 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
         int canceled = 0;
         List<String> keptDescriptions = new ArrayList<>();
         for (ScheduleLessonEntity lesson : lessons) {
-            if (!OCCUPYING_STATUSES.contains(lesson.getLessonStatus()) || lesson.getLessonDate().isBefore(today)) {
+            if (!ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES.contains(lesson.getLessonStatus())
+                || lesson.getLessonDate().isBefore(today)) {
                 keptDescriptions.add(lesson.getLessonDate() + " " + lessonStatusLabel(lesson.getLessonStatus()));
                 continue;
             }

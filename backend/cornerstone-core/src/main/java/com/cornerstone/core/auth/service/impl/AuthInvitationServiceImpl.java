@@ -28,6 +28,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import java.security.SecureRandom;
@@ -47,7 +48,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthInvitationServiceImpl implements AuthInvitationService {
 
-    private static final String ACTIVE = "active";
     private static final int DEFAULT_ACTIVATION_VALID_DAYS = 7;
 
     /** 邀请码/激活码列表：可查字段、可排序字段与默认序全部由实体注解推导 */
@@ -98,7 +98,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         entity.setMaxUses(request.maxUses());
         entity.setUsedCount(0);
         entity.setExpiresAt(expiresAt(request.validDays()));
-        entity.setStatus(ACTIVE);
+        entity.setStatus(CommonStatus.ACTIVE);
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         insertWithGeneratedCode(entity, "INV");
@@ -112,7 +112,8 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         if (user == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "账号不存在：" + request.userId());
         }
-        if (!ACTIVE.equals(user.getStatus()) && !STATUS_PENDING_ACTIVATION.equals(user.getStatus())) {
+        if (!CommonStatus.ACTIVE.equals(user.getStatus())
+            && !STATUS_PENDING_ACTIVATION.equals(user.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "账号已被停用,不能生成激活码");
         }
         // 幂等:同一待激活账号重复申请时返回仍在有效期内的激活码,不另发新码
@@ -131,7 +132,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         entity.setUsedCount(0);
         int validDays = request.validDays() == null ? DEFAULT_ACTIVATION_VALID_DAYS : request.validDays();
         entity.setExpiresAt(expiresAt(validDays));
-        entity.setStatus(ACTIVE);
+        entity.setStatus(CommonStatus.ACTIVE);
         entity.setDeleted(Boolean.FALSE);
         insertWithGeneratedCode(entity, "ACT");
         return toView(entity);
@@ -168,10 +169,10 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         if (entity == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "凭证不存在：" + id);
         }
-        if (!ACTIVE.equals(entity.getStatus())) {
+        if (!CommonStatus.ACTIVE.equals(entity.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "凭证已处于停用状态");
         }
-        entity.setStatus("disabled");
+        entity.setStatus(CommonStatus.DISABLED);
         invitationMapper.updateById(entity);
     }
 
@@ -243,7 +244,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         }
         user.setDisplayName(normalize(displayName));
         user.setPhone(normalize(phone));
-        user.setStatus(ACTIVE);
+        user.setStatus(CommonStatus.ACTIVE);
         user.setPasswordResetRequired(Boolean.FALSE);
         user.setForceChangePassword(Boolean.FALSE);
         user.setRegisterSource(registerSource);
@@ -273,7 +274,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         if (user == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "凭证关联的账号不存在");
         }
-        if (ACTIVE.equals(user.getStatus())) {
+        if (CommonStatus.ACTIVE.equals(user.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "该账号已激活,请直接登录");
         }
         if (!STATUS_PENDING_ACTIVATION.equals(user.getStatus())) {
@@ -283,7 +284,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         consume(invitation);
 
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setStatus(ACTIVE);
+        user.setStatus(CommonStatus.ACTIVE);
         user.setPasswordResetRequired(Boolean.FALSE);
         user.setForceChangePassword(Boolean.FALSE);
         user.setPasswordUpdatedAt(LocalDateTime.now());
@@ -314,7 +315,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
 
     /** 返回 null 表示凭证可用,否则为不可用原因。 */
     private String checkUsable(AuthInvitationEntity invitation) {
-        if (!ACTIVE.equals(invitation.getStatus())) {
+        if (!CommonStatus.ACTIVE.equals(invitation.getStatus())) {
             return "凭证已停用";
         }
         if (invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(LocalDateTime.now())) {
@@ -347,7 +348,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         return invitationMapper.selectList(new LambdaQueryWrapper<AuthInvitationEntity>()
                 .eq(AuthInvitationEntity::getKind, KIND_ACTIVATE)
                 .eq(AuthInvitationEntity::getUserId, userId)
-                .eq(AuthInvitationEntity::getStatus, ACTIVE))
+                .eq(AuthInvitationEntity::getStatus, CommonStatus.ACTIVE))
             .stream()
             .filter(invitation -> checkUsable(invitation) == null)
             .findFirst()
@@ -451,7 +452,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
     private RoleEntity findActiveRole(String roleCode) {
         return roleMapper.selectOne(new LambdaQueryWrapper<RoleEntity>()
             .eq(RoleEntity::getRoleCode, normalize(roleCode))
-            .eq(RoleEntity::getStatus, ACTIVE));
+            .eq(RoleEntity::getStatus, CommonStatus.ACTIVE));
     }
 
     private void assertUniqueUsername(String username) {

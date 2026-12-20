@@ -3,6 +3,7 @@ package com.cornerstone.module.education.schedule.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ScheduleLessonEntity;
 import com.cornerstone.module.education.domain.entity.SchedulePlanEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -62,7 +63,6 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
     /** 分母口径：没设目标，回落到该班启用中的排课计划展开 */
     private static final String SOURCE_PLAN_EXPAND = "plan_expand";
 
-    private static final String STATUS_ACTIVE = "active";
     private static final String LESSON_COMPLETED = "completed";
     private static final String LESSON_CANCELLED = "cancelled";
     /** 统计近期节奏的周数：只往回看四周，避开寒暑假对结课日推算的稀释 */
@@ -107,7 +107,7 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
         }
         LambdaQueryWrapper<SchedulePlanEntity> planWrapper = new LambdaQueryWrapper<SchedulePlanEntity>()
             .eq(SchedulePlanEntity::getInstitutionId, institutionId)
-            .eq(SchedulePlanEntity::getStatus, STATUS_ACTIVE)
+            .eq(SchedulePlanEntity::getStatus, CommonStatus.ACTIVE)
             .eq(query.getCampusId() != null, SchedulePlanEntity::getCampusId, query.getCampusId())
             .eq(query.getTermId() != null, SchedulePlanEntity::getTermId, query.getTermId())
             .eq(query.getClassId() != null, SchedulePlanEntity::getClassId, query.getClassId())

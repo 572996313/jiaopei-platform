@@ -3,6 +3,7 @@ package com.cornerstone.module.education.course.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.CourseCategoryCreateRequest;
@@ -54,7 +55,7 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
         entity.setInstitutionId(request.institutionId());
         entity.setCategoryCode(categoryCode);
         entity.setCategoryName(categoryName);
-        entity.setStatus(isBlank(request.status()) ? "active" : request.status().trim());
+        entity.setStatus(CommonStatus.requireValidOrDefault("课程分类状态", request.status()));
         entity.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -84,8 +85,9 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
                 existing.setCategoryName(categoryName);
             }
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("课程分类状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.sortOrder() != null) {
             existing.setSortOrder(request.sortOrder());
@@ -157,9 +159,5 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
     private String normalizeToNull(String value) {
         String normalized = normalize(value);
         return normalized == null || normalized.isBlank() ? null : normalized;
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

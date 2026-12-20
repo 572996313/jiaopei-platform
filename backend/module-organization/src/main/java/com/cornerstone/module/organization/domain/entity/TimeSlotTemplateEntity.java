@@ -24,7 +24,7 @@ public class TimeSlotTemplateEntity extends BaseEntity {
     @Schema(description = "节次参数快照(JSON字符串:课程时长/课间/各时段节数/大课间/套用星期)")
     private String configJson;
 
-    @Schema(description = "状态(active=启用,inactive=停用)")
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "备注")

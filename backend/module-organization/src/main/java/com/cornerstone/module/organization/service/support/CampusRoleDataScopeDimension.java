@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import java.util.Collection;
@@ -19,8 +20,6 @@ import org.springframework.stereotype.Component;
  */
 @Component("campusRoleDataScopeDimension")
 public class CampusRoleDataScopeDimension implements RoleDataScopeDimension {
-
-    private static final String CLOSED = "closed";
 
     private final CampusMapper campusMapper;
 
@@ -70,8 +69,8 @@ public class CampusRoleDataScopeDimension implements RoleDataScopeDimension {
                 campus.getCampusCode(),
                 campus.getCampusName(),
                 campus.getStatus(),
-                // 已关闭校区仍返回，便于从已授权列表里移除；前端把它置灰
-                campus.getStatus() == null || !CLOSED.equalsIgnoreCase(campus.getStatus())))
+                // 已停用校区仍返回，便于从已授权列表里移除；前端把它置灰
+                campus.getStatus() == null || !CommonStatus.DISABLED.equalsIgnoreCase(campus.getStatus())))
             .toList();
     }
 

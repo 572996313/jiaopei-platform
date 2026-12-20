@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.domain.RoleDataScopeEntity;
 import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
@@ -92,7 +93,7 @@ public class CampusServiceImpl implements CampusService {
         entity.setDistrictCode(request.districtCode());
         entity.setAddress(request.address());
         entity.setCapacityLimit(request.capacityLimit());
-        entity.setStatus(request.status() == null || request.status().isBlank() ? "active" : request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("校区状态", request.status()));
         entity.setOpenedAt(request.openedAt());
         entity.setSortNo(request.sortNo());
         entity.setRemark(request.remark());
@@ -151,8 +152,9 @@ public class CampusServiceImpl implements CampusService {
         if (request.capacityLimit() != null) {
             existing.setCapacityLimit(request.capacityLimit());
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("校区状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.openedAt() != null) {
             existing.setOpenedAt(request.openedAt());

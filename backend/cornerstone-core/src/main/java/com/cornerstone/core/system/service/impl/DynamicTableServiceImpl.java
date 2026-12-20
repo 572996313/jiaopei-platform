@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.entity.DynamicTableEntity;
 import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicTableAvailableView;
@@ -15,6 +16,7 @@ import com.cornerstone.core.system.dto.DynamicTableView;
 import com.cornerstone.core.system.mapper.DynamicTableMapper;
 import com.cornerstone.core.system.service.DynamicSchemaService;
 import com.cornerstone.core.system.service.DynamicTableService;
+import com.cornerstone.core.system.service.support.DynamicValueSupport;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,9 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class DynamicTableServiceImpl implements DynamicTableService {
-
-    private static final String STATUS_ACTIVE = "active";
-    private static final String STATUS_DISABLED = "disabled";
 
     private final DynamicTableMapper dynamicTableMapper;
     private final DynamicSchemaService dynamicSchemaService;
@@ -91,7 +90,7 @@ public class DynamicTableServiceImpl implements DynamicTableService {
         entity.setTableCode(tableCode);
         entity.setPhysicalTable(physicalTable);
         entity.setTableName(request.tableName().trim());
-        entity.setStatus(STATUS_ACTIVE);
+        entity.setStatus(CommonStatus.ACTIVE);
         entity.setRemark(request.remark());
         Long userId = AuthContext.requireUser().userId();
         entity.setCreatedBy(userId);
@@ -118,10 +117,8 @@ public class DynamicTableServiceImpl implements DynamicTableService {
     @Transactional
     public DynamicTableView updateStatus(Long id, DynamicTableStatusRequest request) {
         require(id);
-        String status = request.status().trim();
-        if (!STATUS_ACTIVE.equals(status) && !STATUS_DISABLED.equals(status)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "状态只能是 active 或 disabled");
-        }
+        // parseStatus 自己做去空白与非法值拒绝，留空同样报 400
+        String status = DynamicValueSupport.parseStatus(request.status());
         dynamicTableMapper.update(null, new LambdaUpdateWrapper<DynamicTableEntity>()
             .eq(DynamicTableEntity::getId, id)
             .set(DynamicTableEntity::getStatus, status)

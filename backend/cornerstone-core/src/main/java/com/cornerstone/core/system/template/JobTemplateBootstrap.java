@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeDimension;
 import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemJobTemplateEntity;
 import com.cornerstone.core.system.domain.SystemJobTemplateItemEntity;
@@ -119,7 +120,7 @@ public class JobTemplateBootstrap implements ApplicationRunner {
                 entity.setDescription(seed.description());
                 entity.setBuiltIn(Boolean.TRUE);
                 entity.setSortNo(seed.sortNo() == null ? 0 : seed.sortNo());
-                entity.setStatus("active");
+                entity.setStatus(CommonStatus.ACTIVE);
                 entity.setDeleted(Boolean.FALSE);
                 templateMapper.insert(entity);
                 for (Long menuId : menuIds) {

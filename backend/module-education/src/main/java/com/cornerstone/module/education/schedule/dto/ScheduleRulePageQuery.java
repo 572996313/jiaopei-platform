@@ -21,7 +21,7 @@ public class ScheduleRulePageQuery extends PageQuery {
     @Schema(description = "规则对象 ID,精确匹配")
     private Long targetId;
 
-    @Schema(description = "规则状态(active=启用,inactive=停用),精确匹配")
+    @Schema(description = "规则状态(active=启用,disabled=停用),精确匹配")
     private String status;
 
     public Long getInstitutionId() {

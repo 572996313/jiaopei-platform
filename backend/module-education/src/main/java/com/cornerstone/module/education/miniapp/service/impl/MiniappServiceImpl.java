@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.system.service.SystemConfigService;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
@@ -476,7 +477,7 @@ public class MiniappServiceImpl implements MiniappService {
         parent.setParentPhone(guardianPhone);
         parent.setIsPrimary(Boolean.TRUE);
         parent.setIsEmergencyContact(Boolean.FALSE);
-        parent.setStatus("active");
+        parent.setStatus(CommonStatus.ACTIVE);
         studentParentMapper.insert(parent);
     }
 

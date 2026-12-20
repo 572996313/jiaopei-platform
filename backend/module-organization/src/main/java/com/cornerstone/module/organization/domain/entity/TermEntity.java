@@ -23,6 +23,7 @@ public class TermEntity extends BaseEntity {
     private LocalDate endDate;
     private LocalDate enrollmentStartDate;
     private LocalDate enrollmentEndDate;
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     private String status;
 
     @TableField("is_default")

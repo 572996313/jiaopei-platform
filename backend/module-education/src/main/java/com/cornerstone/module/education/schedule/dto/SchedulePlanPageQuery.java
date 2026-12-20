@@ -20,7 +20,7 @@ public class SchedulePlanPageQuery extends PageQuery {
     @Schema(description = "班级 ID,精确匹配")
     private Long classId;
 
-    @Schema(description = "计划状态(active=启用,inactive=停用),精确匹配")
+    @Schema(description = "计划状态(active=启用,disabled=停用),精确匹配")
     private String status;
 
     @Schema(description = "生效日期区间起(与计划截止日期比较),可选")

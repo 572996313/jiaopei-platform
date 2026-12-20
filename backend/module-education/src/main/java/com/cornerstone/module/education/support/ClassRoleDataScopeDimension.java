@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
@@ -30,13 +31,11 @@ import org.springframework.stereotype.Component;
  * <p>选项按校区分组返回：班级动辄几百个，平铺下拉很难找。校区节点 {@code selectable=false}，
  * 前端树形选择里只当分组标题，不会被当成可授权的班级。</p>
  *
- * <p>已结课的班级仍返回、但标记为不可新选，便于管理员从已授权列表里移除；
- * 与校区维度处理 {@code closed} 的方式一致。</p>
+ * <p>停用的班级仍返回、但标记为不可新选，便于管理员从已授权列表里移除；
+ * 与校区维度把不可用校区置灰的方式一致。</p>
  */
 @Component("classRoleDataScopeDimension")
 public class ClassRoleDataScopeDimension implements RoleDataScopeDimension {
-
-    private static final String CLOSED = "closed";
 
     private final TeachingClassMapper teachingClassMapper;
     private final CampusMapper campusMapper;
@@ -120,8 +119,8 @@ public class ClassRoleDataScopeDimension implements RoleDataScopeDimension {
                 teachingClass.getClassCode(),
                 teachingClass.getClassName(),
                 teachingClass.getStatus(),
-                // 已结课班级仍返回，便于从已授权列表里移除；前端把它置灰
-                teachingClass.getStatus() == null || !CLOSED.equalsIgnoreCase(teachingClass.getStatus()),
+                // 停用班级仍返回，便于从已授权列表里移除；前端把它置灰
+                teachingClass.getStatus() == null || !CommonStatus.DISABLED.equalsIgnoreCase(teachingClass.getStatus()),
                 parentValue));
         }
         return options;

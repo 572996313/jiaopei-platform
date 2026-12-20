@@ -239,7 +239,7 @@ function handleOpen() {
     formTargetId.value = rule.targetId || ''
     formStartDate.value = rule.startDate || ''
     formEndDate.value = rule.endDate || ''
-    formActive.value = rule.status !== 'inactive'
+    formActive.value = rule.status !== 'disabled'
     formRemark.value = rule.remark || ''
     formSlots.value = [...(rule.slots || [])]
     return
@@ -293,7 +293,7 @@ function buildPayload(): ScheduleRulePayload | null {
     slots: [...formSlots.value],
     startDate: formStartDate.value || undefined,
     endDate: formEndDate.value || undefined,
-    status: formActive.value ? 'active' : 'inactive',
+    status: formActive.value ? 'active' : 'disabled',
     remark: formRemark.value || undefined,
   }
 }

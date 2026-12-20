@@ -3,6 +3,7 @@ package com.cornerstone.module.organization.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
 import com.cornerstone.module.organization.dto.ClassroomCreateRequest;
@@ -91,7 +92,7 @@ public class ClassroomServiceImpl implements ClassroomService {
         entity.setSeatCapacity(request.seatCapacity());
         entity.setAreaSqm(request.areaSqm());
         entity.setEquipmentTags(request.equipmentTags());
-        entity.setStatus(request.status() == null || request.status().isBlank() ? "idle" : request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("教室状态", request.status()));
         entity.setAllowScheduling(request.allowScheduling() == null ? Boolean.TRUE : request.allowScheduling());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -157,8 +158,9 @@ public class ClassroomServiceImpl implements ClassroomService {
         if (request.equipmentTags() != null) {
             existing.setEquipmentTags(normalizeToNull(request.equipmentTags()));
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("教室状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.allowScheduling() != null) {
             existing.setAllowScheduling(request.allowScheduling());

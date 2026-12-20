@@ -458,7 +458,7 @@ class SecondThirdMainlineApiCompatibilityWebTest {
                       "classroom_code": "ROOM-010",
                       "classroom_name": "十号教室",
                       "seat_capacity": 30,
-                      "status": "idle"
+                      "status": "disabled"
                     }
                     """))
             .andExpect(status().isOk())

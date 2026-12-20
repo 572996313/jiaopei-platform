@@ -43,7 +43,7 @@ class ClassRoleDataScopeDimensionTest {
     }
 
     @Test
-    void optionsGroupClassesUnderCampusAndMarkClosedClassesUnselectable() {
+    void optionsGroupClassesUnderCampusAndMarkDisabledClassesUnselectable() {
         CampusEntity campus = new CampusEntity();
         campus.setId(11L);
         campus.setCampusCode("C01");
@@ -56,13 +56,14 @@ class ClassRoleDataScopeDimensionTest {
         open.setClassCode("K01");
         open.setClassName("一班");
         open.setStatus("active");
-        TeachingClassEntity closed = new TeachingClassEntity();
-        closed.setId(102L);
-        closed.setCampusId(11L);
-        closed.setClassCode("K02");
-        closed.setClassName("二班");
-        closed.setStatus("closed");
-        when(classMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(open, closed));
+        TeachingClassEntity disabled = new TeachingClassEntity();
+        disabled.setId(102L);
+        disabled.setCampusId(11L);
+        disabled.setClassCode("K02");
+        disabled.setClassName("二班");
+        // 班级状态归一后不再有"已结课"，停用的班承担"不可新选"的置灰语义
+        disabled.setStatus("disabled");
+        when(classMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(open, disabled));
 
         List<RoleDataScopeOption> options = dimension.options(7L);
 
@@ -75,9 +76,9 @@ class ClassRoleDataScopeDimensionTest {
         assertEquals(101L, openNode.value());
         assertEquals(11L, openNode.parentValue());
         assertTrue(openNode.selectable());
-        RoleDataScopeOption closedNode = options.get(2);
-        assertEquals(102L, closedNode.value());
-        assertFalse(closedNode.selectable());
+        RoleDataScopeOption disabledNode = options.get(2);
+        assertEquals(102L, disabledNode.value());
+        assertFalse(disabledNode.selectable());
     }
 
     @Test

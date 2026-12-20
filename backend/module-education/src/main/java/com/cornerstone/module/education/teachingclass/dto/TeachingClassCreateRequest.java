@@ -70,7 +70,7 @@ public record TeachingClassCreateRequest(
     @JsonAlias("current_students")
     @Min(value = 0, message = "当前人数必须大于或等于0")
     Integer currentStudents,
-    @Schema(description = "状态(planning=规划中,active=启用,inactive=停用,closed=已结课;不传默认规划中)", allowableValues = {"planning", "active", "inactive", "closed"})
+    @Schema(description = "状态(active=启用,disabled=停用;不传默认启用)", allowableValues = {"active", "disabled"})
     String status,
     @Schema(description = "开班日期")
     @JsonAlias("opened_at")

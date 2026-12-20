@@ -18,6 +18,7 @@ import com.cornerstone.core.auth.social.ExternalIdentity;
 import com.cornerstone.core.auth.social.ThirdPartyAuthProvider;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,8 +60,6 @@ public class ThirdPartyLoginService {
     private static final Duration BIND_TICKET_TTL = Duration.ofMinutes(5);
     private static final Duration LOGIN_TICKET_TTL = Duration.ofMinutes(2);
     private static final Duration SELECT_TICKET_TTL = Duration.ofMinutes(5);
-
-    private static final String ACTIVE = "active";
 
     /** 原子 GET+DEL：兼容 Redis 6.2 以下（没有 GETDEL 命令） */
     private static final RedisScript<String> TAKE_SCRIPT = new DefaultRedisScript<>(
@@ -314,7 +313,7 @@ public class ThirdPartyLoginService {
 
     private void bindIdentity(ExternalIdentity identity, Long userId) {
         UserAccountEntity user = userAccountMapper.selectById(userId);
-        if (user == null || !ACTIVE.equalsIgnoreCase(user.getStatus())) {
+        if (user == null || !CommonStatus.ACTIVE.equalsIgnoreCase(user.getStatus())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "账号不存在或已被禁用");
         }
         userIdentityService.bind(identity, userId);
@@ -327,7 +326,7 @@ public class ThirdPartyLoginService {
 
     private UserAccountEntity requireActiveUser(Long userId, boolean requireWebPortal) {
         UserAccountEntity user = userAccountMapper.selectById(userId);
-        if (user == null || !ACTIVE.equalsIgnoreCase(user.getStatus())) {
+        if (user == null || !CommonStatus.ACTIVE.equalsIgnoreCase(user.getStatus())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "账号不存在或已被禁用");
         }
         if (requireWebPortal) {

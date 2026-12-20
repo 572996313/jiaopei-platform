@@ -23,7 +23,7 @@ public record ScheduleRuleView(
     LocalDate startDate,
     @Schema(description = "生效截止日期(空=不限)")
     LocalDate endDate,
-    @Schema(description = "规则状态(active=启用,inactive=停用)", allowableValues = {"active", "inactive"})
+    @Schema(description = "规则状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     String status,
     @Schema(description = "批注")
     String remark,

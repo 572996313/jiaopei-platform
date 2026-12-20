@@ -420,6 +420,47 @@ class EducationThirdMainlineValidationTest {
     }
 
     @Test
+    void createClassDefaultsStatusToActiveAndRejectsLegacyValues() {
+        // 班级状态已从 planning/active/inactive/closed 归一为启停两档：留空不再默认"规划中"而是默认启用
+        TeachingClassServiceImpl service = new TeachingClassServiceImpl(
+            teachingClassMapper,
+            institutionMapper,
+            campusMapper,
+            termMapper,
+            teacherMapper,
+            courseMapper,
+            classTypeMapper,
+            classStudentMapper,
+            classChangeNoticeService,
+            classTeacherService,
+            CodeRuleTestSupport.unconfiguredRules()
+        );
+        when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
+        when(campusMapper.selectById(1L)).thenReturn(campus());
+        doAnswer(invocation -> {
+            invocation.getArgument(0, TeachingClassEntity.class).setId(21L);
+            return 1;
+        }).when(teachingClassMapper).insert(any(TeachingClassEntity.class));
+
+        service.createClass(new TeachingClassCreateRequest(
+            1L, 1L, null, null, null, "C025", "默认状态班", null, 30, null, null, null, null, 0, null,
+            LocalDate.now(), null
+        ));
+
+        ArgumentCaptor<TeachingClassEntity> saved = ArgumentCaptor.forClass(TeachingClassEntity.class);
+        verify(teachingClassMapper).insert(saved.capture());
+        assertEquals("active", saved.getValue().getStatus());
+
+        // 旧值系的 planning/closed 已随归一移除，非法值（含历史档位）开始直接报错
+        BusinessException legacyStatus = assertThrows(BusinessException.class,
+            () -> service.createClass(new TeachingClassCreateRequest(
+                1L, 1L, null, null, null, "C026", "规划班", null, 30, null, null, null, null, 0, "planning",
+                LocalDate.now(), null
+            )));
+        assertTrue(legacyStatus.getMessage().contains("班级状态取值无效"), legacyStatus.getMessage());
+    }
+
+    @Test
     void updateClassSwitchesPrimaryTeacherThroughClassTeacherRelation() {
         TeachingClassServiceImpl service = new TeachingClassServiceImpl(
             teachingClassMapper,

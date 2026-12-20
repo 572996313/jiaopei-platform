@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
@@ -183,7 +184,8 @@ public class StudentParentServiceImpl implements StudentParentService {
         entity.setAlipayPhone(normalizeToNull(request.alipayPhone()));
         entity.setIsPrimary(Boolean.TRUE.equals(request.isPrimary()));
         entity.setIsEmergencyContact(Boolean.TRUE.equals(request.isEmergencyContact()));
-        entity.setStatus(isBlank(request.status()) ? "active" : request.status().trim());
+        // 状态走基座 CommonStatus 的启停两档口径（后端只收 active/disabled，留空按启用）；非法值报错，不再放行
+        entity.setStatus(CommonStatus.requireValidOrDefault("家长联系人状态", request.status()));
         entity.setRemark(request.remark());
         if (id == null) {
             entity.setDeleted(Boolean.FALSE);
@@ -272,7 +274,7 @@ public class StudentParentServiceImpl implements StudentParentService {
 
         StudentParentEntity fallbackParent = studentParentMapper.selectOne(new LambdaQueryWrapper<StudentParentEntity>()
             .eq(StudentParentEntity::getStudentId, studentId)
-            .eq(StudentParentEntity::getStatus, "active")
+            .eq(StudentParentEntity::getStatus, CommonStatus.ACTIVE)
             .orderByAsc(StudentParentEntity::getId)
             .last("LIMIT 1"));
         if (fallbackParent != null) {
@@ -307,9 +309,5 @@ public class StudentParentServiceImpl implements StudentParentService {
         }
         String normalized = value.trim();
         return normalized.isEmpty() ? null : normalized;
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.entity.FormConfigEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.FormConfigCreateRequest;
@@ -35,8 +36,6 @@ import org.springframework.util.StringUtils;
 @Service
 public class FormConfigServiceImpl implements FormConfigService {
 
-    private static final String ACTIVE = "active";
-    private static final String STATUS_DISABLED = "disabled";
     private static final String MODE_VIEW = "view";
     /**
      * 列表弹窗字段定义：提供新增/编辑弹窗的字段与布局；
@@ -46,7 +45,6 @@ public class FormConfigServiceImpl implements FormConfigService {
 
     private static final Set<String> MODES = Set.of("create", "edit", "view", "action", MODE_DIALOG);
     private static final Set<String> CONTAINERS = Set.of("dialog", "drawer");
-    private static final Set<String> STATUSES = Set.of(ACTIVE, STATUS_DISABLED);
     private static final Set<String> DATA_SOURCE_TYPES = Set.of("none", "row", "api");
     private static final Set<String> SUBMIT_METHODS = Set.of("POST", "PUT", "DELETE", "GET");
 
@@ -129,7 +127,7 @@ public class FormConfigServiceImpl implements FormConfigService {
         List<FormConfigEntity> entities = formConfigMapper.selectList(
             new LambdaQueryWrapper<FormConfigEntity>()
                 .in(FormConfigEntity::getFormKey, distinct)
-                .eq(FormConfigEntity::getStatus, ACTIVE));
+                .eq(FormConfigEntity::getStatus, CommonStatus.ACTIVE));
         Map<String, FormConfigEntity> byKey = new LinkedHashMap<>();
         for (FormConfigEntity entity : entities) {
             byKey.put(entity.getFormKey(), entity);
@@ -147,7 +145,7 @@ public class FormConfigServiceImpl implements FormConfigService {
     @Override
     public List<FormConfigOptionView> listFormOptions(String keyword) {
         LambdaQueryWrapper<FormConfigEntity> wrapper = new LambdaQueryWrapper<FormConfigEntity>()
-            .eq(FormConfigEntity::getStatus, ACTIVE)
+            .eq(FormConfigEntity::getStatus, CommonStatus.ACTIVE)
             .orderByAsc(FormConfigEntity::getSortNo)
             .orderByAsc(FormConfigEntity::getFormKey);
         if (StringUtils.hasText(keyword)) {
@@ -395,10 +393,11 @@ public class FormConfigServiceImpl implements FormConfigService {
         }
     }
 
+    /** 表单状态必填且只收 启用/停用 两档，口径与 {@link CommonStatus} 对齐 */
     private void validateStatus(String status) {
-        if (!StringUtils.hasText(status) || !STATUSES.contains(status)) {
+        if (!StringUtils.hasText(status) || !CommonStatus.ALL.contains(status)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
-                "表单状态不支持：" + status + "，可选值 " + STATUSES);
+                "表单状态取值无效，可选值：active(启用)/disabled(停用)");
         }
     }
 

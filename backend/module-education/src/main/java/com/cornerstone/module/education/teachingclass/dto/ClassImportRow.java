@@ -53,7 +53,7 @@ public class ClassImportRow {
     @ExcelProperty(index = 9)
     private String openedAt;
 
-    @Schema(description = "状态,代码判定值:planning/active/inactive/closed,留空按 planning")
+    @Schema(description = "状态,代码判定值:active/disabled,留空按启用")
     @ExcelProperty(index = 10)
     private String status;
 

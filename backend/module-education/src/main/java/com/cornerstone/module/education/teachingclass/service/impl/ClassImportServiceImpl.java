@@ -3,6 +3,7 @@ package com.cornerstone.module.education.teachingclass.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassTypeEntity;
 import com.cornerstone.module.education.domain.entity.CourseEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -46,7 +47,7 @@ import org.springframework.web.multipart.MultipartFile;
  *   <li><b>班级编码/名称的唯一键是「校区ID + 业务键」</b>（V105 的守卫键），不是机构级：
  *       判重、跳过、重名报错全部按校区收窄，跨校区可以有同编码、同名的班。</li>
  *   <li><b>只建班级主档</b>，不建校区/学期/课程/班型/教师；那些编码先查好再导入，查不到就是行级错误。</li>
- *   <li><b>班级状态不入字典</b>（代码判定值），模板与导入只认 planning/active/inactive/closed，
+ *   <li><b>班级状态不入字典</b>（代码判定值），模板与导入只认 active/disabled（基座启停两档），
  *       中文含义写在说明页，导入侧不做中文翻译。</li>
  * </ol>
  *
@@ -60,9 +61,9 @@ public class ClassImportServiceImpl implements ClassImportService {
     private static final int CLASS_NAME_MAX = 128;
     private static final int REMARK_MAX = 500;
 
-    /** 班级状态是代码判定值，不进字典；留空按规划中，与 jp_class.status 的列默认值一致 */
-    private static final String DEFAULT_CLASS_STATUS = "planning";
-    private static final Set<String> CLASS_STATUSES = Set.of("planning", "active", "inactive", "closed");
+    /** 班级状态只保留启停两档（CommonStatus 口径），不进字典；留空按启用，与 jp_class.status 的列默认值一致 */
+    private static final String DEFAULT_CLASS_STATUS = CommonStatus.ACTIVE;
+    private static final Set<String> CLASS_STATUSES = CommonStatus.ALL;
 
     private final TeachingClassMapper teachingClassMapper;
     private final CampusMapper campusMapper;
@@ -402,7 +403,7 @@ public class ClassImportServiceImpl implements ClassImportService {
     }
 
     private void checkOpenedAt(Plan plan) {
-        // 开班日期允许未来（规划中的班），不能像入职/入学日期那样拦今天之后
+        // 开班日期允许未来（提前建档的班），不能像入职/入学日期那样拦今天之后
         plan.openedAt = XlsxImportSupport.parseDate(plan.openedAtText, "开班日期", plan.errors);
     }
 
@@ -412,7 +413,7 @@ public class ClassImportServiceImpl implements ClassImportService {
             return;
         }
         if (!CLASS_STATUSES.contains(plan.status)) {
-            plan.errors.add("状态取值无效，可选值：" + String.join("/", CLASS_STATUSES));
+            plan.errors.add("状态取值无效，可选值：active(启用)/disabled(停用)");
         }
     }
 

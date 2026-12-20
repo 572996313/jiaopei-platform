@@ -11,6 +11,7 @@ import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemJobTemplateEntity;
 import com.cornerstone.core.system.domain.SystemJobTemplateItemEntity;
@@ -52,8 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class JobTemplateServiceImpl implements JobTemplateService {
 
-    private static final String ACTIVE = "active";
-    private static final String DISABLED = "disabled";
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_MENU = "menu";
     private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
@@ -218,7 +217,7 @@ public class JobTemplateServiceImpl implements JobTemplateService {
         RoleEntity role = requireRole(roleId);
         assertCanModifyRole(role);
         SystemJobTemplateEntity template = requireTemplate(templateId);
-        if (!ACTIVE.equalsIgnoreCase(template.getStatus())) {
+        if (!CommonStatus.ACTIVE.equalsIgnoreCase(template.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "岗位模板已停用，不能套用：" + template.getTemplateName());
         }
@@ -596,16 +595,10 @@ public class JobTemplateServiceImpl implements JobTemplateService {
             .toList();
     }
 
+    /** 模板状态：留空按启用兜底，兼容大写写法后统一走 {@link CommonStatus} 校验 */
     private String normalizeStatus(String status) {
-        String normalized = trimToNull(status);
-        if (normalized == null) {
-            return ACTIVE;
-        }
-        String value = normalized.toLowerCase(Locale.ROOT);
-        if (!ACTIVE.equals(value) && !DISABLED.equals(value)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "模板状态只能是 active 或 disabled");
-        }
-        return value;
+        String value = status == null ? null : status.trim().toLowerCase(Locale.ROOT);
+        return CommonStatus.requireValidOrDefault("岗位模板状态", value);
     }
 
     private String requireText(String value, String message) {

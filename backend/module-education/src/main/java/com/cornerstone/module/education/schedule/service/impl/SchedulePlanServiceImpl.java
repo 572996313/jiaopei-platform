@@ -8,6 +8,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
 import com.cornerstone.core.common.model.QueryConditionSupport;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ScheduleLessonEntity;
 import com.cornerstone.module.education.domain.entity.SchedulePlanEntity;
 import com.cornerstone.module.education.domain.entity.ScheduleTeacherRelEntity;
@@ -61,9 +62,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SchedulePlanServiceImpl implements SchedulePlanService {
 
-    private static final String STATUS_ACTIVE = "active";
-    private static final String STATUS_INACTIVE = "inactive";
-    private static final List<String> OCCUPYING_STATUSES = List.of("scheduled", "rescheduled", "makeup");
     /** 跨机构访问被拒时的提示对象名：「无权访问其他机构的排课计划」 */
     private static final String SUBJECT = "排课计划";
 
@@ -293,7 +291,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         requirePlan(id);
         List<ScheduleLessonEntity> lessons = lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
             .eq(ScheduleLessonEntity::getPlanId, id)
-            .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES)
+            .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES)
             .ge(ScheduleLessonEntity::getLessonDate, LocalDate.now()));
         for (ScheduleLessonEntity lesson : lessons) {
             teacherRelMapper.physicalDeleteByLessonId(lesson.getId());
@@ -320,13 +318,13 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
      * 这些课次在报表上永久隐形，操作员只会看到"计划没落地"。要补排先启用计划。
      */
     private void assertCommittable(Long planId, ResolvedPlan resolved) {
-        if (!STATUS_ACTIVE.equals(resolved.status())) {
+        if (!CommonStatus.ACTIVE.equals(resolved.status())) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "停用状态的计划不能提交排课，请先在「周期排课计划」里启用该计划");
         }
         if (planId != null) {
             SchedulePlanEntity existing = requirePlan(planId);
-            if (!STATUS_ACTIVE.equals(existing.getStatus())) {
+            if (!CommonStatus.ACTIVE.equals(existing.getStatus())) {
                 // 计划本身没有业务编号，操作员认的是班级，用班级编码指认这条计划
                 TeachingClassEntity planClass = classMapper.selectById(existing.getClassId());
                 throw new BusinessException(ResultCode.BAD_REQUEST,
@@ -408,7 +406,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         return lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
                 .select(ScheduleLessonEntity::getLessonDate, ScheduleLessonEntity::getTimeSlotId)
                 .eq(ScheduleLessonEntity::getPlanId, planId)
-                .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES))
+                .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES))
             .stream()
             .map(lesson -> occupancyKey(lesson.getLessonDate(), lesson.getTimeSlotId()))
             .collect(Collectors.toSet());
@@ -426,7 +424,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
             lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLessonEntity>()
                     .select(ScheduleLessonEntity::getLessonDate, ScheduleLessonEntity::getTimeSlotId)
                     .in(ScheduleLessonEntity::getId, occupiedByTeacherLessonIds)
-                    .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES))
+                    .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES))
                 .forEach(lesson -> teacherKeys.add(occupancyKey(lesson.getLessonDate(), lesson.getTimeSlotId())));
         }
         return new Occupancy(classKeys, classroomKeys, teacherKeys);
@@ -436,7 +434,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
                                      LocalDate endDate, Long excludePlanId) {
         scope.select(ScheduleLessonEntity::getLessonDate, ScheduleLessonEntity::getTimeSlotId)
             .between(ScheduleLessonEntity::getLessonDate, startDate, endDate)
-            .in(ScheduleLessonEntity::getLessonStatus, OCCUPYING_STATUSES);
+            .in(ScheduleLessonEntity::getLessonStatus, ScheduleRuleSupport.OCCUPYING_LESSON_STATUSES);
         if (excludePlanId != null) {
             // 排除本计划自身课次时不能只写 ne：手工课次 plan_id 为 NULL,NULL<>x 在 SQL 里不为真,会被一并滤掉
             scope.and(w -> w.isNull(ScheduleLessonEntity::getPlanId).or().ne(ScheduleLessonEntity::getPlanId, excludePlanId));
@@ -532,14 +530,9 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
             .contains(weekFrequency)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "排课频率只能是每周、单周、双周之一");
         }
-        String status = normalize(request.status());
-        if (status == null || status.isBlank()) {
-            status = STATUS_ACTIVE;
-        }
-        status = status.toLowerCase();
-        if (!List.of(STATUS_ACTIVE, STATUS_INACTIVE).contains(status)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "计划状态只能是启用或停用");
-        }
+        // 状态走基座 CommonStatus 启停两档口径：停用的计划仅停止展开与提交，不影响已生成课次；
+        // 非法值直接报错，不再做大小写兼容
+        String status = CommonStatus.requireValidOrDefault("计划状态", request.status());
         if (request.startDate().isAfter(request.endDate())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "计划起始日期不能晚于截止日期");
         }

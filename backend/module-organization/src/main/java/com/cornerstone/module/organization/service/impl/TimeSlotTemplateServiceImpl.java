@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotTemplateEntity;
@@ -89,7 +90,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
         entity.setCampusId(request.campusId());
         entity.setTemplateName(templateName);
         entity.setConfigJson(request.config().toString());
-        entity.setStatus("active");
+        entity.setStatus(CommonStatus.ACTIVE);
         entity.setRemark(trimToNull(request.remark()));
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -114,8 +115,9 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
             assertConfigIsObject(request.config());
             existing.setConfigJson(request.config().toString());
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("时段模板状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.remark() != null) {
             existing.setRemark(trimToNull(request.remark()));
@@ -140,7 +142,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
                 // 有课次引用(含已软删的课次,行还在、外键照旧指向本节次)的行删不掉,改为停用并断开来源,留在节次明细里由人工处置
                 timeSlotMapper.update(null, new LambdaUpdateWrapper<TimeSlotEntity>()
                     .eq(TimeSlotEntity::getId, row.getId())
-                    .set(TimeSlotEntity::getStatus, "inactive")
+                    .set(TimeSlotEntity::getStatus, CommonStatus.DISABLED)
                     .set(TimeSlotEntity::getTemplateId, null));
             } else {
                 timeSlotMapper.deletePhysically(row.getId());
@@ -200,7 +202,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
                 existing.setDurationMinutes(slot.durationMinutes());
                 existing.setSlotType(slot.slotType());
                 existing.setSortNo(slot.sortNo() == null ? existing.getSortNo() : slot.sortNo());
-                existing.setStatus("active");
+                existing.setStatus(CommonStatus.ACTIVE);
                 timeSlotMapper.updateById(existing);
                 updated++;
             } else {
@@ -214,7 +216,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
                 entity.setEndTime(slot.endTime());
                 entity.setDurationMinutes(slot.durationMinutes());
                 entity.setSlotType(slot.slotType());
-                entity.setStatus("active");
+                entity.setStatus(CommonStatus.ACTIVE);
                 entity.setTemplateId(template.getId());
                 entity.setSortNo(slot.sortNo());
                 entity.setDeleted(Boolean.FALSE);
@@ -231,7 +233,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
                 continue;
             }
             if (timeSlotMapper.countLessonRefs(row.getId()) > 0) {
-                row.setStatus("inactive");
+                row.setStatus(CommonStatus.DISABLED);
                 timeSlotMapper.updateById(row);
                 deactivated++;
             } else {

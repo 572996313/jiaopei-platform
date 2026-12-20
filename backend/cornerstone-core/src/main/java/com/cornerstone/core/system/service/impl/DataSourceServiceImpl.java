@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.entity.DataSourceEntity;
 import com.cornerstone.core.system.dto.DataSourceCreateRequest;
 import com.cornerstone.core.system.dto.DataSourceDefinitionView;
@@ -28,7 +29,6 @@ import org.springframework.util.StringUtils;
 @Service
 public class DataSourceServiceImpl implements DataSourceService {
 
-    private static final String ACTIVE = "active";
     private static final String TYPE_API = "api";
     private static final String TYPE_DICT = "dict";
     private static final String DEFAULT_VALUE_KEY = "id";
@@ -74,7 +74,7 @@ public class DataSourceServiceImpl implements DataSourceService {
     public DataSourceDefinitionView getDefinition(String code) {
         DataSourceEntity entity = dataSourceMapper.selectOne(new LambdaQueryWrapper<DataSourceEntity>()
             .eq(DataSourceEntity::getSourceCode, code)
-            .eq(DataSourceEntity::getStatus, ACTIVE));
+            .eq(DataSourceEntity::getStatus, CommonStatus.ACTIVE));
         return entity == null ? null : toDefinition(entity);
     }
 
@@ -97,7 +97,7 @@ public class DataSourceServiceImpl implements DataSourceService {
         entity.setSourceType(request.sourceType());
         entity.setDictType(request.dictType());
         entity.setDescription(request.description());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("数据源状态", request.status()));
         entity.setRemark(request.remark());
         try {
             dataSourceMapper.insert(entity);
@@ -124,7 +124,7 @@ public class DataSourceServiceImpl implements DataSourceService {
         entity.setSourceType(request.sourceType());
         entity.setDictType(request.dictType());
         entity.setDescription(request.description());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidIfPresent("数据源状态", request.status()));
         entity.setRemark(request.remark());
         dataSourceMapper.updateById(entity);
         return toView(entity);

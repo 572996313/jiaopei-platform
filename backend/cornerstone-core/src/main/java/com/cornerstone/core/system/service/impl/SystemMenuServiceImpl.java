@@ -9,6 +9,7 @@ import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
@@ -41,8 +42,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SystemMenuServiceImpl implements SystemMenuService {
-
-    private static final String ACTIVE = "active";
 
     private static final String PLATFORM_ADMIN_MENU_PERMISSION = "system:menu:manage";
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
@@ -124,7 +123,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setIcon(normalize(request.icon()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setVisible(request.visible() == null ? Boolean.TRUE : request.visible());
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("菜单状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         validateMenuPath(entity.getPath());
@@ -155,7 +154,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setIcon(normalize(request.icon()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setVisible(request.visible() == null ? Boolean.TRUE : request.visible());
-        entity.setStatus(normalize(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("菜单状态", request.status()));
         entity.setRemark(request.remark());
         validateMenuPath(entity.getPath());
         String portal = entity.getPortal() == null ? PORTAL_ADMIN : entity.getPortal();
@@ -210,7 +209,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         }
         return menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
                 .in(SystemMenuEntity::getId, menuIds)
-                .eq(SystemMenuEntity::getStatus, ACTIVE)
+                .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
                 .isNotNull(SystemMenuEntity::getPermissionCode))
             .stream()
             .map(SystemMenuEntity::getPermissionCode)
@@ -396,7 +395,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         }
         List<Long> roleIds = roleMapper.selectList(new LambdaQueryWrapper<RoleEntity>()
                 .in(RoleEntity::getRoleCode, user.roles())
-                .eq(RoleEntity::getStatus, ACTIVE))
+                .eq(RoleEntity::getStatus, CommonStatus.ACTIVE))
             .stream()
             .map(RoleEntity::getId)
             .toList();
@@ -416,7 +415,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         String portal = user.portal() == null ? "admin" : user.portal();
         List<SystemMenuEntity> menus = menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
                 .in(SystemMenuEntity::getId, menuIds)
-                .eq(SystemMenuEntity::getStatus, ACTIVE)
+                .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
                 .eq(SystemMenuEntity::getVisible, Boolean.TRUE)
                 .eq(SystemMenuEntity::getPortal, portal))
             .stream()
@@ -593,11 +592,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         return Comparator
             .comparing((SystemMenuEntity menu) -> menu.getSortNo() == null ? 0 : menu.getSortNo())
             .thenComparing(SystemMenuEntity::getMenuCode);
-    }
-
-    private String defaultStatus(String status) {
-        String normalized = normalize(status);
-        return normalized == null || normalized.isBlank() ? ACTIVE : normalized;
     }
 
     private String normalize(String value) {

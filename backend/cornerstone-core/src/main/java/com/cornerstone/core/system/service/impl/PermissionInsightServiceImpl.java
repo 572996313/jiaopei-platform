@@ -23,6 +23,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
@@ -81,7 +82,6 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
     private static final String PORTAL_ADMIN = "admin";
     private static final String MENU_TYPE_MENU = "menu";
     private static final String MENU_TYPE_CATALOG = "catalog";
-    private static final String STATUS_ACTIVE = "active";
     /** 未绑定读接口清单的展示上限；超出部分只报总数。 */
     private static final int UNBOUND_API_LIMIT = 200;
 
@@ -264,7 +264,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         Map<Long, RoleEntity> roleById = roleById();
         List<RoleEntity> activeRoles = roleIds.stream()
             .map(roleById::get)
-            .filter(role -> role != null && STATUS_ACTIVE.equalsIgnoreCase(role.getStatus()))
+            .filter(role -> role != null && CommonStatus.ACTIVE.equalsIgnoreCase(role.getStatus()))
             .toList();
         List<Long> activeRoleIds = activeRoles.stream().map(RoleEntity::getId).toList();
         Set<String> roleCodes = new LinkedHashSet<>();
@@ -304,7 +304,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                 grantedByRoleNames.add(role.getRoleName());
             }
         }
-        boolean pageUsable = STATUS_ACTIVE.equalsIgnoreCase(page.getStatus())
+        boolean pageUsable = CommonStatus.ACTIVE.equalsIgnoreCase(page.getStatus())
             && !Boolean.FALSE.equals(page.getVisible());
         boolean accessible = platformAdmin || (pageUsable && !grantedByRoleNames.isEmpty());
         String deniedReason = accessible ? null : (pageUsable
@@ -475,7 +475,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         List<RoleDimensionLevel> levels = new ArrayList<>();
         for (Map.Entry<Long, RoleEntity> entry : new TreeMap<>(roleById).entrySet()) {
             RoleEntity role = entry.getValue();
-            if (!STATUS_ACTIVE.equalsIgnoreCase(role.getStatus())) {
+            if (!CommonStatus.ACTIVE.equalsIgnoreCase(role.getStatus())) {
                 continue;
             }
             String level = levelByRole.get(entry.getKey());
@@ -605,7 +605,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                 result.add(String.valueOf(roleId));
                 continue;
             }
-            result.add(STATUS_ACTIVE.equalsIgnoreCase(role.getStatus())
+            result.add(CommonStatus.ACTIVE.equalsIgnoreCase(role.getStatus())
                 ? role.getRoleName()
                 : role.getRoleName() + "（已停用）");
         }

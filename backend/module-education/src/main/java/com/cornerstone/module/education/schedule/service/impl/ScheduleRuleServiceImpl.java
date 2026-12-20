@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.PageSortSupport;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ScheduleRuleEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -301,13 +302,8 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
         if (request.startDate() != null && request.endDate() != null && request.startDate().isAfter(request.endDate())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "规则生效起始日期不能晚于截止日期");
         }
-        String status = normalize(request.status());
-        if (status.isEmpty()) {
-            status = ScheduleRuleSupport.STATUS_ACTIVE;
-        }
-        if (!List.of(ScheduleRuleSupport.STATUS_ACTIVE, ScheduleRuleSupport.STATUS_INACTIVE).contains(status)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "规则状态只能是启用或停用");
-        }
+        // 状态走基座 CommonStatus 启停两档口径：停用的规则不参与排课校验；非法值直接报错
+        String status = CommonStatus.requireValidOrDefault("规则状态", request.status());
         return new ResolvedRule(ruleType, targetType, slots, status);
     }
 
@@ -323,7 +319,7 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
             .eq(ScheduleRuleEntity::getInstitutionId, request.institutionId())
             .eq(ScheduleRuleEntity::getTargetType, resolved.targetType())
             .eq(ScheduleRuleEntity::getTargetId, request.targetId())
-            .eq(ScheduleRuleEntity::getStatus, ScheduleRuleSupport.STATUS_ACTIVE);
+            .eq(ScheduleRuleEntity::getStatus, CommonStatus.ACTIVE);
         if (currentRuleId != null) {
             wrapper.ne(ScheduleRuleEntity::getId, currentRuleId);
         }

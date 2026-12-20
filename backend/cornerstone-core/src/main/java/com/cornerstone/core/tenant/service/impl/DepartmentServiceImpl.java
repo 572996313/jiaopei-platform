@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
@@ -19,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DepartmentServiceImpl implements DepartmentService {
 
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
-    private static final String ACTIVE = "active";
-    private static final Set<String> STATUSES = Set.of("active", "disabled");
 
     private final DepartmentMapper departmentMapper;
     private final InstitutionMapper institutionMapper;
@@ -71,7 +69,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         entity.setDeptName(deptName);
         entity.setLeaderUserId(request.leaderUserId());
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
-        entity.setStatus(normalizeStatus(request.status()));
+        // 部门状态只收 启用/停用 两档：留空按启用兜底，草稿等旧值不再被写回库
+        entity.setStatus(CommonStatus.requireValidOrDefault("部门状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -119,7 +118,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         entity.setLeaderUserId(request.leaderUserId());
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         if (request.status() != null && !request.status().isBlank()) {
-            entity.setStatus(normalizeStatus(request.status()));
+            entity.setStatus(CommonStatus.requireValidIfPresent("部门状态", request.status()));
         }
         entity.setRemark(request.remark());
         entity.setDeptLevel(newLevel);
@@ -345,17 +344,6 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     private static boolean isPlatformAdmin(AuthenticatedUser user) {
         return user.roles() != null && user.roles().contains(PLATFORM_ADMIN_ROLE);
-    }
-
-    private String normalizeStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return ACTIVE;
-        }
-        String normalized = status.trim();
-        if (!STATUSES.contains(normalized)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "部门状态只能是 active 或 disabled");
-        }
-        return normalized;
     }
 
     private String requireNonBlank(String value, String fieldName) {

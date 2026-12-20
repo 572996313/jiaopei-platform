@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
 import com.cornerstone.core.system.action.ActionMode;
@@ -36,7 +37,6 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_MENU = "menu";
     private static final String TYPE_BUTTON = "button";
-    private static final String ACTIVE = "active";
 
     private final SystemMenuMapper menuMapper;
     private final SystemRoleMenuMapper roleMenuMapper;
@@ -76,7 +76,7 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
 
         List<SystemMenuEntity> pages = menus.stream()
             .filter(menu -> TYPE_MENU.equals(menu.getMenuType()))
-            .filter(menu -> menu.getStatus() == null || ACTIVE.equalsIgnoreCase(menu.getStatus()))
+            .filter(menu -> menu.getStatus() == null || CommonStatus.ACTIVE.equalsIgnoreCase(menu.getStatus()))
             .sorted(Comparator
                 .comparingInt((SystemMenuEntity menu) -> sortNoOf(groupByPageId.get(menu.getId())))
                 .thenComparing(menu -> menuCodeOf(groupByPageId.get(menu.getId())))
@@ -133,7 +133,7 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
                 (left, right) -> left, LinkedHashMap::new));
         for (SystemMenuEntity menu : menus) {
             if (TYPE_MENU.equals(menu.getMenuType())
-                && (menu.getStatus() == null || ACTIVE.equalsIgnoreCase(menu.getStatus()))) {
+                && (menu.getStatus() == null || CommonStatus.ACTIVE.equalsIgnoreCase(menu.getStatus()))) {
                 ids.add(menu.getId());
             }
         }

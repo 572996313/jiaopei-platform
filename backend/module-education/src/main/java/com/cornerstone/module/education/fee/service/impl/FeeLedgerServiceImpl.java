@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
@@ -848,7 +849,7 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         for (StudentParentEntity parent : studentParentMapper.selectList(
             new LambdaQueryWrapper<StudentParentEntity>()
                 .in(StudentParentEntity::getStudentId, studentIds)
-                .eq(StudentParentEntity::getStatus, "active"))) {
+                .eq(StudentParentEntity::getStatus, CommonStatus.ACTIVE))) {
             groups.computeIfAbsent(parent.getStudentId(), key -> new ArrayList<>()).add(parent);
         }
         // 主联系人排第一，其次按父亲/母亲/监护人/其他亲属，导出时家长块顺序稳定

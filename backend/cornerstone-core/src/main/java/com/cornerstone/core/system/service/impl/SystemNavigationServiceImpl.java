@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.NavigationCatalogCreateRequest;
@@ -39,7 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemNavigationServiceImpl implements SystemNavigationService {
 
-    private static final String ACTIVE = "active";
     private static final String ADMIN_PORTAL = "admin";
     private static final String TYPE_CATALOG = "catalog";
     private static final String TYPE_BUTTON = "button";
@@ -137,7 +137,7 @@ public class SystemNavigationServiceImpl implements SystemNavigationService {
         entity.setIcon(blankToNull(request.icon()));
         entity.setSortNo(nextTopLevelSortNo(nodes, lockedIds));
         entity.setVisible(Boolean.TRUE);
-        entity.setStatus(ACTIVE);
+        entity.setStatus(CommonStatus.ACTIVE);
         entity.setRemark("由「导航编排」页新建的顶层分组；目录不挂权限码，入口显隐由子页面节点决定");
         entity.setDeleted(Boolean.FALSE);
         List<SystemMenuEntity> projected = new ArrayList<>(nodes);
@@ -166,7 +166,7 @@ public class SystemNavigationServiceImpl implements SystemNavigationService {
     private List<SystemMenuEntity> loadNavigableNodes() {
         return menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
                 .eq(SystemMenuEntity::getPortal, ADMIN_PORTAL)
-                .eq(SystemMenuEntity::getStatus, ACTIVE)
+                .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
                 .ne(SystemMenuEntity::getMenuType, TYPE_BUTTON))
             .stream()
             .sorted(Comparator.comparing((SystemMenuEntity node) -> node.getSortNo() == null ? 0 : node.getSortNo())
@@ -215,7 +215,7 @@ public class SystemNavigationServiceImpl implements SystemNavigationService {
 
     private List<Long> activeRoleIds() {
         return roleMapper.selectList(new LambdaQueryWrapper<RoleEntity>()
-                .eq(RoleEntity::getStatus, ACTIVE))
+                .eq(RoleEntity::getStatus, CommonStatus.ACTIVE))
             .stream()
             .map(RoleEntity::getId)
             .toList();

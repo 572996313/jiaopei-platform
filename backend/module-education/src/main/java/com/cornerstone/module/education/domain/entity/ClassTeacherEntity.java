@@ -34,8 +34,8 @@ public class ClassTeacherEntity extends BaseEntity {
     @Schema(description = "离开日期")
     private LocalDate leftAt;
 
-    @Schema(description = "状态(active=启用,inactive=停用;停用后不计入班级任课教师)",
-            allowableValues = {"active", "inactive"})
+    @Schema(description = "状态(active=启用,disabled=停用;停用后不计入班级任课教师)",
+            allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "备注")

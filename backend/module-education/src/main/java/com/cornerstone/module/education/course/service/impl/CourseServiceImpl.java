@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
@@ -80,7 +81,7 @@ public class CourseServiceImpl implements CourseService {
         }
         // 关键字候选集由实体注解声明（courseCode/courseName/subjectName），客户端只能收窄
         QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
-        String status = normalize(query.getStatus());
+        String status = CommonStatus.normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
             wrapper.eq(QUERY.column("status"), status);
         }
@@ -117,7 +118,7 @@ public class CourseServiceImpl implements CourseService {
         entity.setCourseName(courseName);
         entity.setSubjectName(normalizeToNull(request.subjectName()));
         entity.setTeachingMethod(dictValueValidator.validate("teaching_method", "授课方式", request.teachingMethod()));
-        entity.setStatus(isBlank(request.status()) ? "active" : request.status().trim());
+        entity.setStatus(CommonStatus.requireValidOrDefault("课程状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -156,8 +157,9 @@ public class CourseServiceImpl implements CourseService {
         if (request.teachingMethod() != null) {
             existing.setTeachingMethod(dictValueValidator.validate("teaching_method", "授课方式", request.teachingMethod()));
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("课程状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.remark() != null) {
             existing.setRemark(normalizeToNull(request.remark()));
@@ -250,9 +252,5 @@ public class CourseServiceImpl implements CourseService {
     private String normalizeToNull(String value) {
         String normalized = normalize(value);
         return normalized == null || normalized.isBlank() ? null : normalized;
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

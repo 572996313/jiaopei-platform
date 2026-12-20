@@ -75,7 +75,7 @@ public class TeachingClassEntity extends BaseEntity {
     @QueryField
     private Integer currentStudents;
 
-    @Schema(description = "状态(planning=规划中,active=启用,inactive=停用,closed=已结课)", allowableValues = {"planning", "active", "inactive", "closed"})
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String status;
 

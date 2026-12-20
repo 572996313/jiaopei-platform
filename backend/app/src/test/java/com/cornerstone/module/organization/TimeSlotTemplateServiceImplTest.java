@@ -151,7 +151,7 @@ class TimeSlotTemplateServiceImplTest {
         ArgumentCaptor<TimeSlotEntity> updated = ArgumentCaptor.forClass(TimeSlotEntity.class);
         verify(timeSlotMapper, org.mockito.Mockito.times(2)).updateById(updated.capture());
         TimeSlotEntity deactivatedRow = updated.getAllValues().stream()
-            .filter(value -> "inactive".equals(value.getStatus()))
+            .filter(value -> "disabled".equals(value.getStatus()))
             .findFirst()
             .orElseThrow();
         assertEquals(102L, deactivatedRow.getId());
@@ -177,7 +177,7 @@ class TimeSlotTemplateServiceImplTest {
         ArgumentCaptor<TimeSlotEntity> updated = ArgumentCaptor.forClass(TimeSlotEntity.class);
         verify(timeSlotMapper).updateById(updated.capture());
         assertEquals(102L, updated.getValue().getId());
-        assertEquals("inactive", updated.getValue().getStatus());
+        assertEquals("disabled", updated.getValue().getStatus());
     }
 
     @Test

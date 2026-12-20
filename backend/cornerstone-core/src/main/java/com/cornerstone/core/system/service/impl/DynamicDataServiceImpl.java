@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.config.MybatisPlusConfig;
 import com.cornerstone.core.system.domain.entity.DynamicTableEntity;
 import com.cornerstone.core.system.dto.DynamicColumnView;
@@ -47,7 +48,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DynamicDataServiceImpl implements DynamicDataService {
 
-    private static final String STATUS_ACTIVE = DynamicValueSupport.STATUS_ACTIVE;
     private static final int MAX_PAGE_SIZE = 1000;
     private static final int MAX_BATCH_DELETE = 500;
 
@@ -127,7 +127,7 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         LocalDateTime now = LocalDateTime.now();
 
         String status = input.containsKey("status")
-            ? DynamicValueSupport.parseStatus(input.get("status")) : STATUS_ACTIVE;
+            ? DynamicValueSupport.parseStatus(input.get("status")) : CommonStatus.ACTIVE;
         Map<String, Object> values = new LinkedHashMap<>();
         DynamicValueSupport.collectWritableValues(schema, input, values);
 
@@ -261,7 +261,7 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         if (table == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "动态表不存在：" + code);
         }
-        if (!STATUS_ACTIVE.equals(table.getStatus())) {
+        if (!CommonStatus.ACTIVE.equals(table.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "动态表已停用：" + code);
         }
         DynamicSchema schema = dynamicSchemaService.schema(table.getPhysicalTable());

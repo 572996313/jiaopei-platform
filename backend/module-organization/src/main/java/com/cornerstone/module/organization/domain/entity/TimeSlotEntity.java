@@ -44,7 +44,7 @@ public class TimeSlotEntity extends BaseEntity {
     @Schema(description = "适用场景")
     private String applicableScene;
 
-    @Schema(description = "状态(active=启用,inactive=停用)")
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "来源时段模板ID,空表示手工录入")

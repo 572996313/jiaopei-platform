@@ -7,6 +7,7 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.entity.SystemConfigEntity;
 import com.cornerstone.core.system.dto.SystemConfigCreateRequest;
 import com.cornerstone.core.system.dto.SystemConfigPageQuery;
@@ -81,7 +82,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     public String getConfigValue(String key, String defaultValue) {
         LambdaQueryWrapper<SystemConfigEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(SystemConfigEntity::getConfigKey, key)
-               .eq(SystemConfigEntity::getStatus, "active");
+               .eq(SystemConfigEntity::getStatus, CommonStatus.ACTIVE);
         SystemConfigEntity entity = systemConfigMapper.selectOne(wrapper);
         return entity != null ? entity.getConfigValue() : defaultValue;
     }
@@ -128,7 +129,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
         entity.setDefaultValue(request.defaultValue());
         entity.setIsSystem(request.isSystem());
         entity.setSortOrder(request.sortOrder());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("配置状态", request.status()));
 
         systemConfigMapper.insert(entity);
         return toView(entity);
@@ -147,7 +148,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
         entity.setDisplayName(request.displayName());
         entity.setDescription(request.description());
         entity.setSortOrder(request.sortOrder());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidIfPresent("配置状态", request.status()));
 
         systemConfigMapper.updateById(entity);
         return toView(entity);

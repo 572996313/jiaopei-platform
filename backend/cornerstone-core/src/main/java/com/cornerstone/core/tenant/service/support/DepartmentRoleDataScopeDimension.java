@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
 import java.util.Collection;
@@ -25,8 +26,6 @@ import org.springframework.stereotype.Component;
  */
 @Component("departmentRoleDataScopeDimension")
 public class DepartmentRoleDataScopeDimension implements RoleDataScopeDimension {
-
-    private static final String DISABLED = "disabled";
 
     private final DepartmentMapper departmentMapper;
 
@@ -78,7 +77,7 @@ public class DepartmentRoleDataScopeDimension implements RoleDataScopeDimension 
                 row.getDeptName(),
                 row.getStatus(),
                 // 停用部门仍返回，便于从已授权列表里移除；前端置灰
-                row.getStatus() == null || !DISABLED.equalsIgnoreCase(row.getStatus()),
+                row.getStatus() == null || !CommonStatus.DISABLED.equalsIgnoreCase(row.getStatus()),
                 row.getParentId()))
             .toList();
     }

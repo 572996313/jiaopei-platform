@@ -3,6 +3,7 @@ package com.cornerstone.module.education.course.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.ClassTypeCreateRequest;
@@ -66,7 +67,7 @@ public class ClassTypeServiceImpl implements ClassTypeService {
         entity.setTeachingMethod(dictValueValidator.validate("teaching_method", "授课方式", request.teachingMethod()));
         entity.setMinStudents(minStudents);
         entity.setMaxStudents(maxStudents);
-        entity.setStatus(isBlank(request.status()) ? "active" : request.status().trim());
+        entity.setStatus(CommonStatus.requireValidOrDefault("班型状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -109,8 +110,9 @@ public class ClassTypeServiceImpl implements ClassTypeService {
         if (request.maxStudents() != null) {
             existing.setMaxStudents(request.maxStudents());
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("班型状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.remark() != null) {
             existing.setRemark(normalizeToNull(request.remark()));
@@ -192,9 +194,5 @@ public class ClassTypeServiceImpl implements ClassTypeService {
     private String normalizeToNull(String value) {
         String normalized = normalize(value);
         return normalized == null || normalized.isBlank() ? null : normalized;
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

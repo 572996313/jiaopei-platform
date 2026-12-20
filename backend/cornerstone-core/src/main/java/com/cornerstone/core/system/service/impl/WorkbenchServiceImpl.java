@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.domain.UserRoleRelEntity;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.entity.WorkbenchCardEntity;
 import com.cornerstone.core.system.domain.entity.WorkbenchEntity;
 import com.cornerstone.core.system.domain.entity.WorkbenchRoleRelEntity;
@@ -50,12 +51,9 @@ import org.springframework.util.StringUtils;
 @Service
 public class WorkbenchServiceImpl implements WorkbenchService {
 
-    private static final String ACTIVE = "active";
-    private static final String STATUS_DISABLED = "disabled";
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
     private static final String DEFAULT_SPAN = "1";
 
-    private static final Set<String> STATUSES = Set.of(ACTIVE, STATUS_DISABLED);
     private static final Set<String> SPANS = Set.of("1", "2", "3", "full");
     private static final Set<String> DATA_MODES = Set.of("none", "request", "adapter");
     private static final Set<String> METHODS = Set.of("GET", "POST");
@@ -179,7 +177,7 @@ public class WorkbenchServiceImpl implements WorkbenchService {
         List<WorkbenchCardEntity> allCards = cardMapper.selectList(
             new LambdaQueryWrapper<WorkbenchCardEntity>()
                 .in(WorkbenchCardEntity::getWorkbenchId, ids)
-                .eq(WorkbenchCardEntity::getStatus, ACTIVE)
+                .eq(WorkbenchCardEntity::getStatus, CommonStatus.ACTIVE)
                 .orderByAsc(WorkbenchCardEntity::getSortNo));
         Map<Long, List<WorkbenchCardEntity>> cardsByWorkbench = new LinkedHashMap<>();
         for (WorkbenchCardEntity card : allCards) {
@@ -283,7 +281,7 @@ public class WorkbenchServiceImpl implements WorkbenchService {
     private List<WorkbenchEntity> resolveAccessibleWorkbenches(AuthenticatedUser user) {
         List<WorkbenchEntity> all = workbenchMapper.selectList(
             new LambdaQueryWrapper<WorkbenchEntity>()
-                .eq(WorkbenchEntity::getStatus, ACTIVE)
+                .eq(WorkbenchEntity::getStatus, CommonStatus.ACTIVE)
                 .orderByAsc(WorkbenchEntity::getSortNo)
                 .orderByAsc(WorkbenchEntity::getWorkbenchCode));
         if (user.roles() != null && user.roles().contains(PLATFORM_ADMIN_ROLE)) {
@@ -400,7 +398,7 @@ public class WorkbenchServiceImpl implements WorkbenchService {
             entity.setSpan(defaultSpan(request.span()));
             entity.setConfigJson(normalizeConfigJson(request.configJson()));
             entity.setSortNo(request.sortNo() == null ? index * 10 : request.sortNo());
-            entity.setStatus(StringUtils.hasText(request.status()) ? request.status() : ACTIVE);
+            entity.setStatus(StringUtils.hasText(request.status()) ? request.status() : CommonStatus.ACTIVE);
             entity.setRemark(request.remark());
             cardMapper.insert(entity);
             index++;
@@ -430,10 +428,11 @@ public class WorkbenchServiceImpl implements WorkbenchService {
 
     // ------------------------------------------------------------------ 校验
 
+    /** 工作台状态必填且只收 启用/停用 两档，口径与 {@link CommonStatus} 对齐 */
     private void validateStatus(String status) {
-        if (!StringUtils.hasText(status) || !STATUSES.contains(status)) {
+        if (!StringUtils.hasText(status) || !CommonStatus.ALL.contains(status)) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
-                "工作台状态不支持:" + status + ",可选值 " + STATUSES);
+                "工作台状态取值无效，可选值：active(启用)/disabled(停用)");
         }
     }
 
@@ -476,9 +475,9 @@ public class WorkbenchServiceImpl implements WorkbenchService {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     "cards[" + i + "] 的宽度档不支持:" + card.span() + ",可选值 " + SPANS);
             }
-            if (StringUtils.hasText(card.status()) && !STATUSES.contains(card.status())) {
+            if (StringUtils.hasText(card.status()) && !CommonStatus.ALL.contains(card.status())) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "cards[" + i + "] 的状态不支持:" + card.status() + ",可选值 " + STATUSES);
+                    "cards[" + i + "] 的卡片状态取值无效，可选值：active(启用)/disabled(停用)");
             }
             validateCardConfig(i, card.configJson());
             i++;

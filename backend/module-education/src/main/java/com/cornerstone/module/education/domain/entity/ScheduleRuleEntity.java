@@ -34,7 +34,7 @@ public class ScheduleRuleEntity extends BaseEntity {
     @Schema(description = "生效截止日期(空=不限)")
     private LocalDate endDate;
 
-    @Schema(description = "规则状态(active=启用,inactive=停用;停用不参与校验)", allowableValues = {"active", "inactive"})
+    @Schema(description = "规则状态(active=启用,disabled=停用;停用不参与校验)", allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "批注(为什么禁排/必排,校验提示里带出)")

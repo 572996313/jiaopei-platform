@@ -25,6 +25,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
@@ -47,7 +48,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemUserServiceImpl implements SystemUserService {
 
-    private static final String ACTIVE = "active";
     private static final String DEFAULT_INITIAL_PASSWORD = "Init@123456";
     /** 平台管理员角色编码:注销账号时用它判断"是否最后一个能管系统的人" */
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
@@ -175,7 +175,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         entity.setPasswordHash(passwordEncoder.encode(initialPassword(request.initialPassword())));
         entity.setDisplayName(normalize(request.displayName()));
         entity.setPhone(normalize(request.phone()));
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("用户状态", request.status()));
         entity.setPasswordResetRequired(Boolean.TRUE);
         entity.setForceChangePassword(Boolean.TRUE);
         entity.setRemark(request.remark());
@@ -201,11 +201,11 @@ public class SystemUserServiceImpl implements SystemUserService {
         entity.setDepartmentId(request.departmentId());
         entity.setDisplayName(normalize(request.displayName()));
         entity.setPhone(normalize(request.phone()));
-        entity.setStatus(normalize(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("用户状态", request.status()));
         entity.setRemark(request.remark());
         userAccountMapper.updateById(entity);
 
-        if (ACTIVE.equals(oldStatus) && !ACTIVE.equals(entity.getStatus())) {
+        if (CommonStatus.ACTIVE.equals(oldStatus) && !CommonStatus.ACTIVE.equals(entity.getStatus())) {
             authApplicationService.invalidateUserSessions(id);
         }
 
@@ -257,7 +257,7 @@ public class SystemUserServiceImpl implements SystemUserService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "不能注销当前登录的账号");
         }
         assertSameInstitutionUnlessPlatformAdmin(current, entity);
-        if (ACTIVE.equals(entity.getStatus())) {
+        if (CommonStatus.ACTIVE.equals(entity.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "账号「" + entity.getUsername() + "」还在启用中，请先停用再注销");
         }
@@ -310,7 +310,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         Long activeOthers = otherUserIds.isEmpty() ? 0L : userAccountMapper.selectCount(
             new LambdaQueryWrapper<UserAccountEntity>()
                 .in(UserAccountEntity::getId, otherUserIds)
-                .eq(UserAccountEntity::getStatus, ACTIVE));
+                .eq(UserAccountEntity::getStatus, CommonStatus.ACTIVE));
         if (activeOthers == null || activeOthers == 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "该账号是最后一个可用的平台管理员，注销后将无人能管理系统，请先给其他账号分配平台管理员角色");
@@ -452,11 +452,6 @@ public class SystemUserServiceImpl implements SystemUserService {
     private String initialPassword(String requestedPassword) {
         String normalized = normalize(requestedPassword);
         return normalized == null || normalized.isBlank() ? DEFAULT_INITIAL_PASSWORD : normalized;
-    }
-
-    private String defaultStatus(String status) {
-        String normalized = normalize(status);
-        return normalized == null || normalized.isBlank() ? ACTIVE : normalized;
     }
 
     private String normalize(String value) {

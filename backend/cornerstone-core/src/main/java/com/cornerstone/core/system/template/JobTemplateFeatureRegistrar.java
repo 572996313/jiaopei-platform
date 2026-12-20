@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.controller.SystemRoleController;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.system.controller.SystemFeatureController;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
@@ -146,7 +147,7 @@ public class JobTemplateFeatureRegistrar implements ApplicationRunner {
         feature.setSensitiveFlag(Boolean.FALSE);
         feature.setBuiltIn(Boolean.TRUE);
         feature.setSortNo(10);
-        feature.setStatus("active");
+        feature.setStatus(CommonStatus.ACTIVE);
         feature.setDeleted(Boolean.FALSE);
         featureMapper.insert(feature);
         return feature;

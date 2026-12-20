@@ -351,7 +351,7 @@ class SchedulePlanServiceImplTest {
         SchedulePlanEntity stopped = new SchedulePlanEntity();
         stopped.setId(900L);
         stopped.setInstitutionId(1L);
-        stopped.setStatus("inactive");
+        stopped.setStatus("disabled");
         when(planMapper.selectById(900L)).thenReturn(stopped);
 
         // 停用计划不进完成度分母，此时生成课次会让这批课次在报表里永久隐形
@@ -367,7 +367,7 @@ class SchedulePlanServiceImplTest {
         stubValidMasterData();
         SchedulePlanCommitRequest request = new SchedulePlanCommitRequest(null,
             new SchedulePlanRequest(1L, 10L, 20L, 100L, 300L, List.of(400L),
-                List.of(MONDAY_SLOT), null, START, END, List.of(), "inactive", null),
+                List.of(MONDAY_SLOT), null, START, END, List.of(), "disabled", null),
             List.of(new SchedulePlanOccurrence(START, 500L)));
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.commit(request));

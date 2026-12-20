@@ -8,6 +8,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
@@ -161,7 +162,7 @@ public class TimeSlotServiceImpl implements TimeSlotService {
         String slotType = dictValueValidator.validate("slot_type", "时段类型", request.slotType());
         entity.setSlotType(slotType == null ? DEFAULT_SLOT_TYPE : slotType);
         entity.setApplicableScene(request.applicableScene());
-        entity.setStatus(request.status() == null || request.status().isBlank() ? "active" : request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("节次状态", request.status()));
         entity.setSortNo(request.sortNo());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -235,8 +236,9 @@ public class TimeSlotServiceImpl implements TimeSlotService {
         if (request.applicableScene() != null) {
             existing.setApplicableScene(normalizeToNull(request.applicableScene()));
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("节次状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.sortNo() != null) {
             existing.setSortNo(request.sortNo());

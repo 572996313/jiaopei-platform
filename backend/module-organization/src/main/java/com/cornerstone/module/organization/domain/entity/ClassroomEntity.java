@@ -21,6 +21,7 @@ public class ClassroomEntity extends BaseEntity {
     private Integer seatCapacity;
     private BigDecimal areaSqm;
     private String equipmentTags;
+    @Schema(description = "状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     private String status;
     private Boolean allowScheduling;
     private String remark;

@@ -2,6 +2,7 @@ package com.cornerstone.core.system.service.support;
 
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicSchema;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -21,8 +22,9 @@ import java.util.Map;
  */
 public final class DynamicValueSupport {
 
-    public static final String STATUS_ACTIVE = "active";
-    public static final String STATUS_DISABLED = "disabled";
+    /** 兼容旧引用的别名：取值统一收口到 {@link CommonStatus} */
+    public static final String STATUS_ACTIVE = CommonStatus.ACTIVE;
+    public static final String STATUS_DISABLED = CommonStatus.DISABLED;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -62,11 +64,12 @@ public final class DynamicValueSupport {
         }
     }
 
-    /** 状态只接受 active/disabled。 */
+    /** 状态只接受 active/disabled，口径与 {@link CommonStatus} 对齐；留空/非法都拒绝。 */
     public static String parseStatus(Object raw) {
         String status = raw == null ? "" : String.valueOf(raw).trim();
-        if (!STATUS_ACTIVE.equals(status) && !STATUS_DISABLED.equals(status)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "状态只能是 active 或 disabled");
+        if (!CommonStatus.ALL.contains(status)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "状态取值无效，可选值：active(启用)/disabled(停用)");
         }
         return status;
     }
@@ -76,7 +79,7 @@ public final class DynamicValueSupport {
                                         String status,
                                         LocalDateTime now,
                                         Long userId) {
-        if (STATUS_ACTIVE.equals(status)) {
+        if (CommonStatus.ACTIVE.equals(status)) {
             values.put("enabled_at", now);
             values.put("enabled_by", userId);
         } else {

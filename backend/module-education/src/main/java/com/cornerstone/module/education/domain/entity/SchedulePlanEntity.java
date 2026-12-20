@@ -47,8 +47,8 @@ public class SchedulePlanEntity extends BaseEntity {
     @Schema(description = "跳过日期列表(JSON数组,ISO日期字符串,展开时整日略过)")
     private String skipDatesJson;
 
-    @Schema(description = "计划状态(active=启用,inactive=停用;停用仅停止展开,不影响已生成课次)",
-            allowableValues = {"active", "inactive"})
+    @Schema(description = "计划状态(active=启用,disabled=停用;停用仅停止展开,不影响已生成课次)",
+            allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "备注")

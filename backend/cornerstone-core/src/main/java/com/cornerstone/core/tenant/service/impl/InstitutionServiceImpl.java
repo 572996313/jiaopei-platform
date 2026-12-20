@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
@@ -35,9 +36,6 @@ public class InstitutionServiceImpl implements InstitutionService {
     /** 组织类型白名单：集团 / 企业 / 分支机构 */
     private static final Set<String> ORG_TYPES = Set.of("GROUP", "COMPANY", "BRANCH");
     private static final String DEFAULT_ORG_TYPE = "COMPANY";
-    /** 组织状态白名单：启用 / 停用（草稿已取消） */
-    private static final Set<String> ORG_STATUSES = Set.of("active", "disabled");
-    private static final String DEFAULT_ORG_STATUS = "active";
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 
     private final InstitutionMapper institutionMapper;
@@ -237,7 +235,8 @@ public class InstitutionServiceImpl implements InstitutionService {
         entity.setDistrictCode(request.districtCode());
         entity.setAddress(request.address());
         entity.setTimezone(request.timezone() == null || request.timezone().isBlank() ? "Asia/Shanghai" : request.timezone());
-        entity.setStatus(normalizeStatus(request.status()));
+        // 组织状态只收 启用/停用 两档：留空按启用兜底，草稿等旧值不再被写回库
+        entity.setStatus(CommonStatus.requireValidOrDefault("组织状态", request.status()));
         entity.setOpenedAt(request.openedAt());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -279,7 +278,7 @@ public class InstitutionServiceImpl implements InstitutionService {
         entity.setOrgType(normalizeOrgType(request.orgType()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         if (request.status() != null && !request.status().isBlank()) {
-            entity.setStatus(normalizeStatus(request.status()));
+            entity.setStatus(CommonStatus.requireValidIfPresent("组织状态", request.status()));
         }
         entity.setContactName(normalizeToNull(request.contactName()));
         entity.setContactPhone(normalizeToNull(request.contactPhone()));
@@ -363,18 +362,6 @@ public class InstitutionServiceImpl implements InstitutionService {
             throw new BusinessException(ResultCode.NOT_FOUND, "上级组织不存在：" + parentId);
         }
         return parent;
-    }
-
-    /** 状态收敛为启用/停用；留空按启用兜底，未知值直接拒绝，避免草稿等旧值再写回库。 */
-    private String normalizeStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return DEFAULT_ORG_STATUS;
-        }
-        String normalized = status.trim();
-        if (!ORG_STATUSES.contains(normalized)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "组织状态只能是 active 或 disabled");
-        }
-        return normalized;
     }
 
     private String normalizeOrgType(String value) {

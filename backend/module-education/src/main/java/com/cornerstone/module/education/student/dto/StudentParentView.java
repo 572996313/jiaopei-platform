@@ -19,7 +19,7 @@ public record StudentParentView(
     @Schema(description = "支付宝绑定电话") String alipayPhone,
     @Schema(description = "是否主联系人") Boolean isPrimary,
     @Schema(description = "是否紧急联系人") Boolean isEmergencyContact,
-    @Schema(description = "状态(active=启用,inactive=停用)") String status,
+    @Schema(description = "状态(active=启用,disabled=停用)") String status,
     @Schema(description = "备注") String remark
 ) {
 }

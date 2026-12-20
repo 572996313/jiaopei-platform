@@ -134,7 +134,7 @@ class OrganizationSecondMainlineValidationTest {
 
     @Test
     void createTermDefaultsToActiveWhenStatusMissing() {
-        // 新建学期是马上要排课、建台账的：默认草稿会让新学期的标签停在「未完成」语义上
+        // 新建学期是马上要排课、建台账的：默认启用，不用了再停用
         TermServiceImpl service = new TermServiceImpl(termMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(termMapper.selectCount(any())).thenReturn(0L);

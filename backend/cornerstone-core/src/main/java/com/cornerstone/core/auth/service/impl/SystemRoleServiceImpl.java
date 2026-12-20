@@ -16,6 +16,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.JobTemplateService;
 import java.util.Arrays;
 import java.util.List;
@@ -27,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemRoleServiceImpl implements SystemRoleService {
 
-    private static final String ACTIVE = "active";
     private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
     /** 角色列表：可查字段、可排序字段与默认序全部由实体注解推导 */
@@ -84,7 +84,7 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         entity.setRoleCode(normalize(request.roleCode()));
         entity.setRoleName(normalize(request.roleName()));
         entity.setPermissionCodes(joinPermissionCodes(request.permissionCodes()));
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("角色状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -106,7 +106,7 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         assertCanModifyRole(entity);
         entity.setRoleName(normalize(request.roleName()));
         entity.setPermissionCodes(joinPermissionCodes(request.permissionCodes()));
-        entity.setStatus(normalize(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("角色状态", request.status()));
         entity.setRemark(request.remark());
         roleMapper.updateById(entity);
         // 权限码与状态都写进了持有者令牌，改完必须按角色反查踢掉在线会话
@@ -175,11 +175,6 @@ public class SystemRoleServiceImpl implements SystemRoleService {
             .map(String::trim)
             .filter(value -> !value.isBlank())
             .toList();
-    }
-
-    private String defaultStatus(String status) {
-        String normalized = normalize(status);
-        return normalized == null || normalized.isBlank() ? ACTIVE : normalized;
     }
 
     private String normalize(String value) {

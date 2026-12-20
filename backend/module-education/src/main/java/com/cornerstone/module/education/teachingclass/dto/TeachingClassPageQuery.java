@@ -27,8 +27,8 @@ public class TeachingClassPageQuery extends PageQuery {
     @Schema(description = "班型 ID，精确匹配")
     private Long classTypeId;
 
-    @Schema(description = "状态(planning=规划中,active=启用,inactive=停用,closed=已结课)",
-            allowableValues = {"planning", "active", "inactive", "closed"})
+    @Schema(description = "状态(active=启用,disabled=停用)",
+            allowableValues = {"active", "disabled"})
     private String status;
 
     @Schema(description = "关键字，模糊匹配班级编码/名称")

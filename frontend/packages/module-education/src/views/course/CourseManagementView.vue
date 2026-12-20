@@ -120,7 +120,7 @@
         <el-form-item label="状态">
           <el-select v-model="courseCategoryForm.status">
             <el-option label="启用" value="active" />
-            <el-option label="停用" value="inactive" />
+            <el-option label="停用" value="disabled" />
           </el-select>
         </el-form-item>
         <el-form-item label="排序"
@@ -215,7 +215,7 @@ function statusTagType(value?: string | null) {
 }
 
 function enabledStatusLabel(value?: string | null) {
-  if (value === 'inactive') {
+  if (value === 'disabled') {
     return '停用'
   }
   if (value === 'active') {

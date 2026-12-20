@@ -23,6 +23,7 @@ import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.auth.service.TokenCacheService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,8 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthApplicationServiceImpl implements AuthApplicationService {
-
-    private static final String ACTIVE = "active";
 
     private final UserAccountMapper userAccountMapper;
     private final RoleMapper roleMapper;
@@ -88,7 +87,7 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BadCredentialsException("用户名或密码错误");
         }
-        if (!ACTIVE.equalsIgnoreCase(user.getStatus())) {
+        if (!CommonStatus.ACTIVE.equalsIgnoreCase(user.getStatus())) {
             throw new DisabledException("账号已被禁用");
         }
         return userAccessTokenService.issue(user);
@@ -115,7 +114,7 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             throw new BadCredentialsException("访问令牌无效或已过期");
         }
         UserAccountEntity userAccount = requireUser(user.userId());
-        if (!ACTIVE.equalsIgnoreCase(userAccount.getStatus())) {
+        if (!CommonStatus.ACTIVE.equalsIgnoreCase(userAccount.getStatus())) {
             throw new DisabledException("账号已被禁用");
         }
         // 强制改密标记是账号的实时状态,不是登录时固化的权限快照:

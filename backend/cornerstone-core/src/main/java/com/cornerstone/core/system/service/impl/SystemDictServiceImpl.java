@@ -3,6 +3,7 @@ package com.cornerstone.core.system.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemDictItemEntity;
 import com.cornerstone.core.system.domain.SystemDictTypeEntity;
 import com.cornerstone.core.system.dto.DictItemCreateRequest;
@@ -33,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemDictServiceImpl implements SystemDictService {
 
-    private static final String ACTIVE = "active";
     /** 查询下拉里的「未分类」哨兵，仅用于筛选，不会写回字典分类字段 */
     private static final String UNCATEGORIZED = "__uncategorized__";
     /** 标签颜色取值与 Element Plus 的 el-tag type 对齐；空表示不渲染标签 */
@@ -189,7 +189,7 @@ public class SystemDictServiceImpl implements SystemDictService {
     @Override
     public List<DictOptionGroupView> listOptions(List<String> typeCodes) {
         List<SystemDictTypeEntity> types = typeMapper.selectList(new LambdaQueryWrapper<SystemDictTypeEntity>()
-                .eq(SystemDictTypeEntity::getStatus, ACTIVE)
+                .eq(SystemDictTypeEntity::getStatus, CommonStatus.ACTIVE)
                 .orderByAsc(SystemDictTypeEntity::getTypeCode));
         if (typeCodes != null && !typeCodes.isEmpty()) {
             types = types.stream()
@@ -202,7 +202,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         List<Long> typeIds = types.stream().map(SystemDictTypeEntity::getId).toList();
         Map<Long, List<DictItemView>> itemsByTypeId = itemMapper.selectList(new LambdaQueryWrapper<SystemDictItemEntity>()
                 .in(SystemDictItemEntity::getTypeId, typeIds)
-                .eq(SystemDictItemEntity::getStatus, ACTIVE)
+                .eq(SystemDictItemEntity::getStatus, CommonStatus.ACTIVE)
                 .orderByAsc(SystemDictItemEntity::getSortNo)
                 .orderByAsc(SystemDictItemEntity::getItemCode))
             .stream()
@@ -223,7 +223,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         entity.setTypeCode(normalize(request.typeCode()));
         entity.setTypeName(normalize(request.typeName()));
         entity.setCategory(normalizeCategory(request.category()));
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("字典类型状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
         try {
@@ -240,7 +240,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         SystemDictTypeEntity entity = requireType(id);
         entity.setTypeName(normalize(request.typeName()));
         entity.setCategory(normalizeCategory(request.category()));
-        entity.setStatus(normalize(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("字典类型状态", request.status()));
         entity.setRemark(request.remark());
         typeMapper.updateById(entity);
         return toTypeView(entity, countItems(id), List.of());
@@ -280,7 +280,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         entity.setItemName(normalize(request.itemName()));
         entity.setItemValue(normalize(request.itemValue()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
-        entity.setStatus(defaultStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("字典条目状态", request.status()));
         entity.setTagType(normalizeTagType(request.tagType()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -299,7 +299,7 @@ public class SystemDictServiceImpl implements SystemDictService {
         entity.setItemName(normalize(request.itemName()));
         entity.setItemValue(normalize(request.itemValue()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
-        entity.setStatus(normalize(request.status()));
+        entity.setStatus(CommonStatus.requireValidIfPresent("字典条目状态", request.status()));
         entity.setTagType(normalizeTagType(request.tagType()));
         entity.setRemark(request.remark());
         itemMapper.updateById(entity);
@@ -397,11 +397,6 @@ public class SystemDictServiceImpl implements SystemDictService {
             throw new BusinessException(ResultCode.NOT_FOUND, "字典条目不存在：" + id);
         }
         return entity;
-    }
-
-    private String defaultStatus(String status) {
-        String normalized = normalize(status);
-        return normalized == null || normalized.isBlank() ? ACTIVE : normalized;
     }
 
     private String normalizeCategory(String value) {

@@ -1,6 +1,7 @@
 package com.cornerstone.core.system.feature;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemRoleFeatureEntity;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
@@ -43,7 +44,7 @@ public class FeatureGrantService {
             return new RoleFeatureSnapshot(Set.of(), Set.of(), Set.of());
         }
         List<SystemFeatureEntity> features = featureMapper.selectBatchIds(grantedFeatureIds).stream()
-            .filter(feature -> "active".equalsIgnoreCase(feature.getStatus()))
+            .filter(feature -> CommonStatus.ACTIVE.equalsIgnoreCase(feature.getStatus()))
             .toList();
         Set<Long> activeIds = new LinkedHashSet<>();
         Set<String> legacyCodes = new LinkedHashSet<>();

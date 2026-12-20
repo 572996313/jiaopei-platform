@@ -3,6 +3,7 @@ package com.cornerstone.module.organization.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.dto.TermCreateRequest;
@@ -77,8 +78,8 @@ public class TermServiceImpl implements TermService {
         entity.setEndDate(request.endDate());
         entity.setEnrollmentStartDate(request.enrollmentStartDate());
         entity.setEnrollmentEndDate(request.enrollmentEndDate());
-        // 新建学期是马上要排课、收台账的，默认启用；草稿/归档留给现场自己收
-        entity.setStatus(request.status() == null || request.status().isBlank() ? "active" : request.status());
+        // 新建学期是马上要排课、收台账的，默认启用；不用了就停用
+        entity.setStatus(CommonStatus.requireValidOrDefault("学期状态", request.status()));
         entity.setDefaultTerm(request.defaultTerm() == null ? Boolean.FALSE : request.defaultTerm());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -154,8 +155,9 @@ public class TermServiceImpl implements TermService {
         if (request.enrollmentEndDate() != null) {
             existing.setEnrollmentEndDate(request.enrollmentEndDate());
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            existing.setStatus(request.status().trim());
+        String status = CommonStatus.requireValidIfPresent("学期状态", request.status());
+        if (status != null) {
+            existing.setStatus(status);
         }
         if (request.defaultTerm() != null) {
             existing.setDefaultTerm(request.defaultTerm());

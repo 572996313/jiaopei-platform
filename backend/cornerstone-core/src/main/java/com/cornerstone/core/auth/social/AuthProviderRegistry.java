@@ -7,6 +7,7 @@ import com.cornerstone.core.auth.mapper.ThirdPartyAuthProviderMapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.security.SensitiveCipher;
+import com.cornerstone.core.common.status.CommonStatus;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +24,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AuthProviderRegistry {
-
-    public static final String STATUS_ACTIVE = "active";
 
     private final ThirdPartyAuthProviderMapper providerMapper;
     private final SensitiveCipher sensitiveCipher;
@@ -61,7 +60,7 @@ public class AuthProviderRegistry {
         ThirdPartyAuthProviderEntity entity = providerMapper.selectOne(
             new LambdaQueryWrapper<ThirdPartyAuthProviderEntity>()
                 .eq(ThirdPartyAuthProviderEntity::getProviderCode, providerCode));
-        if (entity == null || !STATUS_ACTIVE.equalsIgnoreCase(entity.getStatus())) {
+        if (entity == null || !CommonStatus.ACTIVE.equalsIgnoreCase(entity.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "第三方登录渠道不存在或已停用");
         }
         if (!providersByType.containsKey(entity.getProviderType())) {
@@ -109,6 +108,6 @@ public class AuthProviderRegistry {
 
     private List<ThirdPartyAuthProviderEntity> listEnabled() {
         return providerMapper.selectList(new LambdaQueryWrapper<ThirdPartyAuthProviderEntity>()
-            .eq(ThirdPartyAuthProviderEntity::getStatus, STATUS_ACTIVE));
+            .eq(ThirdPartyAuthProviderEntity::getStatus, CommonStatus.ACTIVE));
     }
 }

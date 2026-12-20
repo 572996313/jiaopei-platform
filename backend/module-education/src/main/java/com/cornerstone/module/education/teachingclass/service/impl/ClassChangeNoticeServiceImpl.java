@@ -1,6 +1,7 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassChangeNoticeEntity;
 import com.cornerstone.module.education.domain.entity.ClassTeacherEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -135,7 +136,7 @@ public class ClassChangeNoticeServiceImpl implements ClassChangeNoticeService {
         ClassTeacherEntity primaryTeacher = classTeacherMapper.selectOne(new LambdaQueryWrapper<ClassTeacherEntity>()
             .eq(ClassTeacherEntity::getClassId, teachingClass.getId())
             .eq(ClassTeacherEntity::getIsPrimary, Boolean.TRUE)
-            .eq(ClassTeacherEntity::getStatus, "active")
+            .eq(ClassTeacherEntity::getStatus, CommonStatus.ACTIVE)
             .and(wrapper -> wrapper.isNull(ClassTeacherEntity::getLeftAt)
                 .or()
                 .ge(ClassTeacherEntity::getLeftAt, today))

@@ -31,7 +31,7 @@ public record SchedulePlanView(
     LocalDate endDate,
     @Schema(description = "跳过日期列表")
     List<LocalDate> skipDates,
-    @Schema(description = "计划状态(active=启用,inactive=停用)", allowableValues = {"active", "inactive"})
+    @Schema(description = "计划状态(active=启用,disabled=停用)", allowableValues = {"active", "disabled"})
     String status,
     @Schema(description = "备注")
     String remark,

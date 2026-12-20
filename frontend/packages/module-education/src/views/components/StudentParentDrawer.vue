@@ -128,7 +128,7 @@
         <el-form-item label="联系人状态">
           <el-select v-model="form.status">
             <el-option label="启用" value="active" />
-            <el-option label="停用" value="inactive" />
+            <el-option label="停用" value="disabled" />
           </el-select>
         </el-form-item>
         <el-form-item label="主联系人">
@@ -223,11 +223,11 @@ function relationLabel(value?: string | null) {
 }
 
 function statusLabel(status?: string | null) {
-  return status === 'inactive' ? '停用' : '启用'
+  return status === 'disabled' ? '停用' : '启用'
 }
 
 function statusTagType(status?: string | null) {
-  return status === 'inactive' ? 'info' : 'success'
+  return status === 'disabled' ? 'info' : 'success'
 }
 
 async function loadParents() {

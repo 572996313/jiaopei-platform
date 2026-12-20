@@ -10,6 +10,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.ClassStudentEntity;
@@ -332,7 +333,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         entity.setCapacityLimit(capacityLimit);
         applyLessonTarget(entity, request);
         entity.setCurrentStudents(0);
-        entity.setStatus(normalizeStatus(request.status()));
+        entity.setStatus(CommonStatus.requireValidOrDefault("班级状态", request.status()));
         entity.setOpenedAt(request.openedAt());
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -381,7 +382,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         existing.setCapacityLimit(capacityLimit);
         applyLessonTarget(existing, request);
         existing.setCurrentStudents(activeStudents);
-        existing.setStatus(normalizeStatus(request.status()));
+        existing.setStatus(CommonStatus.requireValidOrDefault("班级状态", request.status()));
         existing.setOpenedAt(request.openedAt());
         existing.setRemark(request.remark());
         try {
@@ -554,10 +555,6 @@ public class TeachingClassServiceImpl implements TeachingClassService {
             .eq(ClassStudentEntity::getClassId, classId)
             .eq(ClassStudentEntity::getStatus, "active"));
         return count == null ? 0 : count.intValue();
-    }
-
-    private String normalizeStatus(String status) {
-        return status == null || status.isBlank() ? "planning" : status.trim();
     }
 
     private String normalize(String value) {

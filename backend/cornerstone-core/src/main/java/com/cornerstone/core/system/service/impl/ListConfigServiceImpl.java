@@ -10,6 +10,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
@@ -39,8 +40,6 @@ import org.springframework.util.StringUtils;
 
 @Service
 public class ListConfigServiceImpl implements ListConfigService {
-
-    private static final String ACTIVE = "active";
 
     /** 可关联的菜单节点类型:只有页面节点(menu)能挂列表配置,目录与按钮不承载列表 */
     private static final String MENU_TYPE_PAGE = "menu";
@@ -210,7 +209,7 @@ public class ListConfigServiceImpl implements ListConfigService {
     public ListConfigView getByResourceCode(String resourceCode) {
         ListConfigEntity entity = listConfigMapper.selectOne(new LambdaQueryWrapper<ListConfigEntity>()
             .eq(ListConfigEntity::getResourceCode, resourceCode)
-            .eq(ListConfigEntity::getStatus, ACTIVE));
+            .eq(ListConfigEntity::getStatus, CommonStatus.ACTIVE));
         return entity == null ? null : toView(entity);
     }
 
@@ -247,7 +246,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setPageJson(request.pageJson());
         entity.setDialogJson(request.dialogJson());
         entity.setCrudJson(request.crudJson());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidOrDefault("列表配置状态", request.status()));
         entity.setRemark(request.remark());
         try {
             listConfigMapper.insert(entity);
@@ -286,7 +285,7 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setPageJson(request.pageJson());
         entity.setDialogJson(request.dialogJson());
         entity.setCrudJson(request.crudJson());
-        entity.setStatus(request.status());
+        entity.setStatus(CommonStatus.requireValidIfPresent("列表配置状态", request.status()));
         entity.setRemark(request.remark());
         listConfigMapper.updateById(entity);
         return toView(entity);

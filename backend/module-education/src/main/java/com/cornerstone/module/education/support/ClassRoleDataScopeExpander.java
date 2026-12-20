@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.scope.DataScopeAssignment;
 import com.cornerstone.core.auth.scope.DataScopeContext;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeAssignmentExpander;
+import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassTeacherEntity;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
@@ -37,8 +38,6 @@ import org.springframework.stereotype.Component;
  */
 @Component("classRoleDataScopeExpander")
 public class ClassRoleDataScopeExpander implements RoleDataScopeAssignmentExpander {
-
-    private static final String ACTIVE = "active";
 
     private final TeacherMapper teacherMapper;
     private final ClassTeacherMapper classTeacherMapper;
@@ -82,7 +81,7 @@ public class ClassRoleDataScopeExpander implements RoleDataScopeAssignmentExpand
                 new LambdaQueryWrapper<ClassTeacherEntity>()
                     .eq(ClassTeacherEntity::getInstitutionId, context.institutionId())
                     .in(ClassTeacherEntity::getTeacherId, teacherIds)
-                    .eq(ClassTeacherEntity::getStatus, ACTIVE))
+                    .eq(ClassTeacherEntity::getStatus, CommonStatus.ACTIVE))
             .stream()
             .filter(relation -> relation.getLeftAt() == null || !relation.getLeftAt().isBefore(today))
             .toList();
