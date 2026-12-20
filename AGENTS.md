@@ -305,6 +305,20 @@ pnpm dev:h5            # H5 调试
 
 **已知缺口（本次只记录、不修）**：`RoleDataScopeServiceImpl#list` 按 `resolvedInstitutionId` 等值查行，不走 `RoleDataScopeRowLoader` 的祖先链，而 `combine` 会继承上级配置。后果：集团在集团机构配了某角色，分公司管理员打开同一角色弹窗会看到 `configured=false` / 显示「企业级」，但该角色在分公司的用户实际已被收窄；此时在分公司保存会写一条分公司自己的行**覆盖**上级配置。所以 `RoleDataScopeView.configured` 不能当权限事实源用，判"这个角色到底能看什么"要看登录快照或 `RoleDataScopeRowLoader#resolve`。修法是把 `list` 也走祖先链（显示"继承自上级"并在无权限时禁止覆盖），属下一批。
 
+## 权限洞察：页面权限档案 + 权限解释器（必填，2026-12 落地，`/system/permission-insight`）
+
+三层权限（页面入口 / 页面功能 / 数据范围）分散在三处配置界面，出了问题很难回答「他到底能看到什么」。权限洞察把三层在一处摊开，分两个页签：
+
+- **页面权限档案**（`GET /api/system/permission-insight/profile`）：逐页列出「能进入的角色 / 页面功能与接口绑定数 / 数据范围守卫登记」，另附「登录即可读的接口」清单（未绑定任何功能的读接口，任何登录账号都能调，上限展示 200 条）与「维度 × 角色配置矩阵」（当前机构视角，未配置标红）。
+- **权限解释器**（`GET /api/system/permission-insight/explain?userId=&menuCode=`）：选一个账号 + 一个页面，按**登录快照同一套解析口径**离线解析并就地展开动态档位，给出：能否进入页面、入口来自哪个角色、页面功能授予情况、每个维度的生效档位与白名单（选项缺名退化显示 ID）、**预计可见行数**，以及警告（参与未配置放大成不限制 / 无守卫 / 页面未登记 / 目标是平台管理员等）。
+
+关键实现与约定：
+
+- **快照解析唯一入口**：`DataScopeSnapshotResolver`（core），登录签发与洞察共用。两条出口的差异必须记住：登录走 `resolveLoginSnapshot`——**`RELATED` 保持档位本身不展开**（展开由 `authenticateToken` 每请求现算，换班/加任课才能即时生效）；洞察走 `resolveDetailed`——逐维度给出参与角色、每角色单独结果、合并结果与展开后的最终赋值。`perRole` 的值可为 null（未配置角色），**不能用 `Map.copyOf` 装它**（禁 null 值，会 NPE），要用 `Collections.unmodifiableMap`。
+- **守卫登记 SPI**：`PageGuardCatalogContributor`（core）按页面声明受哪些维度收窄（`dimensionKeys`）与中文说明；教培侧 `EducationPageGuardCatalogContributor` 覆盖 17 个教培页面，组织侧 `OrganizationPageGuardCatalogContributor` 覆盖 4 个。**改任何页面的守卫逻辑必须同步改登记**，口径漂移会让档案与解释器说谎；已知无守卫的页面（课程 / 班型 / 消息类型 / 阅读台账）要显式登记空维度并在说明里写明「缺口」，不许装作已登记。档案里「未登记」的页面会标黄提示补登记。
+- **行数估算 SPI**：`PageRowCounter`（core）按页面返回「预计可见 N 名学员/个班级/…」，估算失败只吞异常不影响解释主体。教培侧的学员/班级/教师计数器**必须复用守卫同款条件**（学员经 `EducationCampusScopeSupport.staticCondition`，与真实 EXISTS 完全同口径），保证「解释器说能看到 N 行」与真实查询一致。
+- **访问门槛**：平台管理员，或持有「授权页面与功能」（`role-assign-menus`）功能的账号（service 层校验，中文 403）——能管角色的人才能看权限洞察。两个接口都是只读 GET，无写接口，不涉及 `@RequiresPermission`。菜单种子：core V181 / app V206（菜单 222，`system_permission_insight`，挂在「机构与权限」目录）。
+
 ## 统一响应与全局异常
 
 - `ApiResponseAdvice`（`@ControllerAdvice`）自动把 controller 返回值包成 `ApiResponse{code/success/message/data/timestamp/traceId/path}`，controller 直接返回数据对象即可，不要手动包 `ApiResponse`。`null` 与 `Resource` 不包装。

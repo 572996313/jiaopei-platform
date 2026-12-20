@@ -22,6 +22,7 @@ import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.cornerstone.core.auth.scope.DataScopeAssignment;
 import com.cornerstone.core.auth.scope.DataScopeContext;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
+import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.RoleDataScopeAssignmentExpander;
 import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.system.feature.FeatureGrantService;
@@ -66,6 +67,8 @@ class AuthApplicationServiceImplTest {
     /** 历史兜底方案：所有角色参与全部维度，等价于改造前的「管理后台才套范围」之外的空解析器场景 */
     private final RoleDataScopeSchemeService roleDataScopeSchemeService = roleDataScopeSchemeService();
     private final FeatureGrantService featureGrantService = featureGrantService();
+    private final DataScopeSnapshotResolver dataScopeSnapshotResolver = new DataScopeSnapshotResolver(
+        roleDataScopeSchemeService, List.of(), List.of());
     private final UserAccessTokenService userAccessTokenService = new UserAccessTokenService(
         userAccountMapper,
         roleMapper,
@@ -78,7 +81,8 @@ class AuthApplicationServiceImplTest {
         List.of(),
         // 无业务模块注册数据范围时，登录快照不限制
         List.of(),
-        roleDataScopeSchemeService
+        roleDataScopeSchemeService,
+        dataScopeSnapshotResolver
     );
     private final AuthApplicationServiceImpl service = new AuthApplicationServiceImpl(
         userAccountMapper,

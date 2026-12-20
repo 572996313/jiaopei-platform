@@ -173,19 +173,38 @@ public final class EducationCampusScopeSupport {
         Long institutionId = AuthContext.currentUser()
             .map(AuthenticatedUser::orgId)
             .orElse(null);
+        return staticCondition(institutionId, campusIds, classIds);
+    }
+
+    /**
+     * 按显式给的维度白名单构造同一段可见范围条件。
+     *
+     * <p>守卫路径与权限解释器的行数估算共用这里，保证「解释器说能看到 N 行」
+     * 与真实查询完全同口径。{@code campusIds}/{@code classIds} 传 null = 该维度不限制。</p>
+     */
+    public static ScopeCondition staticCondition(Long institutionId,
+                                                 Set<Long> campusIds,
+                                                 Set<Long> classIds) {
+        if (campusIds == null && classIds == null) {
+            return null;
+        }
         return new ScopeCondition(institutionId, campusIds, classIds);
     }
 
-    /** 一次查询的可见范围；两个维度都为空集时直接拒绝。 */
-    private record ScopeCondition(Long institutionId, Set<Long> campusIds, Set<Long> classIds) {
+    /**
+     * 一次查询的可见范围；两个维度都为空集时直接拒绝。
+     *
+     * <p>公开给权限解释器的行数计数器复用，字段与 {@link #scopeCondition()} 的语义一致。</p>
+     */
+    public record ScopeCondition(Long institutionId, Set<Long> campusIds, Set<Long> classIds) {
 
-        boolean denyAll() {
+        public boolean denyAll() {
             return institutionId == null
                 || (campusIds != null && campusIds.isEmpty())
                 || (classIds != null && classIds.isEmpty());
         }
 
-        String existsSql(String studentRef) {
+        public String existsSql(String studentRef) {
             StringBuilder sql = new StringBuilder()
                 .append("SELECT 1 FROM jp_class_student cs")
                 .append(" JOIN jp_class c ON c.id = cs.class_id")

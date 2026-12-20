@@ -11,8 +11,7 @@ import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.scope.DataScopeAssignment;
 import com.cornerstone.core.auth.scope.DataScopeContext;
-import com.cornerstone.core.auth.scope.DataScopeLevel;
-import com.cornerstone.core.auth.scope.ResolvedDataScope;
+import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.RoleDataScopeResolver;
 import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.auth.service.AuthApplicationService;
@@ -57,6 +56,8 @@ public class UserAccessTokenService {
     private final List<RoleDataScopeResolver> roleDataScopeResolvers;
     /** 角色数据范围方案：决定角色参与哪些维度（替代早期写死的「仅管理后台」判断） */
     private final RoleDataScopeSchemeService roleDataScopeSchemeService;
+    /** 数据范围快照解析的唯一入口：登录与权限洞察共用同一套口径 */
+    private final DataScopeSnapshotResolver dataScopeSnapshotResolver;
 
     public UserAccessTokenService(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
                                   UserRoleRelMapper userRoleRelMapper, TokenCacheService tokenCacheService,
@@ -64,7 +65,8 @@ public class UserAccessTokenService {
                                   FeatureGrantService featureGrantService,
                                   List<PortalResolver> portalResolvers,
                                   List<RoleDataScopeResolver> roleDataScopeResolvers,
-                                  RoleDataScopeSchemeService roleDataScopeSchemeService) {
+                                  RoleDataScopeSchemeService roleDataScopeSchemeService,
+                                  DataScopeSnapshotResolver dataScopeSnapshotResolver) {
         this.userAccountMapper = userAccountMapper;
         this.roleMapper = roleMapper;
         this.userRoleRelMapper = userRoleRelMapper;
@@ -75,6 +77,7 @@ public class UserAccessTokenService {
         this.portalResolvers = portalResolvers;
         this.roleDataScopeResolvers = roleDataScopeResolvers;
         this.roleDataScopeSchemeService = roleDataScopeSchemeService;
+        this.dataScopeSnapshotResolver = dataScopeSnapshotResolver;
     }
 
     public LoginResponse issue(UserAccountEntity user) {
@@ -169,33 +172,12 @@ public class UserAccessTokenService {
 
     /**
      * 数据范围按「角色挂载的方案」决定参与哪些维度：方案是数据，不再是写死的端判断。
-     * 小程序家长/学生端的默认方案不含任何维度（按绑定关系看数据），角色可以单独挂其他方案。
-     * 平台管理员不受限；多角色取维度并集，同一维度只用参与该维度的角色做合并，
-     * 未参与的角色不能被当成「未配置 → 不限制」。
+     * 口径统一收口在 {@link DataScopeSnapshotResolver}（登录与权限洞察共用）；
+     * 这里保留字段仅为兼容既有单测夹具。
      */
     private Map<String, DataScopeAssignment> resolveDataScopes(DataScopeContext context,
                                                                Set<String> roleCodes, String portal) {
-        Map<String, DataScopeAssignment> result = new LinkedHashMap<>();
-        if (roleCodes.contains(PLATFORM_ADMIN_ROLE)) {
-            return result;
-        }
-        RoleSchemeAssignment scheme =
-            roleDataScopeSchemeService.resolveForRoles(context.roleIds(), portal);
-        for (RoleDataScopeResolver resolver : roleDataScopeResolvers) {
-            Set<Long> participating = scheme.participatingRoles(resolver.dimensionKey(), context.roleIds());
-            if (participating.isEmpty()) {
-                // 当前用户没有任何角色参与该维度：整个维度跳过，由守卫回退到机构默认口径
-                continue;
-            }
-            ResolvedDataScope scope = resolver.resolve(context.withRoleIds(participating));
-            if (scope == null || !scope.restricted()) {
-                continue;
-            }
-            String level = DataScopeLevel.isValid(scope.level()) ? scope.level() : DataScopeLevel.CUSTOM;
-            result.put(scope.dimensionKey(),
-                new DataScopeAssignment(level, Set.copyOf(scope.values())));
-        }
-        return result;
+        return dataScopeSnapshotResolver.resolveLoginSnapshot(context, roleCodes, portal);
     }
 
     private RolePermissionSnapshot loadRolePermissionSnapshot(Long userId) {

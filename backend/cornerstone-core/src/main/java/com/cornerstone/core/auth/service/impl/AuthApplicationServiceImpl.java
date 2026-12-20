@@ -15,6 +15,7 @@ import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.scope.DataScopeAssignment;
 import com.cornerstone.core.auth.scope.DataScopeContext;
+import com.cornerstone.core.auth.scope.DataScopeExpanders;
 import com.cornerstone.core.auth.scope.RoleDataScopeAssignmentExpander;
 import com.cornerstone.core.auth.security.JwtTokenService;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
@@ -143,28 +144,14 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
     }
 
     /**
-     * 把登录快照里的动态档位展开成具体节点集合：只对受限且注册了展开器的维度生效，
-     * 其余维度原样带过。展开结果为空集时仍保留受限赋值，由守卫按失败方向收紧处理。
+     * 把登录快照里的动态档位展开成具体节点集合（口径统一在 {@link DataScopeExpanders}）：
+     * 只对受限且注册了展开器的维度生效，其余维度原样带过。
+     * 展开结果为空集时仍保留受限赋值，由守卫按失败方向收紧处理。
      */
     private Map<String, DataScopeAssignment> expandDataScopes(AuthenticatedUser user) {
-        Map<String, DataScopeAssignment> source = user.dataScopes();
-        if (source == null || source.isEmpty() || dataScopeExpanders.isEmpty()) {
-            return source;
-        }
-        Map<String, DataScopeAssignment> expanded = new LinkedHashMap<>(source);
-        DataScopeContext context = new DataScopeContext(
-            user.userId(), user.orgId(), user.departmentId(), List.of());
-        for (RoleDataScopeAssignmentExpander expander : dataScopeExpanders) {
-            DataScopeAssignment assignment = expanded.get(expander.dimensionKey());
-            if (assignment == null) {
-                continue;
-            }
-            DataScopeAssignment next = expander.expand(context, assignment);
-            if (next != null) {
-                expanded.put(expander.dimensionKey(), next);
-            }
-        }
-        return expanded;
+        return DataScopeExpanders.expand(dataScopeExpanders,
+            new DataScopeContext(user.userId(), user.orgId(), user.departmentId(), List.of()),
+            user.dataScopes());
     }
 
     @Override

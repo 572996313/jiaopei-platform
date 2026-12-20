@@ -167,6 +167,13 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/JobTemplateManagementView.vue'),
   },
   {
+    // 权限洞察：页面权限档案 + 权限解释器——看每个页面被哪些权限层管着、
+    // 某个账号在某个页面实际能看到什么（三层权限在一处摊开）。
+    path: 'system/permission-insight',
+    name: 'system-permission-insight',
+    component: () => import('@cornerstone/core/views/system/PermissionInsightView.vue'),
+  },
+  {
     // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
     // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
     // 操作日志 / 系统参数（V164）、文件管理（V167）、组织架构（V165）、部门管理（V166）
