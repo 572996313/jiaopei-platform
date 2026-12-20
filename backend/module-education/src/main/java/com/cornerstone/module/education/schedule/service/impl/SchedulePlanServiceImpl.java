@@ -150,8 +150,8 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         if (!PageSortSupport.apply(wrapper, query, PLAN_SORTABLE, SchedulePlanEntity::getId)) {
             wrapper.orderByDesc(SchedulePlanEntity::getCreatedAt);
         }
-        Page<SchedulePlanEntity> page = planMapper.selectPage(new Page<>(query.getPage(), query.getPageSize()), wrapper);
-        return PageResult.of(page, page.getRecords().stream().map(this::toView).toList());
+        Page<SchedulePlanEntity> page = planMapper.selectPage(query.toPage(), wrapper);
+        return PageResult.of(page, this::toView);
     }
 
     @Override

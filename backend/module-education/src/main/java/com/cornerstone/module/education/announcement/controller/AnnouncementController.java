@@ -8,13 +8,12 @@ import com.cornerstone.module.education.announcement.dto.AnnouncementRecallReque
 import com.cornerstone.module.education.announcement.dto.AnnouncementRecipientPreview;
 import com.cornerstone.module.education.announcement.dto.AnnouncementUpsertRequest;
 import com.cornerstone.module.education.announcement.dto.AnnouncementView;
+import com.cornerstone.module.education.announcement.dto.MyAnnouncementPageQuery;
 import com.cornerstone.module.education.announcement.dto.MyAnnouncementView;
 import com.cornerstone.module.education.announcement.service.AnnouncementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +22,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -105,13 +103,9 @@ public class AnnouncementController {
 
     @Operation(summary = "我收到的公告", description = "登录账号自己的收件箱，按置顶、发布时间倒序；只认登录态")
     @GetMapping("/mine/page")
-    public ApiResponse<PageResult<MyAnnouncementView>> myPage(
-        @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") Integer page,
-        @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1")
-        @Max(value = 1000, message = "每页条数不能超过 1000") Integer pageSize,
-        @RequestParam(defaultValue = "false") Boolean unreadOnly) {
+    public ApiResponse<PageResult<MyAnnouncementView>> myPage(@Valid MyAnnouncementPageQuery query) {
         return ApiResponse.success("收件箱已加载",
-            announcementService.pageMine(page, pageSize, Boolean.TRUE.equals(unreadOnly)));
+            announcementService.pageMine(query));
     }
 
     @Operation(summary = "我的未读公告数", description = "小程序首页与未登录提示用；只认登录态")

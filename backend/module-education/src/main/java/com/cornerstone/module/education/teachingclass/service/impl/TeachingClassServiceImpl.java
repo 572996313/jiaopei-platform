@@ -158,7 +158,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
         QUERY.apply(wrapper, query);
         Page<TeachingClassEntity> page = teachingClassMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toPageViews(page.getRecords()));
     }
 

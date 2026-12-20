@@ -39,7 +39,7 @@ public class OperLogQueryService {
         QUERY.apply(wrapper, query);
 
         Page<OperLogEntity> page = operLogMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, page.getRecords().stream().map(this::toView).toList(),
             aggregates(query));
     }

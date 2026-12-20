@@ -163,8 +163,8 @@ public class FileServiceImpl implements FileService {
         QUERY.apply(wrapper, query);
 
         Page<FileEntity> page = fileMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
-        return PageResult.of(page, page.getRecords().stream().map(this::toListView).toList());
+            query.toPage(), wrapper);
+        return PageResult.of(page, this::toListView);
     }
 
     @Override

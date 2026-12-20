@@ -96,8 +96,8 @@ public class ScheduleRuleServiceImpl implements ScheduleRuleService {
         if (!PageSortSupport.apply(wrapper, query, RULE_SORTABLE, ScheduleRuleEntity::getId)) {
             wrapper.orderByDesc(ScheduleRuleEntity::getCreatedAt);
         }
-        Page<ScheduleRuleEntity> page = ruleMapper.selectPage(new Page<>(query.getPage(), query.getPageSize()), wrapper);
-        return PageResult.of(page, page.getRecords().stream().map(this::toView).toList());
+        Page<ScheduleRuleEntity> page = ruleMapper.selectPage(query.toPage(), wrapper);
+        return PageResult.of(page, this::toView);
     }
 
     @Override

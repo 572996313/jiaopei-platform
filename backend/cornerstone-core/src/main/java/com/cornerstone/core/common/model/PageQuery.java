@@ -1,5 +1,6 @@
 package com.cornerstone.core.common.model;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -9,6 +10,7 @@ import jakarta.validation.constraints.Min;
  */
 @Schema(description = "分页查询参数")
 public class PageQuery {
+
 
     @Schema(description = "页码,从 1 开始", defaultValue = "1")
     @Min(value = 1, message = "页码不能小于 1")
@@ -60,6 +62,14 @@ public class PageQuery {
      */
     @Schema(description = "聚合统计(JSON 数组字符串),op 支持 sum/avg,按当前筛选条件统计全部记录")
     private String aggregates;
+
+    /**
+     * 转成 MyBatis-Plus 分页对象：与 {@code new Page<>(getPage(), getPageSize())} 等价,
+     * 供 {@code mapper.selectPage(page(), wrapper)} 样板收口用。
+     */
+    public <T> Page<T> toPage() {
+        return new Page<>(page, pageSize);
+    }
 
     public Integer getPage() {
         return page;

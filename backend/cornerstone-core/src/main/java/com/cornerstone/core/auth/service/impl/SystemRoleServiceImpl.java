@@ -58,8 +58,8 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         QUERY.apply(wrapper, query);
 
         Page<RoleEntity> page = roleMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
-        return PageResult.of(page, page.getRecords().stream().map(this::toView).toList());
+            query.toPage(), wrapper);
+        return PageResult.of(page, this::toView);
     }
 
     @Override

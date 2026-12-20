@@ -136,7 +136,7 @@ public class MessageEventServiceImpl implements MessageEventService {
             wrapper.orderByDesc(MsgEventEntity::getOccurredAt).orderByDesc(MsgEventEntity::getId);
         }
         Page<MsgEventEntity> page = eventMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords(), user.userId()));
     }
 

@@ -18,6 +18,7 @@ import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateUps
 import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateView;
 import com.cornerstone.module.education.announcement.dto.AnnouncementUpsertRequest;
 import com.cornerstone.module.education.announcement.dto.AnnouncementView;
+import com.cornerstone.module.education.announcement.dto.MyAnnouncementPageQuery;
 import com.cornerstone.module.education.announcement.dto.MyAnnouncementView;
 import com.cornerstone.module.education.announcement.service.AnnouncementService;
 import com.cornerstone.module.education.domain.entity.MsgAnnouncementEntity;
@@ -127,7 +128,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
             wrapper.orderByDesc(MsgAnnouncementEntity::getCreatedAt);
         }
         Page<MsgAnnouncementEntity> page = announcementMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         List<Long> ids = page.getRecords().stream().map(MsgAnnouncementEntity::getId).toList();
         Map<Long, Long> readCounts = readCountsOf(ids);
         Map<Long, String> names = displayNames(page.getRecords());
@@ -305,11 +306,12 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     }
 
     @Override
-    public PageResult<MyAnnouncementView> pageMine(int page, int pageSize, boolean unreadOnly) {
+    public PageResult<MyAnnouncementView> pageMine(MyAnnouncementPageQuery query) {
         AuthenticatedUser user = AuthContext.requireUser();
         Long institutionId = institutionOf(user);
-        int safePage = Math.max(page, 1);
-        int safeSize = Math.min(Math.max(pageSize, 1), 1000);
+        boolean unreadOnly = Boolean.TRUE.equals(query.getUnreadOnly());
+        int safePage = Math.max(query.getPage(), 1);
+        int safeSize = Math.min(Math.max(query.getPageSize(), 1), 1000);
         Long total = receiverMapper.countMyAnnouncements(user.userId(), institutionId, unreadOnly);
         long nullTotal = nullToZero(total);
         if (nullTotal == 0) {

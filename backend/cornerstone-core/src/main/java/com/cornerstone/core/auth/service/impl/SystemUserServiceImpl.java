@@ -116,7 +116,7 @@ public class SystemUserServiceImpl implements SystemUserService {
         applyDataScope(wrapper);
 
         Page<UserAccountEntity> page = userAccountMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));
     }
 

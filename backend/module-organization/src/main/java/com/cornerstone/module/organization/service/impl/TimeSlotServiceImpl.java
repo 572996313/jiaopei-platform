@@ -81,7 +81,7 @@ public class TimeSlotServiceImpl implements TimeSlotService {
         // conditions + 客户端排序 + 默认序（星期 → 排序号 → 开始时间，主键兜底）一次应用
         QUERY.apply(wrapper, query);
         Page<TimeSlotEntity> page = timeSlotMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, page.getRecords());
     }
 

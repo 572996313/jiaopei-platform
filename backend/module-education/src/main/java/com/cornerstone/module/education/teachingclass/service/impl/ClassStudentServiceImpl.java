@@ -138,7 +138,7 @@ public class ClassStudentServiceImpl implements ClassStudentService {
             wrapper.orderByAsc(ClassStudentEntity::getClassId).orderByAsc(ClassStudentEntity::getStudentId);
         }
         Page<ClassStudentEntity> page = classStudentMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));
     }
 

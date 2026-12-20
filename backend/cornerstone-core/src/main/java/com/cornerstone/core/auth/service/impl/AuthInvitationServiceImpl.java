@@ -157,7 +157,7 @@ public class AuthInvitationServiceImpl implements AuthInvitationService {
         QUERY.apply(wrapper, query);
 
         Page<AuthInvitationEntity> page = invitationMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords()));
     }
 

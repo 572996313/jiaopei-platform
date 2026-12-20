@@ -168,8 +168,8 @@ public class ListConfigServiceImpl implements ListConfigService {
         QUERY.apply(wrapper, query);
 
         Page<ListConfigEntity> page = listConfigMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
-        return PageResult.of(page, page.getRecords().stream().map(this::toView).toList());
+            query.toPage(), wrapper);
+        return PageResult.of(page, this::toView);
     }
 
     @Override

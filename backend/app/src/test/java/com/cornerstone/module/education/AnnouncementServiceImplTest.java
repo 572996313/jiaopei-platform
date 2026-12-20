@@ -24,6 +24,7 @@ import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateUps
 import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateView;
 import com.cornerstone.module.education.announcement.dto.AnnouncementUpsertRequest;
 import com.cornerstone.module.education.announcement.dto.AnnouncementView;
+import com.cornerstone.module.education.announcement.dto.MyAnnouncementPageQuery;
 import com.cornerstone.module.education.announcement.dto.MyAnnouncementView;
 import com.cornerstone.module.education.announcement.service.impl.AnnouncementServiceImpl;
 import com.cornerstone.module.education.domain.entity.MsgAnnouncementEntity;
@@ -256,6 +257,8 @@ class AnnouncementServiceImplTest {
     @Test
     void myPageKeepsResolvedOrderNotBatchIdsOrder() {
         // 解析 SQL 按置顶+发布时间排好了 3→1，selectBatchIds 回来的顺序不可依赖
+        MyAnnouncementPageQuery query = new MyAnnouncementPageQuery();
+        query.setPageSize(10);
         when(receiverMapper.countMyAnnouncements(1L, 1L, false)).thenReturn(2L);
         when(receiverMapper.selectMyAnnouncementIds(1L, 1L, false, 0L, 10)).thenReturn(List.of(3L, 1L));
         when(announcementMapper.selectBatchIds(List.of(3L, 1L)))
@@ -263,7 +266,7 @@ class AnnouncementServiceImplTest {
         when(receiverMapper.selectList(any())).thenReturn(List.of(
             receiver(1L, 1L, "teacher", null), receiver(3L, 1L, "parent", null)));
 
-        PageResult<MyAnnouncementView> page = service.pageMine(1, 10, false);
+        PageResult<MyAnnouncementView> page = service.pageMine(query);
 
         assertEquals(2L, page.total());
         assertEquals(List.of(3L, 1L), page.records().stream().map(MyAnnouncementView::id).toList());

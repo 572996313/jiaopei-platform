@@ -127,7 +127,7 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         LambdaQueryWrapper<FeeLedgerEntity> wrapper = buildWrapper(query, institutionId);
         applyDefaultOrder(wrapper);
         Page<FeeLedgerEntity> page = feeLedgerMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toRowViews(page.getRecords()));
     }
 

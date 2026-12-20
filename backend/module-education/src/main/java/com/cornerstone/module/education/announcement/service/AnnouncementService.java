@@ -7,6 +7,7 @@ import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateUps
 import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateView;
 import com.cornerstone.module.education.announcement.dto.AnnouncementUpsertRequest;
 import com.cornerstone.module.education.announcement.dto.AnnouncementView;
+import com.cornerstone.module.education.announcement.dto.MyAnnouncementPageQuery;
 import com.cornerstone.module.education.announcement.dto.MyAnnouncementView;
 import java.util.List;
 
@@ -66,7 +67,7 @@ public interface AnnouncementService {
     void deleteTemplate(Long id);
 
     /** 接收端分页：我收到的公告，按置顶、发布时间倒序。 */
-    PageResult<MyAnnouncementView> pageMine(int page, int pageSize, boolean unreadOnly);
+    PageResult<MyAnnouncementView> pageMine(MyAnnouncementPageQuery query);
 
     /** 接收端未读数。 */
     long countMyUnread();

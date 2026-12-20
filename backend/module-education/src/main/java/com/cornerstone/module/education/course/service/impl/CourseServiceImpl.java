@@ -87,7 +87,7 @@ public class CourseServiceImpl implements CourseService {
         // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
         QUERY.apply(wrapper, query);
         Page<CourseEntity> page = courseMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, page.getRecords());
     }
 

@@ -158,7 +158,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         QueryConditionSupport.apply(wrapper, query.getConditions(), LESSON_CONDITIONS);
         applyOrder(wrapper, query);
         Page<ScheduleLessonEntity> page = lessonMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords(), Boolean.FALSE));
     }
 
@@ -177,7 +177,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         applyScopeFilters(wrapper, query);
         applyOrder(wrapper, query);
         Page<ScheduleLessonEntity> page = lessonMapper.selectPage(
-            new Page<>(query.getPage(), query.getPageSize()), wrapper);
+            query.toPage(), wrapper);
         return PageResult.of(page, toViews(page.getRecords(), Boolean.FALSE));
     }
 

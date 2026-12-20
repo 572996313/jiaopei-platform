@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 通用分页响应封装,配合 MyBatis-Plus 分页插件使用。
@@ -43,5 +44,14 @@ public record PageResult<T>(
     public static <T> PageResult<T> of(IPage<?> pageResult, List<T> records, Map<String, Object> aggregates) {
         return new PageResult<>(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize(),
             aggregates);
+    }
+
+    /**
+     * 从 MyBatis-Plus 分页查询结果构造分页响应,记录经转换函数映射成视图
+     * (如 {@code PageResult.of(page, this::toViews)}),收口"取 records 再转视图"的两段式样板。
+     */
+    public static <E, T> PageResult<T> of(IPage<E> pageResult, Function<E, T> converter) {
+        return new PageResult<>(pageResult.getRecords().stream().map(converter).toList(),
+            pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 }
