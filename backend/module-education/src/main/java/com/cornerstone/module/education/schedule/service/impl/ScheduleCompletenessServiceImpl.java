@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -57,6 +59,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessService {
+
+    private static final Logger log = LoggerFactory.getLogger(ScheduleCompletenessServiceImpl.class);
 
     /** 分母口径：班级设了每周应上节数 */
     private static final String SOURCE_WEEKLY_TARGET = "weekly_target";
@@ -225,16 +229,26 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
         List<SchedulePlanExpander.Occurrence> expected = new ArrayList<>();
         Set<LocalDate> coveredWeeks = new LinkedHashSet<>();
         for (SchedulePlanEntity plan : classPlans) {
-            List<ScheduleSlotCell> slots = readJson(plan.getSlotsJson(), new TypeReference<List<ScheduleSlotCell>>() {
-            });
-            Set<LocalDate> skipDates = new LinkedHashSet<>(
-                readJson(plan.getSkipDatesJson(), new TypeReference<List<LocalDate>>() {
-                }));
-            for (SchedulePlanExpander.Occurrence occurrence
-                : SchedulePlanExpander.expand(slots, plan.getWeekFrequency(), plan.getStartDate(), plan.getEndDate())) {
-                if (!skipDates.contains(occurrence.lessonDate())) {
-                    expected.add(occurrence);
+            // 单份计划的脏数据（频率取值不在档位上、起止日期倒挂、slots_json 不是合法 JSON）
+            // 只跳过这一份计划，不能让整个完成度报表 500——页面挂了管理员反而找不到是哪份计划坏了
+            List<ScheduleSlotCell> slots;
+            Set<LocalDate> skipDates;
+            try {
+                slots = readJson(plan.getSlotsJson(), new TypeReference<List<ScheduleSlotCell>>() {
+                });
+                skipDates = new LinkedHashSet<>(
+                    readJson(plan.getSkipDatesJson(), new TypeReference<List<LocalDate>>() {
+                    }));
+                for (SchedulePlanExpander.Occurrence occurrence : SchedulePlanExpander.expand(slots,
+                    plan.getWeekFrequency(), plan.getStartDate(), plan.getEndDate())) {
+                    if (!skipDates.contains(occurrence.lessonDate())) {
+                        expected.add(occurrence);
+                    }
                 }
+            } catch (RuntimeException e) {
+                log.warn("跳过无法展开的排课计划 planId={} classId={} 原因={}",
+                    plan.getId(), plan.getClassId(), e.getMessage());
+                continue;
             }
             LocalDate firstWeek = plan.getStartDate().with(DayOfWeek.MONDAY);
             LocalDate lastWeek = plan.getEndDate().with(DayOfWeek.MONDAY);

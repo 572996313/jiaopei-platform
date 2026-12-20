@@ -323,10 +323,14 @@ public class SystemUserServiceImpl implements SystemUserService {
         List<Long> roleIds = relations.stream()
             .map(UserRoleRelEntity::getRoleId)
             .toList();
-        List<String> roleCodes = roleIds.isEmpty() ? List.of() : roleMapper.selectBatchIds(roleIds).stream()
+        List<RoleEntity> roles = roleIds.isEmpty() ? List.of() : roleMapper.selectBatchIds(roleIds);
+        List<String> roleCodes = roles.stream()
             .map(RoleEntity::getRoleCode)
             .toList();
-        return toView(entity, roleIds, roleCodes, departmentName(entity.getDepartmentId()));
+        List<String> roleNames = roles.stream()
+            .map(RoleEntity::getRoleName)
+            .toList();
+        return toView(entity, roleIds, roleCodes, roleNames, departmentName(entity.getDepartmentId()));
     }
 
     /**
@@ -349,6 +353,9 @@ public class SystemUserServiceImpl implements SystemUserService {
         Map<Long, String> roleCodeById = allRoleIds.isEmpty() ? Map.of()
             : roleMapper.selectBatchIds(allRoleIds).stream()
                 .collect(Collectors.toMap(RoleEntity::getId, RoleEntity::getRoleCode, (left, right) -> left));
+        Map<Long, String> roleNameById = allRoleIds.isEmpty() ? Map.of()
+            : roleMapper.selectBatchIds(allRoleIds).stream()
+                .collect(Collectors.toMap(RoleEntity::getId, RoleEntity::getRoleName, (left, right) -> left));
         // 部门名一次批量取回，同样避免逐用户查询
         Set<Long> departmentIds = entities.stream()
             .map(UserAccountEntity::getDepartmentId)
@@ -364,17 +371,21 @@ public class SystemUserServiceImpl implements SystemUserService {
                     .map(roleCodeById::get)
                     .filter(Objects::nonNull)
                     .toList();
+                List<String> roleNames = roleIds.stream()
+                    .map(roleNameById::get)
+                    .filter(Objects::nonNull)
+                    .toList();
                 // 未挂部门的用户 departmentId 为 null，而 Map.of() 的 get(null) 会直接抛 NPE，
                 // 必须先判空再取值
                 Long departmentId = entity.getDepartmentId();
-                return toView(entity, roleIds, roleCodes,
+                return toView(entity, roleIds, roleCodes, roleNames,
                     departmentId == null ? null : departmentNameById.get(departmentId));
             })
             .toList();
     }
 
     private UserView toView(UserAccountEntity entity, List<Long> roleIds, List<String> roleCodes,
-                            String departmentName) {
+                            List<String> roleNames, String departmentName) {
         return new UserView(
             entity.getId(),
             entity.getInstitutionId(),
@@ -388,6 +399,7 @@ public class SystemUserServiceImpl implements SystemUserService {
             entity.getRemark(),
             roleIds,
             roleCodes,
+            roleNames,
             departmentName,
             entity.getRegisterSource()
         );

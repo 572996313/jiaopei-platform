@@ -16,6 +16,8 @@ public record UserView(
     String remark,
     List<Long> roleIds,
     List<String> roleCodes,
+    /** 角色名称列表，与 roleCodes 一一对应；列表页展示给业务人员看的名字，编码只给管理员 */
+    List<String> roleNames,
     /** 所属部门名称；未挂部门时为 null，供列表直接展示，免去前端再查一次 */
     String departmentName,
     /**

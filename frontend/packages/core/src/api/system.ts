@@ -16,6 +16,8 @@ export interface SystemUserSummary {
   remark?: string | null
   roleIds: string[]
   roleCodes: string[]
+  /** 角色名称，与 roleCodes 一一对应；列表页给业务人员看名字，编码只留给管理员 */
+  roleNames: string[]
   /** 注册来源：ADMIN(后台创建) / WECHAT_MINIAPP(小程序自助注册) / INVITATION_CODE(邀请码注册) */
   registerSource?: string | null
 }
@@ -476,6 +478,7 @@ function normalizeUser(user: SystemUserSummary): SystemUserSummary {
         : String(user.departmentId),
     roleIds: (user.roleIds || []).map((item) => String(item)),
     roleCodes: user.roleCodes || [],
+    roleNames: user.roleNames || [],
   }
 }
 
