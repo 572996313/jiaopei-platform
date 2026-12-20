@@ -83,7 +83,7 @@ export const classroomResourcePage: ResourcePageDefinition = {
             roomType: row.roomType ?? '',
             floorNo: row.floorNo ?? '',
             seatCapacity: row.seatCapacity ?? 20,
-            status: row.status ?? 'idle',
+            status: row.status ?? 'active',
           }
         }
         return {
@@ -94,7 +94,8 @@ export const classroomResourcePage: ResourcePageDefinition = {
           roomType: '',
           floorNo: '',
           seatCapacity: 20,
-          status: 'idle',
+          // 状态只有 启用/停用 两档（V207 口径），新建默认启用
+          status: 'active',
         }
       },
       buildCreatePayload: (form) => buildClassroomPayload(form) as ClassroomCreatePayload,
