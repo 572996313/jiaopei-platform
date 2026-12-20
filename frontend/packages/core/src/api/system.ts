@@ -208,9 +208,9 @@ export interface SystemRoleUpdatePayload {
 }
 
 /** 数据范围档位码：ALL=企业级；ORG_AND_BELOW=企业及以下级；DEPT=部门级；
- *  DEPT_AND_BELOW=部门及以下级；SELF=个人级；CUSTOM=自定义 */
+ *  DEPT_AND_BELOW=部门及以下级；SELF=个人级；RELATED=本人关联（按业务关系动态计算）；CUSTOM=自定义 */
 export type RoleDataScopeLevelCode =
-  'ALL' | 'ORG_AND_BELOW' | 'DEPT' | 'DEPT_AND_BELOW' | 'SELF' | 'CUSTOM'
+  'ALL' | 'ORG_AND_BELOW' | 'DEPT' | 'DEPT_AND_BELOW' | 'SELF' | 'RELATED' | 'CUSTOM'
 
 export interface RoleDataScopeUpdatePayload {
   dimensionKey: string
@@ -275,6 +275,8 @@ export interface RoleDataScopeLevel {
   label: string
   /** 选中后是否必须再选节点（只有自定义档为 true） */
   requiresValues: boolean
+  /** 档位补充说明（业务口径提示），可为空 */
+  hint?: string | null
 }
 
 export interface RoleDataScopeOption {
@@ -568,6 +570,108 @@ export function createSystemRole(payload: SystemRoleCreatePayload) {
 
 export function updateSystemRole(id: string, payload: SystemRoleUpdatePayload) {
   return requestPut<SystemRoleSummary>(`/system/roles/${id}`, payload)
+}
+
+/** 岗位模板里某个维度的数据范围档位（已翻译成中文） */
+export interface JobTemplateScope {
+  dimensionKey: string
+  dimensionLabel: string
+  scopeLevel: RoleDataScopeLevelCode
+  scopeLabel: string
+}
+
+export interface JobTemplate {
+  id: string
+  templateCode: string
+  templateName: string
+  description?: string | null
+  builtIn?: boolean | null
+  sortNo?: number | null
+  status?: string | null
+  remark?: string | null
+  menuIds: string[]
+  featureIds: string[]
+  scopes: JobTemplateScope[]
+}
+
+export interface JobTemplateScopeOption {
+  dimensionKey: string
+  dimensionLabel: string
+  levels: RoleDataScopeLevel[]
+}
+
+export interface JobTemplateScopeSavePayload {
+  dimensionKey: string
+  scopeLevel: RoleDataScopeLevelCode
+}
+
+export interface JobTemplateSavePayload {
+  templateCode: string
+  templateName: string
+  description?: string
+  sortNo?: number
+  status?: string
+  remark?: string
+  menuIds: string[]
+  featureIds: string[]
+  scopes: JobTemplateScopeSavePayload[]
+}
+
+function normalizeJobTemplate(template: JobTemplate): JobTemplate {
+  return {
+    ...template,
+    id: String(template.id),
+    menuIds: (template.menuIds || []).map((item) => String(item)),
+    featureIds: (template.featureIds || []).map((item) => String(item)),
+    scopes: (template.scopes || []).map((scope) => ({
+      ...scope,
+      scopeLevel: scope.scopeLevel as RoleDataScopeLevelCode,
+    })),
+  }
+}
+
+export function fetchJobTemplates() {
+  return requestGet<JobTemplate[]>('/system/job-templates').then((items) =>
+    (items || []).map(normalizeJobTemplate)
+  )
+}
+
+export function fetchJobTemplate(id: string) {
+  return requestGet<JobTemplate>(`/system/job-templates/${id}`).then(normalizeJobTemplate)
+}
+
+export function fetchJobTemplateScopeOptions() {
+  return requestGet<JobTemplateScopeOption[]>('/system/job-templates/scope-options').then(
+    (items) =>
+      (items || []).map((option) => ({
+        ...option,
+        levels: (option.levels || []).map((level) => ({
+          ...level,
+          requiresValues: level.requiresValues === true,
+        })),
+      }))
+  )
+}
+
+export function createJobTemplate(payload: JobTemplateSavePayload) {
+  return requestPost<JobTemplate>('/system/job-templates', payload).then(normalizeJobTemplate)
+}
+
+export function updateJobTemplate(id: string, payload: JobTemplateSavePayload) {
+  return requestPut<JobTemplate>(`/system/job-templates/${id}`, payload).then(normalizeJobTemplate)
+}
+
+export function deleteJobTemplate(id: string) {
+  return requestDelete<void>(`/system/job-templates/${id}`)
+}
+
+/** 按岗位模板整组替换角色的页面、功能与数据范围档位 */
+export function applyRoleTemplate(roleId: string, templateId: string, institutionId?: string | null) {
+  return requestPost<void>(
+    `/system/roles/${roleId}/apply-template`,
+    { templateId },
+    institutionId ? { institutionId } : undefined
+  )
 }
 
 export function fetchSystemMenusTree() {

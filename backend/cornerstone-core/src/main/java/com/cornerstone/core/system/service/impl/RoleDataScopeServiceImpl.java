@@ -130,17 +130,17 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
             String level = update.scopeLevel();
             if (!DataScopeLevel.isValid(level)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "数据范围档位只能是 ALL、ORG_AND_BELOW、DEPT、DEPT_AND_BELOW、SELF 或 CUSTOM");
+                    "数据范围档位只能是 ALL、ORG_AND_BELOW、DEPT、DEPT_AND_BELOW、SELF、RELATED 或 CUSTOM");
             }
             if (!supports(dimension, level)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    "维度「" + dimension.dimensionLabel() + "」不支持「" + DataScopeLevel.defaultLabel(level) + "」档");
+                    "维度「" + dimension.dimensionLabel() + "」不支持「" + levelLabel(dimension, level) + "」档");
             }
             List<Long> values = normalizeValues(update.values());
             if (!DataScopeLevel.requiresValues(level)) {
                 if (!values.isEmpty()) {
                     throw new BusinessException(ResultCode.BAD_REQUEST,
-                        "选择「" + DataScopeLevel.defaultLabel(level) + "」时不能再指定节点");
+                        "选择「" + levelLabel(dimension, level) + "」时不能再指定节点");
                 }
                 replaceRows(roleId, resolvedInstitutionId, dimension.dimensionKey(), level, List.of(ANCHOR_VALUE));
                 continue;
@@ -193,6 +193,19 @@ public class RoleDataScopeServiceImpl implements RoleDataScopeService {
     private boolean supports(RoleDataScopeDimension dimension, String level) {
         List<RoleDataScopeLevel> levels = dimension.levels();
         return levels != null && levels.stream().anyMatch(item -> level.equals(item.code()));
+    }
+
+    /** 维度自己声明的档位中文名优先（如班级维度的 RELATED 叫「本人任教班级」），缺失时回落通用名。 */
+    private String levelLabel(RoleDataScopeDimension dimension, String level) {
+        List<RoleDataScopeLevel> levels = dimension.levels();
+        if (levels != null) {
+            for (RoleDataScopeLevel item : levels) {
+                if (level.equals(item.code()) && item.label() != null && !item.label().isBlank()) {
+                    return item.label();
+                }
+            }
+        }
+        return DataScopeLevel.defaultLabel(level);
     }
 
     private void replaceRows(Long roleId, Long institutionId, String scopeType, String scopeLevel,

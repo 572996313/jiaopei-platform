@@ -161,6 +161,12 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/FeatureManagementView.vue'),
   },
   {
+    // 岗位模板维护：把典型岗位的「页面 + 功能 + 数据范围」组合预置成模板，建角色后一键套用。
+    path: 'system/job-templates',
+    name: 'system-job-templates',
+    component: () => import('@cornerstone/core/views/system/JobTemplateManagementView.vue'),
+  },
+  {
     // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
     // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
     // 操作日志 / 系统参数（V164）、文件管理（V167）、组织架构（V165）、部门管理（V166）

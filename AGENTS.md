@@ -246,7 +246,16 @@ pnpm dev:h5            # H5 调试
 
 目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`；②删除 `@RequiresPermission` 与 `PermissionGuardAspect` 的权限码分支；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code` 与 `FeatureBootstrap` 兼容逻辑。完成前，新增功能一律走功能键，不得再新增权限码。
 
-## 角色数据范围：多维度六档（必填，2026-12 落地）
+### 岗位模板（2026-12 落地，`/system/job-templates`）
+
+把典型岗位的「页面 + 功能 + 数据范围档位」组合预置成模板，建角色后一键套用，业务员不必逐项理解权限码：
+
+- 表：`sys_job_template` / `sys_job_template_item`（`item_type` 为 `menu`/`feature`）/ `sys_job_template_scope`（`dimension_key` + `scope_level`，**只允许不需要选节点的档位，不允许 `CUSTOM`**）。模板表删除走物理删（唯一键含 `deleted` 仍按第 3 条口径收口）；内置模板不允许删除，只能停用。
+- 内置模板通过 core 的 `JobTemplateContributor` SPI 注册，教培侧 `EducationJobTemplateContributor` 提供「授课教师 / 班主任 / 教务管理 / 财务收费」；`JobTemplateBootstrap` 启动时按 `template_code` 幂等播种。启动顺序：`FeatureBootstrap`（@Order 100）→ `JobTemplateFeatureRegistrar`（@Order 150，补齐内置功能 `job-template-manage`、接口绑定与平台管理员授权）→ `JobTemplateBootstrap`（@Order 200）。
+- 套用（`POST /api/system/roles/{roleId}/apply-template`）：整组替换角色在授权目录内的页面与页面功能；授权目录之外既有权（如小程序节点）原样保留。数据范围按角色当前方案覆盖所有参与维度，模板没写的维度按 `ALL` 处理。页面/功能变化时调 `invalidateUserSessionsByRole` 踢会话；仅数据范围变化不踢。非平台管理员不能修改 `PLATFORM_ADMIN` 角色，也不能借套用模板给角色加上「系统设置」子树页面（保留第 8 条守卫）。
+- 业务员可用性：岗位模板维护控制器标 `@FeatureManaged`，读写接口绑定到内置功能 `job-template-manage`；模板列表/详情只读接口与页面功能清单 `GET /api/system/features/pages` 同时绑定到 `role-assign-menus`，套用接口绑定到旧权限码 `system:role:manage` 的功能，让业务员只拿角色授权功能也能加载模板并套用。
+
+## 角色数据范围：多维度多档（必填，2026-12 落地）
 
 权限码回答"能不能做"，数据范围回答"能对哪些行做"。两者是叠加关系，**权限码不能替代服务端范围校验**；数据范围也不靠权限码数量解决（见「权限码与菜单节点的分配规则」第 12 条）。
 
@@ -259,6 +268,7 @@ pnpm dev:h5            # H5 调试
 | `DEPT` | 部门级 | 本人部门 | 本人部门 |
 | `DEPT_AND_BELOW` | 部门及以下级 | 本人部门 | 本人部门及其下级部门（`dept_path` 子树） |
 | `SELF` | 个人级 | 本人账号 | 只到本人 |
+| `RELATED` | 本人关联 | 维度自定 | 请求期由该维度的 `RoleDataScopeAssignmentExpander` 按业务关系动态展开成白名单（见下） |
 | `CUSTOM` | 自定义 | — | 管理员显式勾选的节点白名单 |
 
 包含关系是 `ORG_AND_BELOW ⊃ ALL ⊃ DEPT_AND_BELOW ⊃ DEPT ⊃ SELF`：**`ORG_AND_BELOW` 比 `ALL` 宽**（它还含下级组织）。界面展示顺序用 `DISPLAY_ORDER`，多角色取宽用 `WIDTH_ORDER`，两者不同，别拿展示顺序当包含关系。
@@ -268,18 +278,20 @@ pnpm dev:h5            # H5 调试
 | 维度 | 归属 | order | 开放档位 |
 | --- | --- | --- | --- |
 | `ORG`（可访问组织） | cornerstone-core | 10 | `ALL` / `ORG_AND_BELOW` / `CUSTOM` |
-| `DEPARTMENT`（可访问部门） | cornerstone-core | 20 | 六档全开 |
+| `DEPARTMENT`（可访问部门） | cornerstone-core | 20 | 除 `RELATED` 外其余档位全开 |
 | `CAMPUS`（可访问校区） | module-organization | 30 | `ALL` / `CUSTOM` |
-| `CLASS`（可访问班级） | module-education | 40 | `ALL` / `CUSTOM` |
+| `CLASS`（可访问班级） | module-education | 40 | `ALL` / `RELATED` / `CUSTOM` |
 
-组织与部门维度必须留在 core：core 不许出现"校区"等业务词（`ExternalIdVocabularyGuardTest`），而底座自己的用户列表就要用它们。校区/班级维度只开"全部/指定"两档——它们是业务节点，没有部门级/个人级这类锚点。班级维度同样必须留在 module-education（core 不许出现"班级"等教培业务词）。
+组织与部门维度必须留在 core：core 不许出现"校区"等业务词（`ExternalIdVocabularyGuardTest`），而底座自己的用户列表就要用它们。校区/班级维度只开"全部/本人关联/指定"这类档位——它们是业务节点，没有部门级/个人级这类锚点。班级维度同样必须留在 module-education（core 不许出现"班级"等教培业务词）。
+
+**`RELATED`（本人关联）动态档**：快照里只存 `RELATED` 档位本身、不存节点；`AuthApplicationServiceImpl.authenticateToken` 每次请求按已注册的 `RoleDataScopeAssignmentExpander` SPI 展开成 `CUSTOM` 白名单（展开结果与原白名单取并集；展开为空集时仍返回 `CUSTOM` 空集，失败方向收紧，绝不能退化成不限制）。班级维度的展开器是 `ClassRoleDataScopeExpander`，**全系统只有这一处**维护"教师能看到哪些班级"：`jp_teacher.user_id = 当前账号`（同机构）→ `jp_class_teacher` 中 `status='active'` 且 `left_at` 为空或 `>= 今天` 的全部任课关系（主讲、助教、代课一视同仁）→ 仍存在的 `jp_class`。**故意不读 `jp_schedule_teacher_rel`，也不直接读 `jp_class.teacher_id`**：前者口径不同，后者只是主讲关系的镜像；老师看不到某个班时由业务员在班级任课里补关系。因为是请求期展开，换班/加任课立即生效，不需要重新登录。
 
 - **方案（可维护，不再写死端判断）**：`sys_role_data_scope_scheme` 声明"哪些端默认参与哪些维度"，`sys_role_data_scope_scheme_dim` 存方案包含的维度；`sys_role.data_scope_scheme` 让角色显式挂方案。解析顺序：**角色显式方案 > 所属端的默认方案（`applies_portal + is_default`）> 该端没有任何方案（不参与任何维度，失败方向是收紧）**。`applies_portal` 为空的默认方案是"未单独配置的端"的兜底（教培用它承载家长/学生端）。内置种子：`ADMIN_DEFAULT`（admin，组织/部门/校区）与 `MINIAPP_BINDING`（兜底，不参与维度，说明文案写明"按家长-学员绑定关系维护"）。方案只能决定"参与哪些维度"，**不提供"不限制"开关**——不受限仍只属于代码常量 `PLATFORM_ADMIN`。方案维护接口 `/api/system/role-data-scope-schemes` 的写操作只允许平台管理员，界面入口在角色数据范围弹窗的「管理方案」。**新增维度后必须把它勾进相应方案**：方案外的维度运行时永远不会被读取，`replace` 也会拒绝写入（中文 400）。`CLASS` 维度由教培侧 `V195` 写入 `ADMIN_DEFAULT` 方案（方案种子的双轨是 core V144 / 教培 V155；`CLASS` 只在装配了 module-education 的教培侧有意义，所以这一条只写教培迁移，不配 core 双胞胎）。
 - **多角色并集**：`RoleSchemeAssignment` 按角色解析参与维度；同一维度只用**参与该维度**的角色喂给 `RoleDataScopeRowLoader#combine`。未参与的角色不能传给 `combine`——它会被当成"未配置 → 不限制"，把方案边界放大。`RoleSchemeAssignment#participatingRoles` 为空时整个维度跳过，由守卫回退到机构默认口径。
 - **存储**：`sys_role_data_scope(role_id, institution_id, scope_type, scope_value, scope_level)`，`scope_level` 由 V154（core V143）新增。非 `CUSTOM` 档只写一行哨兵 `scope_value=0`（档位以登录用户为锚点，不需要节点）；只有 `CUSTOM` 写真实节点。保存按 `(role_id, institution_id, scope_type)` 物理删旧行再插入。**页面/按钮授权与数据范围拆成两个独立入口、独立接口保存，互不覆盖**：角色管理列表的「授权页面与按钮」走 `PUT /api/system/roles/{roleId}/authorizations`（`updateRoleAuthorization`，只改菜单节点），「配置数据范围」走 `PUT /api/system/roles/{roleId}/data-scopes`（`updateRoleDataScope`，只改数据范围）。`RoleDataScopeServiceImpl#replace` 逐条校验：档位非法、维度不支持该档、**维度不属于角色当前方案**、非自定义却带了节点、自定义为空或含 0、节点不属于本机构，一律中文 400。角色换方案时先落方案再保存维度，并清理不再属于新方案的授权行（`physicalDeleteExcept` / `physicalDeleteAllByRole`），避免脏行"复活"。
 - **合并（多角色并集）**：`RoleDataScopeRowLoader#combine`。任一角色未配置 → 整体不限制（null）；否则档位取 `WIDTH_ORDER` 里最宽的一档，**所有自定义白名单跨角色并集叠加在档位之上**（`DEPT` + `{11}` = 本部门 ∪ 11）。最宽档位仍是 `ALL` 才折算成 null（=不限制）。**不要把它"优化"回"遇到 ALL 就提前返回 null"**：`ALL` 只覆盖本机构，`ALL + ORG_AND_BELOW` 必须合并成 `ORG_AND_BELOW`（`RoleDataScopeRowLoaderTest` 锁这条）。脏档位按 `CUSTOM`（最窄）处理，空白名单 / 缺锚点列一律 `1 = 0`。
 - **继承**：授权行按「角色 + 机构」存储，但角色是全局的、通常由上级组织创建。读取时沿 `sys_institution.org_path` 取祖先链，**按角色取最近的机构**：下级机构配过就用它（覆盖上级），没配就继承上级，都没有才算未配置。锚点档位在查询时按登录用户展开，所以继承后「部门级」仍是分公司自己的部门，不会被挪到集团部门。**例外：`CLASS` 维度不继承**（`ClassRoleDataScopeResolver`）——班级 ID 属于各机构自己的 `jp_class`，上级白名单套到分公司只会得到空集。只读当前机构的行；若上级配过非 `ALL` 的班级范围而当前机构没配，按 `CUSTOM` 空集拒绝（失败方向收紧），不会退化成"不限制"。
-- **快照**：事实源是 `AuthenticatedUser.dataScopes`（`Map<维度, DataScopeAssignment>`），由 `UserAccessTokenService` 登录时**先按方案解析每个角色的参与维度**，再遍历 `RoleDataScopeResolver` 解析后写 Redis；**只有受限维度才会出现**（`ALL` 已在 `combine` 里折算成 null，不会进快照）。小程序家长/学生端不再由代码 `if (portal != admin) return` 短路，而是解析到 `MINIAPP_BINDING`（无维度）；端判断已搬到方案数据。`dataScopeKey / dataScopeIds` 只是校区维度的兼容镜像（`CampusScopeGuard` 与前端 `educationScope` 还在用），不是事实源。`AuthApplicationServiceImpl.authenticateToken` 每次请求重建 principal 时**必须原样带回 `departmentId` 与 `dataScopes`**（漏传 = 第一次请求受限、刷新又变全部）。JWT 不加 claim，Redis 会话是唯一事实源；新增字段必须是引用类型，旧 Redis JSON 缺字段才能反序列化为 null。`PLATFORM_ADMIN` 的"不受限"仍在代码里短路，方案不能授予它。
+- **快照**：事实源是 `AuthenticatedUser.dataScopes`（`Map<维度, DataScopeAssignment>`），由 `UserAccessTokenService` 登录时**先按方案解析每个角色的参与维度**，再遍历 `RoleDataScopeResolver` 解析后写 Redis；**只有受限维度才会出现**（`ALL` 已在 `combine` 里折算成 null，不会进快照）。`RELATED` 档位只写档位本身，由 `authenticateToken` 每次请求用 `RoleDataScopeAssignmentExpander` 展开（见上）。小程序家长/学生端不再由代码 `if (portal != admin) return` 短路，而是解析到 `MINIAPP_BINDING`（无维度）；端判断已搬到方案数据。`dataScopeKey / dataScopeIds` 只是校区维度的兼容镜像（`CampusScopeGuard` 与前端 `educationScope` 还在用），不是事实源。`AuthApplicationServiceImpl.authenticateToken` 每次请求重建 principal 时**必须原样带回 `departmentId` 与 `dataScopes`**（漏传 = 第一次请求受限、刷新又变全部）。JWT 不加 claim，Redis 会话是唯一事实源；新增字段必须是引用类型，旧 Redis JSON 缺字段才能反序列化为 null。`PLATFORM_ADMIN` 的"不受限"仍在代码里短路，方案不能授予它。
 - **强制点**：
   - 组织/部门：`OrgScopeGuard`（core，静态读 `AuthContext`）恒叠加在带机构列的查询上；`DepartmentScopeGuard` 只在 `assignment() != null`（快照里真的出现过）时才叠加，否则它会把组织维度放宽出的下级子树又收窄回本机构——`SystemUserServiceImpl#applyDataScope` 就是这个写法，新表照抄。
   - 组织/部门守卫把 **null 与 `ALL` 都解释成 `institution_id = 本人机构`**：底座查询没有别处的机构收口，少一个条件就是跨租户读全表，所以这里不能"没配置就不过滤"。

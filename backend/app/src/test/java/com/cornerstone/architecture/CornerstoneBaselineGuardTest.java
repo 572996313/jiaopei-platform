@@ -53,6 +53,8 @@ class CornerstoneBaselineGuardTest {
         "/cornerstone/migration/V175__create_workbench_tables.sql";
     private static final String FEATURE_SCRIPT =
         "/cornerstone/migration/V177__create_feature_permission_tables.sql";
+    private static final String JOB_TEMPLATE_SCRIPT =
+        "/cornerstone/migration/V179__create_job_template_tables.sql";
     private static final String SEED_SCRIPT = "/cornerstone/migration/V101__cornerstone_core_seed.sql";
     private static final String AUDIT_SCRIPT = "/cornerstone/audit-migration/V100__cornerstone_oper_log.sql";
 
@@ -60,7 +62,7 @@ class CornerstoneBaselineGuardTest {
     private static final List<String> SCHEMA_SCRIPTS = List.of(SCHEMA_SCRIPT, INVITATION_SCRIPT, CODE_RULE_SCRIPT,
         ROLE_DATA_SCOPE_SCRIPT, FILE_SCRIPT, AUTH_PROVIDER_SCRIPT, DEPARTMENT_SCRIPT,
         ROLE_DATA_SCOPE_SCHEME_SCRIPT, FORM_CONFIG_SCRIPT, DYNAMIC_TABLE_SCRIPT, WORKBENCH_SCRIPT,
-        FEATURE_SCRIPT);
+        FEATURE_SCRIPT, JOB_TEMPLATE_SCRIPT);
 
     @Test
     void flywayLocationsMustBindTheYamlListForm() {

@@ -3,6 +3,7 @@ package com.cornerstone.core.auth.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.dto.RoleCreateRequest;
 import com.cornerstone.core.auth.dto.RolePageQuery;
@@ -15,8 +16,10 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.system.service.JobTemplateService;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,16 +28,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class SystemRoleServiceImpl implements SystemRoleService {
 
     private static final String ACTIVE = "active";
+    private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
     /** 角色列表：可查字段、可排序字段与默认序全部由实体注解推导 */
     private static final QueryDefinition<RoleEntity> QUERY = QueryDefinition.of(RoleEntity.class);
 
     private final RoleMapper roleMapper;
     private final AuthApplicationService authApplicationService;
+    /** 可选：创建角色时按 templateId 套用岗位模板；单测可传 null */
+    private final JobTemplateService jobTemplateService;
 
-    public SystemRoleServiceImpl(RoleMapper roleMapper, AuthApplicationService authApplicationService) {
+    @Autowired
+    public SystemRoleServiceImpl(RoleMapper roleMapper, AuthApplicationService authApplicationService,
+                                 JobTemplateService jobTemplateService) {
         this.roleMapper = roleMapper;
         this.authApplicationService = authApplicationService;
+        this.jobTemplateService = jobTemplateService;
+    }
+
+    /** 兼容未装配岗位模板服务的调用点（如单测手工构造）。 */
+    public SystemRoleServiceImpl(RoleMapper roleMapper, AuthApplicationService authApplicationService) {
+        this(roleMapper, authApplicationService, null);
     }
 
     @Override
@@ -78,6 +92,10 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         } catch (DuplicateKeyException exception) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "角色编码已存在：" + entity.getRoleCode());
         }
+        if (request.templateId() != null && jobTemplateService != null) {
+            // 与角色创建同事务：模板不存在或校验失败时角色一并回滚，不留半成品
+            jobTemplateService.applyToRole(entity.getId(), request.templateId(), null);
+        }
         return toView(entity);
     }
 
@@ -85,6 +103,7 @@ public class SystemRoleServiceImpl implements SystemRoleService {
     @Transactional
     public RoleView updateRole(Long id, RoleUpdateRequest request) {
         RoleEntity entity = requireRole(id);
+        assertCanModifyRole(entity);
         entity.setRoleName(normalize(request.roleName()));
         entity.setPermissionCodes(joinPermissionCodes(request.permissionCodes()));
         entity.setStatus(normalize(request.status()));
@@ -101,6 +120,22 @@ public class SystemRoleServiceImpl implements SystemRoleService {
             throw new BusinessException(ResultCode.NOT_FOUND, "角色不存在：" + id);
         }
         return entity;
+    }
+
+    /**
+     * 非平台管理员不得改动平台管理员角色（否则可借角色管理接管平台权限）。
+     * 无登录上下文（单测直接构造）时不拦，运行时请求一定带认证主体。
+     */
+    private void assertCanModifyRole(RoleEntity entity) {
+        if (!PLATFORM_ADMIN.equalsIgnoreCase(entity.getRoleCode())) {
+            return;
+        }
+        boolean isPlatformAdmin = AuthContext.currentUser()
+            .map(user -> user.roles() != null && user.roles().contains(PLATFORM_ADMIN))
+            .orElse(true);
+        if (!isPlatformAdmin) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "只有平台管理员可以修改平台管理员角色");
+        }
     }
 
     private void assertUniqueRoleCode(String roleCode) {

@@ -13,6 +13,9 @@ import com.cornerstone.core.auth.dto.LoginResponse;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
+import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeContext;
+import com.cornerstone.core.auth.scope.RoleDataScopeAssignmentExpander;
 import com.cornerstone.core.auth.security.JwtTokenService;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
 import com.cornerstone.core.auth.service.AuthApplicationService;
@@ -21,9 +24,11 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,12 +47,16 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
     private final JwtTokenService jwtTokenService;
     private final UserAccessTokenService userAccessTokenService;
     private final PasswordEncoder passwordEncoder;
+    /** 各业务模块注册的动态档位展开器（如班级维度的「本人任教班级」） */
+    private final List<RoleDataScopeAssignmentExpander> dataScopeExpanders;
 
+    @Autowired
     public AuthApplicationServiceImpl(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
                                       UserRoleRelMapper userRoleRelMapper,
                                       TokenCacheService tokenCacheService,
                                       JwtTokenService jwtTokenService, UserAccessTokenService userAccessTokenService,
-                                      PasswordEncoder passwordEncoder) {
+                                      PasswordEncoder passwordEncoder,
+                                      List<RoleDataScopeAssignmentExpander> dataScopeExpanders) {
         this.userAccountMapper = userAccountMapper;
         this.roleMapper = roleMapper;
         this.userRoleRelMapper = userRoleRelMapper;
@@ -55,6 +64,17 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
         this.jwtTokenService = jwtTokenService;
         this.userAccessTokenService = userAccessTokenService;
         this.passwordEncoder = passwordEncoder;
+        this.dataScopeExpanders = dataScopeExpanders == null ? List.of() : dataScopeExpanders;
+    }
+
+    /** 兼容未注册任何动态档位展开器的调用点（如单测手工构造）。 */
+    public AuthApplicationServiceImpl(UserAccountMapper userAccountMapper, RoleMapper roleMapper,
+                                      UserRoleRelMapper userRoleRelMapper,
+                                      TokenCacheService tokenCacheService,
+                                      JwtTokenService jwtTokenService, UserAccessTokenService userAccessTokenService,
+                                      PasswordEncoder passwordEncoder) {
+        this(userAccountMapper, roleMapper, userRoleRelMapper, tokenCacheService, jwtTokenService,
+            userAccessTokenService, passwordEncoder, List.of());
     }
 
     @Override
@@ -114,11 +134,37 @@ public class AuthApplicationServiceImpl implements AuthApplicationService {
             user.dataScopeIds(),
             // 部门与多维度范围同理：漏传会让部门级/个人级在第二次请求起变成"不限制"
             user.departmentId(),
-            user.dataScopes(),
+            // 动态档位（如「本人任教班级」）每次请求按当前库里的业务关系现算，换班立即生效
+            expandDataScopes(user),
             // 页面功能授权同样是登录快照的一部分；漏传会让功能权限在第二次请求起全部丢失
             user.featureIds(),
             user.featureKeys()
         );
+    }
+
+    /**
+     * 把登录快照里的动态档位展开成具体节点集合：只对受限且注册了展开器的维度生效，
+     * 其余维度原样带过。展开结果为空集时仍保留受限赋值，由守卫按失败方向收紧处理。
+     */
+    private Map<String, DataScopeAssignment> expandDataScopes(AuthenticatedUser user) {
+        Map<String, DataScopeAssignment> source = user.dataScopes();
+        if (source == null || source.isEmpty() || dataScopeExpanders.isEmpty()) {
+            return source;
+        }
+        Map<String, DataScopeAssignment> expanded = new LinkedHashMap<>(source);
+        DataScopeContext context = new DataScopeContext(
+            user.userId(), user.orgId(), user.departmentId(), List.of());
+        for (RoleDataScopeAssignmentExpander expander : dataScopeExpanders) {
+            DataScopeAssignment assignment = expanded.get(expander.dimensionKey());
+            if (assignment == null) {
+                continue;
+            }
+            DataScopeAssignment next = expander.expand(context, assignment);
+            if (next != null) {
+                expanded.put(expander.dimensionKey(), next);
+            }
+        }
+        return expanded;
     }
 
     @Override

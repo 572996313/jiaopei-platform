@@ -19,13 +19,19 @@ import com.cornerstone.core.auth.service.TokenCacheService;
 import com.cornerstone.core.auth.service.impl.AuthApplicationServiceImpl;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
+import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeContext;
+import com.cornerstone.core.auth.scope.DataScopeLevel;
+import com.cornerstone.core.auth.scope.RoleDataScopeAssignmentExpander;
 import com.cornerstone.core.auth.scope.RoleSchemeAssignment;
 import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.feature.FeatureGrantService.RoleFeatureSnapshot;
 import com.cornerstone.core.system.service.RoleDataScopeSchemeService;
 import com.cornerstone.core.system.service.SystemConfigService;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -127,6 +133,39 @@ class AuthApplicationServiceImplTest {
 
         assertEquals("CAMPUS", authenticated.dataScopeKey());
         assertEquals(Set.of(11L, 12L), authenticated.dataScopeIds());
+    }
+
+    @Test
+    void authenticateTokenExpandsDynamicRelatedScopePerRequest() {
+        UserAccountEntity user = user();
+        user.setStatus("active");
+        when(userAccountMapper.selectById(1L)).thenReturn(user);
+        Map<String, DataScopeAssignment> snapshot = new LinkedHashMap<>();
+        snapshot.put("CLASS", new DataScopeAssignment(DataScopeLevel.RELATED, Set.of()));
+        AuthenticatedUser scoped = new AuthenticatedUser(1L, 1L, "admin", Set.of("TEACHER"), Set.of(),
+            Boolean.FALSE, "admin", null, null, null, snapshot);
+        String token = jwtTokenService.issue(scoped, 12, TimeUnit.HOURS);
+        when(tokenCacheService.getUser(token)).thenReturn(scoped);
+        AuthApplicationServiceImpl expandingService = new AuthApplicationServiceImpl(
+            userAccountMapper, roleMapper, userRoleRelMapper, tokenCacheService, jwtTokenService,
+            userAccessTokenService, passwordEncoder,
+            List.of(new RoleDataScopeAssignmentExpander() {
+                @Override
+                public String dimensionKey() {
+                    return "CLASS";
+                }
+
+                @Override
+                public DataScopeAssignment expand(DataScopeContext context, DataScopeAssignment assignment) {
+                    return new DataScopeAssignment(DataScopeLevel.CUSTOM, Set.of(101L, 102L));
+                }
+            }));
+
+        AuthenticatedUser authenticated = expandingService.authenticateToken(token);
+
+        DataScopeAssignment expanded = authenticated.dataScope("CLASS");
+        assertEquals(DataScopeLevel.CUSTOM, expanded.level());
+        assertEquals(Set.of(101L, 102L), expanded.values());
     }
 
     /**

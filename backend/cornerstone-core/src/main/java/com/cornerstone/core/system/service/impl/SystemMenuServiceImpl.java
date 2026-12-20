@@ -45,6 +45,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private static final String ACTIVE = "active";
 
     private static final String PLATFORM_ADMIN_MENU_PERMISSION = "system:menu:manage";
+    private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
     private static final String PLATFORM_ROOT_MENU_CODE = "system";
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_CATALOG = "catalog";
@@ -220,7 +221,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     @Override
     @Transactional
     public List<Long> updateRoleMenus(Long roleId, RoleMenuUpdateRequest request) {
-        requireRole(roleId);
+        assertCanModifyRole(requireRole(roleId));
         Set<Long> menuIds = new LinkedHashSet<>(request.menuIds() == null ? List.of() : request.menuIds());
         validateMenus(menuIds);
         roleMenuMapper.physicalDeleteByRoleId(roleId);
@@ -260,6 +261,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     public RoleAuthorizationView updateRoleAuthorization(Long roleId, RoleMenuUpdateRequest request,
                                                         Long institutionId) {
         RoleEntity role = requireRole(roleId);
+        assertCanModifyRole(role);
         Set<Long> requested = new LinkedHashSet<>(request.menuIds() == null ? List.of() : request.menuIds());
         Set<Long> managed = actionCatalogService.managedMenuIds();
 
@@ -376,7 +378,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     @Transactional
     public RoleAuthorizationView updateRoleDataScope(Long roleId, RoleDataScopeSaveRequest request,
                                                      Long institutionId) {
-        requireRole(roleId);
+        assertCanModifyRole(requireRole(roleId));
         // 先落方案再保存维度：replace 按角色当前生效方案校验，方案外的维度会被拒绝。
         if (request.dataScopeScheme() != null) {
             roleDataScopeService.updateRoleScheme(roleId, request.dataScopeScheme());
@@ -556,6 +558,22 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             throw new BusinessException(ResultCode.NOT_FOUND, "角色不存在：" + roleId);
         }
         return role;
+    }
+
+    /**
+     * 非平台管理员不得改动平台管理员角色（否则可借授权/数据范围接管平台权限）。
+     * 无登录上下文（单测直接构造）时不拦，运行时请求一定带认证主体。
+     */
+    private void assertCanModifyRole(RoleEntity role) {
+        if (!PLATFORM_ADMIN_ROLE.equalsIgnoreCase(role.getRoleCode())) {
+            return;
+        }
+        boolean isPlatformAdmin = AuthContext.currentUser()
+            .map(user -> user.roles() != null && user.roles().contains(PLATFORM_ADMIN_ROLE))
+            .orElse(true);
+        if (!isPlatformAdmin) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "只有平台管理员可以修改平台管理员角色");
+        }
     }
 
     /** 旧实现/测试桩没有方案概念时按历史口径（全部维度参与）兜底，避免授权弹窗直接 500。 */

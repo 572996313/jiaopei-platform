@@ -8,9 +8,11 @@ import com.cornerstone.core.auth.dto.RoleView;
 import com.cornerstone.core.auth.service.SystemRoleService;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
+import com.cornerstone.core.system.dto.JobTemplateApplyRequest;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
+import com.cornerstone.core.system.service.JobTemplateService;
 import com.cornerstone.core.system.service.SystemMenuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,10 +35,13 @@ public class SystemRoleController {
 
     private final SystemRoleService systemRoleService;
     private final SystemMenuService systemMenuService;
+    private final JobTemplateService jobTemplateService;
 
-    public SystemRoleController(SystemRoleService systemRoleService, SystemMenuService systemMenuService) {
+    public SystemRoleController(SystemRoleService systemRoleService, SystemMenuService systemMenuService,
+                                JobTemplateService jobTemplateService) {
         this.systemRoleService = systemRoleService;
         this.systemMenuService = systemMenuService;
+        this.jobTemplateService = jobTemplateService;
     }
 
     @Operation(summary = "获取角色列表")
@@ -102,5 +107,17 @@ public class SystemRoleController {
         @Valid @RequestBody RoleDataScopeSaveRequest request) {
         return ApiResponse.success("角色数据范围已更新",
             systemMenuService.updateRoleDataScope(roleId, request, institutionId));
+    }
+
+    @Operation(summary = "套用岗位模板",
+        description = "按模板整组替换角色的页面、功能与数据范围档位；页面/功能变化时该角色在线会话立即失效")
+    @PostMapping("/{roleId}/apply-template")
+    @RequiresPermission("system:role:manage")
+    public ApiResponse<Void> applyTemplate(
+        @PathVariable Long roleId,
+        @RequestParam(required = false) Long institutionId,
+        @Valid @RequestBody JobTemplateApplyRequest request) {
+        jobTemplateService.applyToRole(roleId, request.templateId(), institutionId);
+        return ApiResponse.success("岗位模板已套用", null);
     }
 }

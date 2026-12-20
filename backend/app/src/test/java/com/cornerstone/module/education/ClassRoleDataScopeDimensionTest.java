@@ -29,14 +29,17 @@ class ClassRoleDataScopeDimensionTest {
         new ClassRoleDataScopeDimension(classMapper, campusMapper);
 
     @Test
-    void exposesOnlyAllAndCustomLevels() {
+    void exposesAllRelatedAndCustomLevels() {
         assertEquals("CLASS", dimension.dimensionKey());
         assertEquals(40, dimension.order());
-        assertEquals(2, dimension.levels().size());
+        assertEquals(3, dimension.levels().size());
         assertEquals(DataScopeLevel.ALL, dimension.levels().get(0).code());
         assertFalse(dimension.levels().get(0).requiresValues());
-        assertEquals(DataScopeLevel.CUSTOM, dimension.levels().get(1).code());
-        assertTrue(dimension.levels().get(1).requiresValues());
+        assertEquals(DataScopeLevel.RELATED, dimension.levels().get(1).code());
+        assertFalse(dimension.levels().get(1).requiresValues());
+        assertTrue(dimension.levels().get(1).hint() != null && !dimension.levels().get(1).hint().isBlank());
+        assertEquals(DataScopeLevel.CUSTOM, dimension.levels().get(2).code());
+        assertTrue(dimension.levels().get(2).requiresValues());
     }
 
     @Test

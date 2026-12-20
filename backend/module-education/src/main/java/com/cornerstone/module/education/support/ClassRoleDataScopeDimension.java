@@ -20,10 +20,12 @@ import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
- * 班级数据范围维度：只开放「全部班级」与「指定班级」。
+ * 班级数据范围维度：开放「全部班级」「本人任教班级」「指定班级」。
  *
- * <p>班级是业务节点，没有部门级/个人级这类以登录用户为锚点的档位，所以档位与校区维度保持一致。
- * 「全部班级」等价于企业级，档位码沿用 {@code ALL}；只有「指定班级」把勾选的班级写进授权行。</p>
+ * <p>「全部班级」等价于企业级，档位码沿用 {@code ALL}；「本人任教班级」是动态关联档
+ * （{@code RELATED}），不保存班级节点，每次请求由 {@link ClassRoleDataScopeExpander} 按
+ * {@code jp_class_teacher} 现算（主讲/助教/代课有效关系都算），换班立即生效；
+ * 只有「指定班级」把勾选的班级写进授权行。</p>
  *
  * <p>选项按校区分组返回：班级动辄几百个，平铺下拉很难找。校区节点 {@code selectable=false}，
  * 前端树形选择里只当分组标题，不会被当成可授权的班级。</p>
@@ -63,6 +65,9 @@ public class ClassRoleDataScopeDimension implements RoleDataScopeDimension {
     public List<RoleDataScopeLevel> levels() {
         return List.of(
             new RoleDataScopeLevel(DataScopeLevel.ALL, "全部班级", Boolean.FALSE),
+            new RoleDataScopeLevel(DataScopeLevel.RELATED, "本人任教班级", Boolean.FALSE,
+                "按登录账号绑定的教师档案自动计算：班级任课关系里主讲、助教、代课中状态启用且未离开的班级；"
+                    + "换班或加任课后立即生效，无需重新登录"),
             new RoleDataScopeLevel(DataScopeLevel.CUSTOM, "指定班级", Boolean.TRUE)
         );
     }

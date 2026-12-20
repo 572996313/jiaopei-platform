@@ -63,6 +63,9 @@
             {{ level.label }}
           </el-radio>
         </el-radio-group>
+        <div v-if="selectedLevelHint(scope)" class="role-auth-scope-hint">
+          {{ selectedLevelHint(scope) }}
+        </div>
         <template v-if="levelRequiresValues(scope)">
           <el-tree-select
             v-if="isTreeScope(scope)"
@@ -255,6 +258,11 @@ function defaultLevelLabel(scope: RoleDataScopeView) {
 /** 当前选中的档位是否要求再选节点（只有自定义档为 true） */
 function levelRequiresValues(scope: RoleDataScopeView) {
   return scope.levels.find((level) => level.code === scope.scopeLevel)?.requiresValues === true
+}
+
+/** 当前选中档位的口径说明（如「本人任教班级」按任课关系动态计算） */
+function selectedLevelHint(scope: RoleDataScopeView) {
+  return scope.levels.find((level) => level.code === scope.scopeLevel)?.hint || ''
 }
 
 /** 节点带 parentValue 的维度（组织/部门/班级）用树形多选，扁平维度（校区）仍用下拉 */

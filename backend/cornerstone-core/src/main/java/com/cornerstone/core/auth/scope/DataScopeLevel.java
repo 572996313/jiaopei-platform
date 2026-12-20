@@ -29,21 +29,32 @@ public final class DataScopeLevel {
     public static final String DEPT_AND_BELOW = "DEPT_AND_BELOW";
     /** 个人级：只到自己名下。 */
     public static final String SELF = "SELF";
+    /**
+     * 关联级：按登录用户在本业务中的关联关系动态推导，不保存节点。
+     *
+     * <p>具体关联口径由维度实现（如班级维度 = 本人任教班级），登录时只把档位写进快照，
+     * 每次请求再由业务模块注册的 {@code RoleDataScopeAssignmentExpander} 展开成节点集合，
+     * 所以换班、加助教等关系变化立即生效，不需要重新登录。</p>
+     */
+    public static final String RELATED = "RELATED";
     /** 自定义：管理员显式选择的节点白名单。 */
     public static final String CUSTOM = "CUSTOM";
 
     /** 界面展示顺序：由宽到窄按档位层级排列。 */
     public static final List<String> DISPLAY_ORDER =
-        List.of(ALL, ORG_AND_BELOW, DEPT, DEPT_AND_BELOW, SELF, CUSTOM);
+        List.of(ALL, ORG_AND_BELOW, DEPT, DEPT_AND_BELOW, SELF, RELATED, CUSTOM);
 
     /**
      * 包含关系顺序（下标越小覆盖越广）：多角色合并时取最宽的档位。
      *
      * <p>{@code ORG_AND_BELOW} 排在 {@code ALL} 之前是因为它把下级机构的数据也算了进来，
      * 覆盖的机构集合严格包含「企业级」。</p>
+     *
+     * <p>{@code RELATED} 排在 {@code CUSTOM} 之前：多角色合并时「关联级 ∪ 自定义白名单」
+     * 仍按关联级返回并叠加白名单，不会因为取了更窄档位而丢掉关联范围。</p>
      */
     public static final List<String> WIDTH_ORDER =
-        List.of(ORG_AND_BELOW, ALL, DEPT_AND_BELOW, DEPT, SELF, CUSTOM);
+        List.of(ORG_AND_BELOW, ALL, DEPT_AND_BELOW, DEPT, RELATED, SELF, CUSTOM);
 
     private DataScopeLevel() {
     }
@@ -70,6 +81,7 @@ public final class DataScopeLevel {
             case DEPT -> "部门级";
             case DEPT_AND_BELOW -> "部门及以下级";
             case SELF -> "个人级";
+            case RELATED -> "本人关联";
             case CUSTOM -> "自定义";
             default -> level;
         };

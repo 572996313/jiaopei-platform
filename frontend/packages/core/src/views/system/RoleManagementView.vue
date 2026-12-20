@@ -9,6 +9,8 @@
   <RoleAuthorizationDialog v-model="authorizationVisible" :role="authorizationRole" />
   <!-- 数据范围单独维护：与页面/按钮授权分开，避免一个弹窗承载两套互不相干的配置 -->
   <RoleDataScopeDialog v-model="dataScopeVisible" :role="dataScopeRole" />
+  <!-- 套用岗位模板：整组替换页面、功能与数据范围 -->
+  <RoleTemplateApplyDialog v-model="templateApplyVisible" :role="templateApplyRole" />
 </template>
 
 <script setup lang="ts">
@@ -20,6 +22,7 @@ import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableC
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
 import RoleAuthorizationDialog from './RoleAuthorizationDialog.vue'
 import RoleDataScopeDialog from './RoleDataScopeDialog.vue'
+import RoleTemplateApplyDialog from './RoleTemplateApplyDialog.vue'
 import {
   defaultStatusValue,
   ensureStatusDictLoaded,
@@ -35,6 +38,9 @@ const authorizationRole = ref<SystemRoleSummary | null>(null)
 /** 数据范围弹窗 */
 const dataScopeVisible = ref(false)
 const dataScopeRole = ref<SystemRoleSummary | null>(null)
+/** 套用岗位模板弹窗 */
+const templateApplyVisible = ref(false)
+const templateApplyRole = ref<SystemRoleSummary | null>(null)
 
 /**
  * 编辑前的历史预设权限码。角色弹窗已不再呈现该字段，保存时必须原样回传：
@@ -55,6 +61,11 @@ function openAuthorizationDialog(role: SystemRoleSummary) {
 function openDataScopeDialog(role: SystemRoleSummary) {
   dataScopeRole.value = role
   dataScopeVisible.value = true
+}
+
+function openTemplateApplyDialog(role: SystemRoleSummary) {
+  templateApplyRole.value = role
+  templateApplyVisible.value = true
 }
 
 /** 注册到列表 actions 的内置动作；授权弹窗仍由宿主处理 */
@@ -116,6 +127,9 @@ const roleCrud: CrudPageOptions = {
     },
     'role-data-scope': {
       handler: (row) => openDataScopeDialog(row as SystemRoleSummary),
+    },
+    'role-apply-template': {
+      handler: (row) => openTemplateApplyDialog(row as SystemRoleSummary),
     },
   },
 }
