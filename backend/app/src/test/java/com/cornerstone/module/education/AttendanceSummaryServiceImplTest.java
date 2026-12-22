@@ -63,7 +63,8 @@ class AttendanceSummaryServiceImplTest {
     private final ScheduleLessonMapper scheduleLessonMapper = mock(ScheduleLessonMapper.class);
     private final AttendanceServiceImpl service = new AttendanceServiceImpl(
         attendanceMapper, classStudentMapper, teachingClassMapper, studentMapper, scheduleLessonMapper,
-        mock(ScheduleTeacherRelMapper.class), mock(TeacherMapper.class));
+        mock(ScheduleTeacherRelMapper.class), mock(TeacherMapper.class),
+        com.cornerstone.support.DataScopeTestSupport.applier());
 
     @Test
     void classSummaryAppliesRosterDateFilterAndMonthSubtotals() {

@@ -1,5 +1,7 @@
 package com.cornerstone.module.education;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
@@ -100,7 +103,8 @@ class ScheduleLessonServiceImplTest {
         studentMapper,
         schoolCalendarService,
         ruleSupport,
-        teacherLock
+        teacherLock,
+            DataScopeTestSupport.applier()
     );
 
     @BeforeEach
@@ -351,7 +355,7 @@ class ScheduleLessonServiceImplTest {
     void lessonViewsCarryForbiddenRuleMessages() {
         // 规则可以晚于课次建立，"不回改已生成课次"之后这一节就永久落在禁排窗口里。
         // 读侧必须把它标出来，否则课表上毫无痕迹，操作员只在保存被拒的那一刻才知道有问题。
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class)))
+        when(lessonMapper.selectList(any(QueryWrapper.class)))
             .thenReturn(List.of(scheduledLesson(910L, LocalDate.of(2026, 6, 15))));
         when(teacherRelMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(ruleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(forbiddenRule("后立的规则")));
@@ -704,7 +708,7 @@ class ScheduleLessonServiceImplTest {
         cancelledLesson.setLessonTitle("停课");
         cancelledLesson.setLessonStatus("cancelled");
 
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(cancelledLesson));
+        when(lessonMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(cancelledLesson));
         when(lessonMapper.selectLinkedCancelledLessonIds(List.of(910L))).thenReturn(List.of());
         when(teacherRelMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
@@ -746,7 +750,7 @@ class ScheduleLessonServiceImplTest {
         cancelledLinked.setLessonTitle("已补停课");
         cancelledLinked.setLessonStatus("cancelled");
 
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(cancelledPending, cancelledLinked));
+        when(lessonMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(cancelledPending, cancelledLinked));
         when(lessonMapper.selectLinkedCancelledLessonIds(List.of(910L, 911L))).thenReturn(List.of(911L));
         when(teacherRelMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
@@ -759,13 +763,13 @@ class ScheduleLessonServiceImplTest {
 
     @Test
     void dayTimetableAppliesClassIdFilter() {
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(lessonMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of());
 
         service.dayTimetable(1L, 2L, 100L, LocalDate.of(2026, 6, 15), false);
 
-        ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(lessonMapper).selectList(captor.capture());
-        LambdaQueryWrapper wrapper = captor.getValue();
+        QueryWrapper wrapper = captor.getValue();
         // MP 的条件参数在渲染 SQL 片段时才注册，需先触发渲染再断言
         wrapper.getSqlSegment();
         assertTrue(wrapper.getParamNameValuePairs().containsValue(100L));
@@ -778,13 +782,13 @@ class ScheduleLessonServiceImplTest {
 
     @Test
     void weekTimetableAppliesClassIdAndDateRange() {
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(lessonMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of());
 
         service.weekTimetable(1L, 2L, 100L, LocalDate.of(2026, 6, 8), LocalDate.of(2026, 6, 14), false);
 
-        ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(lessonMapper).selectList(captor.capture());
-        LambdaQueryWrapper wrapper = captor.getValue();
+        QueryWrapper wrapper = captor.getValue();
         wrapper.getSqlSegment();
         var values = wrapper.getParamNameValuePairs().values();
         assertTrue(values.contains(100L));
@@ -800,13 +804,13 @@ class ScheduleLessonServiceImplTest {
 
     @Test
     void listLessonsAlwaysFiltersByLoginInstitution() {
-        when(lessonMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(lessonMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of());
 
         service.listLessons(null, null, null, null, null);
 
-        ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(lessonMapper).selectList(captor.capture());
-        LambdaQueryWrapper wrapper = captor.getValue();
+        QueryWrapper wrapper = captor.getValue();
         wrapper.getSqlSegment();
         // 客户端不传机构不等于不限机构：范围一律收到登录机构上
         assertTrue(wrapper.getParamNameValuePairs().containsValue(1L));

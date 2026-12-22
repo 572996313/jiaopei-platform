@@ -47,7 +47,8 @@ class TeacherAccountLinkServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new TeacherAccountLinkServiceImpl(teacherMapper, userAccountMapper);
+        service = new TeacherAccountLinkServiceImpl(teacherMapper, userAccountMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier());
         authenticate();
     }
 

@@ -3,7 +3,9 @@ package com.cornerstone.module.education.fee.service.impl;
 import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.ExcelWriter;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -54,6 +56,7 @@ import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.TermMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -97,6 +100,7 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
     private final StudentMapper studentMapper;
     private final StudentParentMapper studentParentMapper;
     private final CampusMapper campusMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public FeeLedgerServiceImpl(FeeLedgerMapper feeLedgerMapper, FeeLedgerItemMapper feeLedgerItemMapper,
                                 FeeMonthlyMapper feeMonthlyMapper,
@@ -105,7 +109,8 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
                                 FeePriceResolver feePriceResolver, FeeLedgerGuard feeLedgerGuard,
                                 ClassStudentMapper classStudentMapper, TeachingClassMapper teachingClassMapper,
                                 TermMapper termMapper, StudentMapper studentMapper,
-                                StudentParentMapper studentParentMapper, CampusMapper campusMapper) {
+                                StudentParentMapper studentParentMapper, CampusMapper campusMapper,
+                                DataScopeApplier dataScopeApplier) {
         this.feeLedgerMapper = feeLedgerMapper;
         this.feeLedgerItemMapper = feeLedgerItemMapper;
         this.feeMonthlyMapper = feeMonthlyMapper;
@@ -120,12 +125,13 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         this.studentMapper = studentMapper;
         this.studentParentMapper = studentParentMapper;
         this.campusMapper = campusMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public PageResult<FeeLedgerRowView> pageLedgers(FeeLedgerPageQuery query) {
         Long institutionId = feeLedgerGuard.resolveInstitution(query.getInstitutionId());
-        LambdaQueryWrapper<FeeLedgerEntity> wrapper = buildWrapper(query, institutionId);
+        QueryWrapper<FeeLedgerEntity> wrapper = buildWrapper(query, institutionId);
         applyDefaultOrder(wrapper);
         Page<FeeLedgerEntity> page = feeLedgerMapper.selectPage(
             query.toPage(), wrapper);
@@ -405,28 +411,27 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
 
     // ------------------------------------------------------------------ 查询辅助
 
-    private LambdaQueryWrapper<FeeLedgerEntity> buildWrapper(FeeLedgerPageQuery query, Long institutionId) {
-        LambdaQueryWrapper<FeeLedgerEntity> wrapper = new LambdaQueryWrapper<FeeLedgerEntity>()
-            .eq(FeeLedgerEntity::getInstitutionId, institutionId);
+    private QueryWrapper<FeeLedgerEntity> buildWrapper(FeeLedgerPageQuery query, Long institutionId) {
+        QueryWrapper<FeeLedgerEntity> wrapper = new QueryWrapper<FeeLedgerEntity>()
+            .eq("institution_id", institutionId);
         if (query.getCampusId() != null) {
             CampusScopeGuard.assertCampus(query.getCampusId(), "收费台账");
-            wrapper.eq(FeeLedgerEntity::getCampusId, query.getCampusId());
+            wrapper.eq("campus_id", query.getCampusId());
         }
-        CampusScopeGuard.apply(wrapper, FeeLedgerEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, FeeLedgerEntity::getClassId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.FEE_LEDGER);
         if (query.getTermId() != null) {
-            wrapper.eq(FeeLedgerEntity::getTermId, query.getTermId());
+            wrapper.eq("term_id", query.getTermId());
         }
         if (query.getClassId() != null) {
             ClassScopeGuard.assertClass(query.getClassId(), "收费台账");
-            wrapper.eq(FeeLedgerEntity::getClassId, query.getClassId());
+            wrapper.eq("class_id", query.getClassId());
         }
         if (query.getStudentId() != null) {
-            wrapper.eq(FeeLedgerEntity::getStudentId, query.getStudentId());
+            wrapper.eq("student_id", query.getStudentId());
         }
         String status = normalize(query.getStatus());
         if (status != null && !status.isBlank()) {
-            wrapper.eq(FeeLedgerEntity::getStatus, status);
+            wrapper.eq("status", status);
         }
         String keyword = normalize(query.getKeyword());
         if (keyword != null && !keyword.isBlank()) {
@@ -435,7 +440,7 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         return wrapper;
     }
 
-    private void applyKeyword(LambdaQueryWrapper<FeeLedgerEntity> wrapper, Long institutionId, String keyword) {
+    private void applyKeyword(QueryWrapper<FeeLedgerEntity> wrapper, Long institutionId, String keyword) {
         // 关键字只用于等值取 id，真正的匹配交给 MyBatis 参数绑定，绝不拼进 SQL
         List<Long> studentIds = studentMapper.selectList(new LambdaQueryWrapper<StudentEntity>()
                 .eq(StudentEntity::getInstitutionId, institutionId)
@@ -453,26 +458,26 @@ public class FeeLedgerServiceImpl implements FeeLedgerService {
         }
         wrapper.and(w -> {
             if (!studentIds.isEmpty()) {
-                w.in(FeeLedgerEntity::getStudentId, studentIds);
+                w.in("student_id", studentIds);
             }
             if (!classIds.isEmpty()) {
                 if (!studentIds.isEmpty()) {
                     w.or();
                 }
-                w.in(FeeLedgerEntity::getClassId, classIds);
+                w.in("class_id", classIds);
             }
         });
     }
 
-    private void applyDefaultOrder(LambdaQueryWrapper<FeeLedgerEntity> wrapper) {
-        wrapper.orderByAsc(FeeLedgerEntity::getClassId)
-            .orderByAsc(FeeLedgerEntity::getStudentId)
-            .orderByAsc(FeeLedgerEntity::getId);
+    private void applyDefaultOrder(QueryWrapper<FeeLedgerEntity> wrapper) {
+        wrapper.orderByAsc("class_id")
+            .orderByAsc("student_id")
+            .orderByAsc("id");
     }
 
     private List<FeeLedgerEntity> loadExportLedgers(FeeLedgerPageQuery query) {
         Long institutionId = feeLedgerGuard.resolveInstitution(query.getInstitutionId());
-        LambdaQueryWrapper<FeeLedgerEntity> wrapper = buildWrapper(query, institutionId);
+        QueryWrapper<FeeLedgerEntity> wrapper = buildWrapper(query, institutionId);
         Long total = feeLedgerMapper.selectCount(wrapper);
         if (total == null || total == 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "当前筛选范围下没有收费台账可导出");

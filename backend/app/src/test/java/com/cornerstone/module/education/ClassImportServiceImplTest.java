@@ -83,7 +83,8 @@ class ClassImportServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ClassImportServiceImpl(teachingClassMapper, campusMapper, termMapper,
-            courseMapper, classTypeMapper, teacherMapper, teachingClassService);
+            courseMapper, classTypeMapper, teacherMapper, teachingClassService,
+            com.cornerstone.support.DataScopeTestSupport.applier());
         authenticate();
         when(teachingClassMapper.selectList(any())).thenReturn(List.of());
         when(campusMapper.selectList(any())).thenReturn(List.of(

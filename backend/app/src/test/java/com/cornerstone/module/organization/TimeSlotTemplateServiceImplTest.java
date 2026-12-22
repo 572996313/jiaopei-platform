@@ -1,5 +1,7 @@
 package com.cornerstone.module.organization;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -71,7 +73,8 @@ class TimeSlotTemplateServiceImplTest {
 
     private TimeSlotTemplateServiceImpl service() {
         return new TimeSlotTemplateServiceImpl(templateMapper, timeSlotMapper, campusMapper,
-            new ObjectMapper(), new DictValueValidator(systemDictService));
+            new ObjectMapper(), new DictValueValidator(systemDictService),
+            DataScopeTestSupport.applier());
     }
 
     private TimeSlotTemplateEntity template(Long id, Long institutionId) {

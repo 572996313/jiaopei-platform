@@ -58,7 +58,8 @@ class ScheduleCompletenessServiceImplTest {
         .registerModule(new JavaTimeModule())
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final ScheduleCompletenessServiceImpl service = new ScheduleCompletenessServiceImpl(
-        planMapper, lessonMapper, classMapper, timeSlotMapper, termMapper, objectMapper);
+        planMapper, lessonMapper, classMapper, timeSlotMapper, termMapper, objectMapper,
+        com.cornerstone.support.DataScopeTestSupport.applier());
 
     @BeforeAll
     static void initEntityTableInfo() {
@@ -84,12 +85,12 @@ class ScheduleCompletenessServiceImplTest {
         BusinessException error = assertThrows(BusinessException.class, () -> service.report(1L, query));
         assertEquals(ResultCode.FORBIDDEN, error.getResultCode());
         assertTrue(error.getMessage().contains("无权查看"));
-        verify(planMapper, never()).selectList(any(LambdaQueryWrapper.class));
+        verify(planMapper, never()).selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class));
     }
 
     @Test
     void emptyPlansStillReturnWeekColumns() {
-        when(planMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(planMapper.selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class))).thenReturn(List.of());
 
         ScheduleCompletenessResponse response = service.report(1L, query(WEEK_ONE, RANGE_END));
 
@@ -207,7 +208,7 @@ class ScheduleCompletenessServiceImplTest {
 
     @Test
     void datesAlignToWholeWeeksAndRangeCappedAt26Weeks() {
-        when(planMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(planMapper.selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class))).thenReturn(List.of());
 
         // 6/3(周三)~6/4(周四) 属于同一自然周，应对齐成 6/1~6/7
         ScheduleCompletenessResponse aligned = service.report(1L,
@@ -227,7 +228,7 @@ class ScheduleCompletenessServiceImplTest {
         term.setStartDate(LocalDate.of(2026, 3, 2));
         term.setEndDate(LocalDate.of(2026, 6, 28));
         when(termMapper.selectById(20L)).thenReturn(term);
-        when(planMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(planMapper.selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class))).thenReturn(List.of());
 
         ScheduleCompletenessQuery query = new ScheduleCompletenessQuery();
         query.setTermId(20L);
@@ -241,7 +242,7 @@ class ScheduleCompletenessServiceImplTest {
 
     @Test
     void defaultWindowIsTwelveWeeksFromThisMonday() {
-        when(planMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(planMapper.selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class))).thenReturn(List.of());
 
         ScheduleCompletenessResponse response = service.report(1L, new ScheduleCompletenessQuery());
 
@@ -395,7 +396,7 @@ class ScheduleCompletenessServiceImplTest {
 
     /** weeklyLessons 非空即"按课时目标统计"，分母不再是计划展开的格子数；totalLessons 只喂课时进度。 */
     private void stubMasterData(SchedulePlanEntity plan, Integer weeklyLessons, Integer totalLessons) {
-        when(planMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(plan));
+        when(planMapper.selectList(any(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class))).thenReturn(List.of(plan));
 
         TeachingClassEntity clazz = new TeachingClassEntity();
         clazz.setId(100L);

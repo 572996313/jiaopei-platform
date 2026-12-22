@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.DictItemView;
@@ -13,8 +15,8 @@ import com.cornerstone.module.education.dto.XlsxImportRowView;
 import com.cornerstone.module.education.mapper.ClassStudentMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
-import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.DictValueValidator;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.education.support.XlsxImportSupport;
 import com.cornerstone.module.education.support.XlsxImportTemplate;
 import com.cornerstone.module.education.teachingclass.dto.ClassStudentCreateRequest;
@@ -23,7 +25,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassStudentImport
 import com.cornerstone.module.education.teachingclass.service.ClassStudentService;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
-import com.cornerstone.module.organization.service.support.CampusScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,13 +68,15 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
     private final ClassStudentService classStudentService;
     private final DictValueValidator dictValueValidator;
     private final SystemDictService systemDictService;
+    private final DataScopeApplier dataScopeApplier;
 
     public ClassStudentImportServiceImpl(TeachingClassMapper teachingClassMapper,
                                          ClassStudentMapper classStudentMapper,
                                          StudentMapper studentMapper, CampusMapper campusMapper,
                                          ClassStudentService classStudentService,
                                          DictValueValidator dictValueValidator,
-                                         SystemDictService systemDictService) {
+                                         SystemDictService systemDictService,
+                                         DataScopeApplier dataScopeApplier) {
         this.teachingClassMapper = teachingClassMapper;
         this.classStudentMapper = classStudentMapper;
         this.studentMapper = studentMapper;
@@ -80,6 +84,7 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
         this.classStudentService = classStudentService;
         this.dictValueValidator = dictValueValidator;
         this.systemDictService = systemDictService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -171,11 +176,10 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
         if (codes.isEmpty()) {
             return classesByCode;
         }
-        LambdaQueryWrapper<TeachingClassEntity> wrapper = new LambdaQueryWrapper<TeachingClassEntity>()
-            .eq(TeachingClassEntity::getInstitutionId, institutionId)
-            .in(TeachingClassEntity::getClassCode, codes);
-        CampusScopeGuard.apply(wrapper, TeachingClassEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, TeachingClassEntity::getId);
+        QueryWrapper<TeachingClassEntity> wrapper = new QueryWrapper<TeachingClassEntity>()
+            .eq("institution_id", institutionId)
+            .in("class_code", codes);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
         for (TeachingClassEntity teachingClass : teachingClassMapper.selectList(wrapper)) {
             classesByCode.computeIfAbsent(teachingClass.getClassCode(), key -> new ArrayList<>())
                 .add(teachingClass);
@@ -184,9 +188,9 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
     }
 
     private Map<String, CampusEntity> loadCampuses(Long institutionId) {
-        LambdaQueryWrapper<CampusEntity> wrapper = new LambdaQueryWrapper<CampusEntity>()
-            .eq(CampusEntity::getInstitutionId, institutionId);
-        CampusScopeGuard.apply(wrapper, CampusEntity::getId);
+        QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
+            .eq("institution_id", institutionId);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
         return campusMapper.selectList(wrapper).stream()
             .collect(Collectors.toMap(CampusEntity::getCampusCode, campus -> campus,
                 (first, second) -> first, LinkedHashMap::new));

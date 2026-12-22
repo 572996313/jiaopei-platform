@@ -123,6 +123,19 @@ public final class ClassScopeGuard {
         wrapper.and(w -> w.eq(column, allValue).or().in(column, ids));
     }
 
+    /** 哨兵列（字符串列名版，如价目 0=全班级通用）：哨兵行对所有受限用户可见。 */
+    public static <T> void applyWithAllSentinel(QueryWrapper<T> wrapper, String column, long allValue) {
+        Set<Long> ids = classIds();
+        if (ids == null) {
+            return;
+        }
+        if (ids.isEmpty()) {
+            wrapper.apply("1 = 0");
+            return;
+        }
+        wrapper.and(w -> w.eq(column, allValue).or().in(column, ids));
+    }
+
     /** 哨兵列的写校验：受限角色不能写「全班级通用」，目标班级必须在白名单内。 */
     public static void assertClassOrAll(long classId, String subject, long allValue) {
         Set<Long> ids = classIds();

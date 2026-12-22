@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.domain.entity.ScheduleAutoBatchEntity;
@@ -27,6 +29,7 @@ import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuar
 import com.cornerstone.module.education.schedule.support.ScheduleRuleSupport;
 import com.cornerstone.module.education.schedule.support.ScheduleTeacherLock;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -76,6 +79,7 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
     private final ScheduleGapPlanner planner;
     private final ScheduleTeacherLock teacherLock;
     private final ObjectMapper objectMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public ScheduleAutoBatchServiceImpl(ScheduleAutoBatchMapper batchMapper, TeachingClassMapper classMapper,
                                         CampusMapper campusMapper, TermMapper termMapper,
@@ -83,7 +87,7 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
                                         ScheduleTeacherRelMapper teacherRelMapper,
                                         ScheduleCompletenessService completenessService,
                                         ScheduleGapPlanner planner, ScheduleTeacherLock teacherLock,
-                                        ObjectMapper objectMapper) {
+                                        ObjectMapper objectMapper, DataScopeApplier dataScopeApplier) {
         this.batchMapper = batchMapper;
         this.classMapper = classMapper;
         this.campusMapper = campusMapper;
@@ -94,6 +98,7 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
         this.planner = planner;
         this.teacherLock = teacherLock;
         this.objectMapper = objectMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -172,15 +177,15 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
             return List.of();
         }
         Long scopedInstitution = ScheduleInstitutionGuard.resolveForQuery(institutionId, SUBJECT);
-        LambdaQueryWrapper<ScheduleAutoBatchEntity> wrapper = new LambdaQueryWrapper<ScheduleAutoBatchEntity>()
-            .eq(ScheduleAutoBatchEntity::getInstitutionId, scopedInstitution)
-            .orderByDesc(ScheduleAutoBatchEntity::getCreatedAt)
+        QueryWrapper<ScheduleAutoBatchEntity> wrapper = new QueryWrapper<ScheduleAutoBatchEntity>()
+            .eq("institution_id", scopedInstitution)
+            .orderByDesc("created_at")
             .last("LIMIT " + BATCH_LIST_LIMIT);
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "自动排课批次");
-            wrapper.eq(ScheduleAutoBatchEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        CampusScopeGuard.apply(wrapper, ScheduleAutoBatchEntity::getCampusId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_AUTO_BATCH);
         return batchMapper.selectList(wrapper).stream().map(this::toView).toList();
     }
 

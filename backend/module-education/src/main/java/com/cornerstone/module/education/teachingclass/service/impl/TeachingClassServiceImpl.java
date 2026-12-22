@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.RoleDataScopeEntity;
 import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -32,6 +33,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassTeacherServic
 import com.cornerstone.module.education.teachingclass.service.TeachingClassService;
 import com.cornerstone.module.education.teachingclass.support.LessonTargetConverter;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -80,6 +82,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
     private final CodeRuleService codeRuleService;
     /** 删除班级前检查角色数据范围引用；纯单测构造可不传 */
     private final RoleDataScopeMapper roleDataScopeMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     /** 纯单测构造：没有角色范围表时跳过删除前的引用检查。 */
     public TeachingClassServiceImpl(TeachingClassMapper teachingClassMapper, InstitutionMapper institutionMapper,
@@ -88,10 +91,11 @@ public class TeachingClassServiceImpl implements TeachingClassService {
                                     ClassStudentMapper classStudentMapper,
                                     ClassChangeNoticeService classChangeNoticeService,
                                     ClassTeacherService classTeacherService,
-                                    CodeRuleService codeRuleService) {
+                                    CodeRuleService codeRuleService,
+                                    DataScopeApplier dataScopeApplier) {
         this(teachingClassMapper, institutionMapper, campusMapper, termMapper, teacherMapper,
             courseMapper, classTypeMapper, classStudentMapper, classChangeNoticeService,
-            classTeacherService, codeRuleService, null);
+            classTeacherService, codeRuleService, null, dataScopeApplier);
     }
 
     @Autowired
@@ -102,7 +106,8 @@ public class TeachingClassServiceImpl implements TeachingClassService {
                                     ClassChangeNoticeService classChangeNoticeService,
                                     ClassTeacherService classTeacherService,
                                     CodeRuleService codeRuleService,
-                                    RoleDataScopeMapper roleDataScopeMapper) {
+                                    RoleDataScopeMapper roleDataScopeMapper,
+                                    DataScopeApplier dataScopeApplier) {
         this.teachingClassMapper = teachingClassMapper;
         this.institutionMapper = institutionMapper;
         this.campusMapper = campusMapper;
@@ -115,14 +120,15 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         this.classTeacherService = classTeacherService;
         this.codeRuleService = codeRuleService;
         this.roleDataScopeMapper = roleDataScopeMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<TeachingClassEntity> listClasses(Long institutionId, Long campusId, Long termId) {
-        LambdaQueryWrapper<TeachingClassEntity> wrapper = new LambdaQueryWrapper<TeachingClassEntity>()
-            .orderByAsc(TeachingClassEntity::getInstitutionId)
-            .orderByAsc(TeachingClassEntity::getCampusId)
-            .orderByAsc(TeachingClassEntity::getClassCode);
+        QueryWrapper<TeachingClassEntity> wrapper = new QueryWrapper<TeachingClassEntity>()
+            .orderByAsc("institution_id")
+            .orderByAsc("campus_id")
+            .orderByAsc("class_code");
         applyScope(wrapper, institutionId, campusId, termId);
         return teachingClassMapper.selectList(wrapper);
     }
@@ -139,9 +145,8 @@ public class TeachingClassServiceImpl implements TeachingClassService {
             wrapper.eq(QUERY.column("campusId"), query.getCampusId());
         }
         // 受限角色即使不传 campusId 也要按白名单收窄；先于客户端条件应用
-        CampusScopeGuard.apply(wrapper, QUERY.column("campusId"));
         // 班级维度再叠一层：可见班级 = 校区允许的班级 ∩ 班级白名单
-        ClassScopeGuard.apply(wrapper, QUERY.column("id"));
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
         if (query.getTermId() != null) {
             wrapper.eq(QUERY.column("termId"), query.getTermId());
         }
@@ -243,23 +248,22 @@ public class TeachingClassServiceImpl implements TeachingClassService {
     @Override
     public List<ClassOptionView> listClassOptions(Long institutionId, Long campusId, Long termId, String keyword,
                                                   List<Long> ids) {
-        LambdaQueryWrapper<TeachingClassEntity> wrapper = new LambdaQueryWrapper<TeachingClassEntity>()
-            .select(TeachingClassEntity::getId, TeachingClassEntity::getClassCode, TeachingClassEntity::getClassName,
-                TeachingClassEntity::getCampusId, TeachingClassEntity::getTermId);
+        QueryWrapper<TeachingClassEntity> wrapper = new QueryWrapper<TeachingClassEntity>()
+            .select("id", "class_code", "class_name", "campus_id", "term_id");
         applyScope(wrapper, institutionId, campusId, termId);
         List<Long> distinctIds = ids == null ? List.of()
             : ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
         String trimmedKeyword = normalize(keyword);
         if (!distinctIds.isEmpty()) {
             // 按 id 回查用于给表格行补名称，关键字让位，否则传了 ids 也查不到
-            wrapper.in(TeachingClassEntity::getId, distinctIds);
+            wrapper.in("id", distinctIds);
         } else if (trimmedKeyword != null && !trimmedKeyword.isEmpty()) {
             wrapper.and(w -> w
-                .like(TeachingClassEntity::getClassName, trimmedKeyword)
+                .like("class_name", trimmedKeyword)
                 .or()
-                .like(TeachingClassEntity::getClassCode, trimmedKeyword));
+                .like("class_code", trimmedKeyword));
         }
-        wrapper.orderByAsc(TeachingClassEntity::getCampusId).orderByAsc(TeachingClassEntity::getClassCode);
+        wrapper.orderByAsc("campus_id").orderByAsc("class_code");
         wrapper.last("LIMIT " + (distinctIds.isEmpty() ? CLASS_OPTION_LIMIT : CLASS_LABEL_LIMIT));
         return teachingClassMapper.selectList(wrapper).stream()
             .map(item -> new ClassOptionView(item.getId(), item.getClassCode(), item.getClassName(),
@@ -269,7 +273,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
 
     @Override
     public long countClasses(Long institutionId, Long campusId, Long termId) {
-        LambdaQueryWrapper<TeachingClassEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<TeachingClassEntity> wrapper = new QueryWrapper<>();
         applyScope(wrapper, institutionId, campusId, termId);
         Long count = teachingClassMapper.selectCount(wrapper);
         return count == null ? 0L : count;
@@ -290,20 +294,19 @@ public class TeachingClassServiceImpl implements TeachingClassService {
     }
 
     /** 班级查询的统一筛选口径：三个范围参数都是"传了才过滤"。 */
-    private void applyScope(LambdaQueryWrapper<TeachingClassEntity> wrapper, Long institutionId, Long campusId, Long termId) {
+    private void applyScope(QueryWrapper<TeachingClassEntity> wrapper, Long institutionId, Long campusId, Long termId) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(institutionId, "班级");
         if (resolvedInstitutionId != null) {
-            wrapper.eq(TeachingClassEntity::getInstitutionId, resolvedInstitutionId);
+            wrapper.eq("institution_id", resolvedInstitutionId);
         }
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "班级");
-            wrapper.eq(TeachingClassEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        // 客户端 campusId 只是额外收窄；受限角色即使不传也要按白名单过滤
-        CampusScopeGuard.apply(wrapper, TeachingClassEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, TeachingClassEntity::getId);
+        // 客户端 campusId 只是额外收窄；受限角色即使不传也要按校区与班级白名单过滤
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
         if (termId != null) {
-            wrapper.eq(TeachingClassEntity::getTermId, termId);
+            wrapper.eq("term_id", termId);
         }
     }
 

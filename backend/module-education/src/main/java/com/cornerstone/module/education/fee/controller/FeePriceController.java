@@ -1,5 +1,6 @@
 package com.cornerstone.module.education.fee.controller;
 
+import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
@@ -7,6 +8,7 @@ import com.cornerstone.module.education.fee.domain.entity.FeePriceEntity;
 import com.cornerstone.module.education.fee.dto.FeePriceCreateRequest;
 import com.cornerstone.module.education.fee.dto.FeePriceUpdateRequest;
 import com.cornerstone.module.education.fee.service.FeePriceService;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,6 +36,7 @@ public class FeePriceController {
 
     @Operation(summary = "获取收费价目列表", description = "四个维度 0=不限；受限校区角色同时能看到全校区通用价目")
     @GetMapping
+    @DataScope(resources = EducationDataScopeResourceContributor.FEE_PRICE)
     public ApiResponse<List<FeePriceEntity>> list(@RequestParam(required = false) String institutionId,
                                                   @RequestParam(required = false) String feeItemId,
                                                   @RequestParam(required = false) String campusId) {

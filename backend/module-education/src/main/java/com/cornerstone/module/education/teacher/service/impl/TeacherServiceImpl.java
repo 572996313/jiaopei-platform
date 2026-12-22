@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -16,6 +17,7 @@ import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.education.teacher.dto.TeacherCreateRequest;
 import com.cornerstone.module.education.teacher.dto.TeacherExportRow;
 import com.cornerstone.module.education.teacher.dto.TeacherPageQuery;
@@ -72,34 +74,37 @@ public class TeacherServiceImpl implements TeacherService {
     private final UserAccountMapper userAccountMapper;
     private final DictValueValidator dictValueValidator;
     private final CodeRuleService codeRuleService;
+    private final DataScopeApplier dataScopeApplier;
 
     public TeacherServiceImpl(TeacherMapper teacherMapper, InstitutionMapper institutionMapper,
                               CampusMapper campusMapper, UserAccountMapper userAccountMapper,
-                              DictValueValidator dictValueValidator, CodeRuleService codeRuleService) {
+                              DictValueValidator dictValueValidator, CodeRuleService codeRuleService,
+                              DataScopeApplier dataScopeApplier) {
         this.teacherMapper = teacherMapper;
         this.institutionMapper = institutionMapper;
         this.campusMapper = campusMapper;
         this.userAccountMapper = userAccountMapper;
         this.dictValueValidator = dictValueValidator;
         this.codeRuleService = codeRuleService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<TeacherEntity> listTeachers(Long institutionId, Long campusId) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(institutionId, "教师");
-        LambdaQueryWrapper<TeacherEntity> wrapper = new LambdaQueryWrapper<TeacherEntity>()
-            .orderByAsc(TeacherEntity::getInstitutionId)
-            .orderByAsc(TeacherEntity::getCampusId)
-            .orderByAsc(TeacherEntity::getTeacherCode);
+        QueryWrapper<TeacherEntity> wrapper = new QueryWrapper<TeacherEntity>()
+            .orderByAsc("institution_id")
+            .orderByAsc("campus_id")
+            .orderByAsc("teacher_code");
         if (resolvedInstitutionId != null) {
-            wrapper.eq(TeacherEntity::getInstitutionId, resolvedInstitutionId);
+            wrapper.eq("institution_id", resolvedInstitutionId);
         }
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "教师");
-            wrapper.eq(TeacherEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
         // 未分配校区的教师属于机构通用档案，受限角色仍可见
-        CampusScopeGuard.applyIncludingNull(wrapper, TeacherEntity::getCampusId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
         return teacherMapper.selectList(wrapper);
     }
 
@@ -172,7 +177,7 @@ public class TeacherServiceImpl implements TeacherService {
             wrapper.eq(QUERY.column("campusId"), query.getCampusId());
         }
         // 未分配校区的教师属于机构通用档案，受限角色仍可见
-        CampusScopeGuard.applyIncludingNull(wrapper, QUERY.column("campusId"));
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
         // 关键字候选集由实体注解声明（编码/姓名/手机号），客户端只能收窄
         QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());

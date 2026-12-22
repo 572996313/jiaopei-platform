@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
@@ -16,6 +18,7 @@ import com.cornerstone.module.education.schedule.dto.ScheduleSlotCell;
 import com.cornerstone.module.education.schedule.service.ScheduleCompletenessService;
 import com.cornerstone.module.education.schedule.support.SchedulePlanExpander;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.TermMapper;
@@ -82,16 +85,19 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
     private final TimeSlotMapper timeSlotMapper;
     private final TermMapper termMapper;
     private final ObjectMapper objectMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public ScheduleCompletenessServiceImpl(SchedulePlanMapper planMapper, ScheduleLessonMapper lessonMapper,
                                            TeachingClassMapper classMapper, TimeSlotMapper timeSlotMapper,
-                                           TermMapper termMapper, ObjectMapper objectMapper) {
+                                           TermMapper termMapper, ObjectMapper objectMapper,
+                                           DataScopeApplier dataScopeApplier) {
         this.planMapper = planMapper;
         this.lessonMapper = lessonMapper;
         this.classMapper = classMapper;
         this.timeSlotMapper = timeSlotMapper;
         this.termMapper = termMapper;
         this.objectMapper = objectMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -109,18 +115,17 @@ public class ScheduleCompletenessServiceImpl implements ScheduleCompletenessServ
         if (query.getClassId() != null) {
             ClassScopeGuard.assertClass(query.getClassId(), "排课完成度");
         }
-        LambdaQueryWrapper<SchedulePlanEntity> planWrapper = new LambdaQueryWrapper<SchedulePlanEntity>()
-            .eq(SchedulePlanEntity::getInstitutionId, institutionId)
-            .eq(SchedulePlanEntity::getStatus, CommonStatus.ACTIVE)
-            .eq(query.getCampusId() != null, SchedulePlanEntity::getCampusId, query.getCampusId())
-            .eq(query.getTermId() != null, SchedulePlanEntity::getTermId, query.getTermId())
-            .eq(query.getClassId() != null, SchedulePlanEntity::getClassId, query.getClassId())
-            .ge(SchedulePlanEntity::getEndDate, weekFrom)
-            .le(SchedulePlanEntity::getStartDate, weekTo)
-            .orderByAsc(SchedulePlanEntity::getStartDate);
+        QueryWrapper<SchedulePlanEntity> planWrapper = new QueryWrapper<SchedulePlanEntity>()
+            .eq("institution_id", institutionId)
+            .eq("status", CommonStatus.ACTIVE)
+            .eq(query.getCampusId() != null, "campus_id", query.getCampusId())
+            .eq(query.getTermId() != null, "term_id", query.getTermId())
+            .eq(query.getClassId() != null, "class_id", query.getClassId())
+            .ge("end_date", weekFrom)
+            .le("start_date", weekTo)
+            .orderByAsc("start_date");
         // 报表按计划校区 ∩ 班级白名单收窄，受限角色看不到范围外的完成度
-        CampusScopeGuard.apply(planWrapper, SchedulePlanEntity::getCampusId);
-        ClassScopeGuard.apply(planWrapper, SchedulePlanEntity::getClassId);
+        dataScopeApplier.apply(planWrapper, EducationDataScopeResourceContributor.SCHEDULE_PLAN);
         List<SchedulePlanEntity> plans = planMapper.selectList(planWrapper);
         if (plans.isEmpty()) {
             return new ScheduleCompletenessResponse(weekFrom, weekTo, weeks, List.of(),

@@ -1,5 +1,7 @@
 package com.cornerstone.core.system;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -264,7 +266,8 @@ class CodeRuleWiringTest {
         return new TeachingClassServiceImpl(teachingClassMapper, institutionMapper, campusMapper,
             mock(TermMapper.class), mock(TeacherMapper.class), mock(CourseMapper.class),
             mock(ClassTypeMapper.class), mock(ClassStudentMapper.class),
-            mock(ClassChangeNoticeService.class), mock(ClassTeacherService.class), codeRuleService);
+            mock(ClassChangeNoticeService.class), mock(ClassTeacherService.class), codeRuleService,
+            DataScopeTestSupport.applier());
     }
 
     private static InstitutionCreateRequest institutionRequest(String orgCode) {

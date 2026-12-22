@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.fee.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.fee.domain.entity.FeeItemEntity;
@@ -11,6 +13,7 @@ import com.cornerstone.module.education.fee.mapper.FeeItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeePriceMapper;
 import com.cornerstone.module.education.fee.service.FeePriceService;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.math.BigDecimal;
@@ -27,36 +30,37 @@ public class FeePriceServiceImpl implements FeePriceService {
 
     private final FeePriceMapper feePriceMapper;
     private final FeeItemMapper feeItemMapper;
+    private final DataScopeApplier dataScopeApplier;
 
-    public FeePriceServiceImpl(FeePriceMapper feePriceMapper, FeeItemMapper feeItemMapper) {
+    public FeePriceServiceImpl(FeePriceMapper feePriceMapper, FeeItemMapper feeItemMapper,
+                               DataScopeApplier dataScopeApplier) {
         this.feePriceMapper = feePriceMapper;
         this.feeItemMapper = feeItemMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<FeePriceEntity> listPrices(Long institutionId, Long feeItemId, Long campusId) {
         Long resolved = InstitutionScopeGuard.resolveForQuery(institutionId, "收费价目");
-        LambdaQueryWrapper<FeePriceEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<FeePriceEntity> wrapper = new QueryWrapper<>();
         if (resolved != null) {
-            wrapper.eq(FeePriceEntity::getInstitutionId, resolved);
+            wrapper.eq("institution_id", resolved);
         }
         if (feeItemId != null) {
-            wrapper.eq(FeePriceEntity::getFeeItemId, feeItemId);
+            wrapper.eq("fee_item_id", feeItemId);
         }
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "收费价目");
-            wrapper.eq(FeePriceEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        // 0 = 全校区价目，对所有受限角色可见
-        CampusScopeGuard.applyWithAllSentinel(wrapper, FeePriceEntity::getCampusId, 0L);
-        // 0 = 全班级通用价目，班级受限角色同样可见（否则自己班级套用的底价会凭空消失）
-        ClassScopeGuard.applyWithAllSentinel(wrapper, FeePriceEntity::getClassId, 0L);
-        wrapper.orderByAsc(FeePriceEntity::getFeeItemId)
-            .orderByAsc(FeePriceEntity::getCampusId)
-            .orderByAsc(FeePriceEntity::getClassId)
-            .orderByAsc(FeePriceEntity::getTermId)
-            .orderByAsc(FeePriceEntity::getStudentId)
-            .orderByAsc(FeePriceEntity::getId);
+        // 0 = 全校区/全班级通用，对受限角色可见；机构、校区、班级维度按资源声明叠加
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.FEE_PRICE);
+        wrapper.orderByAsc("fee_item_id")
+            .orderByAsc("campus_id")
+            .orderByAsc("class_id")
+            .orderByAsc("term_id")
+            .orderByAsc("student_id")
+            .orderByAsc("id");
         return feePriceMapper.selectList(wrapper);
     }
 

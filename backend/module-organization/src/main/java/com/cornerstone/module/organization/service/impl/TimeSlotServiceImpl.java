@@ -3,6 +3,7 @@ package com.cornerstone.module.organization.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -22,6 +23,7 @@ import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.module.organization.service.TimeSlotService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -52,15 +54,17 @@ public class TimeSlotServiceImpl implements TimeSlotService {
     private final CampusMapper campusMapper;
     private final DictValueValidator dictValueValidator;
     private final CodeRuleService codeRuleService;
+    private final DataScopeApplier dataScopeApplier;
 
     public TimeSlotServiceImpl(TimeSlotMapper timeSlotMapper, InstitutionMapper institutionMapper,
                                CampusMapper campusMapper, DictValueValidator dictValueValidator,
-                               CodeRuleService codeRuleService) {
+                               CodeRuleService codeRuleService, DataScopeApplier dataScopeApplier) {
         this.timeSlotMapper = timeSlotMapper;
         this.institutionMapper = institutionMapper;
         this.campusMapper = campusMapper;
         this.dictValueValidator = dictValueValidator;
         this.codeRuleService = codeRuleService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -101,8 +105,8 @@ public class TimeSlotServiceImpl implements TimeSlotService {
             String campusColumn = QUERY.column("campusId");
             wrapper.and(scope -> scope.eq(campusColumn, campusId).or().isNull(campusColumn));
         }
-        // 受限角色：机构通用时段 + 授权校区的时段
-        CampusScopeGuard.applyIncludingNull(wrapper, QUERY.column("campusId"));
+        // 受限角色：机构通用时段 + 授权校区的时段；机构维度按资源声明叠加
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.TIME_SLOT);
         return wrapper;
     }
 

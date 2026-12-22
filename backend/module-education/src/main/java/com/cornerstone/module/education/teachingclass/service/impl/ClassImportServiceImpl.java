@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
@@ -25,7 +27,7 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.TermMapper;
-import com.cornerstone.module.organization.service.support.CampusScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -72,11 +74,13 @@ public class ClassImportServiceImpl implements ClassImportService {
     private final ClassTypeMapper classTypeMapper;
     private final TeacherMapper teacherMapper;
     private final TeachingClassService teachingClassService;
+    private final DataScopeApplier dataScopeApplier;
 
     public ClassImportServiceImpl(TeachingClassMapper teachingClassMapper, CampusMapper campusMapper,
                                   TermMapper termMapper, CourseMapper courseMapper,
                                   ClassTypeMapper classTypeMapper, TeacherMapper teacherMapper,
-                                  TeachingClassService teachingClassService) {
+                                  TeachingClassService teachingClassService,
+                                  DataScopeApplier dataScopeApplier) {
         this.teachingClassMapper = teachingClassMapper;
         this.campusMapper = campusMapper;
         this.termMapper = termMapper;
@@ -84,6 +88,7 @@ public class ClassImportServiceImpl implements ClassImportService {
         this.classTypeMapper = classTypeMapper;
         this.teacherMapper = teacherMapper;
         this.teachingClassService = teachingClassService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -165,10 +170,10 @@ public class ClassImportServiceImpl implements ClassImportService {
      * 受校区范围限制的账号看不到别的校区，编码也不出现在提示里。
      */
     private Map<String, CampusEntity> loadCampuses(Long institutionId) {
-        LambdaQueryWrapper<CampusEntity> wrapper = new LambdaQueryWrapper<CampusEntity>()
-            .eq(CampusEntity::getInstitutionId, institutionId)
-            .orderByAsc(CampusEntity::getCampusCode);
-        CampusScopeGuard.apply(wrapper, CampusEntity::getId);
+        QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
+            .eq("institution_id", institutionId)
+            .orderByAsc("campus_code");
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
         return campusMapper.selectList(wrapper).stream()
             .collect(Collectors.toMap(CampusEntity::getCampusCode, Function.identity(),
                 (first, second) -> first, LinkedHashMap::new));

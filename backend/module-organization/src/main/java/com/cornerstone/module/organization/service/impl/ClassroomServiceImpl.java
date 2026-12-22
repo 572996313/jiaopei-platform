@@ -1,6 +1,8 @@
 package com.cornerstone.module.organization.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
@@ -15,6 +17,7 @@ import com.cornerstone.module.organization.service.ClassroomService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.math.BigDecimal;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,37 +35,40 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final CampusMapper campusMapper;
     private final DictValueValidator dictValueValidator;
     private final CodeRuleService codeRuleService;
+    private final DataScopeApplier dataScopeApplier;
 
     public ClassroomServiceImpl(ClassroomMapper classroomMapper, CampusMapper campusMapper,
-                                DictValueValidator dictValueValidator, CodeRuleService codeRuleService) {
+                                DictValueValidator dictValueValidator, CodeRuleService codeRuleService,
+                                DataScopeApplier dataScopeApplier) {
         this.classroomMapper = classroomMapper;
         this.campusMapper = campusMapper;
         this.dictValueValidator = dictValueValidator;
         this.codeRuleService = codeRuleService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<ClassroomEntity> listClassrooms(Long operatorInstitutionId, Long campusId) {
         Long institutionId = InstitutionScopeGuard.resolveForQuery(operatorInstitutionId, "教室");
         List<Long> campusIds = listInstitutionCampusIds(institutionId);
-        LambdaQueryWrapper<ClassroomEntity> wrapper = new LambdaQueryWrapper<ClassroomEntity>()
-            .orderByAsc(ClassroomEntity::getCampusId)
-            .orderByAsc(ClassroomEntity::getClassroomCode);
+        QueryWrapper<ClassroomEntity> wrapper = new QueryWrapper<ClassroomEntity>()
+            .orderByAsc("campus_id")
+            .orderByAsc("classroom_code");
         if (campusId != null) {
             // 传了别家的校区 id 就什么都别回，而不是把别家的教室列出来
             if (!campusIds.contains(campusId)) {
                 throw new BusinessException(ResultCode.FORBIDDEN, "无权访问其他机构的教室数据");
             }
             CampusScopeGuard.assertCampus(campusId, "教室");
-            wrapper.eq(ClassroomEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         } else if (!campusIds.isEmpty()) {
             // 不传校区 = 本机构全部校区的汇总；本机构还没建校区就没有教室可列
-            wrapper.in(ClassroomEntity::getCampusId, campusIds);
+            wrapper.in("campus_id", campusIds);
         } else {
             return List.of();
         }
         // 受限角色只能看到被授权校区的教室；空白名单时这里是 1=0
-        CampusScopeGuard.apply(wrapper, ClassroomEntity::getCampusId);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CLASSROOM);
         return classroomMapper.selectList(wrapper);
     }
 

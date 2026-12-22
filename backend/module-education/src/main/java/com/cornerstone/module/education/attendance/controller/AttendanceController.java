@@ -1,5 +1,6 @@
 package com.cornerstone.module.education.attendance.controller;
 
+import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
@@ -13,6 +14,7 @@ import com.cornerstone.module.education.attendance.dto.AttendanceSummaryQuery;
 import com.cornerstone.module.education.attendance.dto.AttendanceSummaryResponse;
 import com.cornerstone.module.education.attendance.service.AttendanceService;
 import com.cornerstone.module.education.domain.entity.AttendanceEntity;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -83,6 +85,7 @@ public class AttendanceController {
 
     @Operation(summary = "考勤汇总", description = "按日期区间统计点名进度与出勤人次,支持按班级或按学员分组;只统计登录用户所属机构")
     @GetMapping("/summary")
+    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
     public ApiResponse<AttendanceSummaryResponse> summary(@Valid @ParameterObject AttendanceSummaryQuery query) {
         return ApiResponse.success("考勤汇总已加载",
             attendanceService.getSummary(AuthContext.requireUser().orgId(), query));
@@ -90,6 +93,7 @@ public class AttendanceController {
 
     @Operation(summary = "学员考勤明细", description = "单个学员在日期区间内的应到课次与点名状态流水,供学员档案的考勤抽屉使用")
     @GetMapping("/student-detail")
+    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
     public ApiResponse<AttendanceStudentDetailResponse> studentDetail(
         @RequestParam String studentId,
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,

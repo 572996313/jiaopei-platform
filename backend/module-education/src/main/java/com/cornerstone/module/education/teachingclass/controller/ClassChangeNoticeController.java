@@ -1,8 +1,10 @@
 package com.cornerstone.module.education.teachingclass.controller;
 
+import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.domain.entity.ClassChangeNoticeEntity;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,6 +27,7 @@ public class ClassChangeNoticeController {
 
     @Operation(summary = "获取班级变动通知列表")
     @GetMapping
+    @DataScope(resources = EducationDataScopeResourceContributor.CLASS_CHANGE_NOTICE)
     public ApiResponse<List<ClassChangeNoticeEntity>> list(@RequestParam(required = false) String institutionId,
                                                            @RequestParam(required = false) String classId,
                                                            @RequestParam(required = false) String noticeStatus) {

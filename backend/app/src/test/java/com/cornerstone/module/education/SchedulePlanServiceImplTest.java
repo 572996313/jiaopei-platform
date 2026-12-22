@@ -1,5 +1,7 @@
 package com.cornerstone.module.education;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
@@ -105,7 +108,8 @@ class SchedulePlanServiceImplTest {
     private final SchedulePlanServiceImpl service = new SchedulePlanServiceImpl(
         planMapper, classMapper, teacherMapper, classroomMapper,
         timeSlotMapper, lessonMapper, teacherRelMapper, ruleSupport,
-        schoolCalendarService, teacherLock, objectMapper
+        schoolCalendarService, teacherLock, objectMapper,
+            DataScopeTestSupport.applier()
     );
 
     @BeforeEach
@@ -489,9 +493,9 @@ class SchedulePlanServiceImplTest {
 
         service.pagePlans(query);
 
-        ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(planMapper).selectPage(any(), captor.capture());
-        LambdaQueryWrapper wrapper = captor.getValue();
+        QueryWrapper wrapper = captor.getValue();
         wrapper.getSqlSegment();
         // 不传机构不再等于全库可见
         assertTrue(wrapper.getParamNameValuePairs().containsValue(1L));

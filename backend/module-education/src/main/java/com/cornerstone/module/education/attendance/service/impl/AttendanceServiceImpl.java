@@ -1,7 +1,9 @@
 package com.cornerstone.module.education.attendance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.auth.context.AuthContext;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.attendance.dto.AttendanceBatchItemRequest;
@@ -36,6 +38,7 @@ import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -97,12 +100,13 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final ScheduleLessonMapper scheduleLessonMapper;
     private final ScheduleTeacherRelMapper scheduleTeacherRelMapper;
     private final TeacherMapper teacherMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public AttendanceServiceImpl(AttendanceMapper attendanceMapper, ClassStudentMapper classStudentMapper,
                                  TeachingClassMapper teachingClassMapper, StudentMapper studentMapper,
                                  ScheduleLessonMapper scheduleLessonMapper,
                                  ScheduleTeacherRelMapper scheduleTeacherRelMapper,
-                                 TeacherMapper teacherMapper) {
+                                 TeacherMapper teacherMapper, DataScopeApplier dataScopeApplier) {
         this.attendanceMapper = attendanceMapper;
         this.classStudentMapper = classStudentMapper;
         this.teachingClassMapper = teachingClassMapper;
@@ -110,6 +114,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         this.scheduleLessonMapper = scheduleLessonMapper;
         this.scheduleTeacherRelMapper = scheduleTeacherRelMapper;
         this.teacherMapper = teacherMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -500,10 +505,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         }
         if (CampusScopeGuard.restricted() || ClassScopeGuard.restricted()) {
             // 与学员列表同口径：没有任何班级落在可访问校区 ∩ 班级白名单的学员，对外表现为"不存在"
-            LambdaQueryWrapper<TeachingClassEntity> visibleClasses = new LambdaQueryWrapper<TeachingClassEntity>()
-                .in(TeachingClassEntity::getId, classIds);
-            CampusScopeGuard.apply(visibleClasses, TeachingClassEntity::getCampusId);
-            ClassScopeGuard.apply(visibleClasses, TeachingClassEntity::getId);
+            QueryWrapper<TeachingClassEntity> visibleClasses = new QueryWrapper<TeachingClassEntity>()
+                .in("id", classIds);
+            dataScopeApplier.apply(visibleClasses, EducationDataScopeResourceContributor.TEACHING_CLASS);
             Long visible = teachingClassMapper.selectCount(visibleClasses);
             if (visible == null || visible == 0) {
                 throw new BusinessException(ResultCode.NOT_FOUND, "学员不存在：" + studentId);
@@ -574,39 +578,37 @@ public class AttendanceServiceImpl implements AttendanceService {
 
     private List<ScheduleLessonEntity> listAttendanceRangeLessons(Long institutionId, LocalDate dateFrom,
                                                                   LocalDate dateTo, Long campusId, Long classId) {
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<ScheduleLessonEntity>()
-            .eq(ScheduleLessonEntity::getInstitutionId, institutionId)
-            .ge(ScheduleLessonEntity::getLessonDate, dateFrom)
-            .le(ScheduleLessonEntity::getLessonDate, dateTo)
-            .eq(campusId != null, ScheduleLessonEntity::getCampusId, campusId)
-            .eq(classId != null, ScheduleLessonEntity::getClassId, classId)
-            .in(ScheduleLessonEntity::getLessonStatus, ATTENDANCE_ALLOWED_LESSON_STATUSES)
-            .orderByAsc(ScheduleLessonEntity::getLessonDate)
-            .orderByAsc(ScheduleLessonEntity::getStartTime);
+        QueryWrapper<ScheduleLessonEntity> wrapper = new QueryWrapper<ScheduleLessonEntity>()
+            .eq("institution_id", institutionId)
+            .ge("lesson_date", dateFrom)
+            .le("lesson_date", dateTo)
+            .eq(campusId != null, "campus_id", campusId)
+            .eq(classId != null, "class_id", classId)
+            .in("lesson_status", ATTENDANCE_ALLOWED_LESSON_STATUSES)
+            .orderByAsc("lesson_date")
+            .orderByAsc("start_time");
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "考勤汇总");
         }
         if (classId != null) {
             ClassScopeGuard.assertClass(classId, "考勤汇总");
         }
-        CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
         return scheduleLessonMapper.selectList(wrapper);
     }
 
     private List<ScheduleLessonEntity> listStudentRangeLessons(Long institutionId, List<Long> classIds,
                                                                LocalDate dateFrom, LocalDate dateTo) {
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<ScheduleLessonEntity>()
-            .eq(ScheduleLessonEntity::getInstitutionId, institutionId)
-            .in(ScheduleLessonEntity::getClassId, classIds)
-            .ge(ScheduleLessonEntity::getLessonDate, dateFrom)
-            .le(ScheduleLessonEntity::getLessonDate, dateTo)
-            .in(ScheduleLessonEntity::getLessonStatus, ATTENDANCE_ALLOWED_LESSON_STATUSES)
-            .orderByAsc(ScheduleLessonEntity::getLessonDate)
-            .orderByAsc(ScheduleLessonEntity::getStartTime);
+        QueryWrapper<ScheduleLessonEntity> wrapper = new QueryWrapper<ScheduleLessonEntity>()
+            .eq("institution_id", institutionId)
+            .in("class_id", classIds)
+            .ge("lesson_date", dateFrom)
+            .le("lesson_date", dateTo)
+            .in("lesson_status", ATTENDANCE_ALLOWED_LESSON_STATUSES)
+            .orderByAsc("lesson_date")
+            .orderByAsc("start_time");
         // 学员的全部归属关系可能横跨校区/班级，明细只能取可访问范围内的课次
-        CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
         return scheduleLessonMapper.selectList(wrapper);
     }
 

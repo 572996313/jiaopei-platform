@@ -83,7 +83,7 @@ class TeacherImportServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new TeacherImportServiceImpl(teacherMapper, campusMapper, teacherService,
-            dictValueValidator, systemDictService);
+            dictValueValidator, systemDictService, com.cornerstone.support.DataScopeTestSupport.applier());
         authenticate();
         when(teacherMapper.selectOccupations(INSTITUTION_ID)).thenReturn(List.of());
         when(campusMapper.selectList(any())).thenReturn(List.of(campus(CAMPUS_ID, "C001")));

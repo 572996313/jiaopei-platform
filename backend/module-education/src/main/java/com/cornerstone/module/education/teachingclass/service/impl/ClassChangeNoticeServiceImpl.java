@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.teachingclass.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.education.domain.entity.ClassChangeNoticeEntity;
 import com.cornerstone.module.education.domain.entity.ClassTeacherEntity;
@@ -9,9 +11,8 @@ import com.cornerstone.module.education.mapper.ClassChangeNoticeMapper;
 import com.cornerstone.module.education.mapper.ClassTeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
-import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
-import com.cornerstone.module.organization.service.support.CampusScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -25,34 +26,36 @@ public class ClassChangeNoticeServiceImpl implements ClassChangeNoticeService {
     private final ClassChangeNoticeMapper classChangeNoticeMapper;
     private final TeachingClassMapper teachingClassMapper;
     private final ClassTeacherMapper classTeacherMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public ClassChangeNoticeServiceImpl(ClassChangeNoticeMapper classChangeNoticeMapper,
                                         TeachingClassMapper teachingClassMapper,
-                                        ClassTeacherMapper classTeacherMapper) {
+                                        ClassTeacherMapper classTeacherMapper,
+                                        DataScopeApplier dataScopeApplier) {
         this.classChangeNoticeMapper = classChangeNoticeMapper;
         this.teachingClassMapper = teachingClassMapper;
         this.classTeacherMapper = classTeacherMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<ClassChangeNoticeEntity> listNotices(Long institutionId, Long classId, String noticeStatus) {
         syncClassNotices(institutionId, classId);
-        LambdaQueryWrapper<ClassChangeNoticeEntity> wrapper = new LambdaQueryWrapper<ClassChangeNoticeEntity>()
-            .orderByDesc(ClassChangeNoticeEntity::getCreatedAt)
-            .orderByDesc(ClassChangeNoticeEntity::getId);
+        QueryWrapper<ClassChangeNoticeEntity> wrapper = new QueryWrapper<ClassChangeNoticeEntity>()
+            .orderByDesc("created_at")
+            .orderByDesc("id");
         if (institutionId != null) {
-            wrapper.eq(ClassChangeNoticeEntity::getInstitutionId, institutionId);
+            wrapper.eq("institution_id", institutionId);
         }
         if (classId != null) {
-            wrapper.eq(ClassChangeNoticeEntity::getClassId, classId);
+            wrapper.eq("class_id", classId);
         }
         if (noticeStatus != null && !noticeStatus.isBlank()) {
-            wrapper.eq(ClassChangeNoticeEntity::getNoticeStatus, noticeStatus.trim());
+            wrapper.eq("notice_status", noticeStatus.trim());
         }
         // 通知的校区由班级带出；未带校区的历史行按机构通用处理，受限角色仍可见。
         // 班级维度另有白名单时再按 class_id 收窄，保证「只让看这些班」不被校区条件放宽。
-        CampusScopeGuard.applyIncludingNull(wrapper, ClassChangeNoticeEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, ClassChangeNoticeEntity::getClassId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.CLASS_CHANGE_NOTICE);
         return classChangeNoticeMapper.selectList(wrapper);
     }
 

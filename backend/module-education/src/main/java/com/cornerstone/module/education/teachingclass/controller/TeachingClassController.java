@@ -1,10 +1,12 @@
 package com.cornerstone.module.education.teachingclass.controller;
 
+import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.domain.entity.TeachingClassEntity;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.education.teachingclass.dto.ClassOptionView;
 import com.cornerstone.module.education.teachingclass.dto.TeachingClassCreateRequest;
 import com.cornerstone.module.education.teachingclass.dto.TeachingClassPageQuery;
@@ -38,6 +40,7 @@ public class TeachingClassController {
 
     @Operation(summary = "获取班级列表")
     @GetMapping
+    @DataScope(resources = EducationDataScopeResourceContributor.TEACHING_CLASS)
     public ApiResponse<List<TeachingClassEntity>> list(@RequestParam(required = false) String institutionId,
                                                        @RequestParam(required = false) String campusId,
                                                        @RequestParam(required = false) String termId) {
@@ -52,6 +55,7 @@ public class TeachingClassController {
             description = "按机构/校区/学期/课程/班型/状态筛选,关键字匹配班级编码/名称;"
                     + "返回已回带校区/学期/课程/班型/主讲教师名称的视图,供配置化班级档案页做主表")
     @GetMapping("/page")
+    @DataScope(resources = EducationDataScopeResourceContributor.TEACHING_CLASS)
     public ApiResponse<PageResult<TeachingClassPageView>> page(@Valid @ParameterObject TeachingClassPageQuery query) {
         return ApiResponse.success("班级分页列表已加载", teachingClassService.pageClasses(query));
     }
@@ -60,6 +64,7 @@ public class TeachingClassController {
             description = "按机构/校区/学期筛选,关键字模糊匹配班级名称与编码,最多返回 30 条,供表单与筛选下拉按需搜索;"
                     + "ids 传逗号分隔的班级ID时改为按ID批量回查(供表格行回显名称,上限 200 条),此时 keyword 不生效")
     @GetMapping("/options")
+    @DataScope(resources = EducationDataScopeResourceContributor.TEACHING_CLASS)
     public ApiResponse<List<ClassOptionView>> options(@RequestParam(required = false) String institutionId,
                                                       @RequestParam(required = false) String campusId,
                                                       @RequestParam(required = false) String termId,
@@ -77,6 +82,7 @@ public class TeachingClassController {
     @Operation(summary = "统计班级数量",
             description = "按机构/校区/学期统计班级条数;下拉改成按需搜索后前端没有全量数组,统计卡的班级数由这里给")
     @GetMapping("/count")
+    @DataScope(resources = EducationDataScopeResourceContributor.TEACHING_CLASS)
     public ApiResponse<Long> count(@RequestParam(required = false) String institutionId,
                                    @RequestParam(required = false) String campusId,
                                    @RequestParam(required = false) String termId) {

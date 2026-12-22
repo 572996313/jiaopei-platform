@@ -1,8 +1,9 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -38,6 +39,7 @@ import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -66,28 +68,28 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
     private static final String SUBJECT = "排课计划";
 
     /** 排课计划列表可排序字段:班级/教师/教室是 ID 列,列表上显示的是名称,不参与排序 */
-    private static final Map<String, SFunction<SchedulePlanEntity, ?>> PLAN_SORTABLE = Map.of(
-        "startDate", SchedulePlanEntity::getStartDate,
-        "endDate", SchedulePlanEntity::getEndDate,
-        "weekFrequency", SchedulePlanEntity::getWeekFrequency,
-        "status", SchedulePlanEntity::getStatus,
-        "createdAt", SchedulePlanEntity::getCreatedAt);
+    private static final Map<String, String> PLAN_SORTABLE = Map.of(
+        "startDate", "start_date",
+        "endDate", "end_date",
+        "weekFrequency", "week_frequency",
+        "status", "status",
+        "createdAt", "created_at");
 
     /** 分页可配置条件：机构/校区不注册；生效区间的跨列语义仍走具名参数 activeFrom/activeTo */
     private static final Map<String, QueryConditionSupport.FieldSpec<SchedulePlanEntity>>
         PLAN_CONDITIONS = Map.of(
             "classId", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getClassId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "class_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "termId", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getTermId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "term_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "classroomId", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getClassroomId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "classroom_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "status", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+                "status", QueryConditionSupport.ValueType.STRING, "eq", "in"),
             "startDate", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getStartDate, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"),
+                "start_date", QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"),
             "endDate", QueryConditionSupport.FieldSpec.column(
-                SchedulePlanEntity::getEndDate, QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
+                "end_date", QueryConditionSupport.ValueType.LOCAL_DATE, "gte", "lte"));
 
     private final SchedulePlanMapper planMapper;
     private final TeachingClassMapper classMapper;
@@ -100,13 +102,14 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
     private final SchoolCalendarService schoolCalendarService;
     private final ScheduleTeacherLock teacherLock;
     private final ObjectMapper objectMapper;
+    private final DataScopeApplier dataScopeApplier;
 
     public SchedulePlanServiceImpl(SchedulePlanMapper planMapper, TeachingClassMapper classMapper,
                                    TeacherMapper teacherMapper, ClassroomMapper classroomMapper,
                                    TimeSlotMapper timeSlotMapper, ScheduleLessonMapper lessonMapper,
                                    ScheduleTeacherRelMapper teacherRelMapper, ScheduleRuleSupport ruleSupport,
                                    SchoolCalendarService schoolCalendarService, ScheduleTeacherLock teacherLock,
-                                   ObjectMapper objectMapper) {
+                                   ObjectMapper objectMapper, DataScopeApplier dataScopeApplier) {
         this.planMapper = planMapper;
         this.classMapper = classMapper;
         this.teacherMapper = teacherMapper;
@@ -118,35 +121,35 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
         this.schoolCalendarService = schoolCalendarService;
         this.teacherLock = teacherLock;
         this.objectMapper = objectMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public PageResult<SchedulePlanView> pagePlans(SchedulePlanPageQuery query) {
-        LambdaQueryWrapper<SchedulePlanEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SchedulePlanEntity::getInstitutionId,
+        QueryWrapper<SchedulePlanEntity> wrapper = new QueryWrapper<>();
+        wrapper.eq("institution_id",
             ScheduleInstitutionGuard.resolveForQuery(query.getInstitutionId(), SUBJECT));
         if (query.getCampusId() != null) {
             CampusScopeGuard.assertCampus(query.getCampusId(), "排课计划");
-            wrapper.eq(SchedulePlanEntity::getCampusId, query.getCampusId());
+            wrapper.eq("campus_id", query.getCampusId());
         }
-        CampusScopeGuard.apply(wrapper, SchedulePlanEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, SchedulePlanEntity::getClassId);
         if (query.getClassId() != null) {
             ClassScopeGuard.assertClass(query.getClassId(), "排课计划");
-            wrapper.eq(SchedulePlanEntity::getClassId, query.getClassId());
+            wrapper.eq("class_id", query.getClassId());
         }
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_PLAN);
         if (query.getStatus() != null && !query.getStatus().isBlank()) {
-            wrapper.eq(SchedulePlanEntity::getStatus, query.getStatus().trim());
+            wrapper.eq("status", query.getStatus().trim());
         }
         if (query.getActiveFrom() != null) {
-            wrapper.ge(SchedulePlanEntity::getEndDate, query.getActiveFrom());
+            wrapper.ge("end_date", query.getActiveFrom());
         }
         if (query.getActiveTo() != null) {
-            wrapper.le(SchedulePlanEntity::getStartDate, query.getActiveTo());
+            wrapper.le("start_date", query.getActiveTo());
         }
         QueryConditionSupport.apply(wrapper, query.getConditions(), PLAN_CONDITIONS);
-        if (!PageSortSupport.apply(wrapper, query, PLAN_SORTABLE, SchedulePlanEntity::getId)) {
-            wrapper.orderByDesc(SchedulePlanEntity::getCreatedAt);
+        if (!PageSortSupport.apply(wrapper, query, PLAN_SORTABLE, "id")) {
+            wrapper.orderByDesc("created_at");
         }
         Page<SchedulePlanEntity> page = planMapper.selectPage(query.toPage(), wrapper);
         return PageResult.of(page, this::toView);

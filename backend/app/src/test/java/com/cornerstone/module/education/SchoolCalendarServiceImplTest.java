@@ -1,5 +1,7 @@
 package com.cornerstone.module.education;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
@@ -57,7 +60,8 @@ class SchoolCalendarServiceImplTest {
 
     private final SchoolCalendarDayMapper calendarMapper = mock(SchoolCalendarDayMapper.class);
     private final CampusMapper campusMapper = mock(CampusMapper.class);
-    private final SchoolCalendarServiceImpl service = new SchoolCalendarServiceImpl(calendarMapper, campusMapper);
+    private final SchoolCalendarServiceImpl service = new SchoolCalendarServiceImpl(calendarMapper, campusMapper,
+            DataScopeTestSupport.applier());
 
     @BeforeEach
     void authenticateOperator() {
@@ -75,11 +79,11 @@ class SchoolCalendarServiceImplTest {
 
     @Test
     void listDaysWithCampusStillIncludesInstitutionWideRows() {
-        when(calendarMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(calendarMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of());
 
         service.listDays(1L, CAMPUS_ID, 2026);
 
-        LambdaQueryWrapper<?> wrapper = captureListWrapper();
+        QueryWrapper<?> wrapper = captureQueryListWrapper();
         // 0（全校区）必须一起列出来：漏了它，面板按校区筛选就看不见机构级记录，而排课时它照样在提示里
         assertTrue(wrapper.getParamNameValuePairs().containsValue(0L));
         assertTrue(wrapper.getParamNameValuePairs().containsValue(CAMPUS_ID));
@@ -188,7 +192,7 @@ class SchoolCalendarServiceImplTest {
         // 不传机构按登录机构查，传了别人的直接拒绝——少传一个参数不等于全库可见
         BusinessException error = assertThrows(BusinessException.class, () -> service.listDays(2L, null, 2026));
         assertEquals(ResultCode.FORBIDDEN, error.getResultCode());
-        verify(calendarMapper, never()).selectList(any(LambdaQueryWrapper.class));
+        verify(calendarMapper, never()).selectList(any(QueryWrapper.class));
     }
 
     // ------------------------------------------------------------------ 夹具
@@ -197,6 +201,14 @@ class SchoolCalendarServiceImplTest {
         ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
         verify(calendarMapper).selectList(captor.capture());
         LambdaQueryWrapper<?> wrapper = captor.getValue();
+        wrapper.getSqlSegment();
+        return wrapper;
+    }
+
+    private QueryWrapper<?> captureQueryListWrapper() {
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(calendarMapper).selectList(captor.capture());
+        QueryWrapper<?> wrapper = captor.getValue();
         wrapper.getSqlSegment();
         return wrapper;
     }

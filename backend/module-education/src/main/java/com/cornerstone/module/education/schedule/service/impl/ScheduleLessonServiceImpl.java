@@ -1,9 +1,10 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -36,6 +37,7 @@ import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -61,34 +63,33 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     private static final String CANCELLED = "cancelled";
 
     /** 课次列表可排序字段:班级/教室/教师是 ID 列,列表上显示的是名称,不参与排序 */
-    private static final Map<String, SFunction<ScheduleLessonEntity, ?>> LESSON_SORTABLE = Map.of(
-        "lessonDate", ScheduleLessonEntity::getLessonDate,
-        "lessonWeekday", ScheduleLessonEntity::getLessonWeekday,
-        "startTime", ScheduleLessonEntity::getStartTime,
-        "endTime", ScheduleLessonEntity::getEndTime,
-        "lessonTitle", ScheduleLessonEntity::getLessonTitle,
-        "lessonStatus", ScheduleLessonEntity::getLessonStatus,
-        "changeType", ScheduleLessonEntity::getChangeType,
-        "remark", ScheduleLessonEntity::getRemark);
+    private static final Map<String, String> LESSON_SORTABLE = Map.of(
+        "lessonDate", "lesson_date",
+        "lessonWeekday", "lesson_weekday",
+        "startTime", "start_time",
+        "endTime", "end_time",
+        "lessonTitle", "lesson_title",
+        "lessonStatus", "lesson_status",
+        "changeType", "change_type",
+        "remark", "remark");
 
     /** 分页可配置条件：机构/校区不注册，范围仍由 Guard 与具名参数决定 */
     private static final Map<String, QueryConditionSupport.FieldSpec<ScheduleLessonEntity>>
         LESSON_CONDITIONS = Map.of(
             "classId", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getClassId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "class_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "planId", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getPlanId, QueryConditionSupport.ValueType.LONG, "eq"),
+                "plan_id", QueryConditionSupport.ValueType.LONG, "eq"),
             "termId", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getTermId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "term_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "timeSlotId", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getTimeSlotId, QueryConditionSupport.ValueType.LONG, "eq", "in"),
+                "time_slot_id", QueryConditionSupport.ValueType.LONG, "eq", "in"),
             "lessonDate", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getLessonDate, QueryConditionSupport.ValueType.LOCAL_DATE,
-                "eq", "gte", "lte"),
+                "lesson_date", QueryConditionSupport.ValueType.LOCAL_DATE, "eq", "gte", "lte"),
             "lessonStatus", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getLessonStatus, QueryConditionSupport.ValueType.STRING, "eq", "in"),
+                "lesson_status", QueryConditionSupport.ValueType.STRING, "eq", "in"),
             "changeType", QueryConditionSupport.FieldSpec.column(
-                ScheduleLessonEntity::getChangeType, QueryConditionSupport.ValueType.STRING, "eq", "in"));
+                "change_type", QueryConditionSupport.ValueType.STRING, "eq", "in"));
     private static final String MAKEUP = "makeup";
     private static final String COMPLETED = "completed";
     private static final String CANCELLED_MAKEUP = "cancelled_makeup";
@@ -110,13 +111,14 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     private final SchoolCalendarService schoolCalendarService;
     private final ScheduleRuleSupport ruleSupport;
     private final ScheduleTeacherLock teacherLock;
+    private final DataScopeApplier dataScopeApplier;
 
     public ScheduleLessonServiceImpl(ScheduleLessonMapper lessonMapper, ScheduleTeacherRelMapper teacherRelMapper,
                                      TeachingClassMapper classMapper, TeacherMapper teacherMapper,
                                      ClassroomMapper classroomMapper, TimeSlotMapper timeSlotMapper,
                                      ClassStudentMapper classStudentMapper, StudentMapper studentMapper,
                                      SchoolCalendarService schoolCalendarService, ScheduleRuleSupport ruleSupport,
-                                     ScheduleTeacherLock teacherLock) {
+                                     ScheduleTeacherLock teacherLock, DataScopeApplier dataScopeApplier) {
         this.lessonMapper = lessonMapper;
         this.teacherRelMapper = teacherRelMapper;
         this.classMapper = classMapper;
@@ -128,32 +130,33 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         this.schoolCalendarService = schoolCalendarService;
         this.ruleSupport = ruleSupport;
         this.teacherLock = teacherLock;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<ScheduleLessonView> listLessons(Long institutionId, Long campusId, Long classId, LocalDate lessonDate,
                                                 Boolean pendingMakeupOnly) {
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = baseOrder();
-        wrapper.eq(ScheduleLessonEntity::getInstitutionId,
+        QueryWrapper<ScheduleLessonEntity> wrapper = baseOrder();
+        wrapper.eq("institution_id",
             ScheduleInstitutionGuard.resolveForQuery(institutionId, SUBJECT));
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "课次");
-            wrapper.eq(ScheduleLessonEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
         if (classId != null) {
             ClassScopeGuard.assertClass(classId, "课次");
-            wrapper.eq(ScheduleLessonEntity::getClassId, classId);
+            wrapper.eq("class_id", classId);
         }
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
         if (lessonDate != null) {
-            wrapper.eq(ScheduleLessonEntity::getLessonDate, lessonDate);
+            wrapper.eq("lesson_date", lessonDate);
         }
         return toViews(lessonMapper.selectList(wrapper), pendingMakeupOnly);
     }
 
     @Override
     public PageResult<ScheduleLessonView> pageLessons(ScheduleLessonPageQuery query) {
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<>();
+        QueryWrapper<ScheduleLessonEntity> wrapper = new QueryWrapper<>();
         applyScopeFilters(wrapper, query);
         QueryConditionSupport.apply(wrapper, query.getConditions(), LESSON_CONDITIONS);
         applyOrder(wrapper, query);
@@ -165,8 +168,8 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     @Override
     public PageResult<ScheduleLessonView> pagePendingMakeupLessons(ScheduleLessonPageQuery query) {
         // 待补课 = 已停课且没有任何"停课补课"课次关联,直接在 SQL 层收敛,避免全量拉取后内存过滤
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<ScheduleLessonEntity>()
-            .eq(ScheduleLessonEntity::getLessonStatus, CANCELLED)
+        QueryWrapper<ScheduleLessonEntity> wrapper = new QueryWrapper<ScheduleLessonEntity>()
+            .eq("lesson_status", CANCELLED)
             .notExists("""
                 SELECT 1 FROM schedule_lesson linked
                 WHERE linked.deleted = 0
@@ -182,30 +185,29 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
     }
 
     /** 分页列表的排序:前端传了白名单内的字段就按它排,否则沿用默认的上课时间顺序 */
-    private void applyOrder(LambdaQueryWrapper<ScheduleLessonEntity> wrapper, ScheduleLessonPageQuery query) {
-        if (!PageSortSupport.apply(wrapper, query, LESSON_SORTABLE, ScheduleLessonEntity::getId)) {
+    private void applyOrder(QueryWrapper<ScheduleLessonEntity> wrapper, ScheduleLessonPageQuery query) {
+        if (!PageSortSupport.apply(wrapper, query, LESSON_SORTABLE, "id")) {
             applyDefaultOrder(wrapper);
         }
     }
 
-    private void applyScopeFilters(LambdaQueryWrapper<ScheduleLessonEntity> wrapper, ScheduleLessonPageQuery query) {
-        wrapper.eq(ScheduleLessonEntity::getInstitutionId,
+    private void applyScopeFilters(QueryWrapper<ScheduleLessonEntity> wrapper, ScheduleLessonPageQuery query) {
+        wrapper.eq("institution_id",
             ScheduleInstitutionGuard.resolveForQuery(query.getInstitutionId(), SUBJECT));
         if (query.getCampusId() != null) {
             CampusScopeGuard.assertCampus(query.getCampusId(), "课次");
-            wrapper.eq(ScheduleLessonEntity::getCampusId, query.getCampusId());
+            wrapper.eq("campus_id", query.getCampusId());
         }
-        CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         if (query.getClassId() != null) {
             ClassScopeGuard.assertClass(query.getClassId(), "课次");
-            wrapper.eq(ScheduleLessonEntity::getClassId, query.getClassId());
+            wrapper.eq("class_id", query.getClassId());
         }
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
         if (query.getPlanId() != null) {
-            wrapper.eq(ScheduleLessonEntity::getPlanId, query.getPlanId());
+            wrapper.eq("plan_id", query.getPlanId());
         }
         if (query.getLessonDate() != null) {
-            wrapper.eq(ScheduleLessonEntity::getLessonDate, query.getLessonDate());
+            wrapper.eq("lesson_date", query.getLessonDate());
         }
     }
 
@@ -275,20 +277,19 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         if (weekStart == null || weekEnd == null || weekStart.isAfter(weekEnd)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "周起始日期和周结束日期必须为有效日期，且周起始日期不能晚于周结束日期");
         }
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = baseOrder()
-            .between(ScheduleLessonEntity::getLessonDate, weekStart, weekEnd)
-            .eq(ScheduleLessonEntity::getInstitutionId,
+        QueryWrapper<ScheduleLessonEntity> wrapper = baseOrder()
+            .between("lesson_date", weekStart, weekEnd)
+            .eq("institution_id",
                 ScheduleInstitutionGuard.resolveForQuery(institutionId, SUBJECT));
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "课次");
-            wrapper.eq(ScheduleLessonEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        CampusScopeGuard.apply(wrapper, ScheduleLessonEntity::getCampusId);
-        ClassScopeGuard.apply(wrapper, ScheduleLessonEntity::getClassId);
         if (classId != null) {
             ClassScopeGuard.assertClass(classId, "课次");
-            wrapper.eq(ScheduleLessonEntity::getClassId, classId);
+            wrapper.eq("class_id", classId);
         }
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
         return toViews(lessonMapper.selectList(wrapper), pendingMakeupOnly);
     }
 
@@ -892,16 +893,16 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
         return entity;
     }
 
-    private LambdaQueryWrapper<ScheduleLessonEntity> baseOrder() {
-        LambdaQueryWrapper<ScheduleLessonEntity> wrapper = new LambdaQueryWrapper<>();
+    private QueryWrapper<ScheduleLessonEntity> baseOrder() {
+        QueryWrapper<ScheduleLessonEntity> wrapper = new QueryWrapper<>();
         applyDefaultOrder(wrapper);
         return wrapper;
     }
 
     /** 课次默认排序:先按日期再按开始时间 */
-    private void applyDefaultOrder(LambdaQueryWrapper<ScheduleLessonEntity> wrapper) {
-        wrapper.orderByAsc(ScheduleLessonEntity::getLessonDate)
-            .orderByAsc(ScheduleLessonEntity::getStartTime);
+    private void applyDefaultOrder(QueryWrapper<ScheduleLessonEntity> wrapper) {
+        wrapper.orderByAsc("lesson_date")
+            .orderByAsc("start_time");
     }
 
     private Set<Long> distinctTeacherIds(List<Long> teacherIds) {

@@ -1,5 +1,6 @@
 package com.cornerstone.module.education.schedule.controller;
 
+import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
@@ -10,6 +11,7 @@ import com.cornerstone.module.education.schedule.dto.SchedulePlanPreviewResponse
 import com.cornerstone.module.education.schedule.dto.SchedulePlanRequest;
 import com.cornerstone.module.education.schedule.dto.SchedulePlanView;
 import com.cornerstone.module.education.schedule.service.SchedulePlanService;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -36,6 +38,7 @@ public class SchedulePlanController {
 
     @Operation(summary = "排课计划分页列表", description = "按机构/校区/班级/状态/生效区间筛选,分页返回排课计划")
     @GetMapping("/page")
+    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_PLAN)
     public ApiResponse<PageResult<SchedulePlanView>> page(@Valid @ParameterObject SchedulePlanPageQuery query) {
         return ApiResponse.success("排课计划分页列表已加载", schedulePlanService.pagePlans(query));
     }

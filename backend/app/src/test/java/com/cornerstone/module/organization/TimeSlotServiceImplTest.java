@@ -1,5 +1,7 @@
 package com.cornerstone.module.organization;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.service.SystemDictService;
@@ -40,7 +42,8 @@ class TimeSlotServiceImplTest {
 
     private TimeSlotServiceImpl service() {
         return new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(systemDictService), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(systemDictService), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
     }
 
     private TimeSlotEntity timeSlot(Long id, Long institutionId) {

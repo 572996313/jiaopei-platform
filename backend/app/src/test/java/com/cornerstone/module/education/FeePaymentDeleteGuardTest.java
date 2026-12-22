@@ -138,7 +138,7 @@ class FeePaymentDeleteGuardTest {
         return new FeeLedgerServiceImpl(feeLedgerMapper, feeLedgerItemMapper, feeMonthlyMapper,
             feeAttendanceMonthMapper, feePaymentMapper, feeItemMapper, feePriceResolver, feeLedgerGuard,
             classStudentMapper, teachingClassMapper, termMapper, studentMapper, studentParentMapper,
-            campusMapper);
+            campusMapper, com.cornerstone.support.DataScopeTestSupport.applier());
     }
 
     private FeeLedgerEntity ledger() {

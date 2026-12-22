@@ -72,7 +72,7 @@ class AttendanceServiceImplTest {
     private final TeacherMapper teacherMapper = mock(TeacherMapper.class);
     private final AttendanceServiceImpl service = new AttendanceServiceImpl(
         attendanceMapper, classStudentMapper, teachingClassMapper, studentMapper, scheduleLessonMapper,
-        scheduleTeacherRelMapper, teacherMapper);
+        scheduleTeacherRelMapper, teacherMapper, com.cornerstone.support.DataScopeTestSupport.applier());
 
     /** 模拟库里的考勤行：删除与查询都走这份列表，才能验到"撤销后页面不再显示该学员状态"。 */
     private final List<AttendanceEntity> storedAttendances = new ArrayList<>();

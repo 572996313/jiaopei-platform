@@ -81,7 +81,7 @@ class ScheduleAutoBatchServiceImplTest {
     private final ScheduleTeacherLock teacherLock = mock(ScheduleTeacherLock.class);
     private final ScheduleAutoBatchServiceImpl service = new ScheduleAutoBatchServiceImpl(batchMapper, classMapper,
         campusMapper, termMapper, lessonMapper, teacherRelMapper, completenessService, planner, teacherLock,
-        new ObjectMapper());
+        new ObjectMapper(), com.cornerstone.support.DataScopeTestSupport.applier());
 
     @BeforeAll
     static void initEntityTableInfo() {

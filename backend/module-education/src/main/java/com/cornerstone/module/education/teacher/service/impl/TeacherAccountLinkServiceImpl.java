@@ -1,11 +1,13 @@
 package com.cornerstone.module.education.teacher.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -15,6 +17,7 @@ import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkCandidateV
 import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkRequest;
 import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkResult;
 import com.cornerstone.module.education.teacher.service.TeacherAccountLinkService;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -49,21 +52,24 @@ public class TeacherAccountLinkServiceImpl implements TeacherAccountLinkService 
 
     private final TeacherMapper teacherMapper;
     private final UserAccountMapper userAccountMapper;
+    private final DataScopeApplier dataScopeApplier;
 
-    public TeacherAccountLinkServiceImpl(TeacherMapper teacherMapper, UserAccountMapper userAccountMapper) {
+    public TeacherAccountLinkServiceImpl(TeacherMapper teacherMapper, UserAccountMapper userAccountMapper,
+                                         DataScopeApplier dataScopeApplier) {
         this.teacherMapper = teacherMapper;
         this.userAccountMapper = userAccountMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public TeacherAccountLinkCandidateResult previewCandidates() {
         Long institutionId = requireInstitution();
-        LambdaQueryWrapper<TeacherEntity> wrapper = new LambdaQueryWrapper<TeacherEntity>()
-            .eq(TeacherEntity::getInstitutionId, institutionId)
-            .isNull(TeacherEntity::getUserId)
-            .orderByAsc(TeacherEntity::getTeacherCode);
+        QueryWrapper<TeacherEntity> wrapper = new QueryWrapper<TeacherEntity>()
+            .eq("institution_id", institutionId)
+            .isNull("user_id")
+            .orderByAsc("teacher_code");
         // 与教师列表同口径：机构通用（未分配校区）+ 可访问校区
-        CampusScopeGuard.applyIncludingNull(wrapper, TeacherEntity::getCampusId);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
         List<TeacherEntity> unlinked = teacherMapper.selectList(wrapper);
         if (unlinked.isEmpty()) {
             return new TeacherAccountLinkCandidateResult(0, 0, 0, List.of());

@@ -1,5 +1,7 @@
 package com.cornerstone.module.organization;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -78,7 +80,8 @@ class OrganizationSecondMainlineValidationTest {
 
     @Test
     void createClassroomRejectsDuplicateCodeInCampus() {
-        ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectById(1L)).thenReturn(new CampusEntity());
         when(classroomMapper.selectCount(any())).thenReturn(1L);
 
@@ -89,7 +92,8 @@ class OrganizationSecondMainlineValidationTest {
 
     @Test
     void createClassroomRejectsNegativeArea() {
-        ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectById(1L)).thenReturn(new CampusEntity());
         when(classroomMapper.selectCount(any())).thenReturn(0L, 0L);
 
@@ -149,7 +153,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void createTimeSlotRejectsDurationMismatch() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
 
         TimeSlotCreateRequest request = timeSlotRequest(45);
@@ -161,7 +166,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void createTimeSlotRejectsDuplicateSlotCodeInInstitution() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(timeSlotMapper.selectCount(any())).thenReturn(1L);
 
@@ -174,7 +180,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listTimeSlotsRejectsCampusOfAnotherInstitution() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         CampusEntity foreignCampus = new CampusEntity();
         foreignCampus.setInstitutionId(2L);
         when(campusMapper.selectById(99L)).thenReturn(foreignCampus);
@@ -189,7 +196,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listTimeSlotsRejectsUnknownCampus() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectById(99L)).thenReturn(null);
 
         BusinessException error = assertThrows(BusinessException.class,
@@ -203,7 +211,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listTimeSlotsAppliesConditionsOnTopOfScope() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(timeSlotMapper.selectList(any())).thenReturn(List.of());
 
         service.listTimeSlots(1L, 1L, null, """
@@ -228,7 +237,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listTimeSlotsRejectsScopeColumnsInConditions() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
 
         BusinessException error = assertThrows(BusinessException.class,
             () -> service.listTimeSlots(1L, 1L, null,
@@ -243,7 +253,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void pageTimeSlotsAppliesScopeConditionsAndDefaultOrder() {
         TimeSlotServiceImpl service = new TimeSlotServiceImpl(timeSlotMapper, institutionMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(timeSlotMapper.selectPage(any(), any())).thenReturn(new Page<>(2, 20));
         TimeSlotPageQuery query = new TimeSlotPageQuery();
         query.setPage(2);
@@ -274,15 +285,16 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listClassroomsWithoutCampusStaysInsideOwnInstitution() {
         ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectList(any())).thenReturn(List.of(campus(1L), campus(2L)));
         when(classroomMapper.selectList(any())).thenReturn(List.of());
 
         service.listClassrooms(1L, null);
 
-        ArgumentCaptor<LambdaQueryWrapper> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(classroomMapper).selectList(captor.capture());
-        LambdaQueryWrapper wrapper = captor.getValue();
+        QueryWrapper wrapper = captor.getValue();
         // MP 的条件参数在渲染 SQL 片段时才注册，需先触发渲染再断言
         wrapper.getSqlSegment();
         var values = wrapper.getParamNameValuePairs().values();
@@ -294,7 +306,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listClassroomsRejectsCampusOfAnotherInstitution() {
         ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectList(any())).thenReturn(List.of(campus(1L)));
 
         BusinessException error =
@@ -308,7 +321,8 @@ class OrganizationSecondMainlineValidationTest {
     @Test
     void listClassroomsSkipsQueryWhenInstitutionHasNoCampus() {
         ClassroomServiceImpl service = new ClassroomServiceImpl(classroomMapper, campusMapper,
-            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+            new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(campusMapper.selectList(any())).thenReturn(List.of());
 
         assertEquals(0, service.listClassrooms(1L, null).size());

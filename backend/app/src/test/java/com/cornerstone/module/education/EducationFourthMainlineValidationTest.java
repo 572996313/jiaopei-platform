@@ -174,7 +174,8 @@ class EducationFourthMainlineValidationTest {
             studentMapper,
             scheduleLessonMapper,
             scheduleTeacherRelMapper,
-            teacherMapper
+            teacherMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier()
         );
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(30, 0));
         when(studentMapper.selectById(10L)).thenReturn(student());
@@ -194,7 +195,8 @@ class EducationFourthMainlineValidationTest {
             studentMapper,
             scheduleLessonMapper,
             scheduleTeacherRelMapper,
-            teacherMapper
+            teacherMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier()
         );
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(30, 0));
         when(studentMapper.selectById(10L)).thenReturn(student());
@@ -217,7 +219,8 @@ class EducationFourthMainlineValidationTest {
             studentMapper,
             scheduleLessonMapper,
             scheduleTeacherRelMapper,
-            teacherMapper
+            teacherMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier()
         );
         when(scheduleLessonMapper.selectById(300L)).thenReturn(scheduleLesson());
         when(classStudentMapper.selectList(any())).thenReturn(List.of(activeClassStudent()));
@@ -241,7 +244,8 @@ class EducationFourthMainlineValidationTest {
             studentMapper,
             scheduleLessonMapper,
             scheduleTeacherRelMapper,
-            teacherMapper
+            teacherMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier()
         );
         ScheduleLessonEntity makeupLesson = scheduleLesson();
         makeupLesson.setLessonStatus("makeup");
@@ -270,7 +274,8 @@ class EducationFourthMainlineValidationTest {
             studentMapper,
             scheduleLessonMapper,
             scheduleTeacherRelMapper,
-            teacherMapper
+            teacherMapper,
+            com.cornerstone.support.DataScopeTestSupport.applier()
         );
         ScheduleLessonEntity cancelledLesson = scheduleLesson();
         cancelledLesson.setLessonStatus("cancelled");

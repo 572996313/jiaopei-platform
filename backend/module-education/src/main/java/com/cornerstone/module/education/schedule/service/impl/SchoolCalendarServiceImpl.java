@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.schedule.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.education.domain.entity.SchoolCalendarDayEntity;
@@ -9,6 +11,7 @@ import com.cornerstone.module.education.schedule.dto.SchoolCalendarRequest;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarView;
 import com.cornerstone.module.education.schedule.service.SchoolCalendarService;
 import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuard;
+import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
@@ -32,29 +35,32 @@ public class SchoolCalendarServiceImpl implements SchoolCalendarService {
 
     private final SchoolCalendarDayMapper calendarMapper;
     private final CampusMapper campusMapper;
+    private final DataScopeApplier dataScopeApplier;
 
-    public SchoolCalendarServiceImpl(SchoolCalendarDayMapper calendarMapper, CampusMapper campusMapper) {
+    public SchoolCalendarServiceImpl(SchoolCalendarDayMapper calendarMapper, CampusMapper campusMapper,
+                                     DataScopeApplier dataScopeApplier) {
         this.calendarMapper = calendarMapper;
         this.campusMapper = campusMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<SchoolCalendarView> listDays(Long institutionId, Long campusId, Integer year) {
         Long scopedInstitution = ScheduleInstitutionGuard.resolveForQuery(institutionId, SUBJECT);
-        LambdaQueryWrapper<SchoolCalendarDayEntity> wrapper = new LambdaQueryWrapper<SchoolCalendarDayEntity>()
-            .eq(SchoolCalendarDayEntity::getInstitutionId, scopedInstitution)
-            .orderByAsc(SchoolCalendarDayEntity::getDayDate);
+        QueryWrapper<SchoolCalendarDayEntity> wrapper = new QueryWrapper<SchoolCalendarDayEntity>()
+            .eq("institution_id", scopedInstitution)
+            .orderByAsc("day_date");
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "校区日历");
             // 与 closedDays 同口径：选了校区也要把机构级(0)那批一起列出。
             // 写成 eq 的话，面板按校区筛选就看不见"全校区"的记录，而排课时它们照样提示——
             // 操作员会以为没登记上，再登记一次还会因为 campus_id 不同而真插出一条重复日子。
-            wrapper.in(SchoolCalendarDayEntity::getCampusId, List.of(CAMPUS_ALL, campusId));
+            wrapper.in("campus_id", List.of(CAMPUS_ALL, campusId));
         }
         // 受限角色：全校区记录 + 授权校区记录；空白名单时是 1=0
-        CampusScopeGuard.applyWithAllSentinel(wrapper, SchoolCalendarDayEntity::getCampusId, CAMPUS_ALL);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHOOL_CALENDAR_DAY);
         if (year != null) {
-            wrapper.between(SchoolCalendarDayEntity::getDayDate, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+            wrapper.between("day_date", LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
         }
         return calendarMapper.selectList(wrapper).stream().map(this::toView).toList();
     }

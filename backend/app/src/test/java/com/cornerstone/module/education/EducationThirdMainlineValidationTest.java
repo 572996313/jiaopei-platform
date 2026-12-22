@@ -1,5 +1,7 @@
 package com.cornerstone.module.education;
 
+import com.cornerstone.support.DataScopeTestSupport;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -142,7 +144,8 @@ class EducationThirdMainlineValidationTest {
     @Test
     void createTeacherRejectsDuplicateTeacherCode() {
         TeacherServiceImpl service = new TeacherServiceImpl(teacherMapper, institutionMapper, campusMapper,
-            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules());
+            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(teacherMapper.selectCount(any())).thenReturn(1L);
 
@@ -155,7 +158,8 @@ class EducationThirdMainlineValidationTest {
     @Test
     void createTeacherRejectsTeacherStatusOutsideDict() {
         TeacherServiceImpl service = new TeacherServiceImpl(teacherMapper, institutionMapper, campusMapper,
-            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules());
+            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(teacherMapper.selectCount(any())).thenReturn(0L);
         when(systemDictService.listItems("teacher_status")).thenReturn(dictItems("active", "suspended", "left"));
@@ -171,7 +175,8 @@ class EducationThirdMainlineValidationTest {
     @Test
     void createTeacherFallsBackToColumnDefaultWhenStatusBlank() {
         TeacherServiceImpl service = new TeacherServiceImpl(teacherMapper, institutionMapper, campusMapper,
-            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules());
+            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(teacherMapper.selectCount(any())).thenReturn(0L);
 
@@ -186,7 +191,8 @@ class EducationThirdMainlineValidationTest {
     @Test
     void updateTeacherKeepsExistingStatusWhenStatusBlank() {
         TeacherServiceImpl service = new TeacherServiceImpl(teacherMapper, institutionMapper, campusMapper,
-            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules());
+            userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier());
         TeacherEntity existing = new TeacherEntity();
         existing.setId(300L);
         existing.setInstitutionId(1L);
@@ -239,7 +245,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -264,7 +271,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -323,7 +331,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -350,7 +359,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -383,7 +393,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -433,7 +444,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -473,7 +485,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         TeachingClassEntity existing = teachingClass(30, 10);
         existing.setTeacherId(8L);
@@ -720,7 +733,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectById(1L)).thenReturn(campus());
@@ -749,7 +763,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         TeachingClassEntity existing = teachingClass(30, 18);
         existing.setTeacherId(10L);
@@ -819,7 +834,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(30, 12));
         when(classStudentMapper.selectCount(any())).thenReturn(3L);
@@ -843,7 +859,8 @@ class EducationThirdMainlineValidationTest {
             classStudentMapper,
             classChangeNoticeService,
             classTeacherService,
-            CodeRuleTestSupport.unconfiguredRules()
+            CodeRuleTestSupport.unconfiguredRules(),
+            DataScopeTestSupport.applier()
         );
         when(teachingClassMapper.selectById(20L)).thenReturn(teachingClass(30, 0));
         when(classStudentMapper.selectCount(any())).thenReturn(0L);
@@ -858,7 +875,8 @@ class EducationThirdMainlineValidationTest {
         ClassChangeNoticeServiceImpl service = new ClassChangeNoticeServiceImpl(
             classChangeNoticeMapper,
             teachingClassMapper,
-            classTeacherMapper
+            classTeacherMapper,
+            DataScopeTestSupport.applier()
         );
         TeachingClassEntity teachingClass = teachingClass(30, 0);
         when(teachingClassMapper.selectList(any())).thenReturn(java.util.List.of(teachingClass));
@@ -878,7 +896,8 @@ class EducationThirdMainlineValidationTest {
         ClassChangeNoticeServiceImpl service = new ClassChangeNoticeServiceImpl(
             classChangeNoticeMapper,
             teachingClassMapper,
-            classTeacherMapper
+            classTeacherMapper,
+            DataScopeTestSupport.applier()
         );
         TeachingClassEntity teachingClass = teachingClass(30, 0);
         teachingClass.setTeacherId(10L);

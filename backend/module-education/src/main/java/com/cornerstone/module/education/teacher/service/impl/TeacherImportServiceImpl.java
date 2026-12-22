@@ -1,6 +1,8 @@
 package com.cornerstone.module.education.teacher.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.dto.DictItemView;
@@ -18,7 +20,7 @@ import com.cornerstone.module.education.teacher.service.TeacherService;
 import com.cornerstone.module.education.teacher.support.TeacherImportTemplate;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
-import com.cornerstone.module.organization.service.support.CampusScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -69,15 +71,17 @@ public class TeacherImportServiceImpl implements TeacherImportService {
     private final TeacherService teacherService;
     private final DictValueValidator dictValueValidator;
     private final SystemDictService systemDictService;
+    private final DataScopeApplier dataScopeApplier;
 
     public TeacherImportServiceImpl(TeacherMapper teacherMapper, CampusMapper campusMapper,
                                     TeacherService teacherService, DictValueValidator dictValueValidator,
-                                    SystemDictService systemDictService) {
+                                    SystemDictService systemDictService, DataScopeApplier dataScopeApplier) {
         this.teacherMapper = teacherMapper;
         this.campusMapper = campusMapper;
         this.teacherService = teacherService;
         this.dictValueValidator = dictValueValidator;
         this.systemDictService = systemDictService;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
@@ -281,11 +285,11 @@ public class TeacherImportServiceImpl implements TeacherImportService {
     /** 校区按编码解析：雪花校区 ID 不该让人手抄进 Excel，与底座的角色编码同一口径 */
     private Map<String, Long> loadCampusIds(Long institutionId) {
         Map<String, Long> idsByCode = new LinkedHashMap<>();
-        LambdaQueryWrapper<CampusEntity> wrapper = new LambdaQueryWrapper<CampusEntity>()
-            .eq(CampusEntity::getInstitutionId, institutionId)
-            .orderByAsc(CampusEntity::getCampusCode);
+        QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
+            .eq("institution_id", institutionId)
+            .orderByAsc("campus_code");
         // 导入只能落到可访问校区；其他校区的编码不出现在提示里
-        CampusScopeGuard.apply(wrapper, CampusEntity::getId);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
         campusMapper.selectList(wrapper)
             .forEach(campus -> idsByCode.putIfAbsent(campus.getCampusCode(), campus.getId()));
         return idsByCode;

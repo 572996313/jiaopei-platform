@@ -1,10 +1,12 @@
 package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
@@ -23,6 +25,7 @@ import com.cornerstone.module.organization.mapper.TimeSlotTemplateMapper;
 import com.cornerstone.module.organization.service.TimeSlotTemplateService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -47,29 +50,32 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
     private final CampusMapper campusMapper;
     private final ObjectMapper objectMapper;
     private final DictValueValidator dictValueValidator;
+    private final DataScopeApplier dataScopeApplier;
 
     public TimeSlotTemplateServiceImpl(TimeSlotTemplateMapper templateMapper, TimeSlotMapper timeSlotMapper,
                                        CampusMapper campusMapper, ObjectMapper objectMapper,
-                                       DictValueValidator dictValueValidator) {
+                                       DictValueValidator dictValueValidator,
+                                       DataScopeApplier dataScopeApplier) {
         this.templateMapper = templateMapper;
         this.timeSlotMapper = timeSlotMapper;
         this.campusMapper = campusMapper;
         this.objectMapper = objectMapper;
         this.dictValueValidator = dictValueValidator;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<TimeSlotTemplateView> listTemplates(Long operatorInstitutionId, Long institutionId, Long campusId) {
         Long effectiveInstitutionId = resolveInstitutionId(operatorInstitutionId, institutionId);
-        LambdaQueryWrapper<TimeSlotTemplateEntity> wrapper = new LambdaQueryWrapper<TimeSlotTemplateEntity>()
-            .eq(TimeSlotTemplateEntity::getInstitutionId, effectiveInstitutionId)
-            .orderByAsc(TimeSlotTemplateEntity::getCreatedAt);
+        QueryWrapper<TimeSlotTemplateEntity> wrapper = new QueryWrapper<TimeSlotTemplateEntity>()
+            .eq("institution_id", effectiveInstitutionId)
+            .orderByAsc("created_at");
         if (campusId != null) {
             CampusScopeGuard.assertCampus(campusId, "时段模板");
-            wrapper.eq(TimeSlotTemplateEntity::getCampusId, campusId);
+            wrapper.eq("campus_id", campusId);
         }
-        // 受限角色：机构通用模板 + 授权校区的模板
-        CampusScopeGuard.applyIncludingNull(wrapper, TimeSlotTemplateEntity::getCampusId);
+        // 受限角色：机构通用模板 + 授权校区的模板；机构维度按资源声明叠加
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.TIME_SLOT_TEMPLATE);
         return templateMapper.selectList(wrapper).stream().map(this::toView).toList();
     }
 
