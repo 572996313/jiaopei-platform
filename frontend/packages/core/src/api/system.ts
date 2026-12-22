@@ -688,6 +688,20 @@ export interface PageFeatureSummary {
   apiCount?: number | null
 }
 
+export interface PageDataScopeBinding {
+  dimensionKey: string
+  column: string
+  mode: string
+  sentinelValue?: string | null
+}
+
+export interface PageDataScopeResource {
+  resourceKey: string
+  label: string
+  modes: string[]
+  bindings: PageDataScopeBinding[]
+}
+
 export interface PageProfile {
   menuId: string
   menuCode: string
@@ -701,6 +715,7 @@ export interface PageProfile {
   guardRegistered?: boolean | null
   dimensionKeys: string[]
   guardNote?: string | null
+  dataScopeResources: PageDataScopeResource[]
 }
 
 export interface RoleDimensionLevel {
@@ -806,6 +821,11 @@ export function fetchPermissionProfile() {
       roleNames: page.roleNames || [],
       features: page.features || [],
       dimensionKeys: page.dimensionKeys || [],
+      dataScopeResources: (page.dataScopeResources || []).map((resource) => ({
+        ...resource,
+        modes: resource.modes || [],
+        bindings: resource.bindings || [],
+      })),
     })),
     dimensions: (result.dimensions || []).map((dimension) => ({
       ...dimension,

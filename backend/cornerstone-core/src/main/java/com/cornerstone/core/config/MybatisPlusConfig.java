@@ -3,8 +3,10 @@ package com.cornerstone.core.config;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.cornerstone.core.auth.scope.DataScopePermissionHandler;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -16,6 +18,7 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -64,9 +67,12 @@ public class MybatisPlusConfig {
     private String driverClassName;
 
     private final CornerstoneProperties cornerstoneProperties;
+    private final ObjectProvider<DataScopePermissionHandler> dataScopePermissionHandlerProvider;
 
-    public MybatisPlusConfig(CornerstoneProperties cornerstoneProperties) {
+    public MybatisPlusConfig(CornerstoneProperties cornerstoneProperties,
+                             ObjectProvider<DataScopePermissionHandler> dataScopePermissionHandlerProvider) {
         this.cornerstoneProperties = cornerstoneProperties;
+        this.dataScopePermissionHandlerProvider = dataScopePermissionHandlerProvider;
     }
 
     /**
@@ -145,6 +151,10 @@ public class MybatisPlusConfig {
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+        DataScopePermissionHandler dataScopeHandler = dataScopePermissionHandlerProvider.getIfAvailable();
+        if (dataScopeHandler != null) {
+            interceptor.addInnerInterceptor(new DataPermissionInterceptor(dataScopeHandler));
+        }
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.MYSQL));
         return interceptor;
     }

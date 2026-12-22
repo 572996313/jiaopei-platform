@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
+import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import java.util.Set;
@@ -30,19 +32,21 @@ public final class CampusScopeGuard {
 
     /** 是否受校区范围限制；无登录态（纯单测）视为不限制。 */
     public static boolean restricted() {
-        return AuthContext.currentUser()
-            .map(user -> PORTAL_ADMIN.equals(user.portal())
-                && DIMENSION_KEY.equals(user.dataScopeKey())
-                && user.dataScopeIds() != null)
-            .orElse(false);
+        return campusIds() != null;
     }
 
     /** null=不限制；非 null=白名单（空集表示没有任何可见校区）。 */
     public static Set<Long> campusIds() {
-        if (!restricted()) {
+        AuthenticatedUser user = AuthContext.currentUser().orElse(null);
+        if (user == null || !PORTAL_ADMIN.equals(user.portal())) {
             return null;
         }
-        return AuthContext.requireUser().dataScopeIds();
+        // dataScopes 是事实源；旧会话没有 dataScopes 时由 dataScope() 回落到兼容镜像
+        DataScopeAssignment assignment = user.dataScope(DIMENSION_KEY);
+        if (assignment == null || DataScopeLevel.ALL.equals(assignment.level())) {
+            return null;
+        }
+        return assignment.values();
     }
 
     public static boolean canAccess(Long campusId) {
@@ -205,9 +209,10 @@ public final class CampusScopeGuard {
 
     /** 从快照直接取维度，供无法用 wrapper 的 EXISTS 场景复用。 */
     public static boolean matches(AuthenticatedUser user) {
-        return user != null
-            && PORTAL_ADMIN.equals(user.portal())
-            && DIMENSION_KEY.equals(user.dataScopeKey())
-            && user.dataScopeIds() != null;
+        if (user == null || !PORTAL_ADMIN.equals(user.portal())) {
+            return false;
+        }
+        DataScopeAssignment assignment = user.dataScope(DIMENSION_KEY);
+        return assignment != null && !DataScopeLevel.ALL.equals(assignment.level());
     }
 }

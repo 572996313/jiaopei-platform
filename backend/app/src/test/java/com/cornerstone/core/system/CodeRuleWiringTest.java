@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.code.CodePattern;
 import com.cornerstone.core.system.code.CodeRuleSpec;
@@ -244,7 +245,8 @@ class CodeRuleWiringTest {
 
     private CampusServiceImpl campus(CodeRuleService codeRuleService) {
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
-        return new CampusServiceImpl(campusMapper, institutionMapper, organizationDict, codeRuleService);
+        return new CampusServiceImpl(campusMapper, institutionMapper, organizationDict, codeRuleService,
+            mock(DataScopeApplier.class));
     }
 
     private StudentServiceImpl student(CodeRuleService codeRuleService) {

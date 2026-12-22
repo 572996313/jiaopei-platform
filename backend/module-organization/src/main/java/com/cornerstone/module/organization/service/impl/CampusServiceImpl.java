@@ -1,8 +1,10 @@
 package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.auth.domain.RoleDataScopeEntity;
 import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
@@ -17,6 +19,7 @@ import com.cornerstone.module.organization.service.CampusService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -35,35 +38,38 @@ public class CampusServiceImpl implements CampusService {
     private final DictValueValidator dictValueValidator;
     private final CodeRuleService codeRuleService;
     private final RoleDataScopeMapper roleDataScopeMapper;
+    private final DataScopeApplier dataScopeApplier;
 
-    /** 四参构造保留给纯单测：没有角色范围表时跳过删除前的引用检查。 */
+    /** 五参构造保留给纯单测：没有角色范围表时跳过删除前的引用检查。 */
     public CampusServiceImpl(CampusMapper campusMapper, InstitutionMapper institutionMapper,
-                             DictValueValidator dictValueValidator, CodeRuleService codeRuleService) {
-        this(campusMapper, institutionMapper, dictValueValidator, codeRuleService, null);
+                             DictValueValidator dictValueValidator, CodeRuleService codeRuleService,
+                             DataScopeApplier dataScopeApplier) {
+        this(campusMapper, institutionMapper, dictValueValidator, codeRuleService, null, dataScopeApplier);
     }
 
     @Autowired
     public CampusServiceImpl(CampusMapper campusMapper, InstitutionMapper institutionMapper,
                              DictValueValidator dictValueValidator, CodeRuleService codeRuleService,
-                             RoleDataScopeMapper roleDataScopeMapper) {
+                             RoleDataScopeMapper roleDataScopeMapper, DataScopeApplier dataScopeApplier) {
         this.campusMapper = campusMapper;
         this.institutionMapper = institutionMapper;
         this.dictValueValidator = dictValueValidator;
         this.codeRuleService = codeRuleService;
         this.roleDataScopeMapper = roleDataScopeMapper;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     @Override
     public List<CampusEntity> listCampuses(Long institutionId) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(institutionId, "校区");
-        LambdaQueryWrapper<CampusEntity> wrapper = new LambdaQueryWrapper<CampusEntity>()
-            .orderByAsc(CampusEntity::getSortNo)
-            .orderByAsc(CampusEntity::getCampusCode);
+        QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
+            .orderByAsc("sort_no")
+            .orderByAsc("campus_code");
         if (resolvedInstitutionId != null) {
-            wrapper.eq(CampusEntity::getInstitutionId, resolvedInstitutionId);
+            wrapper.eq("institution_id", resolvedInstitutionId);
         }
-        // 受限角色只能看到被授权的校区；空白名单时这里是 1=0，不能放开成全部
-        CampusScopeGuard.apply(wrapper, CampusEntity::getId);
+        // 资源声明统一决定要叠加哪些维度：校区白名单 + 机构归属，空白名单仍是 1=0
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
         return campusMapper.selectList(wrapper);
     }
 

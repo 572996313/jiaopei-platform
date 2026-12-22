@@ -12,8 +12,12 @@ import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeColumnMode;
 import com.cornerstone.core.auth.scope.DataScopeContext;
+import com.cornerstone.core.auth.scope.DataScopeEndpointCatalog;
+import com.cornerstone.core.auth.scope.DataScopeEndpointDescriptor;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
+import com.cornerstone.core.auth.scope.DataScopeResource;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver.DimensionResolution;
 import com.cornerstone.core.auth.scope.ResolvedDataScope;
@@ -28,6 +32,7 @@ import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
+import com.cornerstone.core.system.dto.PermissionInsightViews.DataScopeBindingView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.DimensionConfigSummary;
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainDimensionView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainEntryView;
@@ -35,6 +40,7 @@ import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainFeatureView
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainPageView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainUserView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainValueView;
+import com.cornerstone.core.system.dto.PermissionInsightViews.PageDataScopeResourceView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.PageFeatureView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.PageProfileView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.PermissionExplainView;
@@ -101,6 +107,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
     private final List<PageGuardCatalogContributor> guardContributors;
     private final List<PageRowCounter> rowCounters;
     private final FeatureEndpointCatalog endpointCatalog;
+    private final DataScopeEndpointCatalog dataScopeEndpointCatalog;
 
     public PermissionInsightServiceImpl(SystemMenuMapper menuMapper,
                                         SystemRoleMenuMapper roleMenuMapper,
@@ -117,7 +124,8 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                                         List<RoleDataScopeDimension> dimensions,
                                         List<PageGuardCatalogContributor> guardContributors,
                                         List<PageRowCounter> rowCounters,
-                                        FeatureEndpointCatalog endpointCatalog) {
+                                        FeatureEndpointCatalog endpointCatalog,
+                                        DataScopeEndpointCatalog dataScopeEndpointCatalog) {
         this.menuMapper = menuMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.featureMapper = featureMapper;
@@ -134,6 +142,7 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         this.guardContributors = guardContributors == null ? List.of() : guardContributors;
         this.rowCounters = rowCounters == null ? List.of() : rowCounters;
         this.endpointCatalog = endpointCatalog;
+        this.dataScopeEndpointCatalog = dataScopeEndpointCatalog;
     }
 
     @Override
@@ -187,12 +196,21 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
             }
         }
         Map<Long, Integer> apiCountByFeature = new LinkedHashMap<>();
+        Map<Long, List<String>> handlerKeysByFeature = new LinkedHashMap<>();
         for (SystemFeatureApiEntity api : featureApiMapper.selectList(
             new LambdaQueryWrapper<SystemFeatureApiEntity>())) {
             apiCountByFeature.merge(api.getFeatureId(), 1, Integer::sum);
+            handlerKeysByFeature.computeIfAbsent(api.getFeatureId(), key -> new ArrayList<>())
+                .add(api.getHandlerKey());
         }
         features.sort(Comparator.comparing(SystemFeatureEntity::getSortNo,
             Comparator.nullsLast(Comparator.naturalOrder())));
+        Map<String, DataScopeEndpointDescriptor> endpointByHandler = new LinkedHashMap<>();
+        if (dataScopeEndpointCatalog != null) {
+            for (DataScopeEndpointDescriptor descriptor : dataScopeEndpointCatalog.list()) {
+                endpointByHandler.put(descriptor.handlerKey(), descriptor);
+            }
+        }
 
         // 守卫登记：menuCode → entry
         Map<String, PageGuardEntry> guardByMenuCode = new LinkedHashMap<>();
@@ -210,11 +228,14 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                 && parent.getMenuCode().startsWith("system_");
             PageGuardEntry guard = guardByMenuCode.get(page.getMenuCode());
             List<PageFeatureView> featureViews = new ArrayList<>();
-            for (SystemFeatureEntity feature : featuresByPage.getOrDefault(page.getId(), List.of())) {
+            List<SystemFeatureEntity> pageFeatures = featuresByPage.getOrDefault(page.getId(), List.of());
+            for (SystemFeatureEntity feature : pageFeatures) {
                 featureViews.add(new PageFeatureView(feature.getFeatureKey(), feature.getFeatureName(),
                     feature.getDescription(), feature.getStatus(), feature.getBuiltIn(),
                     apiCountByFeature.getOrDefault(feature.getId(), 0)));
             }
+            List<PageDataScopeResourceView> resourceViews = dataScopeResources(
+                pageFeatures, handlerKeysByFeature, endpointByHandler);
             pageViews.add(new PageProfileView(
                 page.getId(),
                 page.getMenuCode(),
@@ -227,7 +248,8 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                 featureViews,
                 guard != null,
                 guard == null ? List.of() : List.copyOf(guard.dimensionKeys()),
-                guard == null ? null : guard.note()
+                guard == null ? null : guard.note(),
+                resourceViews
             ));
         }
 
@@ -577,6 +599,54 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
             }
         }
         return null;
+    }
+
+    /**
+     * 页面资源绑定：页面功能绑定的接口 → 接口上的 @DataScope → 资源定义。
+     * 同一资源被多个接口声明时合并模式，避免页面上重复展示。
+     */
+    private List<PageDataScopeResourceView> dataScopeResources(
+        List<SystemFeatureEntity> pageFeatures,
+        Map<Long, List<String>> handlerKeysByFeature,
+        Map<String, DataScopeEndpointDescriptor> endpointByHandler) {
+        Map<String, ResourceAccumulator> byResource = new LinkedHashMap<>();
+        for (SystemFeatureEntity feature : pageFeatures) {
+            for (String handlerKey : handlerKeysByFeature.getOrDefault(feature.getId(), List.of())) {
+                DataScopeEndpointDescriptor descriptor = endpointByHandler.get(handlerKey);
+                if (descriptor == null) {
+                    continue;
+                }
+                for (DataScopeResource resource : descriptor.resources()) {
+                    ResourceAccumulator accumulator = byResource.computeIfAbsent(
+                        resource.key(), key -> new ResourceAccumulator(resource));
+                    accumulator.modes.add(descriptor.mode().name());
+                }
+            }
+        }
+        List<PageDataScopeResourceView> result = new ArrayList<>();
+        for (ResourceAccumulator accumulator : byResource.values()) {
+            DataScopeResource resource = accumulator.resource;
+            List<DataScopeBindingView> bindings = resource.bindings().stream()
+                .map(binding -> new DataScopeBindingView(
+                    binding.dimensionKey(),
+                    binding.column(),
+                    binding.mode().name(),
+                    binding.mode() == DataScopeColumnMode.WITH_ALL_SENTINEL
+                        ? binding.sentinelValue() : null))
+                .toList();
+            result.add(new PageDataScopeResourceView(
+                resource.key(), resource.label(), List.copyOf(accumulator.modes), bindings));
+        }
+        return result;
+    }
+
+    private static final class ResourceAccumulator {
+        private final DataScopeResource resource;
+        private final Set<String> modes = new LinkedHashSet<>();
+
+        private ResourceAccumulator(DataScopeResource resource) {
+            this.resource = resource;
+        }
     }
 
     private Map<String, RoleDataScopeDimension> dimensionByKey() {

@@ -56,6 +56,9 @@ cornerstone:
     database: ${DB_AUDIT_NAME:jiaopei_log}
     username: ${DB_AUDIT_USERNAME:root}
     password: ${DB_AUDIT_PASSWORD:1234}
+  # 数据范围拦截器运行模式：off=不介入；shadow=只记录将追加的条件不改 SQL；enforce=按 @DataScope 自动改写
+  data-scope:
+    mode: ${DATA_SCOPE_MODE:shadow}
   # 模块真开关（阶段二C）：false 时该模块的 Controller/Service/Mapper 一律不注册，接口 404。
   # 开关在各模块的 *ModuleConfiguration 上（@ConditionalOnProperty）。
   # 底座只存"模块码 → 开关"，不认识具体模块名（阶段五-1 回灌），新项目加自己的条目即可。

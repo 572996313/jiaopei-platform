@@ -114,6 +114,26 @@
                 <span v-else class="insight-muted">底座页面（按功能授权）</span>
               </template>
             </el-table-column>
+            <el-table-column label="资源字段绑定" min-width="240">
+              <template #default="{ row }">
+                <span v-if="!row.dataScopeResources.length" class="insight-muted">未声明</span>
+                <el-tooltip v-else placement="top">
+                  <template #content>
+                    <div
+                      v-for="resource in row.dataScopeResources"
+                      :key="resource.resourceKey"
+                      class="insight-resource-tip"
+                    >
+                      <strong>{{ resource.label }}（{{ resource.resourceKey }}）</strong>
+                      <span>
+                        ：{{ resourceBindingText(resource) }}（{{ resource.modes.join(' / ') }}）
+                      </span>
+                    </div>
+                  </template>
+                  <span>{{ row.dataScopeResources.length }} 个资源</span>
+                </el-tooltip>
+              </template>
+            </el-table-column>
           </el-table>
         </TableFillBox>
 
@@ -330,6 +350,7 @@ import {
   fetchSystemUserPage,
 } from '@cornerstone/core/api/system'
 import type {
+  PageDataScopeResource,
   PermissionExplain,
   PermissionProfile,
   SystemUserSummary,
@@ -403,6 +424,12 @@ const matrixRows = computed(() => {
 function dimensionLabel(key: string) {
   return profile.value?.dimensions.find((dimension) => dimension.dimensionKey === key)
     ?.dimensionLabel ?? key
+}
+
+function resourceBindingText(resource: PageDataScopeResource) {
+  return resource.bindings
+    .map((binding) => `${dimensionLabel(binding.dimensionKey)}→${binding.column}`)
+    .join('、')
 }
 
 function totalApiCount(page: { features: { apiCount?: number | null }[] }) {
@@ -511,6 +538,10 @@ onMounted(() => {
 
 .insight-note {
   margin-left: 8px;
+}
+
+.insight-resource-tip + .insight-resource-tip {
+  margin-top: 4px;
 }
 
 .insight-dim-tag {

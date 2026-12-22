@@ -38,7 +38,28 @@ public final class PermissionInsightViews {
         @Schema(description = "页面功能列表") List<PageFeatureView> features,
         @Schema(description = "是否已登记数据范围收窄情况") Boolean guardRegistered,
         @Schema(description = "收窄使用的维度标识") List<String> dimensionKeys,
-        @Schema(description = "收口说明") String guardNote
+        @Schema(description = "收口说明") String guardNote,
+        @Schema(description = "接口声明的数据范围资源与字段绑定") List<PageDataScopeResourceView> dataScopeResources
+    ) {
+    }
+
+    /** 页面关联接口声明的数据范围资源。 */
+    @Schema(description = "页面数据范围资源")
+    public record PageDataScopeResourceView(
+        @Schema(description = "资源键（通常为表名）") String resourceKey,
+        @Schema(description = "资源中文名") String label,
+        @Schema(description = "接口声明模式集合（AUTO/EXPLICIT）") List<String> modes,
+        @Schema(description = "维度字段绑定") List<DataScopeBindingView> bindings
+    ) {
+    }
+
+    /** 资源上单个维度的字段绑定。 */
+    @Schema(description = "数据范围字段绑定")
+    public record DataScopeBindingView(
+        @Schema(description = "维度标识") String dimensionKey,
+        @Schema(description = "列名") String column,
+        @Schema(description = "收窄模式") String mode,
+        @Schema(description = "哨兵值（仅哨兵列模式）") Long sentinelValue
     ) {
     }
 

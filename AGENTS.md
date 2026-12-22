@@ -302,6 +302,8 @@ pnpm dev:h5            # H5 调试
 - **新增带机构/部门/校区/班级维度的查询或写入时必须接上对应 Guard**：只做前端筛选等于没做。本阶段「企业及以下级」只放宽**读**，写仍走 `InstitutionScopeGuard.assertOwn`（非平台管理员只能写本机构）。公告的 `campus_scope=all` 对受限角色不可见写入（`assertUnrestricted`），读取按 `campus_ids` / 班级所在校区与可访问校区求交集；班级维度再对 `class_ids` 与班级白名单求交（全机构公告 `campus_scope=all` 不受班级维度影响）。删除班级前检查 `sys_role_data_scope` 中 `CLASS` 引用并拒绝。
 - **不踢会话**：仅调整数据范围（`dataScopes`）时不调 `invalidateUserSessionsByRole`——范围在查询侧按库实时收窄，为一次范围调整把整批用户踢下线是突兀的副作用。只有页面/按钮授权（`finalMenuIds`）真的变了才踢；提示文案据此写成"下次登录生效，需要时可自行重新登录"。删除校区前仍会检查 `sys_role_data_scope` 引用并拒绝。
 - **后续**：权限落到业务表时，"哪一列对应哪个维度"要做成可配置（每张表声明归属列）。当前先把维度名固定为 `ORG` / `DEPARTMENT` / `CAMPUS` / `CLASS`，不在权限码上带 `:mine` / `:own` 后缀。
+- **资源列绑定（阶段一，2026-12-22 落地）**：`DataScopeResourceContributor`（core SPI）按资源（表名）声明「维度 → 列 + 模式」，各模块注册；`DataScopeResourceRegistry` 启动期合并并拒绝重复资源键；`DataScopeApplier` 是统一显式入口，按资源键把全部维度条件追加到 `QueryWrapper`，查不到资源或维度执行器直接抛错（不允许静默不过滤）。列模式目前为 `DIRECT`（非空归属列）、`INCLUDING_NULL`（NULL=机构通用可见）、`WITH_ALL_SENTINEL`（哨兵值全可见）；无直接列需经关联推导的仍走业务显式守卫（如 `CampusScopeGuard.applyClassIds`）。组织/场地首例：`OrganizationDataScopeResourceContributor` 声明 `jp_campus` / `jp_classroom` / `jp_time_slot_template` / `jp_time_slot`，`CampusServiceImpl#listCampuses` 已切到 `DataScopeApplier.apply(wrapper, "jp_campus")`；`CampusScopeGuard` 改为优先读取快照 `dataScopes`（旧会话回落兼容镜像）。
+- **接口声明与 AUTO 拦截器（阶段二，2026-12-22 落地，默认 shadow）**：控制器方法/类上标 `@DataScope(resources = "资源键", mode = AUTO|EXPLICIT)`，`resources` 必须已在注册表声明；`DataScopeEndpointCatalog` 启动期（`SmartInitializingSingleton`）扫描 `RequestMappingHandlerMapping` 并校验（未声明资源直接让容器启动失败，失败方向安全），`handlerKey` 与 `sys_feature_api.handler_key` 完全同口径，不解析源码、不靠 URL 通配。`DataScopeHandlerInterceptor` 把命中的声明写入 `DataScopeContextHolder`（WebMvc 切片测试无目录时保持空上下文）；`DataScopePermissionHandler`（MyBatis-Plus `DataPermissionInterceptor`）只对 `mode=AUTO` 的接口按 `cornerstone.data-scope.mode` 生效：`off` 不改写、`shadow` 只打日志、`enforce` 用 `DataScopeApplier.conditions` + JSqlParser 追加条件。**默认 `shadow`**（`application.yml` 可用 `DATA_SCOPE_MODE` 覆盖）；当前 `CampusController#list` 已标 `@DataScope`，但显式守卫仍是权威，写操作与复杂语义（EXISTS/关联推导）保持显式，切 `enforce` 并移除显式调用前必须先用影子日志核对。权限洞察「页面权限档案」的「资源字段绑定」列直接展示接口声明的资源与维度列，不需要读代码。
 
 **已知缺口（本次只记录、不修）**：`RoleDataScopeServiceImpl#list` 按 `resolvedInstitutionId` 等值查行，不走 `RoleDataScopeRowLoader` 的祖先链，而 `combine` 会继承上级配置。后果：集团在集团机构配了某角色，分公司管理员打开同一角色弹窗会看到 `configured=false` / 显示「企业级」，但该角色在分公司的用户实际已被收窄；此时在分公司保存会写一条分公司自己的行**覆盖**上级配置。所以 `RoleDataScopeView.configured` 不能当权限事实源用，判"这个角色到底能看什么"要看登录快照或 `RoleDataScopeRowLoader#resolve`。修法是把 `list` 也走祖先链（显示"继承自上级"并在无权限时禁止覆盖），属下一批。
 
@@ -309,7 +311,7 @@ pnpm dev:h5            # H5 调试
 
 三层权限（页面入口 / 页面功能 / 数据范围）分散在三处配置界面，出了问题很难回答「他到底能看到什么」。权限洞察把三层在一处摊开，分两个页签：
 
-- **页面权限档案**（`GET /api/system/permission-insight/profile`）：逐页列出「能进入的角色 / 页面功能与接口绑定数 / 数据范围守卫登记」，另附「登录即可读的接口」清单（未绑定任何功能的读接口，任何登录账号都能调，上限展示 200 条）与「维度 × 角色配置矩阵」（当前机构视角，未配置标红）。
+- **页面权限档案**（`GET /api/system/permission-insight/profile`）：逐页列出「能进入的角色 / 页面功能与接口绑定数 / 数据范围守卫登记 / 资源字段绑定（由接口 `@DataScope` 声明聚合，含维度、列、列模式与哨兵值）」，另附「登录即可读的接口」清单（未绑定任何功能的读接口，任何登录账号都能调，上限展示 200 条）与「维度 × 角色配置矩阵」（当前机构视角，未配置标红）。
 - **权限解释器**（`GET /api/system/permission-insight/explain?userId=&menuCode=`）：选一个账号 + 一个页面，按**登录快照同一套解析口径**离线解析并就地展开动态档位，给出：能否进入页面、入口来自哪个角色、页面功能授予情况、每个维度的生效档位与白名单（选项缺名退化显示 ID）、**预计可见行数**，以及警告（参与未配置放大成不限制 / 无守卫 / 页面未登记 / 目标是平台管理员等）。
 
 关键实现与约定：

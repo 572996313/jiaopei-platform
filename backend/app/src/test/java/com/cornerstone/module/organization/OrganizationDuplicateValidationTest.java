@@ -1,5 +1,6 @@
 package com.cornerstone.module.organization;
 
+import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
@@ -58,7 +59,7 @@ class OrganizationDuplicateValidationTest {
 
     @Test
     void createCampusRejectsDuplicateCampusCodeWithinInstitution() {
-        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(), mock(DataScopeApplier.class));
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectCount(any())).thenReturn(1L);
 
@@ -69,7 +70,7 @@ class OrganizationDuplicateValidationTest {
 
     @Test
     void createCampusRejectsDuplicateCampusNameWithinInstitution() {
-        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(), mock(DataScopeApplier.class));
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectCount(any())).thenReturn(0L, 1L);
 
@@ -81,7 +82,7 @@ class OrganizationDuplicateValidationTest {
     @Test
     void createCampusDefaultsToActiveWhenStatusMissing() {
         // 新建校区是「马上要用」的：默认规划中会让它在改成启用中之前无法自动排课
-        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules());
+        CampusServiceImpl service = new CampusServiceImpl(campusMapper, institutionMapper, new DictValueValidator(mock(SystemDictService.class)), CodeRuleTestSupport.unconfiguredRules(), mock(DataScopeApplier.class));
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
         when(campusMapper.selectCount(any())).thenReturn(0L);
         ArgumentCaptor<CampusEntity> captor = ArgumentCaptor.forClass(CampusEntity.class);

@@ -10,7 +10,13 @@ import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.mapper.UserRoleRelMapper;
 import com.cornerstone.core.auth.scope.DataScopeAssignment;
+import com.cornerstone.core.auth.scope.DataScopeBinding;
+import com.cornerstone.core.auth.scope.DataScopeColumnMode;
+import com.cornerstone.core.auth.scope.DataScopeEndpointCatalog;
+import com.cornerstone.core.auth.scope.DataScopeEndpointDescriptor;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
+import com.cornerstone.core.auth.scope.DataScopeMode;
+import com.cornerstone.core.auth.scope.DataScopeResource;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver.DimensionResolution;
 import com.cornerstone.core.auth.scope.ResolvedDataScope;
@@ -19,6 +25,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeLevel;
 import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
@@ -76,6 +83,7 @@ class PermissionInsightServiceImplTest {
     private final UserAccessTokenService userAccessTokenService = mock(UserAccessTokenService.class);
     private final DataScopeSnapshotResolver snapshotResolver = mock(DataScopeSnapshotResolver.class);
     private final FeatureEndpointCatalog endpointCatalog = mock(FeatureEndpointCatalog.class);
+    private final DataScopeEndpointCatalog dataScopeEndpointCatalog = mock(DataScopeEndpointCatalog.class);
     private final RoleDataScopeDimension classDimension = classDimension();
     private final PageRowCounter counter = mock(PageRowCounter.class);
 
@@ -87,7 +95,8 @@ class PermissionInsightServiceImplTest {
         List.of((PageGuardCatalogContributor) () -> List.of(new PageGuardEntry(
             "education_students", Set.of("CLASS"), "经名册收窄"))),
         List.of(counter),
-        endpointCatalog);
+        endpointCatalog,
+        dataScopeEndpointCatalog);
 
     @AfterEach
     void clearSecurityContext() {
@@ -121,6 +130,7 @@ class PermissionInsightServiceImplTest {
         when(featureApiMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(roleDataScopeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(endpointCatalog.list()).thenReturn(List.of());
+        when(dataScopeEndpointCatalog.list()).thenReturn(List.of());
 
         var profile = service.profile();
 
@@ -140,6 +150,7 @@ class PermissionInsightServiceImplTest {
             .thenReturn(new ArrayList<>());
         when(featureApiMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(roleDataScopeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(dataScopeEndpointCatalog.list()).thenReturn(List.of());
         when(endpointCatalog.list()).thenReturn(List.of(
             descriptor("GET", "/education/students/page", false),
             descriptor("POST", "/education/students", true)));
@@ -258,6 +269,37 @@ class PermissionInsightServiceImplTest {
         assertTrue(explain.entry().accessible());
         verify(snapshotResolver, never()).resolveDetailed(any(), any(), any());
         assertTrue(explain.warnings().stream().anyMatch(warning -> warning.contains("平台管理员")));
+    }
+
+    @Test
+    void profileShowsPageDataScopeResourcesFromAnnotatedEndpoints() {
+        authenticateAsPlatformAdmin();
+        stubMenus();
+        when(roleMapper.selectList(any())).thenReturn(List.of());
+        when(roleMenuMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(featureMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(new ArrayList<>(List.of(feature(500L, "查看校区"))));
+        SystemFeatureApiEntity api = new SystemFeatureApiEntity();
+        api.setFeatureId(500L);
+        api.setHandlerKey("com.example.CampusController#list()");
+        when(featureApiMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(api));
+        when(roleDataScopeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(endpointCatalog.list()).thenReturn(List.of());
+        when(dataScopeEndpointCatalog.list()).thenReturn(List.of(new DataScopeEndpointDescriptor(
+            api.getHandlerKey(),
+            DataScopeMode.AUTO,
+            List.of(new DataScopeResource("jp_campus", "校区", List.of(
+                new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT),
+                new DataScopeBinding("ORG", "institution_id", DataScopeColumnMode.DIRECT)))))));
+
+        var profile = service.profile();
+
+        var resources = profile.pages().get(0).dataScopeResources();
+        assertEquals(1, resources.size());
+        assertEquals("jp_campus", resources.get(0).resourceKey());
+        assertEquals(List.of("AUTO"), resources.get(0).modes());
+        assertEquals(List.of("id", "institution_id"),
+            resources.get(0).bindings().stream().map(binding -> binding.column()).toList());
     }
 
     @Test

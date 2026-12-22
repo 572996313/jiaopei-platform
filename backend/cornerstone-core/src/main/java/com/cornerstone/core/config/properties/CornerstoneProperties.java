@@ -1,5 +1,6 @@
 package com.cornerstone.core.config.properties;
 
+import com.cornerstone.core.auth.scope.DataScopeRuntimeMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ public class CornerstoneProperties {
     private final AuditDb auditDb = new AuditDb();
     private final Flyway flyway = new Flyway();
     private final FileStorage file = new FileStorage();
+    private final DataScope dataScope = new DataScope();
 
     public Security getSecurity() {
         return security;
@@ -38,6 +40,28 @@ public class CornerstoneProperties {
 
     public FileStorage getFile() {
         return file;
+    }
+
+    public DataScope getDataScope() {
+        return dataScope;
+    }
+
+    /**
+     * 数据范围拦截器运行模式（{@code cornerstone.data-scope.mode}）。
+     *
+     * <p>部署期灰度开关：默认 shadow（只记录不改写 SQL），验证后按模块切 enforce。</p>
+     */
+    public static class DataScope {
+
+        private DataScopeRuntimeMode mode = DataScopeRuntimeMode.SHADOW;
+
+        public DataScopeRuntimeMode getMode() {
+            return mode;
+        }
+
+        public void setMode(DataScopeRuntimeMode mode) {
+            this.mode = mode == null ? DataScopeRuntimeMode.SHADOW : mode;
+        }
     }
 
     /**

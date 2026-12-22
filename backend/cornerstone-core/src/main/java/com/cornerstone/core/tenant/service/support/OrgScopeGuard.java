@@ -102,6 +102,39 @@ public final class OrgScopeGuard {
     }
 
     /**
+     * 生成与 {@link #apply(QueryWrapper, String)} 同口径的 SQL 条件片段，
+     * 供数据范围拦截器（AUTO / 影子模式）使用。
+     *
+     * @param qualifiedColumn 带表别名的列引用，如 {@code c.institution_id}
+     * @return null = 不限制（平台管理员 / 无登录态）；其余返回可解析的条件
+     */
+    public static String conditionSql(String qualifiedColumn) {
+        Plan plan = plan();
+        if (plan == null) {
+            return null;
+        }
+        if (plan.denyAll()) {
+            return "1 = 0";
+        }
+        if (plan.subtreeSql() != null) {
+            if (plan.values().isEmpty()) {
+                return qualifiedColumn + " IN (" + plan.subtreeSql() + ")";
+            }
+            return "(" + qualifiedColumn + " IN (" + plan.subtreeSql() + ") OR "
+                + qualifiedColumn + " IN (" + joinValues(plan.values()) + "))";
+        }
+        if (plan.own() != null) {
+            return qualifiedColumn + " = " + plan.own();
+        }
+        return qualifiedColumn + " IN (" + joinValues(plan.values()) + ")";
+    }
+
+    private static String joinValues(Set<Long> values) {
+        return values.stream().sorted().map(String::valueOf)
+            .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    /**
      * 客户端显式传了机构筛选时的校验：不能借筛选参数绕过范围。
      *
      * <p>非平台管理员只能筛本机构或自定义白名单里的机构。企业及以下级不做前置拦截——
