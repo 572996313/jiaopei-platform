@@ -21,7 +21,6 @@ class DataScopeEndpointCatalogTest {
     private final DataScopeResource campusResource = new DataScopeResource(
         "jp_campus", "校区",
         List.of(new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT)));
-    private final DataScopeResourceContributor contributor = () -> List.of(campusResource);
 
     @Test
     void scansAnnotatedHandlersAndResolvesResources() throws Exception {
@@ -30,7 +29,7 @@ class DataScopeEndpointCatalogTest {
         HandlerMethod list = new HandlerMethod(controller, method("list"));
         when(handlerMapping.getHandlerMethods()).thenReturn(Map.of(mock(RequestMappingInfo.class), list));
         DataScopeEndpointCatalog catalog = new DataScopeEndpointCatalog(
-            handlerMapping, new DataScopeResourceRegistry(List.of(contributor)));
+            handlerMapping, new DataScopeResourceRegistry(List.of(campusResource)));
 
         String handlerKey = FeatureEndpointCatalog.handlerKey(list);
         DataScopeEndpointDescriptor descriptor = catalog.find(handlerKey).orElseThrow();
@@ -48,7 +47,7 @@ class DataScopeEndpointCatalogTest {
         when(handlerMapping.getHandlerMethods())
             .thenReturn(Map.of(mock(RequestMappingInfo.class), explicit));
         DataScopeEndpointCatalog catalog = new DataScopeEndpointCatalog(
-            handlerMapping, new DataScopeResourceRegistry(List.of(contributor)));
+            handlerMapping, new DataScopeResourceRegistry(List.of(campusResource)));
 
         DataScopeEndpointDescriptor descriptor = catalog.find(
             FeatureEndpointCatalog.handlerKey(explicit)).orElseThrow();
@@ -63,7 +62,7 @@ class DataScopeEndpointCatalogTest {
         HandlerMethod bad = new HandlerMethod(controller, method("bad"));
         when(handlerMapping.getHandlerMethods()).thenReturn(Map.of(mock(RequestMappingInfo.class), bad));
         DataScopeEndpointCatalog catalog = new DataScopeEndpointCatalog(
-            handlerMapping, new DataScopeResourceRegistry(List.of(contributor)));
+            handlerMapping, new DataScopeResourceRegistry(List.of(campusResource)));
 
         IllegalStateException error = assertThrows(IllegalStateException.class,
             () -> catalog.find(FeatureEndpointCatalog.handlerKey(bad)));

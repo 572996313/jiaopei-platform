@@ -17,7 +17,7 @@ import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.education.teacher.dto.TeacherCreateRequest;
 import com.cornerstone.module.education.teacher.dto.TeacherExportRow;
 import com.cornerstone.module.education.teacher.dto.TeacherPageQuery;
@@ -104,7 +104,7 @@ public class TeacherServiceImpl implements TeacherService {
             wrapper.eq("campus_id", campusId);
         }
         // 未分配校区的教师属于机构通用档案，受限角色仍可见
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHER);
         return teacherMapper.selectList(wrapper);
     }
 
@@ -177,7 +177,7 @@ public class TeacherServiceImpl implements TeacherService {
             wrapper.eq(QUERY.column("campusId"), query.getCampusId());
         }
         // 未分配校区的教师属于机构通用档案，受限角色仍可见
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHER);
         // 关键字候选集由实体注解声明（编码/姓名/手机号），客户端只能收窄
         QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
         String status = normalize(query.getStatus());

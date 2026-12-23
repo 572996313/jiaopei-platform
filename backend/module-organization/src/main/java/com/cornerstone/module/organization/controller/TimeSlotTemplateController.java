@@ -11,7 +11,7 @@ import com.cornerstone.module.organization.dto.TimeSlotTemplateCreateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotTemplateUpdateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotTemplateView;
 import com.cornerstone.module.organization.service.TimeSlotTemplateService;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -39,7 +39,7 @@ public class TimeSlotTemplateController {
 
     @Operation(summary = "获取时段模板列表", description = "按机构(必填登录用户所属机构)与可选校区筛选")
     @GetMapping
-    @DataScope(resources = OrganizationDataScopeResourceContributor.TIME_SLOT_TEMPLATE)
+    @DataScope(resources = OrganizationDataScopeResources.TIME_SLOT_TEMPLATE)
     public ApiResponse<List<TimeSlotTemplateView>> list(@RequestParam(required = false) String institutionId,
                                                         @RequestParam(required = false) String campusId) {
         Long operatorInstitutionId = AuthContext.requireUser().orgId();

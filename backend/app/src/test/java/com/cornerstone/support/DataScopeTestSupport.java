@@ -4,9 +4,7 @@ import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.tenant.service.support.OrgDataScopeDimensionApplier;
 import com.cornerstone.module.education.support.ClassDataScopeDimensionApplier;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
 import com.cornerstone.module.organization.service.support.CampusDataScopeDimensionApplier;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
 import java.util.List;
 
 /**
@@ -22,9 +20,8 @@ public final class DataScopeTestSupport {
     }
 
     public static DataScopeApplier applier() {
-        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(List.of(
-            new OrganizationDataScopeResourceContributor(),
-            new EducationDataScopeResourceContributor()));
+        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
+            DataScopeFixtures.allResources());
         return new DataScopeApplier(registry, List.of(
             new OrgDataScopeDimensionApplier(),
             new CampusDataScopeDimensionApplier(),

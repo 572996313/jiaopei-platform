@@ -8,7 +8,7 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
 import com.cornerstone.module.organization.dto.CampusUpdateRequest;
 import com.cornerstone.module.organization.service.CampusService;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -36,7 +36,7 @@ public class CampusController {
 
     @Operation(summary = "获取校区列表")
     @GetMapping
-    @DataScope(resources = OrganizationDataScopeResourceContributor.CAMPUS)
+    @DataScope(resources = OrganizationDataScopeResources.CAMPUS)
     public ApiResponse<List<CampusEntity>> list(@RequestParam(required = false) Long institutionId) {
         return ApiResponse.success("校区列表已加载", campusService.listCampuses(institutionId));
     }

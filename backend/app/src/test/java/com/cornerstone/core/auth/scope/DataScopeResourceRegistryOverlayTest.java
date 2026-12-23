@@ -6,10 +6,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 注册表叠加页面配置：懒加载、刷新、与代码声明冲突时报错。
+ * 注册表配置来源：懒加载、刷新与重复配置报错。
  */
 class DataScopeResourceRegistryOverlayTest {
 
@@ -37,15 +38,12 @@ class DataScopeResourceRegistryOverlayTest {
     }
 
     @Test
-    void overlayOverridesCodeDeclaredResourceAndClearRestoresDefault() {
+    void configuredResourceReplacesFixedFixtureAndClearRestoresFixture() {
         List<DataScopeResource> configured = new ArrayList<>();
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(contributor("jp_campus")), () -> List.copyOf(configured));
+            List.of(resource("jp_campus")), () -> List.copyOf(configured));
 
-        DataScopeResource codeDefault = registry.require("jp_campus");
-        assertEquals("campus_id", codeDefault.bindings().get(0).column());
-        assertTrue(registry.isCodeDeclared("jp_campus"));
-        assertTrue(registry.findCode("jp_campus").isPresent());
+        assertEquals("campus_id", registry.require("jp_campus").bindings().get(0).column());
 
         configured.add(new DataScopeResource("jp_campus", "校区", List.of(
             new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT))));
@@ -58,21 +56,16 @@ class DataScopeResourceRegistryOverlayTest {
     }
 
     @Test
-    void codeDeclaredResourceIsExposedByDefault() {
+    void duplicateConfiguredResourceFailsFast() {
+        DataScopeResource resource = resource("demo_table");
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(contributor("jp_campus")));
-        assertTrue(registry.isCodeDeclared("jp_campus"));
-        assertTrue(registry.find("jp_campus").isPresent());
-        assertTrue(!registry.isCodeDeclared("demo_table"));
+            List.of(), () -> List.of(resource, resource));
+
+        assertThrows(IllegalStateException.class, registry::refresh);
     }
 
     private static DataScopeResource resource(String key) {
         return new DataScopeResource(key, "演示表", List.of(
             new DataScopeBinding("CAMPUS", "campus_id", DataScopeColumnMode.DIRECT)));
-    }
-
-    private static DataScopeResourceContributor contributor(String key) {
-        DataScopeResource resource = resource(key);
-        return () -> List.of(resource);
     }
 }

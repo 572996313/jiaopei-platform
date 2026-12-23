@@ -11,7 +11,7 @@ import com.cornerstone.module.education.schedule.dto.SchoolCalendarRequest;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarView;
 import com.cornerstone.module.education.schedule.service.SchoolCalendarService;
 import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
@@ -58,7 +58,7 @@ public class SchoolCalendarServiceImpl implements SchoolCalendarService {
             wrapper.in("campus_id", List.of(CAMPUS_ALL, campusId));
         }
         // 受限角色：全校区记录 + 授权校区记录；空白名单时是 1=0
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHOOL_CALENDAR_DAY);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHOOL_CALENDAR_DAY);
         if (year != null) {
             wrapper.between("day_date", LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
         }

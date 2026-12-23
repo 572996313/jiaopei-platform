@@ -13,7 +13,7 @@ import com.cornerstone.module.education.fee.mapper.FeeItemMapper;
 import com.cornerstone.module.education.fee.mapper.FeePriceMapper;
 import com.cornerstone.module.education.fee.service.FeePriceService;
 import com.cornerstone.module.education.support.ClassScopeGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
 import java.math.BigDecimal;
@@ -54,7 +54,7 @@ public class FeePriceServiceImpl implements FeePriceService {
             wrapper.eq("campus_id", campusId);
         }
         // 0 = 全校区/全班级通用，对受限角色可见；机构、校区、班级维度按资源声明叠加
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.FEE_PRICE);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.FEE_PRICE);
         wrapper.orderByAsc("fee_item_id")
             .orderByAsc("campus_id")
             .orderByAsc("class_id")

@@ -3,7 +3,7 @@ package com.cornerstone.module.education.schedule.controller;
 import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.education.schedule.dto.ScheduleAutoBatchRequest;
 import com.cornerstone.module.education.schedule.dto.ScheduleAutoBatchView;
 import com.cornerstone.module.education.schedule.dto.ScheduleAutoPlanResponse;
@@ -49,7 +49,7 @@ public class ScheduleAutoBatchController {
 
     @Operation(summary = "自动补排批次列表", description = "按机构/校区取最近 20 个补排批次,按执行时间倒序全量返回(数据量小,不分页)")
     @GetMapping
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_AUTO_BATCH)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_AUTO_BATCH)
     public ApiResponse<List<ScheduleAutoBatchView>> list(@RequestParam(required = false) Long institutionId,
                                                         @RequestParam(required = false) Long campusId) {
         return ApiResponse.success("批次清单已加载", autoBatchService.listBatches(institutionId, campusId));

@@ -135,7 +135,7 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/DynamicTableManagementView.vue'),
   },
   {
-    // 数据范围配置：集中维护代码声明业务表与已登记动态表的行级数据范围维度绑定。
+    // 数据范围配置：集中维护业务表资源与已登记动态表的行级数据范围维度绑定。
     path: 'system/data-scope-resources',
     name: 'system-data-scope-resources',
     component: () => import('@cornerstone/core/views/system/DataScopeResourceConfigView.vue'),

@@ -10,7 +10,7 @@ import com.cornerstone.module.education.schedule.dto.ScheduleLessonPageQuery;
 import com.cornerstone.module.education.schedule.dto.ScheduleLessonRequest;
 import com.cornerstone.module.education.schedule.dto.ScheduleLessonView;
 import com.cornerstone.module.education.schedule.service.ScheduleLessonService;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -41,7 +41,7 @@ public class ScheduleLessonController {
 
     @Operation(summary = "获取排课列表")
     @GetMapping("/lessons")
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_LESSON)
     public ApiResponse<List<ScheduleLessonView>> list(@RequestParam(required = false) Long institutionId,
                                                        @RequestParam(required = false) Long campusId,
                                                        @RequestParam(required = false) Long classId,
@@ -55,14 +55,14 @@ public class ScheduleLessonController {
 
     @Operation(summary = "排课课次分页列表", description = "按机构/校区/班级/日期筛选,分页返回历史课次")
     @GetMapping("/lessons/page")
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_LESSON)
     public ApiResponse<PageResult<ScheduleLessonView>> page(@Valid @ParameterObject ScheduleLessonPageQuery query) {
         return ApiResponse.success("排课分页列表已加载", scheduleLessonService.pageLessons(query));
     }
 
     @Operation(summary = "待补课课次分页列表", description = "仅返回已停课且未安排补课的课次,SQL 层收敛,分页返回")
     @GetMapping("/lessons/pending-makeup-page")
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_LESSON)
     public ApiResponse<PageResult<ScheduleLessonView>> pendingMakeupPage(
         @Valid @ParameterObject ScheduleLessonPageQuery query) {
         return ApiResponse.success("待补课分页列表已加载", scheduleLessonService.pagePendingMakeupLessons(query));
@@ -98,7 +98,7 @@ public class ScheduleLessonController {
 
     @Operation(summary = "获取日课表")
     @GetMapping("/timetable/day")
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_LESSON)
     public ApiResponse<List<ScheduleLessonView>> day(@RequestParam(required = false) Long institutionId,
                                                      @RequestParam(required = false) Long campusId,
                                                      @RequestParam(required = false) Long classId,
@@ -112,7 +112,7 @@ public class ScheduleLessonController {
 
     @Operation(summary = "获取周课表")
     @GetMapping("/timetable/week")
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHEDULE_LESSON)
+    @DataScope(resources = EducationDataScopeResources.SCHEDULE_LESSON)
     public ApiResponse<List<ScheduleLessonView>> week(@RequestParam(required = false) Long institutionId,
                                                       @RequestParam(required = false) Long campusId,
                                                       @RequestParam(required = false) Long classId,

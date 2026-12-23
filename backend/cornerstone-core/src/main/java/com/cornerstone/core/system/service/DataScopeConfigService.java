@@ -6,14 +6,14 @@ import com.cornerstone.core.system.dto.DataScopeResourceSummaryView;
 import java.util.List;
 
 /**
- * 数据范围资源配置：在页面上维护代码声明业务表与动态表的行级数据范围维度绑定。
+ * 数据范围资源配置：在页面上维护业务表资源与动态表的行级数据范围维度绑定。
  *
- * <p>页面配置按资源键整体覆盖代码声明；清除页面配置后代码声明的资源恢复默认绑定，
- * 动态表恢复不做行级过滤。</p>
+ * <p>业务表资源由迁移脚本初始化默认绑定，页面按资源键整体替换且不允许清除；
+ * 动态表清除配置后恢复不做行级过滤。</p>
  */
 public interface DataScopeConfigService {
 
-    /** 列出全部可配置资源（代码声明业务表 + 已登记动态表）及当前生效绑定。 */
+    /** 列出全部可配置资源（业务表资源 + 已登记动态表）及当前生效绑定。 */
     List<DataScopeResourceSummaryView> listResources();
 
     /** 按资源键读取配置与可选维度/列。 */
@@ -22,7 +22,7 @@ public interface DataScopeConfigService {
     /** 按资源键整体替换维度绑定；保存后刷新注册表。 */
     DataScopeConfigView saveByKey(String resourceKey, DataScopeConfigSaveRequest request);
 
-    /** 按资源键清除页面配置；代码资源恢复代码默认，动态表恢复不过滤。 */
+    /** 按资源键清除配置；仅动态表支持，清除后恢复不过滤。 */
     void clearByKey(String resourceKey);
 
     /** 读取某张动态表的数据范围配置与可选维度/列。 */

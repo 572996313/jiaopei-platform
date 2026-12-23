@@ -33,7 +33,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassTeacherServic
 import com.cornerstone.module.education.teachingclass.service.TeachingClassService;
 import com.cornerstone.module.education.teachingclass.support.LessonTargetConverter;
 import com.cornerstone.module.education.support.ClassScopeGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -146,7 +146,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
         }
         // 受限角色即使不传 campusId 也要按白名单收窄；先于客户端条件应用
         // 班级维度再叠一层：可见班级 = 校区允许的班级 ∩ 班级白名单
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHING_CLASS);
         if (query.getTermId() != null) {
             wrapper.eq(QUERY.column("termId"), query.getTermId());
         }
@@ -304,7 +304,7 @@ public class TeachingClassServiceImpl implements TeachingClassService {
             wrapper.eq("campus_id", campusId);
         }
         // 客户端 campusId 只是额外收窄；受限角色即使不传也要按校区与班级白名单过滤
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHING_CLASS);
         if (termId != null) {
             wrapper.eq("term_id", termId);
         }

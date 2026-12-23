@@ -7,7 +7,8 @@ import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.tenant.service.support.OrgDataScopeDimensionApplier;
 import com.cornerstone.module.education.support.ClassDataScopeDimensionApplier;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
+import com.cornerstone.support.DataScopeFixtures;
 import com.cornerstone.module.organization.service.support.CampusDataScopeDimensionApplier;
 import java.util.List;
 import java.util.Map;
@@ -29,18 +30,17 @@ class EducationDataScopeResourceTest {
 
     @Test
     void educationResourcesAreRegistered() {
-        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new EducationDataScopeResourceContributor()));
+        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(DataScopeFixtures.educationResources());
 
-        assertTrue(registry.find(EducationDataScopeResourceContributor.TEACHER).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.TEACHING_CLASS).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.FEE_PRICE).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.FEE_LEDGER).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.SCHOOL_CALENDAR_DAY).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.SCHEDULE_PLAN).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.SCHEDULE_LESSON).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.SCHEDULE_AUTO_BATCH).isPresent());
-        assertTrue(registry.find(EducationDataScopeResourceContributor.CLASS_CHANGE_NOTICE).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.TEACHER).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.TEACHING_CLASS).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.FEE_PRICE).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.FEE_LEDGER).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.SCHOOL_CALENDAR_DAY).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.SCHEDULE_PLAN).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.SCHEDULE_LESSON).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.SCHEDULE_AUTO_BATCH).isPresent());
+        assertTrue(registry.find(EducationDataScopeResources.CLASS_CHANGE_NOTICE).isPresent());
     }
 
     @Test
@@ -49,7 +49,7 @@ class EducationDataScopeResourceTest {
         DataScopeApplier applier = applier();
 
         List<String> conditions = applier.conditions(
-            EducationDataScopeResourceContributor.TEACHING_CLASS, "c");
+            EducationDataScopeResources.TEACHING_CLASS, "c");
 
         assertTrue(conditions.contains("c.campus_id IN (11)"), conditions.toString());
         assertTrue(conditions.contains("c.id IN (21)"), conditions.toString());
@@ -62,15 +62,14 @@ class EducationDataScopeResourceTest {
         DataScopeApplier applier = applier();
 
         List<String> conditions = applier.conditions(
-            EducationDataScopeResourceContributor.FEE_PRICE, "p");
+            EducationDataScopeResources.FEE_PRICE, "p");
 
         assertTrue(conditions.contains("(p.campus_id = 0 OR p.campus_id IN (11))"), conditions.toString());
         assertTrue(conditions.contains("(p.class_id = 0 OR p.class_id IN (21))"), conditions.toString());
     }
 
     private DataScopeApplier applier() {
-        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new EducationDataScopeResourceContributor()));
+        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(DataScopeFixtures.educationResources());
         return new DataScopeApplier(registry, List.of(
             new OrgDataScopeDimensionApplier(),
             new CampusDataScopeDimensionApplier(),

@@ -25,7 +25,7 @@ import com.cornerstone.module.organization.mapper.TimeSlotTemplateMapper;
 import com.cornerstone.module.organization.service.TimeSlotTemplateService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -75,7 +75,7 @@ public class TimeSlotTemplateServiceImpl implements TimeSlotTemplateService {
             wrapper.eq("campus_id", campusId);
         }
         // 受限角色：机构通用模板 + 授权校区的模板；机构维度按资源声明叠加
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.TIME_SLOT_TEMPLATE);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.TIME_SLOT_TEMPLATE);
         return templateMapper.selectList(wrapper).stream().map(this::toView).toList();
     }
 

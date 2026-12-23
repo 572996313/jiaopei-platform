@@ -12,7 +12,7 @@ import com.cornerstone.module.education.mapper.ClassTeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.teachingclass.service.ClassChangeNoticeService;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ public class ClassChangeNoticeServiceImpl implements ClassChangeNoticeService {
         }
         // 通知的校区由班级带出；未带校区的历史行按机构通用处理，受限角色仍可见。
         // 班级维度另有白名单时再按 class_id 收窄，保证「只让看这些班」不被校区条件放宽。
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.CLASS_CHANGE_NOTICE);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.CLASS_CHANGE_NOTICE);
         return classChangeNoticeMapper.selectList(wrapper);
     }
 

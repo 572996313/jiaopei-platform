@@ -4,7 +4,7 @@ import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.cornerstone.core.tenant.service.support.OrgDataScopeDimensionApplier;
 import com.cornerstone.module.organization.service.support.CampusDataScopeDimensionApplier;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.support.DataScopeFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -102,7 +102,7 @@ class DataScopePermissionHandlerTest {
 
     private DataScopePermissionHandler handler(DataScopeRuntimeMode mode) {
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new OrganizationDataScopeResourceContributor()));
+            DataScopeFixtures.organizationResources());
         DataScopeApplier applier = new DataScopeApplier(registry, List.of(
             new OrgDataScopeDimensionApplier(),
             new CampusDataScopeDimensionApplier()));

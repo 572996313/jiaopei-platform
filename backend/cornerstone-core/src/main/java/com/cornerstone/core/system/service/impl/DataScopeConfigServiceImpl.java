@@ -42,9 +42,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 数据范围资源配置维护。
  *
- * <p>资源分两类：代码声明的业务表（{@code DataScopeResourceContributor}）与已登记的动态表
- * （物理表名）。页面配置按资源键整体覆盖代码声明；清除页面配置后代码资源自动恢复默认绑定，
- * 动态表恢复不做行级过滤。维度必须有执行器且收窄方式在维度开放范围内，列必须是物理表真实存在的
+ * <p>资源分两类：业务表资源（由迁移脚本初始化默认绑定，页面按资源键直接修改）与已登记的动态表
+ * （物理表名，首次配置时创建资源记录，清除后恢复不做行级过滤）。业务表资源不允许清除，
+ * 避免查询侧因配置缺失直接失败。维度必须有执行器且收窄方式在维度开放范围内，列必须是物理表真实存在的
  * 数字列。保存与清除都在事务提交后刷新 {@link DataScopeResourceRegistry}，下一次请求即按新配置过滤。</p>
  */
 @Service
@@ -77,10 +77,6 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
     @Override
     public List<DataScopeResourceSummaryView> listResources() {
         Map<String, ResourceSummaryBuilder> byKey = new LinkedHashMap<>();
-        for (DataScopeResource code : dataScopeResourceRegistry.allCode()) {
-            byKey.put(code.key(), new ResourceSummaryBuilder(
-                code.key(), code.label(), true, false, code.bindings()));
-        }
         List<DynamicTableEntity> dynamicTables = dynamicTableMapper.selectList(null);
         if (dynamicTables != null) {
             for (DynamicTableEntity table : dynamicTables) {
@@ -88,12 +84,9 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
                     continue;
                 }
                 ResourceSummaryBuilder builder = byKey.computeIfAbsent(table.getPhysicalTable(),
-                    key -> new ResourceSummaryBuilder(
-                        key, table.getTableName(), false, true, List.of()));
+                    key -> new ResourceSummaryBuilder(key, table.getTableName()));
                 builder.dynamicTable = true;
-                if (!builder.codeDeclared) {
-                    builder.label = table.getTableName();
-                }
+                builder.label = table.getTableName();
             }
         }
         List<DataScopeResourceEntity> configured = dataScopeResourceMapper.selectList(null);
@@ -111,10 +104,9 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
                     continue;
                 }
                 ResourceSummaryBuilder builder = byKey.computeIfAbsent(resource.getResourceKey(),
-                    key -> new ResourceSummaryBuilder(
-                        key, resource.getLabel(), false, false, List.of()));
+                    key -> new ResourceSummaryBuilder(key, resource.getLabel()));
                 builder.configured = true;
-                if (!builder.codeDeclared && !builder.dynamicTable) {
+                if (!builder.dynamicTable) {
                     builder.label = resource.getLabel();
                 }
                 builder.configuredBindings = bindingsByResource
@@ -124,41 +116,32 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
             }
         }
         return byKey.values().stream()
-            .sorted(Comparator.comparing((ResourceSummaryBuilder item) -> !item.codeDeclared)
-                .thenComparing(item -> !item.dynamicTable)
+            .sorted(Comparator.comparing((ResourceSummaryBuilder item) -> item.dynamicTable)
                 .thenComparing(item -> item.resourceKey))
             .map(builder -> new DataScopeResourceSummaryView(
                 builder.resourceKey,
                 builder.label,
-                builder.codeDeclared,
                 builder.dynamicTable,
                 builder.configured,
-                builder.configured
-                    ? builder.configuredBindings
-                    : builder.defaultBindings.stream().map(this::toBindingView).toList()))
+                builder.configuredBindings))
             .toList();
     }
 
     @Override
     public DataScopeConfigView getByKey(String resourceKey) {
         String key = requireResourceKey(resourceKey);
-        DataScopeResource codeResource = dataScopeResourceRegistry.findCode(key).orElse(null);
+        DataScopeResourceEntity resource = findResource(key);
         DynamicTableEntity dynamicTable = findDynamicTableByPhysical(key);
-        if (codeResource == null && dynamicTable == null) {
+        if (resource == null && dynamicTable == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "数据范围资源不存在：" + key);
         }
-        List<DynamicColumnView> tableColumns = tableColumns(key, codeResource, dynamicTable);
+        List<DynamicColumnView> tableColumns = tableColumns(key, dynamicTable);
         List<DynamicColumnView> numericColumns = tableColumns.stream()
             .filter(column -> "number".equals(column.dataType()))
             .toList();
-        DataScopeResourceEntity resource = findResource(key);
         List<DataScopeConfigBindingView> bindings = resource == null
             ? List.of() : loadBindings(resource.getId());
-        List<DataScopeConfigBindingView> defaultBindings = codeResource == null
-            ? List.of()
-            : codeResource.bindings().stream().map(this::toBindingView).toList();
-        String label = codeResource != null ? codeResource.label()
-            : (resource != null ? resource.getLabel() : dynamicTable.getTableName());
+        String label = resource != null ? resource.getLabel() : dynamicTable.getTableName();
         return new DataScopeConfigView(
             dynamicTable == null ? null : dynamicTable.getId(),
             dynamicTable == null ? "" : dynamicTable.getTableCode(),
@@ -167,10 +150,8 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
             key,
             label,
             resource != null,
-            codeResource != null,
             availableDimensions(),
             numericColumns,
-            defaultBindings,
             bindings);
     }
 
@@ -178,9 +159,9 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
     @Transactional
     public DataScopeConfigView saveByKey(String resourceKey, DataScopeConfigSaveRequest request) {
         String key = requireResourceKey(resourceKey);
-        DataScopeResource codeResource = dataScopeResourceRegistry.findCode(key).orElse(null);
+        DataScopeResourceEntity existing = findResource(key);
         DynamicTableEntity dynamicTable = findDynamicTableByPhysical(key);
-        if (codeResource == null && dynamicTable == null) {
+        if (existing == null && dynamicTable == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "数据范围资源不存在：" + key);
         }
         List<DataScopeConfigSaveRequest.Binding> requested =
@@ -188,7 +169,7 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
         if (requested.isEmpty()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "请至少配置一个数据范围维度");
         }
-        List<DynamicColumnView> tableColumns = tableColumns(key, codeResource, dynamicTable);
+        List<DynamicColumnView> tableColumns = tableColumns(key, dynamicTable);
         Set<String> seenDimensions = new LinkedHashSet<>();
         List<DataScopeBinding> bindings = new ArrayList<>();
         for (DataScopeConfigSaveRequest.Binding binding : requested) {
@@ -242,13 +223,13 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
                 dimensionKey, column.columnName(), mode, sentinelValue));
         }
         // 再走一次资源构造校验（列名格式、维度唯一），保证写入数据库的内容一定能被注册表加载
-        String label = codeResource != null ? codeResource.label() : dynamicTable.getTableName();
+        String label = existing != null ? existing.getLabel() : dynamicTable.getTableName();
         DataScopeResource resource = new DataScopeResource(key, label, bindings);
         String tableCode = dynamicTable == null ? "" : dynamicTable.getTableCode();
 
         Long userId = AuthContext.requireUser().userId();
         LocalDateTime now = LocalDateTime.now();
-        Long resourceId = persistResource(key, tableCode, resource, userId, now);
+        Long resourceId = persistResource(existing, key, tableCode, resource, userId, now);
         for (DataScopeBinding binding : resource.bindings()) {
             DataScopeResourceBindingEntity entity = new DataScopeResourceBindingEntity();
             entity.setResourceId(resourceId);
@@ -268,11 +249,15 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
     @Transactional
     public void clearByKey(String resourceKey) {
         String key = requireResourceKey(resourceKey);
-        if (dataScopeResourceRegistry.findCode(key).isEmpty()
-            && findDynamicTableByPhysical(key) == null) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "数据范围资源不存在：" + key);
-        }
+        DynamicTableEntity dynamicTable = findDynamicTableByPhysical(key);
         DataScopeResourceEntity existing = findResource(key);
+        if (dynamicTable == null) {
+            if (existing == null) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "数据范围资源不存在：" + key);
+            }
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "业务表数据范围资源不支持清除，请直接修改维度绑定");
+        }
         if (existing == null) {
             return;
         }
@@ -315,17 +300,16 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
 
     // ------------------------------------------------------------------ 内部
 
-    private List<DynamicColumnView> tableColumns(String key, DataScopeResource codeResource,
-                                                 DynamicTableEntity dynamicTable) {
-        if (codeResource != null) {
-            return dynamicSchemaService.columns(key);
+    private List<DynamicColumnView> tableColumns(String key, DynamicTableEntity dynamicTable) {
+        if (dynamicTable != null) {
+            return dynamicSchemaService.schema(key).columns();
         }
-        return dynamicSchemaService.schema(key).columns();
+        return dynamicSchemaService.columns(key);
     }
 
-    private Long persistResource(String resourceKey, String tableCode, DataScopeResource resource,
+    private Long persistResource(DataScopeResourceEntity existing, String resourceKey,
+                                 String tableCode, DataScopeResource resource,
                                  Long userId, LocalDateTime now) {
-        DataScopeResourceEntity existing = findResource(resourceKey);
         if (existing == null) {
             DataScopeResourceEntity entity = new DataScopeResourceEntity();
             entity.setResourceKey(resourceKey);
@@ -481,19 +465,13 @@ public class DataScopeConfigServiceImpl implements DataScopeConfigService {
     private static final class ResourceSummaryBuilder {
         private final String resourceKey;
         private String label;
-        private final boolean codeDeclared;
         private boolean dynamicTable;
         private boolean configured;
-        private final List<DataScopeBinding> defaultBindings;
         private List<DataScopeConfigBindingView> configuredBindings = List.of();
 
-        private ResourceSummaryBuilder(String resourceKey, String label, boolean codeDeclared,
-                                       boolean dynamicTable, List<DataScopeBinding> defaultBindings) {
+        private ResourceSummaryBuilder(String resourceKey, String label) {
             this.resourceKey = resourceKey;
             this.label = label;
-            this.codeDeclared = codeDeclared;
-            this.dynamicTable = dynamicTable;
-            this.defaultBindings = defaultBindings == null ? List.of() : defaultBindings;
         }
     }
 }

@@ -12,7 +12,7 @@ import com.cornerstone.module.education.fee.dto.FeeLedgerPageQuery;
 import com.cornerstone.module.education.fee.dto.FeeLedgerRowView;
 import com.cornerstone.module.education.fee.dto.FeeLedgerUpdateRequest;
 import com.cornerstone.module.education.fee.service.FeeLedgerService;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,7 +47,7 @@ public class FeeLedgerController {
 
     @Operation(summary = "收费台账分页列表", description = "按学期/班级/学员/关键字筛选；应收、实收、结余由服务端现算")
     @GetMapping("/page")
-    @DataScope(resources = EducationDataScopeResourceContributor.FEE_LEDGER)
+    @DataScope(resources = EducationDataScopeResources.FEE_LEDGER)
     public ApiResponse<PageResult<FeeLedgerRowView>> page(@Valid @ParameterObject FeeLedgerPageQuery query) {
         return ApiResponse.success("收费台账分页列表已加载", feeLedgerService.pageLedgers(query));
     }
@@ -99,14 +99,14 @@ public class FeeLedgerController {
     @Operation(summary = "导出收费出勤表(合表版)",
             description = "每个班级一张 sheet，学员块内对齐家长、收费内容与逐月出勤；必须按学期筛选")
     @GetMapping("/export/matrix-combined")
-    @DataScope(resources = EducationDataScopeResourceContributor.FEE_LEDGER)
+    @DataScope(resources = EducationDataScopeResources.FEE_LEDGER)
     public ResponseEntity<byte[]> exportMatrixCombined(@Valid @ParameterObject FeeLedgerPageQuery query) {
         return xlsx(feeLedgerService.exportMatrixCombined(query), "收费出勤表(合表).xlsx");
     }
 
     @Operation(summary = "导出台账明细(一维)", description = "一个工作簿两张 sheet：台账明细(每学员每项目一行) / 逐月发生")
     @GetMapping("/export/detail")
-    @DataScope(resources = EducationDataScopeResourceContributor.FEE_LEDGER)
+    @DataScope(resources = EducationDataScopeResources.FEE_LEDGER)
     public ResponseEntity<byte[]> exportDetail(@Valid @ParameterObject FeeLedgerPageQuery query) {
         return xlsx(feeLedgerService.exportDetail(query), "收费台账明细.xlsx");
     }

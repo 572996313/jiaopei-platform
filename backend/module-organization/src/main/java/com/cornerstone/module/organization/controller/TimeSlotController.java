@@ -12,7 +12,7 @@ import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.TimeSlotService;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,7 +47,7 @@ public class TimeSlotController {
             + "(来源 templateId 按 isNull 判断手工新增、星期 weekday、类型 slotType、状态 status 等),"
             + "只在该机构/校区范围之内收窄")
     @GetMapping
-    @DataScope(resources = OrganizationDataScopeResourceContributor.TIME_SLOT)
+    @DataScope(resources = OrganizationDataScopeResources.TIME_SLOT)
     public ApiResponse<List<TimeSlotEntity>> list(@RequestParam(required = false) String institutionId,
                                                  @RequestParam(required = false) String campusId,
                                                  ConditionQuery query) {
@@ -63,7 +63,7 @@ public class TimeSlotController {
         description = "列表页使用的分页接口:范围与 conditions 筛选口径同全量列表,另支持按白名单字段排序"
             + "(sortField/sortOrder 或 sorts);不传排序时按星期、排序号、开始时间升序")
     @GetMapping("/page")
-    @DataScope(resources = OrganizationDataScopeResourceContributor.TIME_SLOT)
+    @DataScope(resources = OrganizationDataScopeResources.TIME_SLOT)
     public ApiResponse<PageResult<TimeSlotEntity>> page(@Valid @ParameterObject TimeSlotPageQuery query) {
         return ApiResponse.success("时间段分页列表已加载",
             timeSlotService.pageTimeSlots(AuthContext.requireUser().orgId(), query));

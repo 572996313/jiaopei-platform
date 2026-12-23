@@ -17,7 +17,7 @@ import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkCandidateV
 import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkRequest;
 import com.cornerstone.module.education.teacher.dto.TeacherAccountLinkResult;
 import com.cornerstone.module.education.teacher.service.TeacherAccountLinkService;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -69,7 +69,7 @@ public class TeacherAccountLinkServiceImpl implements TeacherAccountLinkService 
             .isNull("user_id")
             .orderByAsc("teacher_code");
         // 与教师列表同口径：机构通用（未分配校区）+ 可访问校区
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHER);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHER);
         List<TeacherEntity> unlinked = teacherMapper.selectList(wrapper);
         if (unlinked.isEmpty()) {
             return new TeacherAccountLinkCandidateResult(0, 0, 0, List.of());

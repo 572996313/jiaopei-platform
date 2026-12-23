@@ -10,7 +10,7 @@ import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
 import com.cornerstone.module.organization.dto.ClassroomCreateRequest;
 import com.cornerstone.module.organization.dto.ClassroomUpdateRequest;
 import com.cornerstone.module.organization.service.ClassroomService;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -38,7 +38,7 @@ public class ClassroomController {
 
     @Operation(summary = "获取教室列表")
     @GetMapping
-    @DataScope(resources = OrganizationDataScopeResourceContributor.CLASSROOM)
+    @DataScope(resources = OrganizationDataScopeResources.CLASSROOM)
     public ApiResponse<List<ClassroomEntity>> list(@RequestParam(required = false) String campusId) {
         // 机构只认登录态：不传 campusId 时按本机构全部校区汇总，绝不允许拿它读别家的教室
         return ApiResponse.success("教室列表已加载", classroomService.listClassrooms(

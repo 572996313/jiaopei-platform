@@ -17,7 +17,7 @@ import com.cornerstone.module.organization.service.ClassroomService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.math.BigDecimal;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,7 +68,7 @@ public class ClassroomServiceImpl implements ClassroomService {
             return List.of();
         }
         // 受限角色只能看到被授权校区的教室；空白名单时这里是 1=0
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CLASSROOM);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CLASSROOM);
         return classroomMapper.selectList(wrapper);
     }
 

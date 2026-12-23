@@ -7,7 +7,6 @@ import com.cornerstone.core.auth.scope.DataScopeBinding;
 import com.cornerstone.core.auth.scope.DataScopeColumnMode;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.DataScopeResource;
-import com.cornerstone.core.auth.scope.DataScopeResourceContributor;
 import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -64,10 +63,9 @@ class DynamicDataServiceImplScopeTest {
         when(mapper.selectOne(any())).thenReturn(table);
         when(schemaService.schema("demo_table")).thenReturn(schema());
 
-        DataScopeResourceContributor contributor = () -> List.of(
+        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(List.of(
             new DataScopeResource("demo_table", "演示表", List.of(
-                new DataScopeBinding("CAMPUS", "campus_id", DataScopeColumnMode.DIRECT))));
-        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(List.of(contributor));
+                new DataScopeBinding("CAMPUS", "campus_id", DataScopeColumnMode.DIRECT)))));
         DataScopeApplier applier = new DataScopeApplier(registry, List.of(
             new OrgDataScopeDimensionApplier(),
             new CampusDataScopeDimensionApplier(),

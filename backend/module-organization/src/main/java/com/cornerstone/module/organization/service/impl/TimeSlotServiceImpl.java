@@ -23,7 +23,7 @@ import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.module.organization.service.TimeSlotService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -106,7 +106,7 @@ public class TimeSlotServiceImpl implements TimeSlotService {
             wrapper.and(scope -> scope.eq(campusColumn, campusId).or().isNull(campusColumn));
         }
         // 受限角色：机构通用时段 + 授权校区的时段；机构维度按资源声明叠加
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.TIME_SLOT);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.TIME_SLOT);
         return wrapper;
     }
 

@@ -27,7 +27,7 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
 import com.cornerstone.module.organization.mapper.TermMapper;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -173,7 +173,7 @@ public class ClassImportServiceImpl implements ClassImportService {
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
             .eq("institution_id", institutionId)
             .orderByAsc("campus_code");
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
         return campusMapper.selectList(wrapper).stream()
             .collect(Collectors.toMap(CampusEntity::getCampusCode, Function.identity(),
                 (first, second) -> first, LinkedHashMap::new));

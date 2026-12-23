@@ -20,7 +20,7 @@ import com.cornerstone.module.education.teacher.service.TeacherService;
 import com.cornerstone.module.education.teacher.support.TeacherImportTemplate;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -289,7 +289,7 @@ public class TeacherImportServiceImpl implements TeacherImportService {
             .eq("institution_id", institutionId)
             .orderByAsc("campus_code");
         // 导入只能落到可访问校区；其他校区的编码不出现在提示里
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
         campusMapper.selectList(wrapper)
             .forEach(campus -> idsByCode.putIfAbsent(campus.getCampusCode(), campus.getId()));
         return idsByCode;

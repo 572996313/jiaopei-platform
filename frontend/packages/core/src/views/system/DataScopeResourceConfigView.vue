@@ -38,21 +38,15 @@
               show-overflow-tooltip
               sortable
             />
-            <el-table-column label="来源" width="130">
+            <el-table-column label="来源" width="100">
               <template #default="{ row }">
-                <div class="scope-tag-group">
-                  <el-tag v-if="row.codeDeclared" size="small">代码声明</el-tag>
-                  <el-tag v-if="row.dynamicTable" size="small" type="info">动态表</el-tag>
-                </div>
+                <el-tag v-if="row.dynamicTable" size="small" type="info">动态表</el-tag>
+                <el-tag v-else size="small">业务表</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="配置状态" width="110">
               <template #default="{ row }">
-                <el-tag v-if="row.codeDeclared && row.configured" type="warning" size="small"
-                  >页面覆盖</el-tag
-                >
-                <el-tag v-else-if="row.codeDeclared" type="success" size="small">代码默认</el-tag>
-                <el-tag v-else-if="row.configured" type="success" size="small">已配置</el-tag>
+                <el-tag v-if="row.configured" type="success" size="small">已配置</el-tag>
                 <el-tag v-else type="info" size="small">未配置</el-tag>
               </template>
             </el-table-column>
@@ -96,19 +90,15 @@
       <div class="guide-section">
         <h4 class="guide-title">这是什么?</h4>
         <p class="guide-text">
-          这里集中维护所有参与行级数据范围过滤的资源，包括代码声明的业务表和已登记动态表。
-          页面配置按资源键整体覆盖代码声明的默认绑定，保存后相关查询接口立即按新绑定过滤。
+          这里集中维护所有参与行级数据范围过滤的资源，包括业务表资源（默认绑定由迁移脚本初始化）
+          和已登记动态表。保存后相关查询接口立即按新绑定过滤，无需修改代码或重启。
         </p>
       </div>
       <div class="guide-section">
-        <h4 class="guide-title">代码声明和页面配置谁生效?</h4>
+        <h4 class="guide-title">业务表和动态表有什么区别?</h4>
         <ul class="guide-list">
-          <li>未配置页面覆盖时，以代码声明的绑定为准（状态显示「代码默认」）。</li>
-          <li>保存页面配置后覆盖代码默认（状态显示「页面覆盖」），可随时重新编辑。</li>
-          <li>
-            点击「恢复代码默认」会删除页面配置，代码声明的资源回到代码默认绑定；
-            动态表则恢复不做行级过滤。
-          </li>
+          <li>业务表资源直接修改维度绑定，不支持清除，避免查询侧因配置缺失直接失败。</li>
+          <li>动态表首次配置后生成资源记录；清除配置后恢复不做行级过滤。</li>
         </ul>
       </div>
       <div class="guide-section">

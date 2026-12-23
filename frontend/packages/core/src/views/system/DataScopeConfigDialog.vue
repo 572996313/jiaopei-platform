@@ -10,38 +10,10 @@
         class="education-alert"
       />
       <template v-else-if="config">
-        <el-alert
-          v-if="config.codeDeclared && config.configured"
-          title="当前为页面覆盖配置：保存会整体替换代码声明的默认绑定；点击「恢复代码默认」可清除页面配置并回到代码声明。"
-          type="warning"
-          show-icon
-          :closable="false"
-          class="education-alert"
-        />
-        <el-alert
-          v-else-if="config.codeDeclared"
-          title="当前使用代码声明默认绑定；保存后页面配置将覆盖代码声明，清除后可恢复默认。"
-          type="info"
-          show-icon
-          :closable="false"
-          class="education-alert"
-        />
         <p class="scope-tip">
           配置后相关查询接口会自动按当前登录账号的数据范围过滤；每个维度只能绑定一个数字归属列，
           保存后立即生效。
         </p>
-        <div v-if="config.codeDeclared && config.defaultBindings.length" class="scope-default">
-          <span class="scope-default-label">代码默认：</span>
-          <div class="scope-binding-tags">
-            <el-tag
-              v-for="binding in config.defaultBindings"
-              :key="binding.dimensionKey"
-              size="small"
-              type="info"
-              >{{ bindingLabel(binding) }}</el-tag
-            >
-          </div>
-        </div>
         <el-table :data="bindings" border size="small" empty-text="尚未配置维度，点击下方按钮添加">
           <el-table-column label="维度" min-width="150">
             <template #default="{ row }">
@@ -126,13 +98,13 @@
     </div>
     <template #footer>
       <el-button
-        v-if="config?.configured"
+        v-if="config?.configured && config?.tableId"
         type="danger"
         plain
         :loading="saving"
         :disabled="loading"
         @click="handleClear"
-        >{{ config.codeDeclared ? '恢复代码默认' : '清除配置' }}</el-button
+        >清除配置</el-button
       >
       <el-button @click="visible = false">取消</el-button>
       <el-button v-if="config" type="primary" :loading="saving" :disabled="loading" @click="submit"
@@ -189,14 +161,6 @@ const bindings = ref<BindingForm[]>([])
 const dialogTitle = computed(() =>
   config.value ? `数据范围 · ${config.value.label}（${config.value.resourceKey}）` : '数据范围配置'
 )
-
-function bindingLabel(binding: DynamicDataScopeBinding) {
-  const mode =
-    binding.mode === 'WITH_ALL_SENTINEL'
-      ? `${dataScopeModeLabel(binding.mode)}=${binding.sentinelValue ?? 0}`
-      : dataScopeModeLabel(binding.mode)
-  return `${binding.dimensionKey} → ${binding.column}（${mode}）`
-}
 
 function supportedModesFor(dimensionKey: string): DynamicDataScopeMode[] {
   return (
@@ -331,14 +295,11 @@ async function handleClear() {
   if (!config.value) {
     return
   }
-  const isCode = config.value.codeDeclared
   try {
     await ElMessageBox.confirm(
-      isCode
-        ? `确定恢复「${config.value.label}」的代码默认数据范围绑定吗？页面覆盖配置将被清除。`
-        : `确定清除「${config.value.label}」的数据范围配置吗？清除后该表恢复不做行级数据范围过滤。`,
-      isCode ? '恢复默认确认' : '清除确认',
-      { confirmButtonText: isCode ? '恢复默认' : '清除', cancelButtonText: '取消', type: 'warning' }
+      `确定清除「${config.value.label}」的数据范围配置吗？清除后该表恢复不做行级数据范围过滤。`,
+      '清除确认',
+      { confirmButtonText: '清除', cancelButtonText: '取消', type: 'warning' }
     )
   } catch {
     return
@@ -347,7 +308,7 @@ async function handleClear() {
   error.value = ''
   try {
     await clearDataScopeConfig(config.value.resourceKey)
-    ElMessage.success(isCode ? '已恢复代码默认数据范围绑定' : '数据范围配置已清除')
+    ElMessage.success('数据范围配置已清除')
     emit('cleared')
     visible.value = false
   } catch (err) {

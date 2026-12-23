@@ -8,11 +8,11 @@ import com.cornerstone.core.auth.scope.DataScopeBinding;
 import com.cornerstone.core.auth.scope.DataScopeColumnMode;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.DataScopeResource;
-import com.cornerstone.core.auth.scope.DataScopeResourceContributor;
 import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.service.support.CampusDataScopeDimensionApplier;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
+import com.cornerstone.support.DataScopeFixtures;
 import com.cornerstone.core.tenant.service.support.OrgDataScopeDimensionApplier;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +35,9 @@ class OrganizationDataScopeResourceTest {
     @Test
     void registryMergesContributorsAndRejectsDuplicateResource() {
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new OrganizationDataScopeResourceContributor()));
+            DataScopeFixtures.organizationResources());
 
-        DataScopeResource campus = registry.require(OrganizationDataScopeResourceContributor.CAMPUS);
+        DataScopeResource campus = registry.require(OrganizationDataScopeResources.CAMPUS);
         assertTrue(campus.bindings().stream()
             .anyMatch(binding -> "CAMPUS".equals(binding.dimensionKey())
                 && "id".equals(binding.column())
@@ -46,11 +46,14 @@ class OrganizationDataScopeResourceTest {
             .anyMatch(binding -> "ORG".equals(binding.dimensionKey())
                 && "institution_id".equals(binding.column())));
 
-        DataScopeResourceContributor duplicate = () -> List.of(new DataScopeResource(
-            OrganizationDataScopeResourceContributor.CAMPUS, "重复校区",
-            List.of(new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT))));
+        DataScopeResource duplicate = new DataScopeResource(
+            OrganizationDataScopeResources.CAMPUS, "重复校区",
+            List.of(new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT)));
         assertThrows(IllegalStateException.class, () -> new DataScopeResourceRegistry(
-            List.of(new OrganizationDataScopeResourceContributor(), duplicate)));
+            List.of(new DataScopeResource(
+                    OrganizationDataScopeResources.CAMPUS, "校区",
+                    List.of(new DataScopeBinding("CAMPUS", "id", DataScopeColumnMode.DIRECT))),
+                duplicate)));
     }
 
     @Test
@@ -59,7 +62,7 @@ class OrganizationDataScopeResourceTest {
         DataScopeApplier applier = applier();
 
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<>();
-        applier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        applier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
 
         String sql = wrapper.getSqlSegment();
         assertTrue(sql.contains("id IN"), sql);
@@ -75,7 +78,7 @@ class OrganizationDataScopeResourceTest {
         DataScopeApplier applier = applier();
 
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<>();
-        applier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        applier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
 
         assertTrue(wrapper.getSqlSegment().replace(" ", "").contains("1=0"), wrapper.getSqlSegment());
     }
@@ -86,7 +89,7 @@ class OrganizationDataScopeResourceTest {
         DataScopeApplier applier = applier();
 
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<>();
-        applier.apply(wrapper, OrganizationDataScopeResourceContributor.TIME_SLOT_TEMPLATE);
+        applier.apply(wrapper, OrganizationDataScopeResources.TIME_SLOT_TEMPLATE);
 
         String sql = wrapper.getSqlSegment();
         assertTrue(sql.contains("campus_id IS NULL"), sql);
@@ -96,19 +99,19 @@ class OrganizationDataScopeResourceTest {
     @Test
     void missingResourceOrDimensionApplierFailsFast() {
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new OrganizationDataScopeResourceContributor()));
+            DataScopeFixtures.organizationResources());
         DataScopeApplier withoutAppliers = new DataScopeApplier(registry, List.of());
 
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<>();
         assertThrows(IllegalStateException.class,
-            () -> withoutAppliers.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS));
+            () -> withoutAppliers.apply(wrapper, OrganizationDataScopeResources.CAMPUS));
         assertThrows(IllegalStateException.class,
             () -> withoutAppliers.apply(wrapper, "jp_missing_table"));
     }
 
     private DataScopeApplier applier() {
         DataScopeResourceRegistry registry = new DataScopeResourceRegistry(
-            List.of(new OrganizationDataScopeResourceContributor()));
+            DataScopeFixtures.organizationResources());
         return new DataScopeApplier(registry, List.of(
             new OrgDataScopeDimensionApplier(),
             new CampusDataScopeDimensionApplier()));

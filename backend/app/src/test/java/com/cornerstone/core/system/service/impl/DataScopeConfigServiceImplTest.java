@@ -3,7 +3,6 @@ package com.cornerstone.core.system.service.impl;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.auth.scope.DataScopeResource;
-import com.cornerstone.core.auth.scope.DataScopeResourceContributor;
 import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.auth.scope.RoleDataScopeDimension;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -101,7 +100,6 @@ class DataScopeConfigServiceImplTest {
         DataScopeConfigView view = service.get(100L);
 
         assertFalse(view.configured());
-        assertFalse(view.codeDeclared());
         assertEquals("demo_table", view.resourceKey());
         assertEquals(List.of("ORG", "CAMPUS", "CLASS"),
             view.dimensions().stream().map(item -> item.dimensionKey()).toList());
@@ -190,51 +188,70 @@ class DataScopeConfigServiceImplTest {
     }
 
     @Test
-    void saveByKeyOverridesCodeDeclaredResource() {
+    void saveByKeyUpdatesBusinessResourceBindings() {
         when(dynamicTableMapper.selectOne(any())).thenReturn(null);
         when(dynamicSchemaService.columns("jp_campus")).thenReturn(schema().columns());
-        DataScopeResourceContributor contributor = () -> List.of(new DataScopeResource(
-            "jp_campus", "校区", List.of(
-                new com.cornerstone.core.auth.scope.DataScopeBinding(
-                    "CAMPUS", "campus_id",
-                    com.cornerstone.core.auth.scope.DataScopeColumnMode.DIRECT))));
-        DataScopeConfigServiceImpl codeService = buildService(
-            new DataScopeResourceRegistry(List.of(contributor)));
+        DataScopeResourceEntity existing = new DataScopeResourceEntity();
+        existing.setId(500L);
+        existing.setResourceKey("jp_campus");
+        existing.setLabel("校区");
+        existing.setTableCode("");
+        existing.setPhysicalTable("jp_campus");
+        savedResource.set(existing);
 
-        DataScopeConfigView view = codeService.saveByKey("jp_campus",
+        DataScopeConfigView view = service.saveByKey("jp_campus",
             request("ORG", "institution_id", "DIRECT", null));
 
-        assertTrue(view.codeDeclared());
         assertTrue(view.configured());
         assertEquals("jp_campus", view.resourceKey());
-        assertEquals(1, view.defaultBindings().size());
-        assertEquals("campus_id", view.defaultBindings().get(0).column());
+        assertEquals("校区", view.label());
+        assertEquals(1, view.bindings().size());
         assertEquals("institution_id", savedBindings.get(0).getColumnName());
-        verify(resourceMapper).insert(any(DataScopeResourceEntity.class));
+        verify(resourceMapper).updateById(existing);
     }
 
     @Test
-    void listResourcesIncludesCodeAndDynamicTables() {
-        DataScopeResourceContributor contributor = () -> List.of(new DataScopeResource(
-            "jp_campus", "校区", List.of(
-                new com.cornerstone.core.auth.scope.DataScopeBinding(
-                    "CAMPUS", "campus_id",
-                    com.cornerstone.core.auth.scope.DataScopeColumnMode.DIRECT))));
-        DataScopeConfigServiceImpl codeService = buildService(
-            new DataScopeResourceRegistry(List.of(contributor)));
+    void listResourcesIncludesBusinessAndDynamicTables() {
         when(dynamicTableMapper.selectList(any())).thenReturn(List.of(table));
-        when(resourceMapper.selectList(any())).thenReturn(List.of());
+        DataScopeResourceEntity business = new DataScopeResourceEntity();
+        business.setId(600L);
+        business.setResourceKey("jp_campus");
+        business.setLabel("校区");
+        when(resourceMapper.selectList(any())).thenReturn(List.of(business));
+        DataScopeResourceBindingEntity binding = new DataScopeResourceBindingEntity();
+        binding.setResourceId(600L);
+        binding.setDimensionKey("CAMPUS");
+        binding.setColumnName("id");
+        binding.setMode("DIRECT");
+        binding.setSentinelValue(0L);
+        when(bindingMapper.selectList(any())).thenReturn(List.of(binding));
 
         List<com.cornerstone.core.system.dto.DataScopeResourceSummaryView> resources =
-            codeService.listResources();
+            service.listResources();
 
         assertEquals(2, resources.size());
         assertEquals("jp_campus", resources.get(0).resourceKey());
-        assertTrue(resources.get(0).codeDeclared());
+        assertFalse(resources.get(0).dynamicTable());
+        assertTrue(resources.get(0).configured());
         assertEquals(1, resources.get(0).effectiveBindings().size());
         assertEquals("demo_table", resources.get(1).resourceKey());
         assertTrue(resources.get(1).dynamicTable());
         assertFalse(resources.get(1).configured());
+    }
+
+    @Test
+    void clearRejectsBusinessResource() {
+        when(dynamicTableMapper.selectOne(any())).thenReturn(null);
+        DataScopeResourceEntity business = new DataScopeResourceEntity();
+        business.setId(600L);
+        business.setResourceKey("jp_campus");
+        savedResource.set(business);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> service.clearByKey("jp_campus"));
+        assertTrue(ex.getMessage().contains("不支持清除"));
+        verify(bindingMapper, never()).physicalDeleteByResourceId(600L);
+        verify(resourceMapper, never()).physicalDeleteById(600L);
     }
 
     @Test

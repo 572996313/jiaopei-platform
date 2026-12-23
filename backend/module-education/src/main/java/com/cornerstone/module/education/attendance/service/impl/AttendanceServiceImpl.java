@@ -38,7 +38,7 @@ import com.cornerstone.module.education.mapper.TeacherMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
 import com.cornerstone.module.education.support.EducationCampusScopeSupport;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -507,7 +507,7 @@ public class AttendanceServiceImpl implements AttendanceService {
             // 与学员列表同口径：没有任何班级落在可访问校区 ∩ 班级白名单的学员，对外表现为"不存在"
             QueryWrapper<TeachingClassEntity> visibleClasses = new QueryWrapper<TeachingClassEntity>()
                 .in("id", classIds);
-            dataScopeApplier.apply(visibleClasses, EducationDataScopeResourceContributor.TEACHING_CLASS);
+            dataScopeApplier.apply(visibleClasses, EducationDataScopeResources.TEACHING_CLASS);
             Long visible = teachingClassMapper.selectCount(visibleClasses);
             if (visible == null || visible == 0) {
                 throw new BusinessException(ResultCode.NOT_FOUND, "学员不存在：" + studentId);
@@ -593,7 +593,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         if (classId != null) {
             ClassScopeGuard.assertClass(classId, "考勤汇总");
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_LESSON);
         return scheduleLessonMapper.selectList(wrapper);
     }
 
@@ -608,7 +608,7 @@ public class AttendanceServiceImpl implements AttendanceService {
             .orderByAsc("lesson_date")
             .orderByAsc("start_time");
         // 学员的全部归属关系可能横跨校区/班级，明细只能取可访问范围内的课次
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_LESSON);
         return scheduleLessonMapper.selectList(wrapper);
     }
 

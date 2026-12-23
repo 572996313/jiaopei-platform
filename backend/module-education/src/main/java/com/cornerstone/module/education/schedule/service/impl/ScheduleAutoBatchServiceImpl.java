@@ -29,7 +29,7 @@ import com.cornerstone.module.education.schedule.support.ScheduleInstitutionGuar
 import com.cornerstone.module.education.schedule.support.ScheduleRuleSupport;
 import com.cornerstone.module.education.schedule.support.ScheduleTeacherLock;
 import com.cornerstone.module.education.support.ClassScopeGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -185,7 +185,7 @@ public class ScheduleAutoBatchServiceImpl implements ScheduleAutoBatchService {
             CampusScopeGuard.assertCampus(campusId, "自动排课批次");
             wrapper.eq("campus_id", campusId);
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_AUTO_BATCH);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_AUTO_BATCH);
         return batchMapper.selectList(wrapper).stream().map(this::toView).toList();
     }
 

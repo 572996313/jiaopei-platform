@@ -37,7 +37,7 @@ import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -147,7 +147,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             ClassScopeGuard.assertClass(classId, "课次");
             wrapper.eq("class_id", classId);
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_LESSON);
         if (lessonDate != null) {
             wrapper.eq("lesson_date", lessonDate);
         }
@@ -202,7 +202,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             ClassScopeGuard.assertClass(query.getClassId(), "课次");
             wrapper.eq("class_id", query.getClassId());
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_LESSON);
         if (query.getPlanId() != null) {
             wrapper.eq("plan_id", query.getPlanId());
         }
@@ -289,7 +289,7 @@ public class ScheduleLessonServiceImpl implements ScheduleLessonService {
             ClassScopeGuard.assertClass(classId, "课次");
             wrapper.eq("class_id", classId);
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_LESSON);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_LESSON);
         return toViews(lessonMapper.selectList(wrapper), pendingMakeupOnly);
     }
 

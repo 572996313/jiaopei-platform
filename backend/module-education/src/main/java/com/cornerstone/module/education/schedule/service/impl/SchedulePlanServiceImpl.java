@@ -39,7 +39,7 @@ import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.mapper.ClassroomMapper;
 import com.cornerstone.module.organization.mapper.TimeSlotMapper;
 import com.cornerstone.module.education.support.ClassScopeGuard;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -137,7 +137,7 @@ public class SchedulePlanServiceImpl implements SchedulePlanService {
             ClassScopeGuard.assertClass(query.getClassId(), "排课计划");
             wrapper.eq("class_id", query.getClassId());
         }
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.SCHEDULE_PLAN);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.SCHEDULE_PLAN);
         if (query.getStatus() != null && !query.getStatus().isBlank()) {
             wrapper.eq("status", query.getStatus().trim());
         }

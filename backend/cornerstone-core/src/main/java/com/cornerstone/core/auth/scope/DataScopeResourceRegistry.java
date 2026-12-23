@@ -10,57 +10,58 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 数据范围资源注册表：启动期合并各模块的 {@link DataScopeResourceContributor}，
- * 并叠加页面在数据库里配置的资源（{@link DataScopeResourceOverlayProvider}）。
+ * 数据范围资源注册表：资源声明统一来自「数据范围配置」页面写入的数据库配置
+ * （{@link DataScopeResourceOverlayProvider}）。
  *
- * <p>页面配置可以覆盖代码声明的同名资源（按资源键整体替换维度绑定），清除页面配置后自动恢复
- * 代码声明的默认绑定；未配置页面覆盖时以代码声明为准。页面配置按需懒加载（首次使用或保存后刷新），
- * 避免在迁移尚未执行时访问配置表；容器注入时只保存 {@link ObjectProvider}，直到真正读取配置才解析
- * Mapper，防止与 MyBatis 拦截器/SqlSessionFactory 形成构造期循环依赖。
- * 查不到资源或维度没有执行器时由 {@link DataScopeApplier} 直接报错，不允许「声明了但静默不过滤」。</p>
+ * <p>配置按需懒加载（首次使用或保存/清除事务提交后刷新），避免在迁移尚未执行时访问配置表；
+ * 容器注入时只保存 {@link ObjectProvider}，直到真正读取配置才解析 Mapper，
+ * 防止与 MyBatis 拦截器/SqlSessionFactory 形成构造期循环依赖。
+ * 单测可通过构造器直接注入固定资源，不访问数据库。
+ * 查不到资源或维度没有执行器时由 {@link DataScopeApplier} 直接报错，不允许「配置缺失却静默不过滤」。</p>
  */
 @Component("dataScopeResourceRegistry")
 public class DataScopeResourceRegistry {
 
-    private final Map<String, DataScopeResource> codeResources;
+    private final Map<String, DataScopeResource> fixedResources;
     private final DataScopeResourceOverlayProvider overlayProvider;
     private final ObjectProvider<DataScopeResourceOverlayProvider> overlayProviderSource;
     private volatile Map<String, DataScopeResource> resources;
 
-    public DataScopeResourceRegistry(List<DataScopeResourceContributor> contributors) {
-        this(contributors, (DataScopeResourceOverlayProvider) null, null);
+    /** 单测用：直接注入固定资源，不访问数据库。 */
+    public DataScopeResourceRegistry(List<DataScopeResource> fixedResources) {
+        this(fixedResources, null, null);
+    }
+
+    /** 单测用：固定资源叠加配置来源，便于验证刷新行为。 */
+    public DataScopeResourceRegistry(List<DataScopeResource> fixedResources,
+                                     DataScopeResourceOverlayProvider overlayProvider) {
+        this(fixedResources, overlayProvider, null);
     }
 
     @Autowired
-    public DataScopeResourceRegistry(List<DataScopeResourceContributor> contributors,
-                                     ObjectProvider<DataScopeResourceOverlayProvider> overlayProviders) {
-        this(contributors, null, overlayProviders);
+    public DataScopeResourceRegistry(ObjectProvider<DataScopeResourceOverlayProvider> overlayProviders) {
+        this(List.of(), null, overlayProviders);
     }
 
-    public DataScopeResourceRegistry(List<DataScopeResourceContributor> contributors,
-                                     DataScopeResourceOverlayProvider overlayProvider) {
-        this(contributors, overlayProvider, null);
-    }
-
-    private DataScopeResourceRegistry(List<DataScopeResourceContributor> contributors,
+    private DataScopeResourceRegistry(List<DataScopeResource> fixedResources,
                                       DataScopeResourceOverlayProvider overlayProvider,
                                       ObjectProvider<DataScopeResourceOverlayProvider> overlayProviderSource) {
-        this.codeResources = Collections.unmodifiableMap(mergeCodeResources(contributors));
+        this.fixedResources = Collections.unmodifiableMap(indexResources(fixedResources));
         this.overlayProvider = overlayProvider;
         this.overlayProviderSource = overlayProviderSource;
-        // 无页面配置来源（单测/切片）时无需懒加载；有来源时等首次使用再读库
-        this.resources = overlayProvider == null && overlayProviderSource == null ? codeResources : null;
+        // 无配置来源（单测/切片）时直接使用固定资源；有来源时等首次使用再读库
+        this.resources = overlayProvider == null && overlayProviderSource == null ? this.fixedResources : null;
     }
 
     public Optional<DataScopeResource> find(String resourceKey) {
         return Optional.ofNullable(current().get(resourceKey));
     }
 
-    /** 取资源；未声明直接失败，避免业务侧以为已收窄但实际没有。 */
+    /** 取资源；未配置直接失败，避免业务侧以为已收窄但实际没有。 */
     public DataScopeResource require(String resourceKey) {
         DataScopeResource resource = current().get(resourceKey);
         if (resource == null) {
-            throw new IllegalStateException("数据范围资源未声明：" + resourceKey);
+            throw new IllegalStateException("数据范围资源未配置：" + resourceKey);
         }
         return resource;
     }
@@ -69,39 +70,23 @@ public class DataScopeResourceRegistry {
         return List.copyOf(current().values());
     }
 
-    /** 该资源键是否已由代码声明（页面配置可覆盖，清除后恢复代码默认）。 */
-    public boolean isCodeDeclared(String resourceKey) {
-        return codeResources.containsKey(resourceKey);
-    }
-
-    /** 代码声明的原始资源（不含页面覆盖），供配置页面展示默认绑定。 */
-    public Optional<DataScopeResource> findCode(String resourceKey) {
-        return Optional.ofNullable(codeResources.get(resourceKey));
-    }
-
-    /** 全部代码声明资源（不含页面覆盖）。 */
-    public List<DataScopeResource> allCode() {
-        return List.copyOf(codeResources.values());
-    }
-
-    /** 重新读取页面配置并重建快照；配置保存/清除后调用。 */
+    /** 重新读取数据库配置并重建快照；配置保存/清除后调用。 */
     public synchronized void refresh() {
-        Map<String, DataScopeResource> merged = new LinkedHashMap<>(codeResources);
+        Map<String, DataScopeResource> merged = new LinkedHashMap<>(fixedResources);
         DataScopeResourceOverlayProvider provider = resolveOverlayProvider();
         if (provider != null) {
             List<DataScopeResource> configured = provider.loadConfigured();
             if (configured != null) {
-                java.util.Set<String> configuredKeys = new java.util.HashSet<>();
+                Map<String, DataScopeResource> loaded = new LinkedHashMap<>();
                 for (DataScopeResource resource : configured) {
                     if (resource == null) {
                         continue;
                     }
-                    if (!configuredKeys.add(resource.key())) {
-                        throw new IllegalStateException("数据范围资源重复声明：" + resource.key());
+                    if (loaded.putIfAbsent(resource.key(), resource) != null) {
+                        throw new IllegalStateException("数据范围资源重复配置：" + resource.key());
                     }
-                    // 页面配置覆盖代码声明的同名资源；清除后下一次 refresh 自动回落到代码默认
-                    merged.put(resource.key(), resource);
                 }
+                merged.putAll(loaded);
             }
         }
         this.resources = Collections.unmodifiableMap(merged);
@@ -128,19 +113,16 @@ public class DataScopeResourceRegistry {
         return snapshot;
     }
 
-    private static Map<String, DataScopeResource> mergeCodeResources(
-        List<DataScopeResourceContributor> contributors) {
+    private static Map<String, DataScopeResource> indexResources(List<DataScopeResource> resources) {
         Map<String, DataScopeResource> merged = new LinkedHashMap<>();
-        if (contributors != null) {
-            for (DataScopeResourceContributor contributor : contributors) {
-                if (contributor == null || contributor.resources() == null) {
+        if (resources != null) {
+            for (DataScopeResource resource : resources) {
+                if (resource == null) {
                     continue;
                 }
-                for (DataScopeResource resource : contributor.resources()) {
-                    DataScopeResource previous = merged.putIfAbsent(resource.key(), resource);
-                    if (previous != null) {
-                        throw new IllegalStateException("数据范围资源重复声明：" + resource.key());
-                    }
+                DataScopeResource previous = merged.putIfAbsent(resource.key(), resource);
+                if (previous != null) {
+                    throw new IllegalStateException("数据范围资源重复声明：" + resource.key());
                 }
             }
         }

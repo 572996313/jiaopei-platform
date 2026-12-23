@@ -19,7 +19,7 @@ import com.cornerstone.module.organization.service.CampusService;
 import com.cornerstone.module.organization.service.support.CampusScopeGuard;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.service.support.InstitutionScopeGuard;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -69,7 +69,7 @@ public class CampusServiceImpl implements CampusService {
             wrapper.eq("institution_id", resolvedInstitutionId);
         }
         // 资源声明统一决定要叠加哪些维度：校区白名单 + 机构归属，空白名单仍是 1=0
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
         return campusMapper.selectList(wrapper);
     }
 

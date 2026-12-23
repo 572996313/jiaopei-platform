@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/system/data-scope-resources")
-@Tag(name = "数据范围配置", description = "页面维护代码声明业务表与动态表的行级数据范围维度绑定")
+@Tag(name = "数据范围配置", description = "页面维护业务表资源与动态表的行级数据范围维度绑定")
 public class DataScopeConfigController {
 
     private final DataScopeConfigService dataScopeConfigService;
@@ -30,14 +30,14 @@ public class DataScopeConfigController {
 
     @GetMapping
     @RequiresPermission("system:dynamic-table:manage")
-    @Operation(summary = "获取数据范围资源列表", description = "汇总代码声明业务表与已登记动态表，并给出当前生效绑定")
+    @Operation(summary = "获取数据范围资源列表", description = "汇总业务表资源与已登记动态表，并给出当前生效绑定")
     public ApiResponse<List<DataScopeResourceSummaryView>> list() {
         return ApiResponse.success("数据范围资源已加载", dataScopeConfigService.listResources());
     }
 
     @GetMapping("/{resourceKey}")
     @RequiresPermission("system:dynamic-table:manage")
-    @Operation(summary = "获取数据范围资源配置", description = "返回可选维度、数字列、代码默认绑定与当前页面绑定")
+    @Operation(summary = "获取数据范围资源配置", description = "返回可选维度、数字列与当前维度绑定")
     public ApiResponse<DataScopeConfigView> get(@PathVariable String resourceKey) {
         return ApiResponse.success("数据范围配置已加载",
             dataScopeConfigService.getByKey(resourceKey));
@@ -45,7 +45,7 @@ public class DataScopeConfigController {
 
     @PutMapping("/{resourceKey}")
     @RequiresPermission("system:dynamic-table:manage")
-    @Operation(summary = "保存数据范围资源配置", description = "整体替换维度绑定，保存后立即生效并覆盖代码默认绑定")
+    @Operation(summary = "保存数据范围资源配置", description = "整体替换维度绑定，保存后立即生效")
     public ApiResponse<DataScopeConfigView> save(@PathVariable String resourceKey,
                                                  @RequestBody DataScopeConfigSaveRequest request) {
         return ApiResponse.success("数据范围配置已保存",
@@ -54,7 +54,7 @@ public class DataScopeConfigController {
 
     @DeleteMapping("/{resourceKey}")
     @RequiresPermission("system:dynamic-table:manage")
-    @Operation(summary = "清除数据范围资源配置", description = "代码资源恢复代码默认绑定；动态表恢复不做行级过滤")
+    @Operation(summary = "清除数据范围资源配置", description = "仅动态表支持，清除后恢复不做行级过滤")
     public ApiResponse<Void> clear(@PathVariable String resourceKey) {
         dataScopeConfigService.clearByKey(resourceKey);
         return ApiResponse.success("数据范围配置已清除", null);

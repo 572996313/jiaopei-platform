@@ -6,7 +6,7 @@ import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarRequest;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarView;
 import com.cornerstone.module.education.schedule.service.SchoolCalendarService;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,7 +35,7 @@ public class SchoolCalendarController {
 
     @Operation(summary = "校区日历停排日列表", description = "按机构/校区/年份取停排日;传 campusId 时同时返回全校区(0)那批,与排课提示的读取范围一致,日期升序全量返回(数据量小,不分页)")
     @GetMapping
-    @DataScope(resources = EducationDataScopeResourceContributor.SCHOOL_CALENDAR_DAY)
+    @DataScope(resources = EducationDataScopeResources.SCHOOL_CALENDAR_DAY)
     public ApiResponse<List<SchoolCalendarView>> list(@RequestParam(required = false) Long institutionId,
                                                      @RequestParam(required = false) Long campusId,
                                                      @RequestParam(required = false) Integer year) {

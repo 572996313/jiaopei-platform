@@ -16,7 +16,7 @@ import com.cornerstone.module.education.mapper.ClassStudentMapper;
 import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.support.DictValueValidator;
-import com.cornerstone.module.education.support.EducationDataScopeResourceContributor;
+import com.cornerstone.module.education.support.EducationDataScopeResources;
 import com.cornerstone.module.education.support.XlsxImportSupport;
 import com.cornerstone.module.education.support.XlsxImportTemplate;
 import com.cornerstone.module.education.teachingclass.dto.ClassStudentCreateRequest;
@@ -25,7 +25,7 @@ import com.cornerstone.module.education.teachingclass.service.ClassStudentImport
 import com.cornerstone.module.education.teachingclass.service.ClassStudentService;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.mapper.CampusMapper;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResourceContributor;
+import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -179,7 +179,7 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
         QueryWrapper<TeachingClassEntity> wrapper = new QueryWrapper<TeachingClassEntity>()
             .eq("institution_id", institutionId)
             .in("class_code", codes);
-        dataScopeApplier.apply(wrapper, EducationDataScopeResourceContributor.TEACHING_CLASS);
+        dataScopeApplier.apply(wrapper, EducationDataScopeResources.TEACHING_CLASS);
         for (TeachingClassEntity teachingClass : teachingClassMapper.selectList(wrapper)) {
             classesByCode.computeIfAbsent(teachingClass.getClassCode(), key -> new ArrayList<>())
                 .add(teachingClass);
@@ -190,7 +190,7 @@ public class ClassStudentImportServiceImpl implements ClassStudentImportService 
     private Map<String, CampusEntity> loadCampuses(Long institutionId) {
         QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
             .eq("institution_id", institutionId);
-        dataScopeApplier.apply(wrapper, OrganizationDataScopeResourceContributor.CAMPUS);
+        dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
         return campusMapper.selectList(wrapper).stream()
             .collect(Collectors.toMap(CampusEntity::getCampusCode, campus -> campus,
                 (first, second) -> first, LinkedHashMap::new));
