@@ -2,9 +2,12 @@ package com.cornerstone.core.auth.scope;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -64,12 +67,28 @@ public class DataScopeApplier {
      * @param tableAlias  SQL 里的表别名；null/空串时不加前缀
      */
     public List<String> conditions(String resourceKey, String tableAlias) {
+        return conditions(resourceKey, binding -> qualify(binding.column(), tableAlias));
+    }
+
+    /**
+     * 生成可直接拼进原生 SQL 的条件片段：列名加反引号。
+     *
+     * <p>通用单表接口按物理表直接拼 SQL、没有表别名，页面配置的归属列可能是
+     * MySQL 保留字（如 {@code order}），因此这里统一引用列名。</p>
+     *
+     * @param resourceKey 资源键，通常为表名
+     */
+    public List<String> quotedConditions(String resourceKey) {
+        return conditions(resourceKey, binding -> quoteColumn(binding.column()));
+    }
+
+    private List<String> conditions(String resourceKey,
+                                    Function<DataScopeBinding, String> columnResolver) {
         DataScopeResource resource = registry.require(resourceKey);
         List<String> result = new ArrayList<>();
         for (DataScopeBinding binding : resource.bindings()) {
-            String qualifiedColumn = qualify(binding.column(), tableAlias);
             String condition = requireApplier(resourceKey, binding.dimensionKey())
-                .toSqlCondition(qualifiedColumn, binding);
+                .toSqlCondition(columnResolver.apply(binding), binding);
             if (condition != null && !condition.isBlank()) {
                 result.add(condition);
             }
@@ -86,10 +105,27 @@ public class DataScopeApplier {
         return applier;
     }
 
+    /** 已注册执行器的维度，供页面配置选择。 */
+    public List<String> dimensionKeys() {
+        return List.copyOf(dimensionAppliers.keySet());
+    }
+
+    /** 该维度开放的收窄方式；维度未注册执行器时返回空列表。 */
+    public List<DataScopeColumnMode> supportedModes(String dimensionKey) {
+        DataScopeDimensionApplier applier = dimensionAppliers.get(dimensionKey);
+        return applier == null ? List.of() : applier.supportedModes();
+    }
+
     private String qualify(String column, String tableAlias) {
         if (tableAlias == null || tableAlias.isBlank() || column.contains(".")) {
             return column;
         }
         return tableAlias + "." + column;
+    }
+
+    private String quoteColumn(String column) {
+        return Arrays.stream(column.split("\\."))
+            .map(part -> "`" + part + "`")
+            .collect(Collectors.joining("."));
     }
 }

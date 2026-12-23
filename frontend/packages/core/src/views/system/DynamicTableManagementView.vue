@@ -93,7 +93,7 @@
             <el-table-column
               v-if="permissions.canManageDynamicTables"
               label="操作"
-              width="290"
+              width="280"
               fixed="right"
             >
               <template #default="{ row }">
@@ -175,11 +175,7 @@
             />
           </el-form-item>
           <el-form-item label="显示名称" prop="tableName">
-            <el-input
-              v-model="form.tableName"
-              maxlength="128"
-              placeholder="如 客户跟进"
-            />
+            <el-input v-model="form.tableName" maxlength="128" placeholder="如 客户跟进" />
           </el-form-item>
         </div>
         <el-form-item label="备注">
@@ -202,12 +198,7 @@
     </el-dialog>
 
     <!-- 字段结构抽屉 -->
-    <el-drawer
-      v-model="columnsVisible"
-      :title="columnsTitle"
-      size="860px"
-      destroy-on-close
-    >
+    <el-drawer v-model="columnsVisible" :title="columnsTitle" size="860px" destroy-on-close>
       <div v-loading="columnsLoading" class="dynamic-columns-body">
         <el-alert
           v-if="columnsError"
@@ -218,7 +209,8 @@
         />
         <template v-else>
           <p class="dynamic-columns-tip">
-            字段由 INFORMATION_SCHEMA 实时读取。标记「系统列」的字段由接口托管，新增/编辑时不能直接写。
+            字段由 INFORMATION_SCHEMA
+            实时读取。标记「系统列」的字段由接口托管，新增/编辑时不能直接写。
           </p>
           <el-table :data="columns" border size="small" max-height="calc(100vh - 200px)">
             <el-table-column prop="columnName" label="物理列名" min-width="150" />
@@ -287,12 +279,20 @@
         </ul>
       </div>
       <div class="guide-section">
+        <h4 class="guide-title">行级数据范围怎么配?</h4>
+        <p class="guide-text">
+          行级数据范围统一在「数据范围配置」页面维护，本页不再重复入口。到该页面选择本表，
+          配置维度（所属组织 / 校区 / 班级等）、归属数字列与收窄方式后保存。
+          保存后通用单表接口的分页、详情、增删改、批量删除与启停都会按当前登录账号的数据范围过滤；
+          未配置的表不做行级过滤。归属列必须是物理表里真实存在的数字列，表里没有时先建列再配置。
+        </p>
+      </div>
+      <div class="guide-section">
         <h4 class="guide-title">下一步怎么做?</h4>
         <p class="guide-text">
-          登记后到「列表配置」新建一条配置，<code>crud_json</code> 的
-          <code>api.base</code> 填 <code>/system/dynamic/{表编码}</code>，再建菜单页面即可。
-          完整链路（建表 → 登记 → 表单 → 列表 → 菜单 → 授权）见仓库
-          <code>docs/低代码实战教程-客户跟进.md</code>。
+          登记后到「列表配置」新建一条配置，<code>crud_json</code> 的 <code>api.base</code> 填
+          <code>/system/dynamic/{表编码}</code>，再建菜单页面即可。 完整链路（建表 → 登记 → 表单 →
+          列表 → 菜单 → 授权）见仓库 <code>docs/低代码实战教程-客户跟进.md</code>。
         </p>
       </div>
     </el-dialog>
@@ -443,9 +443,7 @@ function openEditDialog(row: DynamicTableSummary) {
   form.tableName = row.tableName
   form.remark = row.remark || ''
   formError.value = ''
-  selectableTables.value = [
-    { tableName: row.physicalTable, tableComment: null, registered: true },
-  ]
+  selectableTables.value = [{ tableName: row.physicalTable, tableComment: null, registered: true }]
   dialogVisible.value = true
   void nextTick(() => formRef.value?.clearValidate())
 }

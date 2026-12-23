@@ -2,12 +2,15 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.system.dto.DataScopeConfigSaveRequest;
+import com.cornerstone.core.system.dto.DataScopeConfigView;
 import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicTableAvailableView;
 import com.cornerstone.core.system.dto.DynamicTableCreateRequest;
 import com.cornerstone.core.system.dto.DynamicTableStatusRequest;
 import com.cornerstone.core.system.dto.DynamicTableUpdateRequest;
 import com.cornerstone.core.system.dto.DynamicTableView;
+import com.cornerstone.core.system.service.DataScopeConfigService;
 import com.cornerstone.core.system.service.DynamicTableService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,9 +31,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class DynamicTableController {
 
     private final DynamicTableService dynamicTableService;
+    private final DataScopeConfigService dataScopeConfigService;
 
-    public DynamicTableController(DynamicTableService dynamicTableService) {
+    public DynamicTableController(DynamicTableService dynamicTableService,
+                                  DataScopeConfigService dataScopeConfigService) {
         this.dynamicTableService = dynamicTableService;
+        this.dataScopeConfigService = dataScopeConfigService;
     }
 
     @GetMapping
@@ -83,5 +89,29 @@ public class DynamicTableController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         dynamicTableService.delete(id);
         return ApiResponse.success("动态表登记已删除", null);
+    }
+
+    @GetMapping("/{id}/data-scope")
+    @RequiresPermission("system:dynamic-table:manage")
+    @Operation(summary = "获取动态表数据范围配置", description = "返回可配置维度、数字列与当前维度绑定")
+    public ApiResponse<DataScopeConfigView> dataScope(@PathVariable Long id) {
+        return ApiResponse.success("数据范围配置已加载", dataScopeConfigService.get(id));
+    }
+
+    @PutMapping("/{id}/data-scope")
+    @RequiresPermission("system:dynamic-table:manage")
+    @Operation(summary = "保存动态表数据范围配置", description = "整体替换维度绑定，保存后通用单表接口立即按新配置过滤")
+    public ApiResponse<DataScopeConfigView> saveDataScope(@PathVariable Long id,
+                                                          @RequestBody DataScopeConfigSaveRequest request) {
+        return ApiResponse.success("数据范围配置已保存",
+            dataScopeConfigService.save(id, request));
+    }
+
+    @DeleteMapping("/{id}/data-scope")
+    @RequiresPermission("system:dynamic-table:manage")
+    @Operation(summary = "清除动态表数据范围配置", description = "清除后该动态表恢复不做行级数据范围过滤")
+    public ApiResponse<Void> clearDataScope(@PathVariable Long id) {
+        dataScopeConfigService.clear(id);
+        return ApiResponse.success("数据范围配置已清除", null);
     }
 }

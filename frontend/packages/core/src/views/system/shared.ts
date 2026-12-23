@@ -162,11 +162,26 @@ export function useSystemPermissions() {
     canManageWorkbenches: auth.hasPermission('system:workbench:manage'),
     canManageDataSources: auth.hasPermission('system:data-source:manage'),
     canManageDynamicTables: auth.hasPermission('system:dynamic-table:manage'),
+    canManageDataScopes: auth.hasPermission('system:dynamic-table:manage'),
     canManageAuthProviders: auth.hasPermission('system:auth-provider:manage'),
     canManageInvitations: auth.hasPermission('system:invitation:manage'),
     canManageCodeRules: auth.hasPermission('system:code-rule:manage'),
     canManageNavigation: auth.hasPermission('system:nav:manage'),
   }))
+}
+
+/** 数据范围收窄方式中文名（与后端 DataScopeColumnMode 一致） */
+export function dataScopeModeLabel(mode: string) {
+  if (mode === 'DIRECT') {
+    return '仅本范围'
+  }
+  if (mode === 'INCLUDING_NULL') {
+    return '含空值（NULL 通用）'
+  }
+  if (mode === 'WITH_ALL_SENTINEL') {
+    return '含哨兵值（全量可见）'
+  }
+  return mode
 }
 
 /** 机构名称回显与格式化(用户列表 institutionName 渲染用) */

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.auth.scope.DataScopeBinding;
 import com.cornerstone.core.auth.scope.DataScopeColumnMode;
 import com.cornerstone.core.auth.scope.DataScopeDimensionApplier;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,6 +19,11 @@ public class OrgDataScopeDimensionApplier implements DataScopeDimensionApplier {
     @Override
     public String dimensionKey() {
         return OrgScopeGuard.DIMENSION_KEY;
+    }
+
+    @Override
+    public List<DataScopeColumnMode> supportedModes() {
+        return List.of(DataScopeColumnMode.DIRECT);
     }
 
     @Override

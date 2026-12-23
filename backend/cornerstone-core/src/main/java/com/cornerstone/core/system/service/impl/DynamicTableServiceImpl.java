@@ -14,6 +14,7 @@ import com.cornerstone.core.system.dto.DynamicTableStatusRequest;
 import com.cornerstone.core.system.dto.DynamicTableUpdateRequest;
 import com.cornerstone.core.system.dto.DynamicTableView;
 import com.cornerstone.core.system.mapper.DynamicTableMapper;
+import com.cornerstone.core.system.service.DataScopeConfigService;
 import com.cornerstone.core.system.service.DynamicSchemaService;
 import com.cornerstone.core.system.service.DynamicTableService;
 import com.cornerstone.core.system.service.support.DynamicValueSupport;
@@ -35,11 +36,14 @@ public class DynamicTableServiceImpl implements DynamicTableService {
 
     private final DynamicTableMapper dynamicTableMapper;
     private final DynamicSchemaService dynamicSchemaService;
+    private final DataScopeConfigService dataScopeConfigService;
 
     public DynamicTableServiceImpl(DynamicTableMapper dynamicTableMapper,
-                                   DynamicSchemaService dynamicSchemaService) {
+                                   DynamicSchemaService dynamicSchemaService,
+                                   DataScopeConfigService dataScopeConfigService) {
         this.dynamicTableMapper = dynamicTableMapper;
         this.dynamicSchemaService = dynamicSchemaService;
+        this.dataScopeConfigService = dataScopeConfigService;
     }
 
     @Override
@@ -109,6 +113,7 @@ public class DynamicTableServiceImpl implements DynamicTableService {
             .set(DynamicTableEntity::getRemark, request.remark())
             .set(DynamicTableEntity::getUpdatedBy, AuthContext.requireUser().userId())
             .set(DynamicTableEntity::getUpdatedAt, LocalDateTime.now()));
+        dataScopeConfigService.syncLabel(id, request.tableName().trim());
         entity = require(id);
         return toView(entity);
     }
@@ -131,6 +136,8 @@ public class DynamicTableServiceImpl implements DynamicTableService {
     @Transactional
     public void delete(Long id) {
         DynamicTableEntity entity = require(id);
+        // 先清掉该表的数据范围配置，避免登记删掉后配置残留、同名表重新登记时意外继承旧规则
+        dataScopeConfigService.clear(id);
         // 登记表是配置元数据，物理删除：逻辑删墓碑会占住 (table_code, deleted) 唯一键，
         // 同一编码删一次后就再也登记不回来。
         if (dynamicTableMapper.physicalDeleteById(id) == 0) {

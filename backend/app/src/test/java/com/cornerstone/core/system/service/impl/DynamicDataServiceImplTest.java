@@ -1,6 +1,8 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.cornerstone.core.auth.context.AuthenticatedUser;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
+import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.entity.DynamicTableEntity;
@@ -8,6 +10,9 @@ import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicSchema;
 import com.cornerstone.core.system.mapper.DynamicTableMapper;
 import com.cornerstone.core.system.service.DynamicSchemaService;
+import com.cornerstone.core.tenant.service.support.OrgDataScopeDimensionApplier;
+import com.cornerstone.module.education.support.ClassDataScopeDimensionApplier;
+import com.cornerstone.module.organization.service.support.CampusDataScopeDimensionApplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +64,12 @@ class DynamicDataServiceImplTest {
         when(mapper.selectOne(any())).thenReturn(table);
         when(schemaService.schema("demo_table")).thenReturn(schema());
 
-        service = new DynamicDataServiceImpl(jdbcTemplate, mapper, schemaService);
+        DataScopeResourceRegistry registry = new DataScopeResourceRegistry(List.of());
+        DataScopeApplier applier = new DataScopeApplier(registry, List.of(
+            new OrgDataScopeDimensionApplier(),
+            new CampusDataScopeDimensionApplier(),
+            new ClassDataScopeDimensionApplier()));
+        service = new DynamicDataServiceImpl(jdbcTemplate, mapper, schemaService, registry, applier);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 new AuthenticatedUser(9L, 5L, "admin", Set.of("PLATFORM_ADMIN"), Set.of(),

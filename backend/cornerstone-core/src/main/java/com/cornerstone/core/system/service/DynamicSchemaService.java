@@ -1,5 +1,6 @@
 package com.cornerstone.core.system.service;
 
+import com.cornerstone.core.system.dto.DynamicColumnView;
 import com.cornerstone.core.system.dto.DynamicSchema;
 import com.cornerstone.core.system.dto.DynamicTableAvailableView;
 import java.util.List;
@@ -17,6 +18,13 @@ public interface DynamicSchemaService {
      * @throws com.cornerstone.core.common.exception.BusinessException 物理表不存在或缺必备列
      */
     DynamicSchema schema(String physicalTable);
+
+    /**
+     * 读取任意物理表的字段结构（不做动态表 13 个系统列校验），供数据范围配置选择归属列。
+     *
+     * @throws com.cornerstone.core.common.exception.BusinessException 物理表不存在或没有任何字段
+     */
+    List<DynamicColumnView> columns(String physicalTable);
 
     /** 列出当前库里可登记的物理表，并标记是否已登记。 */
     List<DynamicTableAvailableView> listTables(Set<String> registeredPhysicalTables);

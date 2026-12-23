@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
+import com.cornerstone.core.auth.scope.DataScopeApplier;
+import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -54,22 +56,31 @@ public class DynamicDataServiceImpl implements DynamicDataService {
     private final JdbcTemplate jdbcTemplate;
     private final DynamicTableMapper dynamicTableMapper;
     private final DynamicSchemaService dynamicSchemaService;
+    private final DataScopeResourceRegistry dataScopeResourceRegistry;
+    private final DataScopeApplier dataScopeApplier;
 
     @Autowired
     public DynamicDataServiceImpl(
         @Qualifier(MybatisPlusConfig.PRIMARY_DS) DataSource primaryDataSource,
         DynamicTableMapper dynamicTableMapper,
-        DynamicSchemaService dynamicSchemaService) {
-        this(new JdbcTemplate(primaryDataSource), dynamicTableMapper, dynamicSchemaService);
+        DynamicSchemaService dynamicSchemaService,
+        DataScopeResourceRegistry dataScopeResourceRegistry,
+        DataScopeApplier dataScopeApplier) {
+        this(new JdbcTemplate(primaryDataSource), dynamicTableMapper, dynamicSchemaService,
+            dataScopeResourceRegistry, dataScopeApplier);
     }
 
     /** 单测用：直接注入 JdbcTemplate，便于校验生成的 SQL 与参数。 */
     DynamicDataServiceImpl(JdbcTemplate jdbcTemplate,
                            DynamicTableMapper dynamicTableMapper,
-                           DynamicSchemaService dynamicSchemaService) {
+                           DynamicSchemaService dynamicSchemaService,
+                           DataScopeResourceRegistry dataScopeResourceRegistry,
+                           DataScopeApplier dataScopeApplier) {
         this.jdbcTemplate = jdbcTemplate;
         this.dynamicTableMapper = dynamicTableMapper;
         this.dynamicSchemaService = dynamicSchemaService;
+        this.dataScopeResourceRegistry = dataScopeResourceRegistry;
+        this.dataScopeApplier = dataScopeApplier;
     }
 
     // ------------------------------------------------------------------ 查询
@@ -81,7 +92,7 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         int pageNo = positiveInt(query.get("page"), 1, Integer.MAX_VALUE);
         int pageSize = positiveInt(query.get("pageSize"), 20, MAX_PAGE_SIZE);
 
-        QueryParts where = DynamicQuerySupport.buildWhere(context.schema(), query);
+        QueryParts where = scopedWhere(context, DynamicQuerySupport.buildWhere(context.schema(), query));
         String select = "SELECT " + DynamicQuerySupport.selectList(context.schema())
             + " FROM " + DynamicQuerySupport.quote(context.table().getPhysicalTable()) + where.sql();
         String orderBy = DynamicQuerySupport.buildOrderBy(context.schema(), query);
@@ -196,10 +207,13 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         }
         Long userId = currentUserId();
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("UPDATE " + DynamicQuerySupport.quote(context.table().getPhysicalTable())
+        int updated = jdbcTemplate.update("UPDATE " + DynamicQuerySupport.quote(context.table().getPhysicalTable())
                 + " SET `deleted` = 1, `deleted_at` = ?, `deleted_by` = ?, `updated_at` = ?, `updated_by` = ?"
-                + " WHERE `id` = ? AND `deleted` = 0",
+                + " WHERE `id` = ? AND `deleted` = 0" + scopeClause(context),
             now, userId, now, userId, id);
+        if (updated == 0) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在：" + id);
+        }
     }
 
     @Override
@@ -214,18 +228,28 @@ public class DynamicDataServiceImpl implements DynamicDataService {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "单次最多删除 " + MAX_BATCH_DELETE + " 条记录");
         }
+        String placeholders = parsed.stream().map(item -> "?").collect(Collectors.joining(", "));
+        String table = DynamicQuerySupport.quote(context.table().getPhysicalTable());
+        String scope = scopeClause(context);
+        // 先按同一数据范围核对选中记录：有记录不在范围内时整批拒绝，不做部分删除
+        Long matched = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM " + table + " WHERE `id` IN (" + placeholders
+                + ") AND `deleted` = 0" + scope,
+            Long.class, parsed.toArray());
+        if (matched == null || matched != parsed.size()) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "部分记录不存在或不在数据范围内，已取消删除");
+        }
         Long userId = currentUserId();
         LocalDateTime now = LocalDateTime.now();
-        String placeholders = parsed.stream().map(item -> "?").collect(Collectors.joining(", "));
         List<Object> args = new ArrayList<>();
         args.add(now);
         args.add(userId);
         args.add(now);
         args.add(userId);
         args.addAll(parsed);
-        return jdbcTemplate.update("UPDATE " + DynamicQuerySupport.quote(context.table().getPhysicalTable())
+        return jdbcTemplate.update("UPDATE " + table
                 + " SET `deleted` = 1, `deleted_at` = ?, `deleted_by` = ?, `updated_at` = ?, `updated_by` = ?"
-                + " WHERE `id` IN (" + placeholders + ") AND `deleted` = 0",
+                + " WHERE `id` IN (" + placeholders + ") AND `deleted` = 0" + scope,
             args.toArray());
     }
 
@@ -275,7 +299,7 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
             "SELECT " + DynamicQuerySupport.selectList(context.schema())
                 + " FROM " + DynamicQuerySupport.quote(context.table().getPhysicalTable())
-                + " WHERE `id` = ? AND `deleted` = 0", id);
+                + " WHERE `id` = ? AND `deleted` = 0" + scopeClause(context), id);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
@@ -295,11 +319,44 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         List<Object> args = new ArrayList<>(values.values());
         args.add(id);
         int updated = jdbcTemplate.update("UPDATE " + DynamicQuerySupport.quote(context.table().getPhysicalTable())
-                + " SET " + setClause + " WHERE `id` = ? AND `deleted` = 0",
+                + " SET " + setClause + " WHERE `id` = ? AND `deleted` = 0" + scopeClause(context),
             args.toArray());
         if (updated == 0) {
             throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在：" + id);
         }
+    }
+
+    /**
+     * 按页面配置的数据范围收窄查询条件；未配置资源的动态表保持原有行为。
+     *
+     * <p>资源键固定为物理表名；已配置但维度执行器缺失、行内容不合法时
+     * {@link DataScopeApplier#conditions} 直接抛错，不静默放行。</p>
+     */
+    private List<String> scopeConditions(TableContext context) {
+        if (dataScopeResourceRegistry == null || dataScopeApplier == null) {
+            return List.of();
+        }
+        String resourceKey = context.table().getPhysicalTable();
+        if (dataScopeResourceRegistry.find(resourceKey).isEmpty()) {
+            return List.of();
+        }
+        return dataScopeApplier.quotedConditions(resourceKey);
+    }
+
+    private QueryParts scopedWhere(TableContext context, QueryParts base) {
+        List<String> conditions = scopeConditions(context);
+        if (conditions.isEmpty()) {
+            return base;
+        }
+        return new QueryParts(base.sql() + " AND " + String.join(" AND ", conditions), base.args());
+    }
+
+    private String scopeClause(TableContext context) {
+        List<String> conditions = scopeConditions(context);
+        if (conditions.isEmpty()) {
+            return "";
+        }
+        return " AND " + String.join(" AND ", conditions);
     }
 
     private List<Long> parseIds(List<String> ids) {

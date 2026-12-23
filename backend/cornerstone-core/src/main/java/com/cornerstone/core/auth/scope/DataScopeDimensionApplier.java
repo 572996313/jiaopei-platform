@@ -1,6 +1,7 @@
 package com.cornerstone.core.auth.scope;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import java.util.List;
 
 /**
  * 某个数据范围维度的条件追加器（底座 SPI）。
@@ -32,5 +33,16 @@ public interface DataScopeDimensionApplier {
     default String toSqlCondition(String qualifiedColumn, DataScopeBinding binding) {
         throw new UnsupportedOperationException(
             "数据范围维度暂不支持生成 SQL 条件：" + dimensionKey());
+    }
+
+    /**
+     * 该维度开放的收窄方式；页面配置只能在其中选择。
+     * 默认三种都开放，语义不放宽的维度（如组织维度只支持非空归属列）自行收窄。
+     */
+    default List<DataScopeColumnMode> supportedModes() {
+        return List.of(
+            DataScopeColumnMode.DIRECT,
+            DataScopeColumnMode.INCLUDING_NULL,
+            DataScopeColumnMode.WITH_ALL_SENTINEL);
     }
 }

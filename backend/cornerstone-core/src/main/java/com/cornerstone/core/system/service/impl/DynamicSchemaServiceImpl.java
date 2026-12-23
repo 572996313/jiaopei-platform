@@ -110,6 +110,24 @@ public class DynamicSchemaServiceImpl implements DynamicSchemaService {
     }
 
     @Override
+    public List<DynamicColumnView> columns(String physicalTable) {
+        String table = requireIdentifier(physicalTable, "物理表名");
+        List<DynamicColumnView> columns = jdbcTemplate.query(
+            COLUMNS_SQL, (rs, rowNum) -> toColumn(rs), table);
+        if (columns == null || columns.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "物理表不存在或没有任何字段：" + table);
+        }
+        for (DynamicColumnView column : columns) {
+            if (!IDENTIFIER.matcher(column.columnName()).matches()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "物理表列名只能包含字母、数字和下划线：" + column.columnName());
+            }
+        }
+        return List.copyOf(columns);
+    }
+
+    @Override
     public List<DynamicTableAvailableView> listTables(Set<String> registeredPhysicalTables) {
         Set<String> registered = new LinkedHashSet<>();
         if (registeredPhysicalTables != null) {

@@ -55,6 +55,8 @@ class CornerstoneBaselineGuardTest {
         "/cornerstone/migration/V177__create_feature_permission_tables.sql";
     private static final String JOB_TEMPLATE_SCRIPT =
         "/cornerstone/migration/V179__create_job_template_tables.sql";
+    private static final String DATA_SCOPE_RESOURCE_SCRIPT =
+        "/cornerstone/migration/V182__create_data_scope_resource_tables.sql";
     private static final String SEED_SCRIPT = "/cornerstone/migration/V101__cornerstone_core_seed.sql";
     private static final String AUDIT_SCRIPT = "/cornerstone/audit-migration/V100__cornerstone_oper_log.sql";
 
@@ -62,7 +64,7 @@ class CornerstoneBaselineGuardTest {
     private static final List<String> SCHEMA_SCRIPTS = List.of(SCHEMA_SCRIPT, INVITATION_SCRIPT, CODE_RULE_SCRIPT,
         ROLE_DATA_SCOPE_SCRIPT, FILE_SCRIPT, AUTH_PROVIDER_SCRIPT, DEPARTMENT_SCRIPT,
         ROLE_DATA_SCOPE_SCHEME_SCRIPT, FORM_CONFIG_SCRIPT, DYNAMIC_TABLE_SCRIPT, WORKBENCH_SCRIPT,
-        FEATURE_SCRIPT, JOB_TEMPLATE_SCRIPT);
+        FEATURE_SCRIPT, JOB_TEMPLATE_SCRIPT, DATA_SCOPE_RESOURCE_SCRIPT);
 
     @Test
     void flywayLocationsMustBindTheYamlListForm() {
@@ -92,6 +94,7 @@ class CornerstoneBaselineGuardTest {
         assertThat(read(FILE_SCRIPT)).as("core jar 必须自带文件元数据结构脚本").contains("CREATE TABLE");
         assertThat(read(AUTH_PROVIDER_SCRIPT)).as("core jar 必须自带第三方登录结构脚本").contains("CREATE TABLE");
         assertThat(read(DEPARTMENT_SCRIPT)).as("core jar 必须自带部门结构脚本").contains("CREATE TABLE");
+        assertThat(read(DATA_SCOPE_RESOURCE_SCRIPT)).as("core jar 必须自带页面数据范围配置结构脚本").contains("CREATE TABLE");
         assertThat(read(SEED_SCRIPT)).as("core jar 必须自带底座种子脚本").contains("INSERT INTO");
         assertThat(read(AUDIT_SCRIPT)).as("core jar 必须自带日志库结构脚本").contains("CREATE TABLE");
     }

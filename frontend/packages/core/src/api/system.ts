@@ -644,15 +644,14 @@ export function fetchJobTemplate(id: string) {
 }
 
 export function fetchJobTemplateScopeOptions() {
-  return requestGet<JobTemplateScopeOption[]>('/system/job-templates/scope-options').then(
-    (items) =>
-      (items || []).map((option) => ({
-        ...option,
-        levels: (option.levels || []).map((level) => ({
-          ...level,
-          requiresValues: level.requiresValues === true,
-        })),
-      }))
+  return requestGet<JobTemplateScopeOption[]>('/system/job-templates/scope-options').then((items) =>
+    (items || []).map((option) => ({
+      ...option,
+      levels: (option.levels || []).map((level) => ({
+        ...level,
+        requiresValues: level.requiresValues === true,
+      })),
+    }))
   )
 }
 
@@ -669,7 +668,11 @@ export function deleteJobTemplate(id: string) {
 }
 
 /** 按岗位模板整组替换角色的页面、功能与数据范围档位 */
-export function applyRoleTemplate(roleId: string, templateId: string, institutionId?: string | null) {
+export function applyRoleTemplate(
+  roleId: string,
+  templateId: string,
+  institutionId?: string | null
+) {
   return requestPost<void>(
     `/system/roles/${roleId}/apply-template`,
     { templateId },
@@ -1661,6 +1664,111 @@ export function deleteDynamicTable(id: string) {
   return requestDelete<void>(`/system/dynamic-tables/${id}`)
 }
 
+/** 数据范围资源收窄方式（与后端 DataScopeColumnMode 一致） */
+export type DynamicDataScopeMode = 'DIRECT' | 'INCLUDING_NULL' | 'WITH_ALL_SENTINEL'
+
+export interface DynamicDataScopeDimension {
+  dimensionKey: string
+  dimensionLabel: string
+  supportedModes: DynamicDataScopeMode[]
+}
+
+export interface DynamicDataScopeBinding {
+  dimensionKey: string
+  column: string
+  mode: DynamicDataScopeMode
+  sentinelValue?: number | null
+}
+
+export interface DynamicDataScopeConfig {
+  tableId: string
+  tableCode: string
+  physicalTable: string
+  tableName: string
+  resourceKey: string
+  label: string
+  configured: boolean
+  codeDeclared: boolean
+  dimensions: DynamicDataScopeDimension[]
+  /** 物理表中可选的数字列 */
+  columns: DynamicTableColumn[]
+  /** 代码声明默认绑定（动态表为空） */
+  defaultBindings: DynamicDataScopeBinding[]
+  bindings: DynamicDataScopeBinding[]
+}
+
+export interface DataScopeResourceSummary {
+  resourceKey: string
+  label: string
+  codeDeclared: boolean
+  dynamicTable: boolean
+  configured: boolean
+  effectiveBindings: DynamicDataScopeBinding[]
+}
+
+export interface DynamicDataScopeSavePayload {
+  bindings: Array<{
+    dimensionKey: string
+    column: string
+    mode: DynamicDataScopeMode
+    sentinelValue?: number | null
+  }>
+}
+
+function normalizeDynamicDataScope(config: DynamicDataScopeConfig): DynamicDataScopeConfig {
+  return {
+    ...config,
+    tableId: config.tableId == null ? '' : String(config.tableId),
+    defaultBindings: config.defaultBindings || [],
+    bindings: config.bindings || [],
+  }
+}
+
+/** 读取动态表的数据范围配置：维度目录、可选数字列与当前绑定 */
+export function fetchDynamicTableDataScope(id: string) {
+  return requestGet<DynamicDataScopeConfig>(`/system/dynamic-tables/${id}/data-scope`).then(
+    normalizeDynamicDataScope
+  )
+}
+
+/** 整体替换动态表的维度绑定；保存后通用单表接口立即按新配置过滤 */
+export function saveDynamicTableDataScope(id: string, payload: DynamicDataScopeSavePayload) {
+  return requestPut<DynamicDataScopeConfig>(
+    `/system/dynamic-tables/${id}/data-scope`,
+    payload
+  ).then(normalizeDynamicDataScope)
+}
+
+/** 清除数据范围配置；清除后该表恢复不做行级过滤 */
+export function clearDynamicTableDataScope(id: string) {
+  return requestDelete<void>(`/system/dynamic-tables/${id}/data-scope`)
+}
+
+/** 全部可配置数据范围资源（代码声明业务表 + 已登记动态表） */
+export function fetchDataScopeResources() {
+  return requestGet<DataScopeResourceSummary[]>('/system/data-scope-resources')
+}
+
+/** 按资源键读取数据范围配置：可选维度、数字列、代码默认绑定与当前页面绑定 */
+export function fetchDataScopeConfig(resourceKey: string) {
+  return requestGet<DynamicDataScopeConfig>(
+    `/system/data-scope-resources/${encodeURIComponent(resourceKey)}`
+  ).then(normalizeDynamicDataScope)
+}
+
+/** 按资源键整体替换维度绑定；保存后覆盖代码默认并立即生效 */
+export function saveDataScopeConfig(resourceKey: string, payload: DynamicDataScopeSavePayload) {
+  return requestPut<DynamicDataScopeConfig>(
+    `/system/data-scope-resources/${encodeURIComponent(resourceKey)}`,
+    payload
+  ).then(normalizeDynamicDataScope)
+}
+
+/** 按资源键清除页面配置：代码资源恢复代码默认，动态表恢复不做行级过滤 */
+export function clearDataScopeConfig(resourceKey: string) {
+  return requestDelete<void>(`/system/data-scope-resources/${encodeURIComponent(resourceKey)}`)
+}
+
 /** 按编码批量取启用的数据源定义(通用组件消费,仅需登录) */
 export function fetchDataSourceDefinitions(codes: string[]) {
   const unique = Array.from(new Set(codes.filter((code) => code && code.trim()))).join(',')
@@ -2325,9 +2433,9 @@ export function fetchWorkbenches() {
 }
 
 export function fetchWorkbenchDetail(id: string) {
-  return requestGet<WorkbenchSummary>(
-    `/system/workbenches/${encodeURIComponent(id)}`
-  ).then(normalizeWorkbench)
+  return requestGet<WorkbenchSummary>(`/system/workbenches/${encodeURIComponent(id)}`).then(
+    normalizeWorkbench
+  )
 }
 
 export function createWorkbench(payload: WorkbenchCreatePayload) {
@@ -2348,8 +2456,7 @@ export function deleteWorkbench(id: string) {
 
 /** 保存当前用户在某个工作台上的个人布局（order/hidden 卡片键数组） */
 export function saveMyWorkbenchLayout(workbenchCode: string, layoutJson: string) {
-  return requestPut<string>(
-    `/auth/workbench/code/${encodeURIComponent(workbenchCode)}/my-layout`,
-    { layoutJson }
-  )
+  return requestPut<string>(`/auth/workbench/code/${encodeURIComponent(workbenchCode)}/my-layout`, {
+    layoutJson,
+  })
 }
