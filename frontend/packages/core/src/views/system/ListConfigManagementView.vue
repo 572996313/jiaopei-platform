@@ -320,7 +320,8 @@
         <el-tabs v-model="activeEditTab" class="editor-tabs" @tab-change="onEditTabChange">
           <el-tab-pane label="表格列" name="columns">
             <div class="editor-block-desc tab-pane-desc">
-              这个页面显示哪些列，以及每列的标题、渲染方式、宽度与统计。
+              这个页面显示哪些列，以及每列的标题、渲染方式、宽度与统计。常用项直接在表格里改，
+              其余点「更多」展开；顶部预览按当前配置实时渲染。
             </div>
             <ColumnEditor
               v-model="formState.columns"
@@ -1032,7 +1033,8 @@ const guideSteps = [
     lines: [
       '进入「编辑」→「表格列」→ 点「添加列」。',
       '「数据字段名 prop」填后端返回的字段名(如 username);「列标题 label」填表头中文(如 账号)。',
-      '想显示成日期、字典标签、开关样式,在右侧「渲染类型 type」里选对应类型。',
+      '想显示成日期、字典标签、开关样式,在表格的「渲染类型 type」里选对应类型；其余高级项点「更多」展开。',
+      '顶部预览会按当前列配置实时渲染；点「从接口取样本比对」可取真实样本预览。',
       '调完点「创建配置 / 保存编辑」,保存后回到列表页刷新即可看到效果。',
     ],
   },

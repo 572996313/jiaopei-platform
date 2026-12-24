@@ -1,69 +1,315 @@
 <template>
   <div class="column-editor">
-    <!-- 左:列清单。每一行就是这一列的“列头”,常用状态直接可见 -->
-    <aside class="column-list">
-      <div class="column-list-head">
-        <span class="column-list-title">列清单</span>
-        <span class="field-hint">{{ modelValue.length }} 列</span>
+    <!-- 顶部汇总：列数、校验汇总与全部展开 -->
+    <div class="column-editor-summary">
+      <span class="column-editor-count">共 {{ modelValue.length }} 列</span>
+      <el-tag v-if="issueColumnCount === 0" size="small" type="success" effect="plain"
+        >配置完整</el-tag
+      >
+      <el-tag v-else size="small" type="warning" effect="plain"
+        >{{ issueColumnCount }} 列待完善</el-tag
+      >
+      <el-button v-if="modelValue.length" text size="small" @click="toggleAllExpand">
+        {{ allExpanded ? '全部收起' : '全部展开' }}
+      </el-button>
+    </div>
+
+    <!-- 实时预览：按当前列配置渲染表头与示例单元格 -->
+    <div class="column-preview-card">
+      <div class="column-preview-head">
+        <span class="column-preview-title">页面预览</span>
+        <span class="column-preview-hint">
+          {{
+            hasSample
+              ? '按当前列配置 + 接口样本数据实时渲染'
+              : '按当前列配置 + 示例数据实时渲染，点「从接口取样本比对」可换成真实样本'
+          }}
+        </span>
       </div>
+      <div v-if="previewItems.length" class="column-preview-scroll">
+        <table class="column-preview-table" :style="{ width: previewTableWidth }">
+          <colgroup>
+            <col
+              v-for="item in previewItems"
+              :key="item.key"
+              :style="{ width: `${item.width}px` }"
+            />
+          </colgroup>
+          <thead>
+            <tr>
+              <th
+                v-for="item in previewItems"
+                :key="item.key"
+                :title="
+                  item.column.prop
+                    ? `${item.column.label || '（未命名列）'} · ${item.column.prop}`
+                    : ''
+                "
+              >
+                {{ item.column.label || '（未命名列）' }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(sample, rowIndex) in previewRows" :key="rowIndex">
+              <td
+                v-for="item in previewItems"
+                :key="item.key"
+                :class="[
+                  item.column.align === 'center' ? 'is-center' : '',
+                  item.column.align === 'right' ? 'is-right' : '',
+                  item.column.showOverflowTooltip ? 'is-ellipsis' : '',
+                ]"
+              >
+                <PreviewCell :column="item.config" :row="sample" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="column-preview-empty">
+        还没有表格列，添加后这里会实时预览表头与单元格
+      </div>
+    </div>
 
-      <div v-if="modelValue.length" class="column-list-body">
-        <div
-          v-for="(row, index) in modelValue"
-          :key="rowKeyOf(row)"
-          class="column-item"
-          :class="{ 'is-active': row === selected }"
-          @click="selectRow(row)"
-        >
-          <el-input-number
-            class="column-order-input"
-            :model-value="index + 1"
+    <TableEditorShell
+      ref="shellRef"
+      v-model="modelValue"
+      :create-row="createRow"
+      add-label="添加列"
+      @expand-change="handleExpandChange"
+    >
+      <!-- 常用属性平铺在主表，一屏看全；低频项收进「更多」展开行 -->
+      <el-table-column label="列标题 label" min-width="140">
+        <template #default="{ row }">
+          <div class="column-label-cell">
+            <el-tooltip
+              v-if="issuesOf(row).length"
+              :content="issuesOf(row).join('；')"
+              placement="top"
+            >
+              <el-icon class="column-warn-icon"><WarningFilled /></el-icon>
+            </el-tooltip>
+            <el-input v-model="row.label" size="small" placeholder="如 账号" />
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="字段名 prop" min-width="150">
+        <template #default="{ row }">
+          <el-input v-model="row.prop" size="small" placeholder="如 username" />
+        </template>
+      </el-table-column>
+
+      <el-table-column label="渲染类型 type" width="130">
+        <template #default="{ row }">
+          <el-select v-model="row.type" size="small" filterable>
+            <el-option
+              v-for="opt in COLUMN_TYPE_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </template>
+      </el-table-column>
+
+      <el-table-column width="190">
+        <template #header>
+          <span title="左：固定宽度 width；右：最小宽度 minWidth，二选一"
+            >宽度<span class="column-th-sub">固定 / 最小</span></span
+          >
+        </template>
+        <template #default="{ row }">
+          <div class="column-width-cell">
+            <el-input-number
+              v-model="row.width"
+              size="small"
+              :min="0"
+              :controls="false"
+              placeholder="固定"
+            />
+            <el-input-number
+              v-model="row.minWidth"
+              size="small"
+              :min="0"
+              :controls="false"
+              placeholder="最小"
+            />
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="对齐 align" width="124">
+        <template #default="{ row }">
+          <el-select v-model="row.align" size="small" placeholder="左对齐(默认)">
+            <el-option
+              v-for="opt in COLUMN_ALIGN_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="固定 fixed" width="124">
+        <template #default="{ row }">
+          <el-select v-model="row.fixed" size="small" placeholder="不固定(默认)">
+            <el-option
+              v-for="opt in COLUMN_FIXED_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </template>
+      </el-table-column>
+
+      <el-table-column width="72" align="center">
+        <template #header>
+          <span title="可点表头排序 sortable（服务端排序，字段须在后端白名单内）">排序</span>
+        </template>
+        <template #default="{ row }">
+          <el-switch v-model="row.sortable" size="small" />
+        </template>
+      </el-table-column>
+
+      <el-table-column width="72" align="center">
+        <template #header>
+          <span title="超出省略 showOverflowTooltip">省略</span>
+        </template>
+        <template #default="{ row }">
+          <el-switch v-model="row.showOverflowTooltip" size="small" />
+        </template>
+      </el-table-column>
+
+      <el-table-column label="更多" width="104">
+        <template #default="{ row }">
+          <el-button
             size="small"
-            :min="1"
-            :max="modelValue.length"
-            :step="1"
-            :precision="0"
-            :controls="false"
-            :value-on-clear="index + 1"
-            title="输入目标位置，回车或失焦后移动到该行"
-            @change="moveToIndex(row, $event)"
-          />
+            :type="expandedRows.has(row) ? 'primary' : 'default'"
+            plain
+            @click="toggleExpand(row)"
+          >
+            更多
+            <span v-if="advancedCount(row)" class="column-more-count">{{
+              advancedCount(row)
+            }}</span>
+          </el-button>
+        </template>
+      </el-table-column>
 
-          <div class="column-item-main">
-            <div class="column-item-title">{{ row.label || row.prop || '未命名列' }}</div>
-            <div class="column-item-meta">
-              <el-tag size="small" effect="plain">{{ typeLabel(row.type) }}</el-tag>
-              <span class="column-item-prop">{{ row.prop || '未填字段名' }}</span>
-            </div>
-            <div v-if="hasFlags(row)" class="column-item-flags">
-              <span v-if="row.sortable" class="column-item-flag">排序</span>
-              <span v-if="row.aggregate" class="column-item-flag">
-                {{ row.aggregate === 'sum' ? '合计' : '平均' }}
-              </span>
-              <span v-if="row.fixed" class="column-item-flag">
-                {{ row.fixed === 'left' ? '左固定' : '右固定' }}
-              </span>
-              <span v-if="row.renderer" class="column-item-flag">自定义渲染</span>
+      <!-- 展开行：低频项与类型专属设置 -->
+      <template #expand="{ row }">
+        <div class="te-expand-grid column-expand-grid">
+          <el-form-item label="空值文案 emptyText">
+            <el-input
+              v-model="row.emptyText"
+              size="small"
+              placeholder="缺省 -，如 长期 / 未绑定"
+            />
+            <span class="field-hint">
+              值为空（含空数组）时显示，如有效期的「长期」、业务类型的「未绑定」。
+            </span>
+          </el-form-item>
+
+          <el-form-item label="表尾统计 aggregate">
+            <el-select v-model="row.aggregate" size="small" placeholder="不统计(默认)">
+              <el-option
+                v-for="opt in COLUMN_AGGREGATE_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <span class="field-hint">
+              按当前筛选条件统计全部记录，不是本页累加；只有数值列和已支持 aggregates
+              的接口可用。
+            </span>
+          </el-form-item>
+
+          <el-form-item label="自定义渲染器 renderer" class="full-span">
+            <el-select
+              v-model="row.renderer"
+              size="small"
+              clearable
+              filterable
+              placeholder="特殊列才需要"
+            >
+              <el-option
+                v-for="opt in rendererOptions"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <span class="field-hint">
+              普通列不要填；下拉里常规项在前，系统内置业务项在后，模块登记项最后。
+            </span>
+          </el-form-item>
+
+          <div v-if="row.type === 'dict'" class="column-type-section full-span">
+            <div class="column-type-title">类型设置（字典标签）</div>
+            <div class="te-expand-grid">
+              <el-form-item label="字典类型 dictType">
+                <DictTypePicker v-model="row.dictType" size="small" />
+              </el-form-item>
+              <el-form-item label="标签颜色 tagTypeMap" class="full-span">
+                <KeyValueEditor
+                  v-model="row.tagTypeMap"
+                  key-placeholder="值,如 active"
+                  value-placeholder="颜色,如 success"
+                  :value-options="TAG_COLOR_OPTIONS"
+                />
+              </el-form-item>
             </div>
           </div>
 
-          <div class="column-item-ops" @click.stop>
-            <el-button text size="small" title="复制这一列" @click="duplicate(row)">复制</el-button>
-            <el-button text type="danger" size="small" title="删除这一列" @click="remove(row)">
-              <el-icon><Delete /></el-icon>
-            </el-button>
+          <div v-else-if="row.type === 'boolean'" class="column-type-section full-span">
+            <div class="column-type-title">类型设置（是 / 否）</div>
+            <div class="te-expand-grid">
+              <el-form-item label="「是」文案 trueLabel">
+                <el-input v-model="row.trueLabel" size="small" placeholder="默认 是" />
+              </el-form-item>
+              <el-form-item label="「否」文案 falseLabel">
+                <el-input v-model="row.falseLabel" size="small" placeholder="默认 否" />
+              </el-form-item>
+            </div>
+          </div>
+
+          <div v-else-if="row.type === 'map'" class="column-type-section full-span">
+            <div class="column-type-title">类型设置（值映射）</div>
+            <div class="te-expand-grid">
+              <el-form-item label="值映射 valueMap" class="full-span">
+                <KeyValueEditor
+                  v-model="row.valueMap"
+                  key-placeholder="后端值,如 auth"
+                  value-placeholder="显示文案,如 认证"
+                />
+              </el-form-item>
+              <el-form-item label="标签颜色 tagTypeMap" class="full-span">
+                <KeyValueEditor
+                  v-model="row.tagTypeMap"
+                  key-placeholder="后端值,如 admin"
+                  value-placeholder="颜色,如 primary"
+                  :value-options="TAG_COLOR_OPTIONS"
+                />
+                <span class="field-hint">可选；配了的值的显示成彩色标签，其余仍是纯文本。</span>
+              </el-form-item>
+            </div>
+          </div>
+
+          <div v-else-if="row.type === 'tags'" class="column-type-section full-span">
+            <div class="column-type-title">类型设置（标签组）</div>
+            <div class="field-hint">
+              标签组要求后端返回数组；JSON 列由通用接口自动还原成数组后直接渲染。
+            </div>
           </div>
         </div>
-      </div>
+      </template>
 
-      <div v-else class="column-list-empty">
-        <span class="field-hint">还没有表格列</span>
-      </div>
-
-      <div class="column-list-footer">
-        <el-button size="small" type="primary" plain @click="add">
-          <el-icon class="te-add-icon"><Plus /></el-icon>添加列
-        </el-button>
+      <template #footer-actions>
         <el-button
           size="small"
           :disabled="!endpoint.trim()"
@@ -76,219 +322,40 @@
         >
           从接口取样本比对
         </el-button>
-      </div>
-    </aside>
+      </template>
 
-    <!-- 右:当前列的完整设置。常用项全部平铺,类型相关项跟着类型出现 -->
-    <section v-if="selected" class="column-detail">
-      <div class="column-detail-head">
-        <div class="column-detail-head-main">
-          <div class="column-detail-title">
-            列设置 · {{ selected.label || selected.prop || '未命名列' }}
-          </div>
-          <div class="field-hint">
-            {{ selected.prop || '请填写字段名' }} · 第 {{ selectedIndex + 1 }} 列
-          </div>
-        </div>
-        <el-tag size="small" effect="plain">{{ typeLabel(selected.type) }}</el-tag>
-      </div>
+      <template #tip>
+        <span class="block-tip column-footer-tip">
+          prop 必须与后端返回的字段名一致；label 是表头中文。对齐只管数据格，表头全站居中；
+          宽度「固定」与「最小」二选一，都留空则自适应。
+        </span>
+      </template>
+    </TableEditorShell>
 
-      <div class="column-detail-body">
-        <div class="detail-section">
-          <div class="detail-section-title">基本</div>
-          <div class="form-grid">
-            <el-form-item label="列标题 label">
-              <el-input v-model="selected.label" size="small" placeholder="如 账号" />
-            </el-form-item>
-            <el-form-item label="数据字段名 prop">
-              <el-input v-model="selected.prop" size="small" placeholder="如 username" />
-            </el-form-item>
-            <el-form-item label="渲染类型 type">
-              <el-select v-model="selected.type" size="small" filterable>
-                <el-option
-                  v-for="opt in COLUMN_TYPE_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="固定列 fixed">
-              <el-select v-model="selected.fixed" size="small" placeholder="不固定">
-                <el-option
-                  v-for="opt in COLUMN_FIXED_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="宽度 width">
-              <el-input-number
-                v-model="selected.width"
-                size="small"
-                :min="0"
-                :controls="false"
-                placeholder="自适应"
-              />
-            </el-form-item>
-            <el-form-item label="最小宽度 minWidth">
-              <el-input-number
-                v-model="selected.minWidth"
-                size="small"
-                :min="0"
-                :controls="false"
-                placeholder="自适应"
-              />
-            </el-form-item>
-            <el-form-item label="对齐 align">
-              <el-select v-model="selected.align" size="small" placeholder="left(默认)">
-                <el-option
-                  v-for="opt in COLUMN_ALIGN_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-            </el-form-item>
-          </div>
-          <div class="field-hint">
-            prop 必须与后端返回的字段名一致；label 是表头中文。对齐只管数据格，表头全站居中。
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="detail-section-title">显示与交互</div>
-          <div class="form-grid">
-            <el-form-item label="可点表头排序 sortable" class="toggle-item">
-              <el-switch v-model="selected.sortable" />
-              <span class="field-hint">服务端排序，字段须在后端白名单内</span>
-            </el-form-item>
-            <el-form-item label="超出省略 showOverflowTooltip" class="toggle-item">
-              <el-switch v-model="selected.showOverflowTooltip" />
-              <span class="field-hint">内容过长显示…，悬浮看全文</span>
-            </el-form-item>
-            <el-form-item label="空值文案 emptyText" class="full-span">
-              <el-input v-model="selected.emptyText" size="small" placeholder="缺省 -" />
-              <span class="field-hint">
-                值为空（含空数组）时显示，如有效期的「长期」、业务类型的「未绑定」。
-              </span>
-            </el-form-item>
-            <el-form-item label="表尾统计 aggregate" class="full-span">
-              <el-select v-model="selected.aggregate" size="small" placeholder="不统计(默认)">
-                <el-option
-                  v-for="opt in COLUMN_AGGREGATE_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <span class="field-hint">
-                按当前筛选条件统计全部记录，不是本页累加；只有数值列和已支持 aggregates
-                的接口可用。
-              </span>
-            </el-form-item>
-          </div>
-        </div>
-
-        <div v-if="hasTypeSettings(selected)" class="detail-section">
-          <div class="detail-section-title">类型设置（{{ typeLabel(selected.type) }}）</div>
-          <div class="form-grid">
-            <template v-if="selected.type === 'dict'">
-              <el-form-item label="字典类型 dictType">
-                <DictTypePicker v-model="selected.dictType" size="small" />
-              </el-form-item>
-              <el-form-item label="标签颜色 tagTypeMap" class="full-span">
-                <KeyValueEditor
-                  v-model="selected.tagTypeMap"
-                  key-placeholder="值,如 active"
-                  value-placeholder="颜色,如 success"
-                  :value-options="TAG_COLOR_OPTIONS"
-                />
-              </el-form-item>
-            </template>
-
-            <template v-else-if="selected.type === 'boolean'">
-              <el-form-item label="「是」文案 trueLabel">
-                <el-input v-model="selected.trueLabel" size="small" placeholder="默认 是" />
-              </el-form-item>
-              <el-form-item label="「否」文案 falseLabel">
-                <el-input v-model="selected.falseLabel" size="small" placeholder="默认 否" />
-              </el-form-item>
-            </template>
-
-            <template v-else-if="selected.type === 'map'">
-              <el-form-item label="值映射 valueMap" class="full-span">
-                <KeyValueEditor
-                  v-model="selected.valueMap"
-                  key-placeholder="后端值,如 auth"
-                  value-placeholder="显示文案,如 认证"
-                />
-              </el-form-item>
-              <el-form-item label="标签颜色 tagTypeMap" class="full-span">
-                <KeyValueEditor
-                  v-model="selected.tagTypeMap"
-                  key-placeholder="后端值,如 admin"
-                  value-placeholder="颜色,如 primary"
-                  :value-options="TAG_COLOR_OPTIONS"
-                />
-                <span class="field-hint">可选；配了的值的显示成彩色标签，其余仍是纯文本。</span>
-              </el-form-item>
-            </template>
-
-            <div v-else-if="selected.type === 'tags'" class="field-hint full-span">
-              标签组要求后端返回数组；JSON 列由通用接口自动还原成数组后直接渲染。
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="detail-section-title">高级</div>
-          <div class="form-grid">
-            <el-form-item label="自定义渲染器 renderer" class="full-span">
-              <el-select
-                v-model="selected.renderer"
-                size="small"
-                clearable
-                filterable
-                placeholder="特殊列才需要"
-              >
-                <el-option
-                  v-for="opt in rendererOptions"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <span class="field-hint">
-                普通列不要填；下拉里常规项在前，系统内置业务项在后，模块登记项最后。
-              </span>
-            </el-form-item>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section v-else class="column-detail column-detail-empty">
-      <el-empty description="选择左侧一列开始配置" :image-size="72" />
-    </section>
+    <ColumnProbeDialog
+      v-model="probeVisible"
+      :columns="modelValue"
+      :endpoint="endpoint"
+      :paged="paged"
+      @add="handleProbeAdd"
+      @sample="handleProbeSample"
+    />
   </div>
-
-  <ColumnProbeDialog
-    v-model="probeVisible"
-    :columns="modelValue"
-    :endpoint="endpoint"
-    :paged="paged"
-    @add="handleProbeAdd"
-  />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Delete, Plus } from '@element-plus/icons-vue'
+import { computed, defineComponent, ref, watch, type PropType } from 'vue'
+import { WarningFilled } from '@element-plus/icons-vue'
 import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
+import { renderCell } from '@cornerstone/core/components/ConfigurableList/renderers'
+import type {
+  ListColumnConfig,
+  ListColumnType,
+} from '@cornerstone/core/components/ConfigurableList/types'
+import { useDictStore } from '@cornerstone/core/stores/dict'
 import KeyValueEditor from './KeyValueEditor.vue'
 import ColumnProbeDialog from './ColumnProbeDialog.vue'
+import TableEditorShell from './TableEditorShell.vue'
 import {
   COLUMN_AGGREGATE_OPTIONS,
   COLUMN_ALIGN_OPTIONS,
@@ -297,6 +364,7 @@ import {
   TAG_COLOR_OPTIONS,
   rendererChoices,
   type ColumnRow,
+  type KeyValuePair,
 } from './types'
 
 const modelValue = defineModel<ColumnRow[]>({ required: true })
@@ -307,32 +375,35 @@ withDefaults(defineProps<{ endpoint?: string; paged?: boolean }>(), {
   paged: true,
 })
 
+const dictStore = useDictStore()
 const probeVisible = ref(false)
+/** 接口样本行：取到后预览改用真实数据；未取到前用内置示例数据 */
+const sampleRow = ref<Record<string, unknown> | null>(null)
+const hasSample = computed(() => Boolean(sampleRow.value))
 
-/** 当前选中的列。始终保存数组里的代理对象，左侧高亮与右侧表单共用同一份数据 */
-const selected = ref<ColumnRow | null>(null)
+/** 底座内置渲染器 + 已装配业务模块经 registerListRenderer 登记的渲染器;未装配的模块不出现在候选里 */
+const rendererOptions = computed(() => rendererChoices())
 
-const selectedIndex = computed(() =>
-  selected.value ? modelValue.value.indexOf(selected.value) : -1
-)
+/* ---------------- 预览：行渲染复用真实列表渲染器 ---------------- */
 
 /**
- * 列清单/详情是同一份数据。配置从接口载入或整组替换时，旧选中对象已经不在数组里，
- * 自动回落到第一列，避免右侧编辑一个已经不存在的数据。
+ * 预览单元格：直接复用 ConfigurableList 的 renderCell，
+ * 保证预览里的字典标签、值映射、空值文案等与保存后的真实页面一致。
+ * 需要运行时上下文的渲染器（如机构名）在预览里给一个占位实现。
  */
-watch(
-  () => modelValue.value,
-  (rows) => {
-    if (!rows.length) {
-      selected.value = null
-      return
-    }
-    if (!selected.value || !rows.includes(selected.value)) {
-      selected.value = rows[0] ?? null
-    }
+const PreviewCell = defineComponent({
+  name: 'ColumnPreviewCell',
+  props: {
+    column: { type: Object as PropType<ListColumnConfig>, required: true },
+    row: { type: Object as PropType<Record<string, any>>, required: true },
   },
-  { immediate: true }
-)
+  setup(cellProps) {
+    return () =>
+      renderCell(cellProps.column, cellProps.row, {
+        formatInstitution: (id) => (id ? `机构 #${id}` : '总部校区'),
+      })
+  },
+})
 
 /** 行对象 → 稳定键，仅用于列表渲染，不写进配置 JSON */
 let nextRowKey = 1
@@ -347,83 +418,305 @@ function rowKeyOf(row: ColumnRow) {
   return key
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  text: '文本',
-  datetime: '日期',
-  dict: '字典',
-  boolean: '是否',
-  tags: '标签组',
-  map: '映射',
+function trimOrUndefined(value?: string) {
+  const text = value?.trim()
+  return text ? text : undefined
 }
 
-function typeLabel(value: string) {
-  return TYPE_LABELS[value] ?? value ?? '文本'
+function pairsToRecord(pairs?: KeyValuePair[]) {
+  const entries = (pairs ?? [])
+    .map((item) => [item.key?.trim(), item.value ?? ''] as const)
+    .filter(([key]) => Boolean(key))
+  return entries.length
+    ? Object.fromEntries(entries.map(([key, value]) => [key as string, value]))
+    : undefined
 }
 
-function selectRow(row: ColumnRow) {
-  selected.value = row
-}
-
-function hasFlags(row: ColumnRow) {
-  return Boolean(row.sortable || row.aggregate || row.fixed || row.renderer)
-}
-
-function hasTypeSettings(row: ColumnRow) {
-  return ['dict', 'boolean', 'tags', 'map'].includes(row.type)
-}
-
-function add() {
-  modelValue.value.push(createRow())
-  selected.value = modelValue.value[modelValue.value.length - 1] ?? null
-}
-
-function duplicate(row: ColumnRow) {
-  const index = modelValue.value.indexOf(row)
-  if (index < 0) {
-    return
-  }
-  // 行结构是可 JSON 化的纯数据,深拷贝一份作为副本
-  const copy = JSON.parse(JSON.stringify(row)) as ColumnRow
-  modelValue.value.splice(index + 1, 0, copy)
-  selected.value = modelValue.value[index + 1] ?? null
-}
-
-function remove(row: ColumnRow) {
-  const index = modelValue.value.indexOf(row)
-  if (index < 0) {
-    return
-  }
-  const wasSelected = selected.value === row
-  modelValue.value.splice(index, 1)
-  if (wasSelected) {
-    selected.value = modelValue.value[index] ?? modelValue.value[index - 1] ?? null
+/** ColumnRow → ListColumnConfig，供预览复用真实渲染器 */
+function toPreviewConfig(column: ColumnRow): ListColumnConfig {
+  return {
+    prop: column.prop?.trim() ?? '',
+    label: column.label?.trim() || '（未命名列）',
+    type: (column.type || 'text') as ListColumnType,
+    width: column.width ?? undefined,
+    minWidth: column.minWidth ?? undefined,
+    fixed: column.fixed === 'left' || column.fixed === 'right' ? column.fixed : undefined,
+    align:
+      column.align === 'center' || column.align === 'right' || column.align === 'left'
+        ? column.align
+        : undefined,
+    sortable: column.sortable === true,
+    showOverflowTooltip: column.showOverflowTooltip === true,
+    dictType: trimOrUndefined(column.dictType),
+    tagTypeMap: pairsToRecord(column.tagTypeMap),
+    trueLabel: trimOrUndefined(column.trueLabel),
+    falseLabel: trimOrUndefined(column.falseLabel),
+    valueMap: pairsToRecord(column.valueMap),
+    emptyText: trimOrUndefined(column.emptyText),
+    renderer: trimOrUndefined(column.renderer),
+    aggregate:
+      column.aggregate === 'sum' || column.aggregate === 'avg' ? column.aggregate : undefined,
   }
 }
 
-/** 输入目标位置后移动整行：值会被夹在 1..N，序号始终连续 */
-function moveToIndex(row: ColumnRow, value: number | null | undefined) {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return
+function previewWidthOf(column: ColumnRow) {
+  const width = Number(column.width)
+  if (Number.isFinite(width) && width > 0) {
+    return width
   }
-  const list = modelValue.value
-  const from = list.indexOf(row)
-  if (from < 0) {
-    return
+  const minWidth = Number(column.minWidth)
+  if (Number.isFinite(minWidth) && minWidth > 0) {
+    return minWidth
   }
-  const to = Math.min(Math.max(Math.trunc(value), 1), list.length) - 1
-  if (to === from) {
-    return
-  }
-  const [item] = list.splice(from, 1)
-  list.splice(to, 0, item)
+  return 120
 }
+
+const previewItems = computed(() =>
+  modelValue.value.map((column) => ({
+    key: rowKeyOf(column),
+    column,
+    config: toPreviewConfig(column),
+    width: previewWidthOf(column),
+  }))
+)
+
+const previewTableWidth = computed(() => {
+  const total = previewItems.value.reduce((sum, item) => sum + item.width, 0)
+  return `${Math.max(total, 480)}px`
+})
+
+/** 没有接口样本时生成两行示例数据：第一行展示正常值，第二行在有 emptyText 时展示空值文案 */
+const previewRows = computed<Record<string, unknown>[]>(() => {
+  if (sampleRow.value) {
+    return [sampleRow.value]
+  }
+  return [0, 1].map((index) => buildSyntheticRow(index))
+})
+
+function buildSyntheticRow(index: number) {
+  const row: Record<string, unknown> = {}
+  for (const column of modelValue.value) {
+    const prop = column.prop?.trim()
+    if (!prop) {
+      continue
+    }
+    row[prop] = syntheticValue(column, index)
+  }
+  return row
+}
+
+function syntheticValue(column: ColumnRow, index: number): unknown {
+  // 配了空值文案时，第二行留空专门展示空值效果
+  if (index === 1 && column.emptyText?.trim()) {
+    return column.type === 'tags' ? [] : null
+  }
+  if (column.renderer === 'amountCurrency') {
+    return index === 0 ? 1234.5 : 880
+  }
+  if (column.renderer === 'phoneLink') {
+    return index === 0 ? '13800000001' : '13800000002'
+  }
+  if (column.renderer === 'institutionName') {
+    return '总部校区'
+  }
+  switch (column.type) {
+    case 'dict': {
+      const mappedKeys = (column.tagTypeMap ?? [])
+        .map((item) => item.key?.trim())
+        .filter((key): key is string => Boolean(key))
+      if (mappedKeys.length) {
+        return mappedKeys[index % mappedKeys.length]
+      }
+      if (column.dictType === 'common_status') {
+        return ['active', 'disabled'][index] ?? 'active'
+      }
+      const options = column.dictType ? dictStore.optionsOf(column.dictType.trim()) : []
+      if (options.length) {
+        return options[index % options.length]?.itemValue ?? ''
+      }
+      return index === 0 ? '示例值' : '示例值二'
+    }
+    case 'boolean':
+      return index === 0
+    case 'tags':
+      return index === 0 ? ['标签一', '标签二'] : ['标签一']
+    case 'map': {
+      const mappedKeys = (column.valueMap ?? [])
+        .map((item) => item.key?.trim())
+        .filter((key): key is string => Boolean(key))
+      if (mappedKeys.length) {
+        return mappedKeys[index % mappedKeys.length]
+      }
+      return index === 0 ? 'A' : 'B'
+    }
+    case 'datetime':
+      return index === 0 ? '2025-03-12 09:24:00' : '2025-04-08 14:10:00'
+    default:
+      return index === 0 ? '示例内容' : '示例内容二'
+  }
+}
+
+/** 字典列配置变化时预热字典缓存，预览才能显示中文标签 */
+watch(
+  () =>
+    modelValue.value
+      .filter((column) => column.type === 'dict')
+      .map((column) => column.dictType?.trim() ?? '')
+      .filter(Boolean)
+      .join(','),
+  (joined) => {
+    const codes = joined ? joined.split(',') : []
+    if (codes.length) {
+      void dictStore.ensureLoaded(codes).catch(() => undefined)
+    }
+  },
+  { immediate: true }
+)
+
+/* ---------------- 校验：只做提示，不拦保存（后端另有校验） ---------------- */
+
+const duplicateProps = computed(() => {
+  const counts = new Map<string, number>()
+  for (const column of modelValue.value) {
+    const prop = column.prop?.trim()
+    if (!prop) {
+      continue
+    }
+    counts.set(prop, (counts.get(prop) ?? 0) + 1)
+  }
+  return new Set(
+    [...counts.entries()].filter(([, count]) => count > 1).map(([prop]) => prop)
+  )
+})
+
+function issuesOf(column: ColumnRow) {
+  const issues: string[] = []
+  if (!column.label?.trim()) {
+    issues.push('未填列标题 label')
+  }
+  if (!column.prop?.trim()) {
+    issues.push('未填字段名 prop')
+  } else if (duplicateProps.value.has(column.prop.trim())) {
+    issues.push('字段名 prop 重复')
+  }
+  if (column.width && column.minWidth) {
+    issues.push('width 与 minWidth 同时填写，建议只填其一')
+  }
+  if (column.type === 'dict' && !column.dictType?.trim()) {
+    issues.push('字典列未选字典类型 dictType')
+  }
+  if (column.type === 'map' && !(column.valueMap ?? []).some((item) => item.key?.trim())) {
+    issues.push('映射列未配置值映射 valueMap')
+  }
+  return issues
+}
+
+const issueColumnCount = computed(
+  () => modelValue.value.filter((column) => issuesOf(column).length > 0).length
+)
+
+/** 「更多」徽标计数：展开行里已配置的项数，便于一眼看出哪些列配过高级项 */
+function advancedCount(column: ColumnRow) {
+  let count = 0
+  if (column.emptyText?.trim()) {
+    count++
+  }
+  if (column.aggregate) {
+    count++
+  }
+  if (column.renderer?.trim()) {
+    count++
+  }
+  if (column.type === 'dict') {
+    if (column.dictType?.trim()) {
+      count++
+    }
+    if ((column.tagTypeMap ?? []).some((item) => item.key?.trim())) {
+      count++
+    }
+  }
+  if (column.type === 'map') {
+    if ((column.valueMap ?? []).some((item) => item.key?.trim())) {
+      count++
+    }
+    if ((column.tagTypeMap ?? []).some((item) => item.key?.trim())) {
+      count++
+    }
+  }
+  if (column.type === 'boolean') {
+    if (column.trueLabel?.trim()) {
+      count++
+    }
+    if (column.falseLabel?.trim()) {
+      count++
+    }
+  }
+  return count
+}
+
+/* ---------------- 展开行控制 ---------------- */
+
+const shellRef = ref<{
+  toggleRowExpansion: (row: ColumnRow, expanded?: boolean) => void
+} | null>(null)
+
+/** 当前已展开的行对象集合；行对象被整组替换时自动清掉失效引用 */
+const expandedRows = ref<Set<ColumnRow>>(new Set())
+
+const allExpanded = computed(
+  () =>
+    modelValue.value.length > 0 &&
+    modelValue.value.every((row) => expandedRows.value.has(row))
+)
+
+function toggleExpand(row: ColumnRow) {
+  shellRef.value?.toggleRowExpansion(row)
+}
+
+function handleExpandChange(row: Record<string, any>, expanded: boolean) {
+  // 表格里的行就是 ColumnRow 对象本身，这里只做类型收窄
+  const column = row as ColumnRow
+  const next = new Set(expandedRows.value)
+  if (expanded) {
+    next.add(column)
+  } else {
+    next.delete(column)
+  }
+  expandedRows.value = next
+}
+
+function toggleAllExpand() {
+  const expand = !allExpanded.value
+  for (const row of modelValue.value) {
+    if (expandedRows.value.has(row) !== expand) {
+      shellRef.value?.toggleRowExpansion(row, expand)
+    }
+  }
+}
+
+watch(
+  () => modelValue.value,
+  (rows) => {
+    if (!expandedRows.value.size) {
+      return
+    }
+    const next = new Set<ColumnRow>()
+    for (const row of rows) {
+      if (expandedRows.value.has(row)) {
+        next.add(row)
+      }
+    }
+    expandedRows.value = next
+  }
+)
+
+/* ---------------- 探针补列与样本 ---------------- */
 
 /** 探针补列：按 prop 去重，序号顺序就是追加顺序 */
 function handleProbeAdd(rows: ColumnRow[]) {
   const existing = new Set(
     modelValue.value.map((row) => row.prop?.trim()).filter((prop): prop is string => Boolean(prop))
   )
-  const start = modelValue.value.length
   for (const row of rows) {
     const prop = row.prop?.trim()
     if (!prop || existing.has(prop)) {
@@ -432,13 +725,12 @@ function handleProbeAdd(rows: ColumnRow[]) {
     existing.add(prop)
     modelValue.value.push(row)
   }
-  if (modelValue.value.length > start) {
-    selected.value = modelValue.value[start] ?? null
-  }
 }
 
-/** 底座内置渲染器 + 已装配业务模块经 registerListRenderer 登记的渲染器;未装配的模块不出现在候选里 */
-const rendererOptions = computed(() => rendererChoices())
+/** 探针取到样本后同步给预览区，用真实数据渲染单元格 */
+function handleProbeSample(row: Record<string, unknown>) {
+  sampleRow.value = row
+}
 
 function createRow(): ColumnRow {
   return {
@@ -447,15 +739,20 @@ function createRow(): ColumnRow {
     type: 'text',
     width: null,
     minWidth: null,
+    fixed: '',
+    align: '',
     sortable: false,
     showOverflowTooltip: false,
     aggregate: '',
+    dictType: '',
     tagTypeMap: [],
+    trueLabel: '',
+    falseLabel: '',
     valueMap: [],
     emptyText: '',
+    renderer: '',
   }
 }
-
 </script>
 
 <style scoped src="./editor.css"></style>

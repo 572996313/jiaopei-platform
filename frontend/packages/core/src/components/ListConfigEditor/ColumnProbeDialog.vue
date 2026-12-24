@@ -116,6 +116,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   add: [rows: ColumnRow[]]
+  /** 取到样本行后同步给编辑器,用于实时预览真实数据 */
+  sample: [row: Record<string, unknown>]
 }>()
 
 const visible = defineModel<boolean>({ required: true })
@@ -227,6 +229,7 @@ async function fetchSample() {
       return
     }
     sampleRow.value = row
+    emit('sample', row)
   } catch (requestError) {
     error.value = requestError instanceof Error ? requestError.message : '取样本失败'
   } finally {

@@ -247,201 +247,185 @@
   min-width: 160px;
 }
 
-/* ---------- 表格列:左清单 + 右属性面板 ---------- */
+/* ---------- 表格列:单表行内 + 更多展开 + 实时预览 ---------- */
 
 .column-editor {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
+  gap: 10px;
   width: 100%;
 }
 
-.column-list {
-  display: grid;
-  min-width: 0;
+.column-editor-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.column-editor-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.column-preview-card {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-block);
-  background: rgba(35, 76, 119, 0.03);
+  background: var(--tint-bg);
 }
 
-.column-list-head {
+.column-preview-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
 }
 
-.column-list-title {
-  font-size: 13px;
+.column-preview-title {
+  font-size: 12px;
   font-weight: 600;
   color: var(--tint-ink);
 }
 
-.column-list-body {
-  max-height: 58vh;
+.column-preview-hint {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.column-preview-scroll {
+  max-height: 150px;
   overflow: auto;
+  padding: 8px 12px 10px;
+  background: var(--surface);
 }
 
-.column-list-empty {
-  padding: 24px 12px;
+.column-preview-table {
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.column-preview-table th,
+.column-preview-table td {
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-preview-table th {
+  background: var(--tint-bg);
+  color: var(--text-secondary);
+  font-weight: 600;
   text-align: center;
 }
 
-.column-list-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-}
-
-.column-item {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.column-item:last-child {
-  border-bottom: none;
-}
-
-.column-item:hover {
-  background: rgba(35, 76, 119, 0.05);
-}
-
-.column-item.is-active {
-  background: var(--el-color-primary-light-9);
-  box-shadow: inset 3px 0 0 var(--el-color-primary);
-}
-
-.column-order-input {
-  width: 52px;
-  flex: none;
-}
-
-.column-order-input :deep(.el-input__inner) {
+.column-preview-table td.is-center {
   text-align: center;
 }
 
-.column-item-main {
+.column-preview-table td.is-right {
+  text-align: right;
+}
+
+.column-preview-empty {
+  padding: 14px 12px;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.column-label-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.column-label-cell .el-input {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.column-item-title {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.column-item-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin-top: 3px;
-}
-
-.column-item-prop {
-  overflow: hidden;
-  font-size: 12px;
-  color: #94a3b8;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.column-item-flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 5px;
-}
-
-.column-item-flag {
-  padding: 0 5px;
-  border-radius: 3px;
-  background: var(--tint-bg);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--tint-ink);
-}
-
-.column-item-ops {
-  display: flex;
+.column-warn-icon {
   flex: none;
-  align-items: center;
-  gap: 0;
+  font-size: 15px;
+  color: var(--el-color-warning);
+  cursor: help;
 }
 
-.column-item-ops .el-button {
-  padding: 2px 4px;
-}
-
-.column-detail {
-  display: grid;
-  min-width: 0;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-block);
-  background: rgba(35, 76, 119, 0.03);
-}
-
-.column-detail-empty {
-  min-height: 260px;
-  align-content: center;
-  justify-content: center;
-}
-
-.column-detail-head {
+.column-width-cell {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 4px;
 }
 
-.column-detail-head-main {
+.column-width-cell .el-input-number {
+  flex: 1 1 0;
   min-width: 0;
 }
 
-.column-detail-title {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--tint-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.column-width-cell :deep(.el-input__inner) {
+  padding: 0 4px;
 }
 
-.column-detail-body {
-  display: grid;
-  gap: 10px;
+.column-th-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text-faint);
 }
 
-.detail-section {
+.column-more-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.column-expand-grid {
+  gap: 10px 22px;
+}
+
+.column-type-section {
   display: grid;
   gap: 8px;
   padding: 10px 12px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-block);
+  background: var(--surface);
 }
 
-.detail-section-title {
+.column-type-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--tint-ink);
+}
+
+.column-footer-tip {
+  flex: 1 1 360px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1100px) {
+  .column-expand-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- 操作:一个动作一张卡片 ---------- */
@@ -580,14 +564,4 @@
   border: 1px dashed var(--border);
   border-radius: var(--radius-block);
   text-align: center;
-}
-
-@media (max-width: 1100px) {
-  .column-editor {
-    grid-template-columns: 1fr;
-  }
-
-  .column-list-body {
-    max-height: 36vh;
-  }
 }

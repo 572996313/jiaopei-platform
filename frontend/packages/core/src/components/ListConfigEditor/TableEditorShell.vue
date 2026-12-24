@@ -5,7 +5,15 @@
       没有 row-key 时 setData 会把已展开行清空，表现为"点展开内容就自动收起"。
       配置行没有业务 id，用 WeakMap 按行对象发一个稳定键，不写进配置 JSON。
     -->
-    <el-table :data="modelValue" :row-key="rowKeyOf" border size="small" class="table-editor">
+    <el-table
+      ref="tableRef"
+      :data="modelValue"
+      :row-key="rowKeyOf"
+      border
+      size="small"
+      class="table-editor"
+      @expand-change="onExpandChange"
+    >
       <!-- 展开行:高级属性放在这里,默认收起,主表保持紧凑 -->
       <el-table-column type="expand" width="36" class-name="te-expand-col">
         <template #default="{ row }">
@@ -51,7 +59,7 @@
 
     <div class="te-footer">
       <el-button size="small" type="primary" plain @click="add">
-        <el-icon class="te-add-icon"><Plus /></el-icon>添加一行
+        <el-icon class="te-add-icon"><Plus /></el-icon>{{ addLabel }}
       </el-button>
       <slot name="footer-actions" />
       <slot name="tip" />
@@ -60,7 +68,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { Delete, Plus } from '@element-plus/icons-vue'
+import type { TableInstance } from 'element-plus'
 
 /**
  * 通用表格编辑器壳:一行一条配置,主属性直接以表格行内控件编辑(对齐、紧凑),
@@ -69,11 +79,39 @@ import { Delete, Plus } from '@element-plus/icons-vue'
  */
 
 /** 新增一行时的初始值工厂(由使用者提供,保证每类配置的默认字段齐全) */
-const props = defineProps<{
-  createRow: () => Record<string, any>
+const props = withDefaults(
+  defineProps<{
+    createRow: () => Record<string, any>
+    /** 底部新增按钮文案,缺省「添加一行」 */
+    addLabel?: string
+  }>(),
+  { addLabel: '添加一行' }
+)
+
+const emit = defineEmits<{
+  /** 展开行变化:第二项统一归一为「当前行是否展开」 */
+  'expand-change': [row: Record<string, any>, expanded: boolean]
 }>()
 
 const modelValue = defineModel<Record<string, any>[]>({ required: true })
+
+const tableRef = ref<TableInstance>()
+
+/**
+ * el-table 的 expand-change 对展开行回传的是「已展开行数组」,对树表回传的是布尔值;
+ * 这里统一归一成布尔再往外发,使用方不用关心 Element Plus 的内部口径。
+ */
+function onExpandChange(row: Record<string, any>, expanded: boolean | Record<string, any>[]) {
+  const isExpanded = Array.isArray(expanded) ? expanded.includes(row) : expanded
+  emit('expand-change', row, isExpanded)
+}
+
+/** 供使用方从表格外部(如「更多」按钮)展开或收起某一行 */
+function toggleRowExpansion(row: Record<string, any>, expanded?: boolean) {
+  tableRef.value?.toggleRowExpansion(row, expanded)
+}
+
+defineExpose({ toggleRowExpansion })
 
 /**
  * 行对象 → 稳定键。WeakMap 不持有行对象的强引用，dialog 关闭后随行对象一起回收；

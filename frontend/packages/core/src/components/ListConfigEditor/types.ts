@@ -283,20 +283,21 @@ export interface ListConfigFormState {
 
 /* ---------------- 可选项常量(与后端 ListConfigServiceImpl 校验集一一对齐) ---------------- */
 
+/** 列渲染类型:表格里下拉较窄,中文在前、英文枚举值靠右由列头 type 说明 */
 export const COLUMN_TYPE_OPTIONS = [
-  { value: 'text', label: 'text(纯文本,默认)' },
-  { value: 'datetime', label: 'datetime(日期时间)' },
-  { value: 'dict', label: 'dict(字典标签,按字典翻译)' },
-  { value: 'boolean', label: 'boolean(是/否)' },
-  { value: 'tags', label: 'tags(标签组,数组字段)' },
-  { value: 'map', label: 'map(值映射,原样翻译)' },
+  { value: 'text', label: '文本(默认)' },
+  { value: 'datetime', label: '日期时间' },
+  { value: 'dict', label: '字典标签' },
+  { value: 'boolean', label: '是/否' },
+  { value: 'tags', label: '标签组' },
+  { value: 'map', label: '值映射' },
 ]
 
 /** 列固定方向:宽表横向滚动时把首列(名称/编码)钉住,避免读行错行 */
 export const COLUMN_FIXED_OPTIONS = [
   { value: '', label: '不固定(默认)' },
-  { value: 'left', label: 'left(钉在左侧)' },
-  { value: 'right', label: 'right(钉在右侧)' },
+  { value: 'left', label: '左固定' },
+  { value: 'right', label: '右固定' },
 ]
 
 /**
@@ -305,9 +306,9 @@ export const COLUMN_FIXED_OPTIONS = [
  * id / 手机号 / 编码这类标识符保持 left(要抄下来拨出去的字符串右对齐反而难核对)。
  */
 export const COLUMN_ALIGN_OPTIONS = [
-  { value: '', label: 'left(默认)' },
-  { value: 'center', label: 'center(居中)' },
-  { value: 'right', label: 'right(量值列)' },
+  { value: '', label: '左对齐(默认)' },
+  { value: 'center', label: '居中' },
+  { value: 'right', label: '右对齐' },
 ]
 
 /**
