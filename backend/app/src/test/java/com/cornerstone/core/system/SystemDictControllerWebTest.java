@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
 import com.cornerstone.core.auth.service.PermissionService;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
 import com.cornerstone.core.common.web.TraceIdFilter;
@@ -91,7 +92,8 @@ class SystemDictControllerWebTest {
         DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
         DictTypeView view = new DictTypeView(
             2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of(item));
-        given(systemDictService.searchTypes("微信", null, null)).willReturn(List.of(view));
+        given(systemDictService.searchTypes(eq("微信"), any(), any(), any(ConditionQuery.class)))
+            .willReturn(List.of(view));
 
         mockMvc.perform(get("/api/system/dicts/types/search")
                 .param("keyword", "微信")
@@ -109,7 +111,8 @@ class SystemDictControllerWebTest {
         given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         DictTypeView view = new DictTypeView(
             2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of());
-        given(systemDictService.searchTypes("收款", "收费与财务", "active")).willReturn(List.of(view));
+        given(systemDictService.searchTypes(eq("收款"), eq("收费与财务"), eq("active"), any(ConditionQuery.class)))
+            .willReturn(List.of(view));
 
         mockMvc.perform(get("/api/system/dicts/types/search")
                 .param("keyword", "收款")
@@ -124,7 +127,8 @@ class SystemDictControllerWebTest {
     void itemsByTypeReturnsFilteredItems() throws Exception {
         given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
-        given(systemDictService.listItemsByTypeId(2L, "微信", "active")).willReturn(List.of(item));
+        given(systemDictService.listItemsByTypeId(eq(2L), eq("微信"), eq("active"), any(ConditionQuery.class)))
+            .willReturn(List.of(item));
 
         mockMvc.perform(get("/api/system/dicts/items")
                 .param("typeId", "2")

@@ -290,7 +290,7 @@ class OrganizationSecondMainlineValidationTest {
         when(campusMapper.selectList(any())).thenReturn(List.of(campus(1L), campus(2L)));
         when(classroomMapper.selectList(any())).thenReturn(List.of());
 
-        service.listClassrooms(1L, null);
+        service.listClassrooms(1L, null, null);
 
         ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
         verify(classroomMapper).selectList(captor.capture());
@@ -311,7 +311,7 @@ class OrganizationSecondMainlineValidationTest {
         when(campusMapper.selectList(any())).thenReturn(List.of(campus(1L)));
 
         BusinessException error =
-            assertThrows(BusinessException.class, () -> service.listClassrooms(1L, 999L));
+            assertThrows(BusinessException.class, () -> service.listClassrooms(1L, 999L, null));
 
         assertEquals(ResultCode.FORBIDDEN, error.getResultCode());
         verify(classroomMapper, never()).selectList(any());
@@ -325,7 +325,7 @@ class OrganizationSecondMainlineValidationTest {
             DataScopeTestSupport.applier());
         when(campusMapper.selectList(any())).thenReturn(List.of());
 
-        assertEquals(0, service.listClassrooms(1L, null).size());
+        assertEquals(0, service.listClassrooms(1L, null, null).size());
 
         verify(classroomMapper, never()).selectList(any());
     }

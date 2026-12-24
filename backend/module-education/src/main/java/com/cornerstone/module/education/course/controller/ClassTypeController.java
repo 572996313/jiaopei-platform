@@ -2,6 +2,7 @@ package com.cornerstone.module.education.course.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.course.dto.ClassTypeCreateRequest;
@@ -33,11 +34,14 @@ public class ClassTypeController {
         this.classTypeService = classTypeService;
     }
 
-    @Operation(summary = "获取班型列表")
+    @Operation(summary = "获取班型列表",
+        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
+            + "不传排序时按机构、班型编码升序")
     @GetMapping
-    public ApiResponse<List<ClassTypeEntity>> list(@RequestParam(required = false) String institutionId) {
+    public ApiResponse<List<ClassTypeEntity>> list(@RequestParam(required = false) String institutionId,
+                                                   ConditionQuery query) {
         return ApiResponse.success("班型列表已加载", classTypeService.listClassTypes(
-            ExternalIdParser.parseOptional(institutionId, "institutionId")
+            ExternalIdParser.parseOptional(institutionId, "institutionId"), query
         ));
     }
 

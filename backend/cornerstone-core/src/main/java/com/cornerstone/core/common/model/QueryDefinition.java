@@ -251,8 +251,9 @@ public final class QueryDefinition<T> {
 
     /**
      * 应用客户端 conditions 与排序；客户端未传 sortField 时落到默认序。
+     * 分页接口（{@link PageQuery}）与全量数组接口（{@link ConditionQuery}）共用本方法。
      */
-    public void apply(QueryWrapper<T> wrapper, PageQuery query) {
+    public void apply(QueryWrapper<T> wrapper, ListQuery query) {
         QueryConditionSupport.apply(wrapper, query.getConditions(), conditionSpecs);
         if (PageSortSupport.apply(wrapper, query, sortableColumns, stableColumn)) {
             return;

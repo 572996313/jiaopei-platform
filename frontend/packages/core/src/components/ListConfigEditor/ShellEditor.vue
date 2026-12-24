@@ -13,7 +13,8 @@
         <el-form-item label="分页模式 paged" class="full-span toggle-item">
           <el-switch v-model="page.paged" :disabled="page.tree" />
           <span class="field-hint"
-            >开启=分页接口(PageResult);关闭=全量数组接口,不带分页/排序参数,表头改本地排序且不显示分页器。树表模式固定关闭分页。</span
+            >开启=分页接口(PageResult);关闭=全量数组接口,不带分页参数、不显示分页器,
+            表头排序仍走后端(sortField/sortOrder 随请求下发)。树表模式固定关闭分页。</span
           >
         </el-form-item>
         <el-form-item label="树表模式 tree" class="full-span toggle-item">

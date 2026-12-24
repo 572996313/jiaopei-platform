@@ -2,6 +2,7 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.CodeRuleUpdateRequest;
 import com.cornerstone.core.system.dto.CodeRuleView;
 import com.cornerstone.core.system.service.CodeRuleService;
@@ -43,9 +44,9 @@ public class CodeRuleController {
 
     @GetMapping
     @RequiresPermission("system:code-rule:manage")
-    @Operation(summary = "获取编号规则清单", description = "列出代码登记的全部编码资源及其规则,启用的资源带下一个号预览")
-    public ApiResponse<List<CodeRuleView>> list() {
-        return ApiResponse.success("编号规则已加载", codeRuleService.listRules());
+    @Operation(summary = "获取编号规则清单", description = "列出代码登记的全部编码资源及其规则,启用的资源带下一个号预览;支持服务端排序(sortField/sortOrder 或 sorts)")
+    public ApiResponse<List<CodeRuleView>> list(ConditionQuery query) {
+        return ApiResponse.success("编号规则已加载", codeRuleService.listRules(query));
     }
 
     @PutMapping("/{resourceCode}")

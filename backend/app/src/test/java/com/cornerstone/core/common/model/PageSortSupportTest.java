@@ -11,7 +11,10 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -229,5 +232,66 @@ class PageSortSupportTest {
 
         assertEquals("不支持的排序字段：passwordHash，可选值：username", exception.getMessage());
         assertTrue(stringWrapper.getExpression().getOrderBy().isEmpty());
+    }
+
+    private record Row(String name, Integer age) {
+    }
+
+    private static final Map<String, Function<Row, ?>> ROW_SORTABLE = Map.of(
+        "name", Row::name,
+        "age", Row::age);
+
+    private ConditionQuery conditionQuery(String sortField, String sortOrder, String sorts) {
+        ConditionQuery query = new ConditionQuery();
+        query.setSortField(sortField);
+        query.setSortOrder(sortOrder);
+        query.setSorts(sorts);
+        return query;
+    }
+
+    private List<String> names(List<Row> rows) {
+        return rows.stream().map(Row::name).toList();
+    }
+
+    @Test
+    void 内存排序未传排序参数时保持原顺序() {
+        List<Row> rows = Arrays.asList(new Row("b", 2), new Row("a", 1));
+
+        List<Row> sorted = PageSortSupport.sortList(rows, conditionQuery(null, null, null), ROW_SORTABLE);
+
+        assertEquals(List.of("b", "a"), names(sorted));
+    }
+
+    @Test
+    void 内存排序支持单列升降序且空值始终排最后() {
+        List<Row> rows = Arrays.asList(new Row("b", 2), new Row("c", null), new Row("a", 1));
+
+        assertEquals(List.of("a", "b", "c"),
+            names(PageSortSupport.sortList(rows, conditionQuery("age", "asc", null), ROW_SORTABLE)));
+        assertEquals(List.of("b", "a", "c"),
+            names(PageSortSupport.sortList(rows, conditionQuery("age", "desc", null), ROW_SORTABLE)));
+    }
+
+    @Test
+    void 内存排序多列按数组顺序生效() {
+        List<Row> rows = Arrays.asList(
+            new Row("b", 1), new Row("a", 2), new Row("c", 1), new Row("d", 2));
+
+        List<Row> sorted = PageSortSupport.sortList(rows,
+            conditionQuery(null, null, """
+                [{"field":"age","order":"asc"},{"field":"name","order":"desc"}]
+                """),
+            ROW_SORTABLE);
+
+        assertEquals(List.of("c", "b", "d", "a"), names(sorted));
+    }
+
+    @Test
+    void 内存排序拒绝白名单外字段() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> PageSortSupport.sortList(List.of(new Row("a", 1)),
+                conditionQuery("passwordHash", "asc", null), ROW_SORTABLE));
+
+        assertEquals("不支持的排序字段：passwordHash，可选值：age、name", exception.getMessage());
     }
 }

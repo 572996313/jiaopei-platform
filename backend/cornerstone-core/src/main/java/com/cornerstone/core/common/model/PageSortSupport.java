@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 /**
  * 分页列表的服务端排序支持（单列 sortField/sortOrder，或多列 sorts JSON 数组）。
@@ -48,7 +49,7 @@ public final class PageSortSupport {
      * @return true 表示已应用动态排序,调用方不要再追加默认排序;false 表示未传 sortField,调用方沿用各自的默认排序
      */
     public static <T> boolean apply(LambdaQueryWrapper<T> wrapper,
-                                    PageQuery query,
+                                    ListQuery query,
                                     Map<String, SFunction<T, ?>> sortable,
                                     SFunction<T, ?> stableColumn) {
         List<SortItem> sorts = parseSorts(query);
@@ -86,7 +87,7 @@ public final class PageSortSupport {
      * 字符串列名版：供注解驱动的 {@link QueryDefinition} 使用，列名来自实体注解而非入参。
      */
     public static <T> boolean apply(QueryWrapper<T> wrapper,
-                                    PageQuery query,
+                                    ListQuery query,
                                     Map<String, String> sortable,
                                     String stableColumn) {
         List<SortItem> sorts = parseSorts(query);
@@ -127,10 +128,61 @@ public final class PageSortSupport {
     }
 
     /**
+     * 内存视图排序：协议、白名单校验与报错文案与 SQL 排序完全一致，供字典/编号规则这类
+     * 由多表拼装、无法直接 ORDER BY 的数组接口使用。未传排序参数时保持调用方原有顺序。
+     */
+    public static <T> List<T> sortList(List<T> items,
+                                       ListQuery query,
+                                       Map<String, Function<T, ?>> sortable) {
+        List<SortItem> sorts = parseSorts(query);
+        if (sorts.isEmpty()) {
+            String field = trimToNull(query.getSortField());
+            if (field == null) {
+                return items;
+            }
+            sorts = List.of(new SortItem(field, isAscending(query.getSortOrder())));
+        }
+        // 先全部解析完再排序：任何一列不合法都不留下半截排序
+        List<SortKey<T>> keys = new ArrayList<>(sorts.size());
+        for (SortItem item : sorts) {
+            Function<T, ?> extractor = sortable.get(item.field());
+            if (extractor == null) {
+                throw unsupportedField(item.field(), sortable.keySet());
+            }
+            keys.add(new SortKey<>(extractor, item.ascending()));
+        }
+        List<T> sorted = new ArrayList<>(items);
+        sorted.sort((left, right) -> {
+            for (SortKey<T> key : keys) {
+                Object leftValue = key.extractor().apply(left);
+                Object rightValue = key.extractor().apply(right);
+                // 空值统一排最后，不随升降序翻面
+                if (leftValue == null || rightValue == null) {
+                    if (leftValue == rightValue) {
+                        continue;
+                    }
+                    return leftValue == null ? 1 : -1;
+                }
+                int compared = compareValues(leftValue, rightValue);
+                if (compared != 0) {
+                    return key.ascending() ? compared : -compared;
+                }
+            }
+            return 0;
+        });
+        return sorted;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static int compareValues(Object left, Object right) {
+        return ((Comparable) left).compareTo(right);
+    }
+
+    /**
      * 解析多列排序参数。字段是否存在、是否在白名单内由调用方按各自的列类型解析；
      * 这里只做结构、数量、重复字段与方向的校验。
      */
-    private static List<SortItem> parseSorts(PageQuery query) {
+    private static List<SortItem> parseSorts(ListQuery query) {
         String json = trimToNull(query.getSorts());
         if (json == null) {
             return List.of();
@@ -185,6 +237,9 @@ public final class PageSortSupport {
     }
 
     private record ResolvedColumn(String column, boolean ascending) {
+    }
+
+    private record SortKey<T>(Function<T, ?> extractor, boolean ascending) {
     }
 
     private static BusinessException unsupportedField(String field, Collection<String> options) {

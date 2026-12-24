@@ -160,7 +160,8 @@ export interface PageShellState {
   emptyText: string
   /**
    * 是否分页取数,缺省 true。
-   * false = 全量模式:接口直接返回数组(如 /education/class-types),本地排序并隐藏分页器。
+   * false = 全量模式:接口直接返回数组(如 /education/class-types),不渲染分页器;
+   * 表头排序仍走后端(sortField/sortOrder 或 sorts 随请求下发)。
    */
   paged: boolean
   /**

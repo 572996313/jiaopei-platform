@@ -1276,7 +1276,7 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       { field: 'emptyText', meaning: '表格空数据文案', values: '暂无数据' },
       {
         field: 'paged',
-        meaning: '是否分页取数;填 false 走全量数组接口(本地排序、不显示分页器)',
+        meaning: '是否分页取数;填 false 走全量数组接口(不显示分页器,排序仍走后端)',
         values: 'true / false(缺省 true)',
       },
       {

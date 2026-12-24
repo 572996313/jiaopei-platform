@@ -2,7 +2,7 @@
   <!--
     收费项目：配置化列表（resource_code=education-fee-items）。
     接口 GET /education/fee-items 直接返回数组（page_json.paged=false）：
-    表头排序走本地比较、不渲染分页器。
+    表头排序走后端、不渲染分页器。
     本页只保留代码侧不可配置的部分：项目编码的 CodeInput（编号规则建议号）、
     价目弹窗（FeePriceDialog，配置装不下的多维度价目表）。
     机构是范围参数，走 crud.fixedParams 强制附加，不进 query_json。

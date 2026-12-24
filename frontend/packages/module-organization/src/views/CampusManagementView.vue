@@ -12,7 +12,7 @@
         </div>
         <!--
           配置化列表（resource_code=organization-campuses，全量模式）：
-          接口 GET /organizations/campuses 直接返回数组，表头排序走本地比较、不渲染分页器。
+          接口 GET /organizations/campuses 直接返回数组，表头排序走后端、不渲染分页器。
           bare=true 让列表直接成为本卡片的 flex 子项，不再套一层页面壳留白。
         -->
         <ConfigurableCrudPage

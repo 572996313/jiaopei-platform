@@ -7,6 +7,8 @@ import com.cornerstone.core.auth.mapper.RoleDataScopeMapper;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
@@ -32,6 +34,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 public class CampusServiceImpl implements CampusService {
+
+    /**
+     * 整表开放查询定义：持久化列自动可查可排，机构等范围列不开放。
+     * 默认序与列表不点表头时的阅读顺序一致：排序号 → 校区编码，主键作稳定兜底。
+     */
+    private static final QueryDefinition<CampusEntity> QUERY =
+        QueryDefinition.open(CampusEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("sortNo", true),
+                new QueryDefinition.SortKey("campusCode", true));
 
     private final CampusMapper campusMapper;
     private final InstitutionMapper institutionMapper;
@@ -60,16 +72,16 @@ public class CampusServiceImpl implements CampusService {
     }
 
     @Override
-    public List<CampusEntity> listCampuses(Long institutionId) {
+    public List<CampusEntity> listCampuses(Long institutionId, ConditionQuery query) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(institutionId, "校区");
-        QueryWrapper<CampusEntity> wrapper = new QueryWrapper<CampusEntity>()
-            .orderByAsc("sort_no")
-            .orderByAsc("campus_code");
+        QueryWrapper<CampusEntity> wrapper = QUERY.newWrapper();
         if (resolvedInstitutionId != null) {
-            wrapper.eq("institution_id", resolvedInstitutionId);
+            wrapper.eq(QUERY.column("institutionId"), resolvedInstitutionId);
         }
         // 资源声明统一决定要叠加哪些维度：校区白名单 + 机构归属，空白名单仍是 1=0
         dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CAMPUS);
+        // conditions 只能收窄；客户端排序按开放白名单校验，未传时落到默认序
+        QUERY.apply(wrapper, query == null ? new ConditionQuery() : query);
         return campusMapper.selectList(wrapper);
     }
 

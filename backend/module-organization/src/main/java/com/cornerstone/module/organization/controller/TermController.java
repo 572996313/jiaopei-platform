@@ -2,6 +2,7 @@ package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
@@ -33,10 +34,14 @@ public class TermController {
         this.termService = termService;
     }
 
-    @Operation(summary = "获取学期列表")
+    @Operation(summary = "获取学期列表",
+        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
+            + "不传排序时按学年倒序、开学日期升序")
     @GetMapping
-    public ApiResponse<List<TermEntity>> list(@RequestParam(required = false) String institutionId) {
-        return ApiResponse.success("学期列表已加载", termService.listTerms(ExternalIdParser.parseOptional(institutionId, "institutionId")));
+    public ApiResponse<List<TermEntity>> list(@RequestParam(required = false) String institutionId,
+                                              ConditionQuery query) {
+        return ApiResponse.success("学期列表已加载",
+            termService.listTerms(ExternalIdParser.parseOptional(institutionId, "institutionId"), query));
     }
 
     @Operation(summary = "创建学期")

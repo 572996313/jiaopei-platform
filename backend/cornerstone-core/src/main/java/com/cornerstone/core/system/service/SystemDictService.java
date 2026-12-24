@@ -1,5 +1,6 @@
 package com.cornerstone.core.system.service;
 
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.DictItemCreateRequest;
 import com.cornerstone.core.system.dto.DictItemUpdateRequest;
 import com.cornerstone.core.system.dto.DictItemView;
@@ -19,6 +20,9 @@ public interface SystemDictService {
      */
     List<DictTypeView> searchTypes(String keyword, String category, String status);
 
+    /** 同 {@link #searchTypes(String, String, String)}，另支持服务端排序（sortField/sortOrder 或 sorts） */
+    List<DictTypeView> searchTypes(String keyword, String category, String status, ConditionQuery query);
+
     List<DictItemView> listItems(String typeCode);
 
     /**
@@ -26,6 +30,9 @@ public interface SystemDictService {
      * keyword 匹配条目编码/名称/值，status 为空表示不过滤状态。
      */
     List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status);
+
+    /** 同 {@link #listItemsByTypeId(Long, String, String)}，另支持服务端排序（sortField/sortOrder 或 sorts） */
+    List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status, ConditionQuery query);
 
     /** 字典类型已使用的分类清单（去空白、去重、按中文排序） */
     List<String> listCategories();

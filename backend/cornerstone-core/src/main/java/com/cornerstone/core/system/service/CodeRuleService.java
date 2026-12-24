@@ -1,5 +1,6 @@
 package com.cornerstone.core.system.service;
 
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.CodeRuleUpdateRequest;
 import com.cornerstone.core.system.dto.CodeRuleView;
 import java.util.List;
@@ -8,6 +9,9 @@ public interface CodeRuleService {
 
     /** 列出全部已登记资源及其规则（含"还没配置过"的资源）；启用的资源附带下一个号预览。 */
     List<CodeRuleView> listRules();
+
+    /** 同 {@link #listRules()}，另支持服务端排序（sortField/sortOrder 或 sorts） */
+    List<CodeRuleView> listRules(ConditionQuery query);
 
     /** 按资源码保存规则（不存在则建、存在则改）。资源码必须已在代码里登记。 */
     CodeRuleView updateRule(String resourceCode, CodeRuleUpdateRequest request);

@@ -3,6 +3,7 @@ package com.cornerstone.module.organization.controller;
 import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
@@ -34,11 +35,14 @@ public class CampusController {
         this.campusService = campusService;
     }
 
-    @Operation(summary = "获取校区列表")
+    @Operation(summary = "获取校区列表",
+        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
+            + "不传排序时按排序号、校区编码升序")
     @GetMapping
     @DataScope(resources = OrganizationDataScopeResources.CAMPUS)
-    public ApiResponse<List<CampusEntity>> list(@RequestParam(required = false) Long institutionId) {
-        return ApiResponse.success("校区列表已加载", campusService.listCampuses(institutionId));
+    public ApiResponse<List<CampusEntity>> list(@RequestParam(required = false) Long institutionId,
+                                                ConditionQuery query) {
+        return ApiResponse.success("校区列表已加载", campusService.listCampuses(institutionId, query));
     }
 
     @Operation(summary = "创建校区")

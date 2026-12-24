@@ -209,7 +209,7 @@ function applyConfiguredSort(pageConfig: ListPageConfig | null = config.value) {
 
 /** 排序列整列淡底:配置的多列基准排序在未点表头时都要标出来 */
 function handleCellClass(payload: { column?: { property?: string } }) {
-  if (!paged.value) {
+  if (isTree.value) {
     return ''
   }
   if (userSorted.value) {
@@ -220,12 +220,13 @@ function handleCellClass(payload: { column?: { property?: string } }) {
 }
 
 /**
- * 表头排序事件:全量模式是 el-table 本地排序,不接服务端排序;分页模式才转发给 useTableSort。
- * 必须包成函数显式调用——模板里写 `@sort-change="paged ? sort.onSortChange : undefined"` 会被
- * Vue 编译成 `$event => (三元表达式)`,只把函数返回出去、不调用,表头点了等于没点。
+ * 表头排序事件:分页与全量数组模式都走服务端排序(sortField/sortOrder 或 sorts 随取数请求下发);
+ * 树表行序即层级,不接排序。必须包成函数显式调用——模板里写
+ * `@sort-change="isTree ? undefined : sort.onSortChange"` 会被 Vue 编译成 `$event => (三元表达式)`,
+ * 只把函数返回出去、不调用,表头点了等于没点。
  */
 function handleSortChange(payload: { prop?: string; order?: string | null }) {
-  if (!paged.value) {
+  if (isTree.value) {
     return
   }
   const nextField = payload.order ? (payload.prop ?? '') : ''
@@ -413,10 +414,9 @@ async function loadConfig() {
 function buildQueryParams(): Record<string, unknown> {
   // 宿主固定参数先铺底:机构/校区这类范围是安全边界,查询字段一律不得覆盖同名键
   const params: Record<string, unknown> = { ...props.fixedParams }
-  // 全量模式不带分页与排序参数:接口是数组响应,不认识这些键;排序由 el-table 本地完成
-  if (paged.value) {
-    params.page = page.value
-    params.pageSize = pageSize.value
+  // 排序协议分页与全量数组共用:非树表都下发 sortField/sortOrder 或 sorts,由后端按白名单排序;
+  // 树表行序即层级,不带排序参数。
+  if (!isTree.value) {
     // 单列仍用 sortField/sortOrder(兼容存量接口);多列才发 sorts JSON。
     // 用户点表头时是单列临时覆盖;未点表头时下发页面配置的基准排序。
     const activeField = sort.sortField.value
@@ -429,6 +429,11 @@ function buildQueryParams(): Record<string, unknown> {
     } else if (configuredSorts.value.length > 1) {
       params.sorts = JSON.stringify(configuredSorts.value)
     }
+  }
+  // 分页参数与表尾统计只属于分页接口:全量数组接口直接返回数组,不认识 page/pageSize/aggregates
+  if (paged.value) {
+    params.page = page.value
+    params.pageSize = pageSize.value
     // 表尾统计:只挑配了 aggregate 的列,按后端协议发 JSON 数组字符串。
     // 统计由后端按同一筛选条件对全部记录另算一条聚合 SQL,与当前页无关。
     const aggregateItems = aggregateColumns.value.map((column) => ({
@@ -1234,7 +1239,7 @@ defineExpose({
           v-loading="loading"
           :height="height"
           :default-sort="tableDefaultSort"
-          :cell-class-name="paged ? handleCellClass : undefined"
+          :cell-class-name="isTree ? undefined : handleCellClass"
           :show-summary="hasAggregates"
           :summary-method="summaryMethod"
           @sort-change="handleSortChange"
@@ -1262,7 +1267,7 @@ defineExpose({
             :min-width="column.minWidth"
             :fixed="column.fixed"
             :align="column.align"
-            :sortable="column.sortable && !isTree ? (paged ? 'custom' : true) : false"
+            :sortable="column.sortable && !isTree ? 'custom' : false"
             :show-overflow-tooltip="column.showOverflowTooltip !== false"
           >
             <template #default="{ row }">

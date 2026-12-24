@@ -242,8 +242,9 @@ export interface ListPageConfig {
   pageSize?: number
   /**
    * 是否分页取数,缺省 true。
-   * false = 全量模式:接口直接返回数组,不带 page/pageSize/sortField,表头排序改本地比较,不渲染分页器。
-   * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应。
+   * false = 全量模式:接口直接返回数组,不带 page/pageSize/aggregates,但表头排序仍走服务端
+   * (随请求下发 sortField/sortOrder 或 sorts),不渲染分页器。
+   * 班型、教室这类「一次性全量加载的小档案」用全量模式;接口必须是数组响应且支持排序参数。
    */
   paged: boolean
   /** 是否树表模式(读 page_json.tree),缺省 false;树表强制全量取数 */

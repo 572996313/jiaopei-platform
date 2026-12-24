@@ -1,8 +1,11 @@
 package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
@@ -25,6 +28,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TermServiceImpl implements TermService {
 
+    /**
+     * 整表开放查询定义：持久化列自动可查可排，机构等范围列不开放。
+     * 默认序与列表不点表头时一致：学年倒序 → 开学日期升序，主键作稳定兜底。
+     */
+    private static final QueryDefinition<TermEntity> QUERY =
+        QueryDefinition.open(TermEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("academicYear", false),
+                new QueryDefinition.SortKey("startDate", true));
+
     private final TermMapper termMapper;
     private final InstitutionMapper institutionMapper;
     private final DictValueValidator dictValueValidator;
@@ -39,14 +52,13 @@ public class TermServiceImpl implements TermService {
     }
 
     @Override
-    public List<TermEntity> listTerms(Long institutionId) {
-        LambdaQueryWrapper<TermEntity> wrapper = new LambdaQueryWrapper<TermEntity>()
-            .orderByAsc(TermEntity::getInstitutionId)
-            .orderByDesc(TermEntity::getAcademicYear)
-            .orderByAsc(TermEntity::getStartDate);
+    public List<TermEntity> listTerms(Long institutionId, ConditionQuery query) {
+        QueryWrapper<TermEntity> wrapper = QUERY.newWrapper();
         if (institutionId != null) {
-            wrapper.eq(TermEntity::getInstitutionId, institutionId);
+            wrapper.eq(QUERY.column("institutionId"), institutionId);
         }
+        // conditions 只能收窄；客户端排序按开放白名单校验，未传时落到默认序
+        QUERY.apply(wrapper, query == null ? new ConditionQuery() : query);
         return termMapper.selectList(wrapper);
     }
 

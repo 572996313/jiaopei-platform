@@ -3,6 +3,8 @@ package com.cornerstone.core.system.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.PageSortSupport;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemDictItemEntity;
 import com.cornerstone.core.system.domain.SystemDictTypeEntity;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -38,6 +41,22 @@ public class SystemDictServiceImpl implements SystemDictService {
     private static final String UNCATEGORIZED = "__uncategorized__";
     /** 标签颜色取值与 Element Plus 的 el-tag type 对齐；空表示不渲染标签 */
     private static final Set<String> TAG_TYPES = Set.of("primary", "success", "info", "warning", "danger");
+
+    /** 字典类型列表可排序字段：与 columns_json 的 sortable 列一一对应，其余字段一律中文 400 */
+    private static final Map<String, Function<DictTypeView, ?>> TYPE_SORTABLE = Map.of(
+        "typeCode", DictTypeView::typeCode,
+        "category", DictTypeView::category,
+        "typeName", DictTypeView::typeName,
+        "itemCount", DictTypeView::itemCount,
+        "status", DictTypeView::status);
+
+    /** 字典条目列表可排序字段：与 columns_json 的 sortable 列一一对应 */
+    private static final Map<String, Function<DictItemView, ?>> ITEM_SORTABLE = Map.of(
+        "itemCode", DictItemView::itemCode,
+        "itemName", DictItemView::itemName,
+        "itemValue", DictItemView::itemValue,
+        "sortNo", DictItemView::sortNo,
+        "status", DictItemView::status);
 
     private final SystemDictTypeMapper typeMapper;
     private final SystemDictItemMapper itemMapper;
@@ -62,6 +81,11 @@ public class SystemDictServiceImpl implements SystemDictService {
 
     @Override
     public List<DictTypeView> searchTypes(String keyword, String category, String status) {
+        return searchTypes(keyword, category, status, null);
+    }
+
+    @Override
+    public List<DictTypeView> searchTypes(String keyword, String category, String status, ConditionQuery query) {
         String normalizedKeyword = normalize(keyword);
         String normalizedCategory = normalizeCategory(category);
         String normalizedStatus = normalizeCategory(status);
@@ -75,9 +99,10 @@ public class SystemDictServiceImpl implements SystemDictService {
 
         Map<Long, Long> itemCounts = loadItemCounts();
         if (normalizedKeyword == null || normalizedKeyword.isBlank()) {
-            return filteredTypes.stream()
+            List<DictTypeView> views = filteredTypes.stream()
                 .map(type -> toTypeView(type, itemCounts.getOrDefault(type.getId(), 0L), List.of()))
                 .toList();
+            return PageSortSupport.sortList(views, query == null ? new ConditionQuery() : query, TYPE_SORTABLE);
         }
 
         // 关键字口径与旧版一致：类型编码/名称/备注，或所属条目的编码/名称/值。
@@ -117,13 +142,14 @@ public class SystemDictServiceImpl implements SystemDictService {
             matchedItemsByType.computeIfAbsent(item.getTypeId(), key -> new ArrayList<>()).add(toItemView(item));
         }
 
-        return filteredTypes.stream()
+        List<DictTypeView> views = filteredTypes.stream()
             .filter(type -> matchedTypeIds.contains(type.getId()))
             .map(type -> toTypeView(
                 type,
                 itemCounts.getOrDefault(type.getId(), 0L),
                 matchedItemsByType.getOrDefault(type.getId(), List.of())))
             .toList();
+        return PageSortSupport.sortList(views, query == null ? new ConditionQuery() : query, TYPE_SORTABLE);
     }
 
     @Override
@@ -140,6 +166,11 @@ public class SystemDictServiceImpl implements SystemDictService {
 
     @Override
     public List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status) {
+        return listItemsByTypeId(typeId, keyword, status, null);
+    }
+
+    @Override
+    public List<DictItemView> listItemsByTypeId(Long typeId, String keyword, String status, ConditionQuery query) {
         // 页面尚未选中类型时不查库：返回空数组由列表展示空态
         if (typeId == null) {
             return List.of();
@@ -165,10 +196,11 @@ public class SystemDictServiceImpl implements SystemDictService {
         }
         wrapper.orderByAsc(SystemDictItemEntity::getSortNo)
             .orderByAsc(SystemDictItemEntity::getItemCode);
-        return itemMapper.selectList(wrapper)
+        List<DictItemView> views = itemMapper.selectList(wrapper)
             .stream()
             .map(this::toItemView)
             .toList();
+        return PageSortSupport.sortList(views, query == null ? new ConditionQuery() : query, ITEM_SORTABLE);
     }
 
     @Override

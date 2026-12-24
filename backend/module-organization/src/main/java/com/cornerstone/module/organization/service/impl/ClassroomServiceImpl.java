@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
@@ -31,6 +33,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClassroomServiceImpl implements ClassroomService {
 
+    /**
+     * 整表开放查询定义：持久化列自动可查可排，机构/校区范围列不开放。
+     * 默认序与列表不点表头时一致：校区 → 教室编码，主键作稳定兜底。
+     */
+    private static final QueryDefinition<ClassroomEntity> QUERY =
+        QueryDefinition.open(ClassroomEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("campusId", true),
+                new QueryDefinition.SortKey("classroomCode", true));
+
     private final ClassroomMapper classroomMapper;
     private final CampusMapper campusMapper;
     private final DictValueValidator dictValueValidator;
@@ -48,27 +60,28 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
-    public List<ClassroomEntity> listClassrooms(Long operatorInstitutionId, Long campusId) {
+    public List<ClassroomEntity> listClassrooms(Long operatorInstitutionId, Long campusId, ConditionQuery query) {
         Long institutionId = InstitutionScopeGuard.resolveForQuery(operatorInstitutionId, "教室");
         List<Long> campusIds = listInstitutionCampusIds(institutionId);
-        QueryWrapper<ClassroomEntity> wrapper = new QueryWrapper<ClassroomEntity>()
-            .orderByAsc("campus_id")
-            .orderByAsc("classroom_code");
+        QueryWrapper<ClassroomEntity> wrapper = QUERY.newWrapper();
+        String campusColumn = QUERY.column("campusId");
         if (campusId != null) {
             // 传了别家的校区 id 就什么都别回，而不是把别家的教室列出来
             if (!campusIds.contains(campusId)) {
                 throw new BusinessException(ResultCode.FORBIDDEN, "无权访问其他机构的教室数据");
             }
             CampusScopeGuard.assertCampus(campusId, "教室");
-            wrapper.eq("campus_id", campusId);
+            wrapper.eq(campusColumn, campusId);
         } else if (!campusIds.isEmpty()) {
             // 不传校区 = 本机构全部校区的汇总；本机构还没建校区就没有教室可列
-            wrapper.in("campus_id", campusIds);
+            wrapper.in(campusColumn, campusIds);
         } else {
             return List.of();
         }
         // 受限角色只能看到被授权校区的教室；空白名单时这里是 1=0
         dataScopeApplier.apply(wrapper, OrganizationDataScopeResources.CLASSROOM);
+        // conditions 只能收窄；客户端排序按开放白名单校验，未传时落到默认序
+        QUERY.apply(wrapper, query == null ? new ConditionQuery() : query);
         return classroomMapper.selectList(wrapper);
     }
 

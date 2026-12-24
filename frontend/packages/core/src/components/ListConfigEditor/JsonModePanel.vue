@@ -55,7 +55,7 @@
       <div class="education-context-text">
         可选,描述该资源页面的说明、空态、分页模式与默认排序,保存后立即生效;空表示未配置,页面走默认。
         均为可选字段:description(标题下方说明,只写「怎么生效」这一类)、
-        emptyText(表格空态文案)、paged(布尔,false=全量数组接口)、
+        emptyText(表格空态文案)、paged(布尔,false=全量数组接口,排序仍走后端)、
         defaultSort(对象 {field,order} 或数组 [{field,order},...],按数组顺序生效,最多 5 列;
         field 必须是 columns 里 sortable=true 的列且在后端排序白名单内,否则取数返回 400)。
         页面标题取菜单名、条数由分页器承担,都不在此配置。

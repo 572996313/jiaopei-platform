@@ -4,6 +4,7 @@ import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.ClassroomEntity;
@@ -36,13 +37,16 @@ public class ClassroomController {
         this.classroomService = classroomService;
     }
 
-    @Operation(summary = "获取教室列表")
+    @Operation(summary = "获取教室列表",
+        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
+            + "不传排序时按校区、教室编码升序")
     @GetMapping
     @DataScope(resources = OrganizationDataScopeResources.CLASSROOM)
-    public ApiResponse<List<ClassroomEntity>> list(@RequestParam(required = false) String campusId) {
+    public ApiResponse<List<ClassroomEntity>> list(@RequestParam(required = false) String campusId,
+                                                   ConditionQuery query) {
         // 机构只认登录态：不传 campusId 时按本机构全部校区汇总，绝不允许拿它读别家的教室
         return ApiResponse.success("教室列表已加载", classroomService.listClassrooms(
-            AuthContext.requireUser().orgId(), ExternalIdParser.parseOptional(campusId, "campusId")));
+            AuthContext.requireUser().orgId(), ExternalIdParser.parseOptional(campusId, "campusId"), query));
     }
 
     @Operation(summary = "创建教室")

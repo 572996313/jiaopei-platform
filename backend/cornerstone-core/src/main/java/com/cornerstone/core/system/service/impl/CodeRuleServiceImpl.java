@@ -3,6 +3,8 @@ package com.cornerstone.core.system.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.PageSortSupport;
 import com.cornerstone.core.system.code.CodePattern;
 import com.cornerstone.core.system.code.CodeRuleRegistry;
 import com.cornerstone.core.system.code.CodeRuleSpec;
@@ -39,6 +41,14 @@ public class CodeRuleServiceImpl implements CodeRuleService {
     /** 让号次数上限：候选号被占就再 +1 试一次。绝大多数一次就过，撞满说明号段真被填满了。 */
     private static final int MAX_COLLISION_ATTEMPTS = 20;
 
+    /** 编号规则列表可排序字段：与 columns_json 的 sortable 列一一对应 */
+    private static final Map<String, Function<CodeRuleView, ?>> SORTABLE = Map.of(
+        "label", CodeRuleView::label,
+        "resourceCode", CodeRuleView::resourceCode,
+        "prefix", CodeRuleView::prefix,
+        "serialLength", CodeRuleView::serialLength,
+        "remark", CodeRuleView::remark);
+
     private final CodeRuleRegistry registry;
     private final CodeRuleMapper codeRuleMapper;
     private final CodeSequenceMapper sequenceMapper;
@@ -53,6 +63,11 @@ public class CodeRuleServiceImpl implements CodeRuleService {
 
     @Override
     public List<CodeRuleView> listRules() {
+        return listRules(null);
+    }
+
+    @Override
+    public List<CodeRuleView> listRules(ConditionQuery query) {
         Map<String, CodeRuleEntity> rows = codeRuleMapper
             .selectList(new LambdaQueryWrapper<CodeRuleEntity>())
             .stream()
@@ -61,7 +76,7 @@ public class CodeRuleServiceImpl implements CodeRuleService {
         for (CodeRuleSpec spec : registry.all().values()) {
             views.add(toView(spec, rows.get(spec.resourceCode())));
         }
-        return views;
+        return PageSortSupport.sortList(views, query == null ? new ConditionQuery() : query, SORTABLE);
     }
 
     @Override

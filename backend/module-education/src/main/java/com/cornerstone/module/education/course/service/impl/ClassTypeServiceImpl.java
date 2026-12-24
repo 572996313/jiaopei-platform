@@ -1,8 +1,11 @@
 package com.cornerstone.module.education.course.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -22,6 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClassTypeServiceImpl implements ClassTypeService {
 
+    /**
+     * 整表开放查询定义：持久化列自动可查可排，机构等范围列不开放。
+     * 默认序与列表不点表头时一致：机构 → 班型编码，主键作稳定兜底。
+     */
+    private static final QueryDefinition<ClassTypeEntity> QUERY =
+        QueryDefinition.open(ClassTypeEntity.class)
+            .defaultSorts(
+                new QueryDefinition.SortKey("institutionId", true),
+                new QueryDefinition.SortKey("typeCode", true));
+
     private final ClassTypeMapper classTypeMapper;
     private final InstitutionMapper institutionMapper;
     private final DictValueValidator dictValueValidator;
@@ -36,13 +49,13 @@ public class ClassTypeServiceImpl implements ClassTypeService {
     }
 
     @Override
-    public List<ClassTypeEntity> listClassTypes(Long institutionId) {
-        LambdaQueryWrapper<ClassTypeEntity> wrapper = new LambdaQueryWrapper<ClassTypeEntity>()
-            .orderByAsc(ClassTypeEntity::getInstitutionId)
-            .orderByAsc(ClassTypeEntity::getTypeCode);
+    public List<ClassTypeEntity> listClassTypes(Long institutionId, ConditionQuery query) {
+        QueryWrapper<ClassTypeEntity> wrapper = QUERY.newWrapper();
         if (institutionId != null) {
-            wrapper.eq(ClassTypeEntity::getInstitutionId, institutionId);
+            wrapper.eq(QUERY.column("institutionId"), institutionId);
         }
+        // conditions 只能收窄；客户端排序按开放白名单校验，未传时落到默认序
+        QUERY.apply(wrapper, query == null ? new ConditionQuery() : query);
         return classTypeMapper.selectList(wrapper);
     }
 

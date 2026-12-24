@@ -31,7 +31,7 @@ export interface PageShellConfig {
   emptyText?: string
   /**
    * 是否分页取数,缺省 true。
-   * false = 全量模式:接口直接返回数组,前端本地排序、隐藏分页器(班型/教室这类小档案)。
+   * false = 全量模式:接口直接返回数组,隐藏分页器;表头排序仍走后端(班型/教室这类小档案)。
    */
   paged?: boolean
   /**

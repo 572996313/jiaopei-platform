@@ -2,6 +2,7 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.DictCategoryView;
 import com.cornerstone.core.system.dto.DictItemCreateRequest;
 import com.cornerstone.core.system.dto.DictItemUpdateRequest;
@@ -49,14 +50,16 @@ public class SystemDictController {
         return ApiResponse.success("字典类型列表已加载", systemDictService.listTypes());
     }
 
-    @Operation(summary = "搜索字典类型", description = "同时匹配类型编码/名称/备注与条目编码/名称/值,用于管理页跨类型定位;可按分类/状态过滤,category=__uncategorized__ 表示未分类")
+    @Operation(summary = "搜索字典类型", description = "同时匹配类型编码/名称/备注与条目编码/名称/值,用于管理页跨类型定位;可按分类/状态过滤,category=__uncategorized__ 表示未分类;支持服务端排序(sortField/sortOrder 或 sorts)")
     @GetMapping("/types/search")
     @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictTypeView>> searchTypes(
         @RequestParam(required = false) String keyword,
         @RequestParam(required = false) String category,
-        @RequestParam(required = false) String status) {
-        return ApiResponse.success("字典类型搜索完成", systemDictService.searchTypes(keyword, category, status));
+        @RequestParam(required = false) String status,
+        ConditionQuery query) {
+        return ApiResponse.success("字典类型搜索完成",
+            systemDictService.searchTypes(keyword, category, status, query));
     }
 
     @Operation(summary = "获取字典分类选项", description = "返回已使用的分类,includeUncategorized=true 时追加「未分类」筛选项(值 __uncategorized__)")
@@ -74,15 +77,16 @@ public class SystemDictController {
         return ApiResponse.success("字典分类选项已加载", views);
     }
 
-    @Operation(summary = "按类型ID获取字典条目", description = "供配置化字典页面使用;typeId 为空时返回空数组,keyword 匹配条目编码/名称/值")
+    @Operation(summary = "按类型ID获取字典条目", description = "供配置化字典页面使用;typeId 为空时返回空数组,keyword 匹配条目编码/名称/值;支持服务端排序(sortField/sortOrder 或 sorts)")
     @GetMapping("/items")
     @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictItemView>> itemsByType(
         @RequestParam(required = false) Long typeId,
         @RequestParam(required = false) String keyword,
-        @RequestParam(required = false) String status) {
+        @RequestParam(required = false) String status,
+        ConditionQuery query) {
         return ApiResponse.success("字典条目列表已加载",
-            systemDictService.listItemsByTypeId(typeId, keyword, status));
+            systemDictService.listItemsByTypeId(typeId, keyword, status, query));
     }
 
     @Operation(summary = "获取字典类型下的条目")

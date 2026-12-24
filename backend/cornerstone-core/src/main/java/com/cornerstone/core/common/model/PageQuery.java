@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Min;
  * 分页查询参数基类,各域查询 DTO 继承后补充各自的筛选字段。
  */
 @Schema(description = "分页查询参数")
-public class PageQuery {
+public class PageQuery implements ListQuery {
 
 
     @Schema(description = "页码,从 1 开始", defaultValue = "1")
