@@ -17,6 +17,7 @@ import com.cornerstone.core.auth.scope.DataScopeEndpointDescriptor;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.DataScopeMode;
 import com.cornerstone.core.auth.scope.DataScopeResource;
+import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver.DimensionResolution;
 import com.cornerstone.core.auth.scope.ResolvedDataScope;
@@ -37,6 +38,7 @@ import com.cornerstone.core.system.insight.DataScopeInsight;
 import com.cornerstone.core.system.insight.PageGuardCatalogContributor;
 import com.cornerstone.core.system.insight.PageGuardEntry;
 import com.cornerstone.core.system.insight.PageRowCounter;
+import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -84,6 +87,8 @@ class PermissionInsightServiceImplTest {
     private final DataScopeSnapshotResolver snapshotResolver = mock(DataScopeSnapshotResolver.class);
     private final FeatureEndpointCatalog endpointCatalog = mock(FeatureEndpointCatalog.class);
     private final DataScopeEndpointCatalog dataScopeEndpointCatalog = mock(DataScopeEndpointCatalog.class);
+    private final ListConfigMapper listConfigMapper = mock(ListConfigMapper.class);
+    private final DataScopeResourceRegistry dataScopeResourceRegistry = mock(DataScopeResourceRegistry.class);
     private final RoleDataScopeDimension classDimension = classDimension();
     private final PageRowCounter counter = mock(PageRowCounter.class);
 
@@ -96,7 +101,14 @@ class PermissionInsightServiceImplTest {
             "education_students", Set.of("CLASS"), "经名册收窄"))),
         List.of(counter),
         endpointCatalog,
-        dataScopeEndpointCatalog);
+        dataScopeEndpointCatalog,
+        listConfigMapper,
+        dataScopeResourceRegistry);
+
+    @BeforeEach
+    void stubListConfigs() {
+        when(listConfigMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+    }
 
     @AfterEach
     void clearSecurityContext() {

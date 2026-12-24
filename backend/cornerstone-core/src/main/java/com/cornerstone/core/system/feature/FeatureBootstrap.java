@@ -281,6 +281,7 @@ public class FeatureBootstrap implements ApplicationRunner {
                 SystemFeatureApiEntity api = new SystemFeatureApiEntity();
                 api.setFeatureId(featureId);
                 api.setHandlerKey(descriptor.handlerKey());
+                api.setResourceCode("");
                 api.setDeleted(Boolean.FALSE);
                 featureApiMapper.insert(api);
                 count++;

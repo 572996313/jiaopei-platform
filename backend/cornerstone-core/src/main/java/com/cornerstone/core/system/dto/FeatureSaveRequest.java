@@ -11,6 +11,9 @@ import java.util.List;
 /**
  * 新建/编辑页面功能。接口集合允许为空：纯前端按钮/页面访问也可以作为功能授权，
  * 但不绑定接口的功能不会获得任何接口访问权。
+ *
+ * <p>{@code listResourceCodes} 是通用列表资源绑定；null 表示保持原值（兼容旧界面），
+ * 空数组表示清空。</p>
  */
 @Schema(description = "页面功能保存请求")
 public record FeatureSaveRequest(
@@ -35,6 +38,15 @@ public record FeatureSaveRequest(
     @Schema(description = "备注")
     String remark,
     @Schema(description = "可访问接口处理器键列表")
-    List<String> handlerKeys
+    List<String> handlerKeys,
+    @Schema(description = "可访问通用列表资源编码列表；null=保持原值，空数组=清空")
+    List<String> listResourceCodes
 ) {
+
+    /** 兼容旧调用方：不传列表资源绑定。 */
+    public FeatureSaveRequest(Long pageMenuId, String featureName, String description,
+                              Boolean sensitive, Integer sortNo, String status, String remark,
+                              List<String> handlerKeys) {
+        this(pageMenuId, featureName, description, sensitive, sortNo, status, remark, handlerKeys, null);
+    }
 }

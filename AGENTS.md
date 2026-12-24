@@ -212,7 +212,7 @@ pnpm dev:h5            # H5 调试
 ### 模型
 
 1. `sys_feature`（页面功能）：`page_menu_id` 挂页面菜单，`feature_key` 全局唯一业务键，`feature_name` 业务看得懂的名字；`legacy_permission_code` 只用于承接存量权限码，新功能留空。
-2. `sys_feature_api`（功能→接口）：`handler_key = 控制器全限定类名#方法名(参数类型全名,...)`，精确到方法；一个功能可绑多个接口，一个接口也可被多个功能绑定。
+2. `sys_feature_api`（功能→接口）：`handler_key = 控制器全限定类名#方法名(参数类型全名,...)`，精确到方法；一个功能可绑多个接口，一个接口也可被多个功能绑定。`resource_code` 区分普通接口（空串）与通用列表资源绑定：绑定列表资源时同时写入 `/page` 与 `/list` 两个通用 handler 行并带同一 `resource_code`，不同资源互不放行。
 3. `sys_role_feature`（角色→功能）：角色授权的唯一事实源。页面入口仍由 `sys_role_menu` 的页面节点决定。
 4. 维护页 `/system/features`（菜单 `system_features`）：平台管理员维护，业务驱动；左侧页面、右侧功能，编辑功能时从接口目录勾选要放行的接口（支持按模块/控制器整组勾、搜索、方法过滤）。
 
@@ -221,7 +221,7 @@ pnpm dev:h5            # H5 调试
 1. **页面 = 入口 + 默认全功能**：授权弹窗勾页面即授出该页全部启用功能；取消勾选页面会同时撤掉该页全部功能。单项功能可单独取消，得到“能进页面但只读/部分可用”的岗位。
 2. **接口按功能判定**：`FeaturePermissionInterceptor` 拦截 `/api/**`（排除 `/api/auth/**`）。
    - 已绑定功能的接口：会话 `featureIds` 与绑定功能有交集才放行。
-   - **未绑定的 GET 允许登录访问**（与 V113 的业务读取口径一致）。
+   - **通用列表接口按资源绑定判定，未绑定直接拒绝（含 GET）**：`@ListResourceEndpoint` 标记的 `/api/system/lists/{resourceCode}/page|/list` 必须命中 `(handlerKey, resourceCode)` 的功能绑定；不能落到「未绑定 GET 登录即可」。
    - **未绑定的写接口直接拒绝**（提示中文“接口未绑定页面功能”）。发布前维护页/接口目录的「未绑定写接口」计数必须为 0。
    - `PLATFORM_ADMIN` 角色跳过动态判定。
 3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐，列表操作配置优先用 `featureKey`；`v-permission` 仅过渡期保留。前端隐藏不是安全边界，接口仍由后端拦。
@@ -245,6 +245,15 @@ pnpm dev:h5            # H5 调试
 ### 第二阶段（待办）：移除权限码
 
 目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`；②删除 `@RequiresPermission` 与 `PermissionGuardAspect` 的权限码分支；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code` 与 `FeatureBootstrap` 兼容逻辑。完成前，新增功能一律走功能键，不得再新增权限码。
+
+### 通用单表列表查询（2026-12 落地，查询语义进列表配置）
+
+- 适用范围：**简单单表列表**（无联表/复杂业务拼装）；实体与 Mapper 保留，不再为每个列表写 `QueryWrapper`、`OrganizationDataScopeResources.XXX` 常量或重复 Service 样板。
+- 配置字段：`sys_list_config.query_table`（实体 `@TableName` 物理表名）/ `data_scope_resource_key`（数据范围资源键，可空）/ `query_meta_json`。`query_meta_json` 支持 `legacyEndpoint`（旧接口路径，仅迁移绑定用）、`fixedFilters`（`ORG_SCOPE` 或 `PARAM_EQ`，参数限 `institutionId/campusId/status`）、`defaultSorts`（最多 5 列）、`preGuard`（额外前置校验 hook 的 key）。配置保存时校验，非法值直接中文 400。
+- 端点与协议：`GET /api/system/lists/{resourceCode}/page`（`page_json.paged=true`）与 `/list`（`paged=false`），参数沿用 `PageQuery`/`ConditionQuery` 协议（`conditions`、`sortField/sortOrder`、`sorts`、`keyword`、`aggregates` 等）。客户端字段名只作实体 `QueryDefinition.open` 白名单键，列名永远来自实体元数据；固定过滤、前置 hook、数据范围先于 `conditions` 生效，`conditions` 只能收窄。
+- 固定过滤与 hook：`ORG_SCOPE` 走 `OrgScopeSupport.resolveForQuery`（登录机构收窄、平台管理员可跨机构）；`PARAM_EQ` 按平铺请求参数等值收窄；`ClassroomListQueryGuard` 保留教室按机构/校区归属、跨机构 403、无校区返回空的语义。新增 hook 实现 `ListQueryGuard` 并登记唯一 `key`，先于 `conditions` 生效。
+- 授权与迁移：通用列表接口在「页面功能」维护页按“可访问列表资源”勾选，存 `sys_feature_api.resource_code`；未绑定资源拒绝访问（含 GET）。`sys_feature_api.resource_code` 与列表配置新字段由 `V213` + 教培 `V184` 双轨加列；`V214` 先切 5 个试点列表（校区/教室/学期/班型/收费项目）。`GenericListBindingBootstrap` 启动按 `legacyEndpoint` 或页面已绑定功能幂等补齐通用接口绑定，旧接口暂不下线便于回滚。
+- 实体注册：`ListQueryEntityRegistry` 扫描 Spring `BaseMapper` 与 `@TableName`，绝不按配置类名 `Class.forName`；表未注册实体/Mapper 时返回中文 400。配置了查询表的 `endpoint` 必须指向 `/system/lists/{resourceCode}/page` 或 `/list`。
 
 ### 岗位模板（2026-12 落地，`/system/job-templates`）
 

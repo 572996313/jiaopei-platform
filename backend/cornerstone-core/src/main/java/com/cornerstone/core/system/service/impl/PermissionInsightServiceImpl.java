@@ -18,6 +18,7 @@ import com.cornerstone.core.auth.scope.DataScopeEndpointCatalog;
 import com.cornerstone.core.auth.scope.DataScopeEndpointDescriptor;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
 import com.cornerstone.core.auth.scope.DataScopeResource;
+import com.cornerstone.core.auth.scope.DataScopeResourceRegistry;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver;
 import com.cornerstone.core.auth.scope.DataScopeSnapshotResolver.DimensionResolution;
 import com.cornerstone.core.auth.scope.ResolvedDataScope;
@@ -32,6 +33,7 @@ import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
+import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.PermissionInsightViews.DataScopeBindingView;
 import com.cornerstone.core.system.dto.PermissionInsightViews.DimensionConfigSummary;
 import com.cornerstone.core.system.dto.PermissionInsightViews.ExplainDimensionView;
@@ -54,6 +56,7 @@ import com.cornerstone.core.system.insight.DataScopeInsight;
 import com.cornerstone.core.system.insight.PageGuardCatalogContributor;
 import com.cornerstone.core.system.insight.PageGuardEntry;
 import com.cornerstone.core.system.insight.PageRowCounter;
+import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
@@ -108,6 +111,8 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
     private final List<PageRowCounter> rowCounters;
     private final FeatureEndpointCatalog endpointCatalog;
     private final DataScopeEndpointCatalog dataScopeEndpointCatalog;
+    private final ListConfigMapper listConfigMapper;
+    private final DataScopeResourceRegistry dataScopeResourceRegistry;
 
     public PermissionInsightServiceImpl(SystemMenuMapper menuMapper,
                                         SystemRoleMenuMapper roleMenuMapper,
@@ -125,7 +130,9 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                                         List<PageGuardCatalogContributor> guardContributors,
                                         List<PageRowCounter> rowCounters,
                                         FeatureEndpointCatalog endpointCatalog,
-                                        DataScopeEndpointCatalog dataScopeEndpointCatalog) {
+                                        DataScopeEndpointCatalog dataScopeEndpointCatalog,
+                                        ListConfigMapper listConfigMapper,
+                                        DataScopeResourceRegistry dataScopeResourceRegistry) {
         this.menuMapper = menuMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.featureMapper = featureMapper;
@@ -143,6 +150,8 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         this.rowCounters = rowCounters == null ? List.of() : rowCounters;
         this.endpointCatalog = endpointCatalog;
         this.dataScopeEndpointCatalog = dataScopeEndpointCatalog;
+        this.listConfigMapper = listConfigMapper;
+        this.dataScopeResourceRegistry = dataScopeResourceRegistry;
     }
 
     @Override
@@ -197,12 +206,23 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         }
         Map<Long, Integer> apiCountByFeature = new LinkedHashMap<>();
         Map<Long, List<String>> handlerKeysByFeature = new LinkedHashMap<>();
+        Map<Long, Set<String>> resourceCodesByFeature = new LinkedHashMap<>();
         for (SystemFeatureApiEntity api : featureApiMapper.selectList(
             new LambdaQueryWrapper<SystemFeatureApiEntity>())) {
+            if (api.getResourceCode() != null && !api.getResourceCode().isBlank()) {
+                // 一个列表资源绑定 /page 与 /list 两行，展示时按一个资源计数
+                resourceCodesByFeature.computeIfAbsent(api.getFeatureId(), key -> new LinkedHashSet<>())
+                    .add(api.getResourceCode().trim());
+                continue;
+            }
             apiCountByFeature.merge(api.getFeatureId(), 1, Integer::sum);
             handlerKeysByFeature.computeIfAbsent(api.getFeatureId(), key -> new ArrayList<>())
                 .add(api.getHandlerKey());
         }
+        for (Map.Entry<Long, Set<String>> entry : resourceCodesByFeature.entrySet()) {
+            apiCountByFeature.merge(entry.getKey(), entry.getValue().size(), Integer::sum);
+        }
+        Map<String, String> dataScopeKeyByResource = dataScopeKeyByResource();
         features.sort(Comparator.comparing(SystemFeatureEntity::getSortNo,
             Comparator.nullsLast(Comparator.naturalOrder())));
         Map<String, DataScopeEndpointDescriptor> endpointByHandler = new LinkedHashMap<>();
@@ -235,7 +255,8 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                     apiCountByFeature.getOrDefault(feature.getId(), 0)));
             }
             List<PageDataScopeResourceView> resourceViews = dataScopeResources(
-                pageFeatures, handlerKeysByFeature, endpointByHandler);
+                pageFeatures, handlerKeysByFeature, endpointByHandler,
+                resourceCodesByFeature, dataScopeKeyByResource);
             pageViews.add(new PageProfileView(
                 page.getId(),
                 page.getMenuCode(),
@@ -608,7 +629,9 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
     private List<PageDataScopeResourceView> dataScopeResources(
         List<SystemFeatureEntity> pageFeatures,
         Map<Long, List<String>> handlerKeysByFeature,
-        Map<String, DataScopeEndpointDescriptor> endpointByHandler) {
+        Map<String, DataScopeEndpointDescriptor> endpointByHandler,
+        Map<Long, Set<String>> resourceCodesByFeature,
+        Map<String, String> dataScopeKeyByResource) {
         Map<String, ResourceAccumulator> byResource = new LinkedHashMap<>();
         for (SystemFeatureEntity feature : pageFeatures) {
             for (String handlerKey : handlerKeysByFeature.getOrDefault(feature.getId(), List.of())) {
@@ -621,6 +644,20 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
                         resource.key(), key -> new ResourceAccumulator(resource));
                     accumulator.modes.add(descriptor.mode().name());
                 }
+            }
+            // 通用列表资源：数据范围资源键来自列表配置，资源定义仍在数据范围注册表
+            for (String resourceCode : resourceCodesByFeature.getOrDefault(feature.getId(), Set.of())) {
+                String dataScopeKey = dataScopeKeyByResource.get(resourceCode);
+                if (dataScopeKey == null || dataScopeResourceRegistry == null) {
+                    continue;
+                }
+                DataScopeResource resource = dataScopeResourceRegistry.find(dataScopeKey).orElse(null);
+                if (resource == null) {
+                    continue;
+                }
+                ResourceAccumulator accumulator = byResource.computeIfAbsent(
+                    resource.key(), key -> new ResourceAccumulator(resource));
+                accumulator.modes.add("LIST_CONFIG");
             }
         }
         List<PageDataScopeResourceView> result = new ArrayList<>();
@@ -647,6 +684,23 @@ public class PermissionInsightServiceImpl implements PermissionInsightService {
         private ResourceAccumulator(DataScopeResource resource) {
             this.resource = resource;
         }
+    }
+
+    private Map<String, String> dataScopeKeyByResource() {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (listConfigMapper == null) {
+            return result;
+        }
+        for (ListConfigEntity config : listConfigMapper.selectList(
+            new LambdaQueryWrapper<ListConfigEntity>()
+                .select(ListConfigEntity::getResourceCode, ListConfigEntity::getDataScopeResourceKey))) {
+            if (config.getResourceCode() != null
+                && config.getDataScopeResourceKey() != null
+                && !config.getDataScopeResourceKey().isBlank()) {
+                result.putIfAbsent(config.getResourceCode(), config.getDataScopeResourceKey().trim());
+            }
+        }
+        return result;
     }
 
     private Map<String, RoleDataScopeDimension> dimensionByKey() {

@@ -16,8 +16,10 @@ import org.springframework.stereotype.Component;
 /**
  * 接口 → 启用功能集合的请求期缓存。
  *
- * <p>按控件方法键缓存，避免每个请求查两次库。功能/接口绑定变更后由管理服务主动刷新；
- * 多实例部署时各节点下一次访问前仍可能短暂使用旧快照，与权限快照的会话失效口径一致。</p>
+ * <p>按控件方法键缓存，避免每个请求查两次库。通用列表接口所有资源共用同一对 handlerKey，
+ * 因此额外按 {@code handlerKey + resourceCode} 缓存，普通接口只看 {@code resource_code=''} 的行。
+ * 功能/接口绑定变更后由管理服务主动刷新；多实例部署时各节点下一次访问前仍可能短暂使用
+ * 旧快照，与权限快照的会话失效口径一致。</p>
  */
 @Component
 public class FeaturePermissionCache {
@@ -26,6 +28,7 @@ public class FeaturePermissionCache {
     private final SystemFeatureApiMapper featureApiMapper;
 
     private volatile Map<String, Set<Long>> bindings = Map.of();
+    private volatile Map<String, Set<Long>> resourceBindings = Map.of();
     private volatile boolean loaded = false;
 
     public FeaturePermissionCache(SystemFeatureMapper featureMapper,
@@ -34,10 +37,20 @@ public class FeaturePermissionCache {
         this.featureApiMapper = featureApiMapper;
     }
 
-    /** 接口绑定的启用功能ID；空集=尚未绑定。 */
+    /** 普通接口绑定的启用功能ID；空集=尚未绑定。 */
     public Set<Long> boundFeatureIds(String handlerKey) {
         ensureLoaded();
         Set<Long> result = bindings.get(handlerKey);
+        return result == null ? Set.of() : result;
+    }
+
+    /** 通用列表接口按资源绑定的启用功能ID；空集=该资源尚未绑定。 */
+    public Set<Long> boundFeatureIds(String handlerKey, String resourceCode) {
+        if (resourceCode == null || resourceCode.isBlank()) {
+            return boundFeatureIds(handlerKey);
+        }
+        ensureLoaded();
+        Set<Long> result = resourceBindings.get(resourceKey(handlerKey, resourceCode.trim()));
         return result == null ? Set.of() : result;
     }
 
@@ -60,18 +73,36 @@ public class FeaturePermissionCache {
             .map(SystemFeatureEntity::getId)
             .toList();
         Map<String, Set<Long>> next = new HashMap<>();
+        Map<String, Set<Long>> nextResources = new HashMap<>();
         if (!activeFeatureIds.isEmpty()) {
             List<SystemFeatureApiEntity> apis = featureApiMapper.selectList(
                 new LambdaQueryWrapper<SystemFeatureApiEntity>()
                     .in(SystemFeatureApiEntity::getFeatureId, activeFeatureIds));
             for (SystemFeatureApiEntity api : apis) {
-                next.computeIfAbsent(api.getHandlerKey(), key -> new HashSet<>())
-                    .add(api.getFeatureId());
+                String resourceCode = api.getResourceCode();
+                if (resourceCode == null || resourceCode.isBlank()) {
+                    next.computeIfAbsent(api.getHandlerKey(), key -> new HashSet<>())
+                        .add(api.getFeatureId());
+                } else {
+                    nextResources.computeIfAbsent(
+                            resourceKey(api.getHandlerKey(), resourceCode.trim()),
+                            key -> new HashSet<>())
+                        .add(api.getFeatureId());
+                }
             }
         }
-        Map<String, Set<Long>> immutable = new HashMap<>();
-        next.forEach((key, value) -> immutable.put(key, Set.copyOf(value)));
-        bindings = Map.copyOf(immutable);
+        bindings = immutable(next);
+        resourceBindings = immutable(nextResources);
         loaded = true;
+    }
+
+    private static Map<String, Set<Long>> immutable(Map<String, Set<Long>> source) {
+        Map<String, Set<Long>> result = new HashMap<>();
+        source.forEach((key, value) -> result.put(key, Set.copyOf(value)));
+        return Map.copyOf(result);
+    }
+
+    private static String resourceKey(String handlerKey, String resourceCode) {
+        return handlerKey + "\u0000" + resourceCode;
     }
 }

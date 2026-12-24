@@ -358,6 +358,10 @@ export interface FeatureApiView {
   summary: string
   controllerName?: string | null
   exists: boolean
+  /** 通用列表资源编码；普通接口为空 */
+  resourceCode?: string | null
+  /** 通用列表资源名称；普通接口为空 */
+  resourceName?: string | null
 }
 
 /** 页面功能（角色授权与页面功能维护共用） */
@@ -401,9 +405,20 @@ export interface FeatureEndpointView {
   boundFeatureNames: string[]
 }
 
+/** 可绑定到页面功能的通用列表资源 */
+export interface FeatureListResourceView {
+  resourceCode: string
+  resourceName: string
+  menuCode?: string | null
+  endpoint?: string | null
+  queryTable?: string | null
+  boundFeatureNames: string[]
+}
+
 export interface FeatureEndpointCatalog {
   endpoints: FeatureEndpointView[]
   unboundWriteCount: number
+  listResources: FeatureListResourceView[]
 }
 
 export interface FeatureSavePayload {
@@ -415,6 +430,8 @@ export interface FeatureSavePayload {
   status?: string
   remark?: string
   handlerKeys: string[]
+  /** 可访问通用列表资源编码；不传表示保持原值，空数组表示清空 */
+  listResourceCodes?: string[]
 }
 
 export interface RoleAuthorization {
@@ -968,6 +985,10 @@ export function fetchFeatureEndpointCatalog() {
         boundFeatureNames: endpoint.boundFeatureNames || [],
       })),
       unboundWriteCount: catalog.unboundWriteCount || 0,
+      listResources: (catalog.listResources || []).map((resource) => ({
+        ...resource,
+        boundFeatureNames: resource.boundFeatureNames || [],
+      })),
     })
   )
 }

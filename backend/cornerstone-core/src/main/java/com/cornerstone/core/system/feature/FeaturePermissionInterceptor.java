@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * 按「接口绑定的功能」判定访问权。
@@ -68,8 +70,26 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        Set<Long> boundFeatureIds = permissionCache.boundFeatureIds(
-            FeatureEndpointCatalog.handlerKey(handlerMethod));
+        boolean listResourceEndpoint = isListResourceEndpoint(handlerMethod);
+        String resourceCode = listResourceEndpoint ? resolveResourceCode(request) : null;
+        if (listResourceEndpoint && (resourceCode == null || resourceCode.isBlank())) {
+            throw new BusinessException(ResultCode.FORBIDDEN,
+                "无法识别列表资源编码，拒绝访问通用列表接口");
+        }
+        String handlerKey = FeatureEndpointCatalog.handlerKey(handlerMethod);
+        Set<Long> boundFeatureIds = listResourceEndpoint
+            ? permissionCache.boundFeatureIds(handlerKey, resourceCode)
+            : permissionCache.boundFeatureIds(handlerKey);
+        if (listResourceEndpoint && boundFeatureIds.isEmpty()) {
+            // 通用列表接口所有资源共用一对 handlerKey，未绑定资源必须失败关闭，
+            // 不能落到「未绑定 GET 登录即可」的兜底，否则任何登录账号都能读全部配置表。
+            if (user.featureIds() == null) {
+                throw new BusinessException(ResultCode.FORBIDDEN,
+                    "登录会话早于页面功能上线，请重新登录后再操作");
+            }
+            throw new BusinessException(ResultCode.FORBIDDEN,
+                "该列表资源尚未绑定页面功能，请联系管理员在「页面功能」中配置列表资源绑定");
+        }
         if (!boundFeatureIds.isEmpty()) {
             if (user.featureIds() == null) {
                 // 升级前签发的旧会话：只有接口还带旧权限注解时才回退旧链路；
@@ -109,6 +129,39 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
         String method = request.getMethod();
         return !("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)
             || "OPTIONS".equalsIgnoreCase(method) || "TRACE".equalsIgnoreCase(method));
+    }
+
+    private boolean isListResourceEndpoint(HandlerMethod handlerMethod) {
+        return AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getMethod(), ListResourceEndpoint.class) != null
+            || AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), ListResourceEndpoint.class) != null;
+    }
+
+    /** 从路径变量取 resourceCode；取不到时按 /api/system/lists/{resourceCode}/... 兜底解析。 */
+    private String resolveResourceCode(HttpServletRequest request) {
+        Object attribute = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+        if (attribute instanceof Map<?, ?> variables) {
+            Object value = variables.get("resourceCode");
+            if (value instanceof String text && !text.isBlank()) {
+                return text.trim();
+            }
+        }
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        String prefix = "/api/system/lists/";
+        if (path == null || !path.startsWith(prefix)) {
+            return null;
+        }
+        String rest = path.substring(prefix.length());
+        int slash = rest.indexOf('/');
+        if (slash <= 0) {
+            return null;
+        }
+        return rest.substring(0, slash);
     }
 
     /** 调试与测试用：处理器是否仍带旧权限注解。 */

@@ -10,9 +10,11 @@ import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
+import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.FeatureApiView;
 import com.cornerstone.core.system.dto.FeatureEndpointCatalogView;
 import com.cornerstone.core.system.dto.FeatureEndpointView;
+import com.cornerstone.core.system.dto.FeatureListResourceView;
 import com.cornerstone.core.system.dto.FeaturePageView;
 import com.cornerstone.core.system.dto.FeatureSaveRequest;
 import com.cornerstone.core.system.dto.FeatureView;
@@ -20,6 +22,8 @@ import com.cornerstone.core.system.feature.FeatureEndpointCatalog;
 import com.cornerstone.core.system.feature.FeatureEndpointDescriptor;
 import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.feature.FeaturePermissionCache;
+import com.cornerstone.core.system.feature.GenericListHandlers;
+import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
@@ -40,6 +44,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class SystemFeatureServiceImpl implements SystemFeatureService {
@@ -55,6 +60,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
     private final FeatureEndpointCatalog endpointCatalog;
     private final FeaturePermissionCache permissionCache;
     private final FeatureGrantService featureGrantService;
+    private final ListConfigMapper listConfigMapper;
     private final ObjectProvider<AuthApplicationService> authApplicationService;
 
     public SystemFeatureServiceImpl(SystemFeatureMapper featureMapper,
@@ -65,6 +71,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                                     FeatureEndpointCatalog endpointCatalog,
                                     FeaturePermissionCache permissionCache,
                                     FeatureGrantService featureGrantService,
+                                    ListConfigMapper listConfigMapper,
                                     ObjectProvider<AuthApplicationService> authApplicationService) {
         this.featureMapper = featureMapper;
         this.featureApiMapper = featureApiMapper;
@@ -74,6 +81,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         this.endpointCatalog = endpointCatalog;
         this.permissionCache = permissionCache;
         this.featureGrantService = featureGrantService;
+        this.listConfigMapper = listConfigMapper;
         this.authApplicationService = authApplicationService;
     }
 
@@ -109,6 +117,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
             .collect(Collectors.groupingBy(SystemFeatureEntity::getPageMenuId));
         Map<String, FeatureEndpointDescriptor> descriptorByKey = descriptorByKey();
         Map<Long, List<SystemFeatureApiEntity>> apisByFeature = apisByFeature();
+        Map<String, String> resourceNameByCode = resourceNameByCode();
 
         List<FeaturePageView> result = new ArrayList<>();
         for (SystemMenuEntity page : pages) {
@@ -117,7 +126,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                 .sorted(Comparator.comparingInt((SystemFeatureEntity feature) -> sortNoOf(feature))
                     .thenComparing(SystemFeatureEntity::getFeatureName))
                 .map(feature -> toView(feature, page, descriptorByKey,
-                    apisByFeature.getOrDefault(feature.getId(), List.of())))
+                    apisByFeature.getOrDefault(feature.getId(), List.of()), resourceNameByCode))
                 .toList();
             result.add(new FeaturePageView(
                 page.getId(),
@@ -139,12 +148,13 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         List<SystemFeatureApiEntity> apis = featureApiMapper.selectList(
             new LambdaQueryWrapper<SystemFeatureApiEntity>()
                 .eq(SystemFeatureApiEntity::getFeatureId, featureId));
-        return toView(feature, page, descriptorByKey(), apis);
+        return toView(feature, page, descriptorByKey(), apis, resourceNameByCode());
     }
 
     @Override
     public FeatureEndpointCatalogView endpointCatalog() {
         Map<String, List<String>> boundNamesByKey = new HashMap<>();
+        Map<String, List<String>> boundNamesByResource = new HashMap<>();
         List<SystemFeatureEntity> activeFeatures = featureMapper.selectList(
                 new LambdaQueryWrapper<SystemFeatureEntity>().eq(SystemFeatureEntity::getStatus, CommonStatus.ACTIVE));
         Map<Long, String> featureNameById = activeFeatures.stream()
@@ -155,7 +165,14 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                     .in(SystemFeatureApiEntity::getFeatureId, featureNameById.keySet()));
             for (SystemFeatureApiEntity api : apis) {
                 String featureName = featureNameById.get(api.getFeatureId());
-                if (featureName != null) {
+                if (featureName == null) {
+                    continue;
+                }
+                if (StringUtils.hasText(api.getResourceCode())) {
+                    boundNamesByResource.computeIfAbsent(api.getResourceCode().trim(),
+                            key -> new ArrayList<>())
+                        .add(featureName);
+                } else {
                     boundNamesByKey.computeIfAbsent(api.getHandlerKey(), key -> new ArrayList<>())
                         .add(featureName);
                 }
@@ -185,7 +202,34 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                 boundNames
             ));
         }
-        return new FeatureEndpointCatalogView(endpoints, unboundWriteCount);
+        return new FeatureEndpointCatalogView(endpoints, unboundWriteCount,
+            listGenericResources(boundNamesByResource));
+    }
+
+    /** 可绑定到页面功能的通用列表资源：启用且配置了通用查询表的列表配置。 */
+    private List<FeatureListResourceView> listGenericResources(
+        Map<String, List<String>> boundNamesByResource) {
+        List<ListConfigEntity> configs = listConfigMapper.selectList(
+            new LambdaQueryWrapper<ListConfigEntity>()
+                .eq(ListConfigEntity::getStatus, CommonStatus.ACTIVE));
+        return configs.stream()
+            .filter(config -> StringUtils.hasText(config.getQueryTable()))
+            .sorted(Comparator.comparing(ListConfigEntity::getResourceCode,
+                Comparator.nullsLast(String::compareTo)))
+            .map(config -> {
+                List<String> boundNames = boundNamesByResource
+                    .getOrDefault(config.getResourceCode(), List.of()).stream()
+                    .distinct().sorted().toList();
+                return new FeatureListResourceView(
+                    config.getResourceCode(),
+                    config.getResourceName(),
+                    config.getMenuCode(),
+                    config.getEndpoint(),
+                    config.getQueryTable(),
+                    boundNames
+                );
+            })
+            .toList();
     }
 
     @Override
@@ -193,6 +237,7 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
     public FeatureView create(FeatureSaveRequest request) {
         SystemMenuEntity page = requirePage(request.pageMenuId());
         List<String> handlerKeys = validateHandlerKeys(request.handlerKeys(), Set.of());
+        List<String> resourceCodes = validateListResourceCodes(request.listResourceCodes(), Set.of());
 
         SystemFeatureEntity entity = new SystemFeatureEntity();
         entity.setPageMenuId(page.getId());
@@ -204,9 +249,9 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         }
         entity.setDeleted(Boolean.FALSE);
         featureMapper.insert(entity);
-        replaceApis(entity.getId(), handlerKeys);
+        replaceApis(entity.getId(), handlerKeys, resourceCodes);
         permissionCache.refresh();
-        return toView(entity, page, descriptorByKey(), apisOf(entity.getId()));
+        return toView(entity, page, descriptorByKey(), apisOf(entity.getId()), resourceNameByCode());
     }
 
     @Override
@@ -218,10 +263,21 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                 "功能不能跨页面移动；请在目标页面新建功能后再删除旧功能");
         }
         SystemMenuEntity page = requirePage(entity.getPageMenuId());
-        Set<String> currentKeys = apisOf(featureId).stream()
+        List<SystemFeatureApiEntity> currentApis = apisOf(featureId);
+        Set<String> currentKeys = currentApis.stream()
+            .filter(api -> !StringUtils.hasText(api.getResourceCode()))
             .map(SystemFeatureApiEntity::getHandlerKey)
             .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> currentResourceCodes = currentApis.stream()
+            .map(SystemFeatureApiEntity::getResourceCode)
+            .filter(StringUtils::hasText)
+            .map(String::trim)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
         List<String> handlerKeys = validateHandlerKeys(request.handlerKeys(), currentKeys);
+        // 旧界面不传 listResourceCodes 时保持原绑定，避免编辑基础信息把资源绑定清空
+        List<String> resourceCodes = request.listResourceCodes() == null
+            ? currentResourceCodes.stream().sorted().toList()
+            : validateListResourceCodes(request.listResourceCodes(), currentResourceCodes);
         String previousStatus = entity.getStatus();
 
         applyRequest(entity, request);
@@ -229,14 +285,14 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
             entity.setSortNo(nextSortNo(entity.getPageMenuId()));
         }
         featureMapper.updateById(entity);
-        replaceApis(featureId, handlerKeys);
+        replaceApis(featureId, handlerKeys, resourceCodes);
         permissionCache.refresh();
         // 启停会改变登录快照里的功能与派生权限码，必须让持有该功能的在线会话重新登录；
         // 仅调整接口绑定由请求期缓存立即生效，不需要踢人。
         if (!java.util.Objects.equals(normalizeStatus(previousStatus), entity.getStatus())) {
             invalidateRolesHolding(featureId);
         }
-        return toView(entity, page, descriptorByKey(), apisOf(featureId));
+        return toView(entity, page, descriptorByKey(), apisOf(featureId), resourceNameByCode());
     }
 
     @Override
@@ -331,15 +387,62 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         return keys.stream().sorted().toList();
     }
 
-    private void replaceApis(Long featureId, List<String> handlerKeys) {
-        featureApiMapper.physicalDeleteByFeatureId(featureId);
-        for (String handlerKey : handlerKeys) {
-            SystemFeatureApiEntity api = new SystemFeatureApiEntity();
-            api.setFeatureId(featureId);
-            api.setHandlerKey(handlerKey);
-            api.setDeleted(Boolean.FALSE);
-            featureApiMapper.insert(api);
+    /**
+     * 校验通用列表资源编码：只接受启用且配置了通用查询表的列表配置；
+     * 功能原有绑定即使配置已停用也允许保留，避免编辑功能时无法保存。
+     */
+    private List<String> validateListResourceCodes(List<String> requested, Set<String> existingCodes) {
+        if (requested == null) {
+            return List.of();
         }
+        Set<String> available = new HashSet<>(existingCodes);
+        List<ListConfigEntity> configs = listConfigMapper.selectList(
+            new LambdaQueryWrapper<ListConfigEntity>()
+                .eq(ListConfigEntity::getStatus, CommonStatus.ACTIVE));
+        for (ListConfigEntity config : configs) {
+            if (StringUtils.hasText(config.getQueryTable()) && config.getResourceCode() != null) {
+                available.add(config.getResourceCode());
+            }
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        for (String raw : requested) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String code = raw.trim();
+            if (!available.contains(code)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "列表资源不存在或不支持通用查询：" + code + "；请刷新页面后重试");
+            }
+            codes.add(code);
+        }
+        return codes.stream().sorted().toList();
+    }
+
+    private void replaceApis(Long featureId, List<String> handlerKeys, List<String> resourceCodes) {
+        featureApiMapper.physicalDeleteByFeatureId(featureId);
+        Set<String> inserted = new LinkedHashSet<>();
+        for (String handlerKey : handlerKeys) {
+            insertApi(featureId, handlerKey, "", inserted);
+        }
+        for (String resourceCode : resourceCodes) {
+            for (String handlerKey : GenericListHandlers.ALL) {
+                insertApi(featureId, handlerKey, resourceCode, inserted);
+            }
+        }
+    }
+
+    private void insertApi(Long featureId, String handlerKey, String resourceCode,
+                           Set<String> inserted) {
+        if (!inserted.add(handlerKey + "\u0000" + resourceCode)) {
+            return;
+        }
+        SystemFeatureApiEntity api = new SystemFeatureApiEntity();
+        api.setFeatureId(featureId);
+        api.setHandlerKey(handlerKey);
+        api.setResourceCode(resourceCode);
+        api.setDeleted(Boolean.FALSE);
+        featureApiMapper.insert(api);
     }
 
     private void invalidateRolesHolding(Long featureId) {
@@ -393,13 +496,35 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
 
     private FeatureView toView(SystemFeatureEntity feature, SystemMenuEntity page,
                                Map<String, FeatureEndpointDescriptor> descriptorByKey,
-                               List<SystemFeatureApiEntity> apis) {
-        List<FeatureApiView> apiViews = apis.stream()
+                               List<SystemFeatureApiEntity> apis,
+                               Map<String, String> resourceNameByCode) {
+        List<FeatureApiView> apiViews = new ArrayList<>(apis.stream()
+            .filter(api -> !StringUtils.hasText(api.getResourceCode()))
             .map(api -> toApiView(api.getHandlerKey(), descriptorByKey))
-            .sorted(Comparator.comparing(FeatureApiView::exists).reversed()
-                .thenComparing(FeatureApiView::httpMethod, Comparator.nullsLast(String::compareTo))
-                .thenComparing(FeatureApiView::path, Comparator.nullsLast(String::compareTo)))
-            .toList();
+            .toList());
+        // 通用列表资源一对 handlerKey 同时绑定 /page 与 /list，展示时合并为一条资源记录
+        apis.stream()
+            .map(SystemFeatureApiEntity::getResourceCode)
+            .filter(StringUtils::hasText)
+            .map(String::trim)
+            .distinct()
+            .sorted()
+            .forEach(resourceCode -> {
+                String resourceName = resourceNameByCode.getOrDefault(resourceCode, resourceCode);
+                apiViews.add(new FeatureApiView(
+                    GenericListHandlers.LIST_HANDLER_KEY,
+                    "GET",
+                    "/api/system/lists/" + resourceCode + "/list",
+                    resourceName + "（通用列表查询）",
+                    "通用列表查询",
+                    true,
+                    resourceCode,
+                    resourceName
+                ));
+            });
+        apiViews.sort(Comparator.comparing(FeatureApiView::exists).reversed()
+            .thenComparing(FeatureApiView::httpMethod, Comparator.nullsLast(String::compareTo))
+            .thenComparing(FeatureApiView::path, Comparator.nullsLast(String::compareTo)));
         return new FeatureView(
             feature.getId(),
             feature.getPageMenuId(),
@@ -438,6 +563,18 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         return endpointCatalog.list().stream()
             .collect(Collectors.toMap(FeatureEndpointDescriptor::handlerKey, Function.identity(),
                 (left, right) -> left, LinkedHashMap::new));
+    }
+
+    private Map<String, String> resourceNameByCode() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (ListConfigEntity config : listConfigMapper.selectList(
+            new LambdaQueryWrapper<ListConfigEntity>()
+                .select(ListConfigEntity::getResourceCode, ListConfigEntity::getResourceName))) {
+            if (config.getResourceCode() != null) {
+                result.putIfAbsent(config.getResourceCode(), config.getResourceName());
+            }
+        }
+        return result;
     }
 
     private Map<Long, List<SystemFeatureApiEntity>> apisByFeature() {

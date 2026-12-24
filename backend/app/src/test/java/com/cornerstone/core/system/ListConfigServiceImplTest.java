@@ -10,6 +10,8 @@ import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigPageQuery;
+import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
+import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.impl.ListConfigServiceImpl;
@@ -259,6 +261,120 @@ class ListConfigServiceImplTest {
                     + "\"actionType\":\"create\",\"seedFromSelection\":{\"parentId\":\"\"}}]")));
         assertTrue(exception.getMessage().contains("seedFromSelection"),
             "报错应指出 seedFromSelection 的值不能为空,实际:" + exception.getMessage());
+    }
+
+    /* ---------------- 通用查询元数据 ---------------- */
+
+    @Test
+    void createConfigPersistsNormalizedGenericQueryMetadata() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        ListConfigServiceImpl service = service(mapper, mock(SystemMenuMapper.class));
+        ListConfigCreateRequest request = genericRequest(" jp_campus ", " jp_campus ",
+            "{\"fixedFilters\":[{\"type\":\"ORG_SCOPE\",\"subject\":\"校区\"}]}");
+
+        ListConfigView view = service.createConfig(request);
+
+        ArgumentCaptor<ListConfigEntity> captor = ArgumentCaptor.forClass(ListConfigEntity.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals("jp_campus", captor.getValue().getQueryTable());
+        assertEquals("jp_campus", captor.getValue().getDataScopeResourceKey());
+        assertTrue(captor.getValue().getQueryMetaJson().contains("ORG_SCOPE"));
+        assertEquals("jp_campus", view.queryTable());
+    }
+
+    @Test
+    void createConfigRejectsGenericQueryTableWithOrdinaryEndpoint() {
+        ListConfigServiceImpl service = service(mock(ListConfigMapper.class), mock(SystemMenuMapper.class));
+        ListConfigCreateRequest request = new ListConfigCreateRequest(
+            "test-generic", "通用查询", null, "/system/test/page", "jp_campus", null, null,
+            20, "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null, null, null, null,
+            "active", null);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(request));
+        assertTrue(exception.getMessage().contains("接口路径必须是"),
+            "通用查询表的接口路径必须指向 /system/lists/{resourceCode}，实际：" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsIllegalIdentifierAndInvalidQueryMeta() {
+        ListConfigServiceImpl service = service(mock(ListConfigMapper.class), mock(SystemMenuMapper.class));
+
+        BusinessException badTable = assertThrows(BusinessException.class,
+            () -> service.createConfig(genericRequest("jp campus", null, null)));
+        assertTrue(badTable.getMessage().contains("queryTable 仅支持小写字母"),
+            "表名不允许空格等 SQL 片段，实际：" + badTable.getMessage());
+
+        BusinessException badMeta = assertThrows(BusinessException.class,
+            () -> service.createConfig(genericRequest("jp_campus", null,
+                "{\"fixedFilters\":[{\"type\":\"UNKNOWN\"}]}")));
+        assertTrue(badMeta.getMessage().contains("fixedFilters[0].type"),
+            "非法固定过滤应在保存时拒绝，实际：" + badMeta.getMessage());
+
+        BusinessException scopeWithoutTable = assertThrows(BusinessException.class,
+            () -> service.createConfig(genericRequest("", "jp_campus", null)));
+        assertTrue(scopeWithoutTable.getMessage().contains("必须同时配置通用查询表"),
+            "只配数据范围资源键不配查询表应拒绝，实际：" + scopeWithoutTable.getMessage());
+    }
+
+    @Test
+    void updateConfigPreservesGenericMetadataWhenFieldsAreNull() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        ListConfigEntity existing = genericEntity();
+        when(mapper.selectById(5L)).thenReturn(existing);
+        ListConfigServiceImpl service = service(mapper, mock(SystemMenuMapper.class));
+        ListConfigUpdateRequest request = new ListConfigUpdateRequest(
+            "改名后的列表", null, "/system/lists/test-generic/page",
+            20, "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null, null, null, null,
+            "active", null);
+
+        ListConfigView view = service.updateConfig(5L, request);
+
+        assertEquals("jp_campus", existing.getQueryTable());
+        assertEquals("jp_campus", existing.getDataScopeResourceKey());
+        assertEquals("{\"legacyEndpoint\":\"/organizations/campuses\"}", existing.getQueryMetaJson());
+        assertEquals("改名后的列表", view.resourceName());
+        verify(mapper).updateById(existing);
+    }
+
+    @Test
+    void updateConfigClearsGenericMetadataWithBlankStrings() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        ListConfigEntity existing = genericEntity();
+        when(mapper.selectById(5L)).thenReturn(existing);
+        ListConfigServiceImpl service = service(mapper, mock(SystemMenuMapper.class));
+        ListConfigUpdateRequest request = new ListConfigUpdateRequest(
+            "退回普通列表", null, "/system/test/page", "", "", "",
+            20, "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null, null, null, null,
+            "active", null);
+
+        service.updateConfig(5L, request);
+
+        assertEquals(null, existing.getQueryTable());
+        assertEquals(null, existing.getDataScopeResourceKey());
+        assertEquals(null, existing.getQueryMetaJson());
+    }
+
+    private ListConfigCreateRequest genericRequest(String queryTable, String dataScopeResourceKey,
+                                                   String queryMetaJson) {
+        return new ListConfigCreateRequest(
+            "test-generic", "通用查询测试", null, "/system/lists/test-generic/list",
+            queryTable, dataScopeResourceKey, queryMetaJson,
+            20, "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null, null, null, null,
+            "active", null);
+    }
+
+    private ListConfigEntity genericEntity() {
+        ListConfigEntity entity = new ListConfigEntity();
+        entity.setId(5L);
+        entity.setResourceCode("test-generic");
+        entity.setResourceName("通用查询测试");
+        entity.setEndpoint("/system/lists/test-generic/page");
+        entity.setQueryTable("jp_campus");
+        entity.setDataScopeResourceKey("jp_campus");
+        entity.setQueryMetaJson("{\"legacyEndpoint\":\"/organizations/campuses\"}");
+        return entity;
     }
 
     /* ---------------- 管理页分页查询 ---------------- */

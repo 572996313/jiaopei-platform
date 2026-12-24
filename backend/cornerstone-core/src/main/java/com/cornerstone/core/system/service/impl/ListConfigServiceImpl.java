@@ -21,6 +21,7 @@ import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
+import com.cornerstone.core.system.list.ListQueryMeta;
 import com.cornerstone.core.system.service.ListConfigService;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -223,6 +224,11 @@ public class ListConfigServiceImpl implements ListConfigService {
     @CacheEvict(value = "listConfig", allEntries = true)
     public ListConfigView createConfig(ListConfigCreateRequest request) {
         validateEndpoint(request.endpoint());
+        String queryTable = normalizeQueryTable(request.queryTable());
+        String dataScopeResourceKey = normalizeResourceKey(request.dataScopeResourceKey());
+        String queryMetaJson = normalizeOptionalText(request.queryMetaJson());
+        validateGenericQuery(request.resourceCode(), request.endpoint(), queryTable,
+            dataScopeResourceKey, queryMetaJson);
         validatePayload(request.columnsJson(), request.queryJson());
         validateActions(request.actionsJson());
         validateForm(request.formJson());
@@ -238,6 +244,9 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setResourceName(request.resourceName());
         entity.setMenuCode(menuCode);
         entity.setEndpoint(request.endpoint());
+        entity.setQueryTable(queryTable);
+        entity.setDataScopeResourceKey(dataScopeResourceKey);
+        entity.setQueryMetaJson(queryMetaJson);
         entity.setPageSize(request.pageSize());
         entity.setColumnsJson(request.columnsJson());
         entity.setQueryJson(request.queryJson());
@@ -262,6 +271,15 @@ public class ListConfigServiceImpl implements ListConfigService {
     public ListConfigView updateConfig(Long id, ListConfigUpdateRequest request) {
         ListConfigEntity entity = requireConfig(id);
         validateEndpoint(request.endpoint());
+        // 新字段缺省(null)表示保持原值，兼容尚未认识通用查询元数据的旧界面；空串表示清空
+        String queryTable = request.queryTable() == null
+            ? entity.getQueryTable() : normalizeQueryTable(request.queryTable());
+        String dataScopeResourceKey = request.dataScopeResourceKey() == null
+            ? entity.getDataScopeResourceKey() : normalizeResourceKey(request.dataScopeResourceKey());
+        String queryMetaJson = request.queryMetaJson() == null
+            ? entity.getQueryMetaJson() : normalizeOptionalText(request.queryMetaJson());
+        validateGenericQuery(entity.getResourceCode(), request.endpoint(), queryTable,
+            dataScopeResourceKey, queryMetaJson);
         validatePayload(request.columnsJson(), request.queryJson());
         validateActions(request.actionsJson());
         validateForm(request.formJson());
@@ -277,6 +295,9 @@ public class ListConfigServiceImpl implements ListConfigService {
         entity.setResourceName(request.resourceName());
         entity.setMenuCode(menuCode);
         entity.setEndpoint(request.endpoint());
+        entity.setQueryTable(queryTable);
+        entity.setDataScopeResourceKey(dataScopeResourceKey);
+        entity.setQueryMetaJson(queryMetaJson);
         entity.setPageSize(request.pageSize());
         entity.setColumnsJson(request.columnsJson());
         entity.setQueryJson(request.queryJson());
@@ -427,6 +448,54 @@ public class ListConfigServiceImpl implements ListConfigService {
         if (!StringUtils.hasText(endpoint) || !endpoint.startsWith("/")) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "接口路径必须以 / 开头,如 /system/users/page");
         }
+    }
+
+    /** 通用查询表名/数据范围资源键只允许小写字母、数字和下划线，避免配置里混入 SQL 片段。 */
+    private String normalizeQueryTable(String value) {
+        return normalizeIdentifier(value, "通用查询表名 queryTable");
+    }
+
+    private String normalizeResourceKey(String value) {
+        return normalizeIdentifier(value, "数据范围资源键 dataScopeResourceKey");
+    }
+
+    private String normalizeIdentifier(String value, String label) {
+        String normalized = normalizeOptionalText(value);
+        if (normalized == null) {
+            return null;
+        }
+        if (!normalized.matches("^[a-z][a-z0-9_]{0,63}$")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                label + " 仅支持小写字母、数字和下划线，且以字母开头：" + normalized);
+        }
+        return normalized;
+    }
+
+    private String normalizeOptionalText(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    /**
+     * 校验通用查询元数据：配置了 query_table 时 endpoint 必须指向通用列表路径，
+     * query_meta_json 的结构由 {@link ListQueryMeta} 统一解析，避免运行时才发现配置错误。
+     */
+    private void validateGenericQuery(String resourceCode, String endpoint, String queryTable,
+                                      String dataScopeResourceKey, String queryMetaJson) {
+        if (queryTable != null) {
+            String prefix = "/system/lists/" + resourceCode + "/";
+            if (endpoint == null || !endpoint.startsWith(prefix)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "配置了通用查询表时接口路径必须是 " + prefix + "page 或 " + prefix + "list");
+            }
+        }
+        if (dataScopeResourceKey != null && queryTable == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "配置了数据范围资源键时必须同时配置通用查询表 queryTable");
+        }
+        ListQueryMeta.parse(queryMetaJson, objectMapper);
     }
 
     /**
@@ -1223,6 +1292,9 @@ public class ListConfigServiceImpl implements ListConfigService {
             entity.getResourceName(),
             entity.getMenuCode(),
             entity.getEndpoint(),
+            entity.getQueryTable(),
+            entity.getDataScopeResourceKey(),
+            entity.getQueryMetaJson(),
             entity.getPageSize(),
             entity.getColumnsJson(),
             entity.getQueryJson(),

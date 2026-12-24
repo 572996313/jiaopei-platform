@@ -78,6 +78,10 @@ public class FeatureEndpointCatalog {
         if (controllerClass.getName().startsWith("org.springframework.")) {
             return null;
         }
+        // 通用列表接口按「列表资源」授权，不出现在普通接口选择器里，避免被当成普通 GET 绑定
+        if (isListResourceEndpoint(handlerMethod)) {
+            return null;
+        }
         Set<String> paths = mapping.getPatternValues().stream()
             .filter(this::includePath)
             .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -123,6 +127,13 @@ public class FeatureEndpointCatalog {
             return false;
         }
         return EXCLUDED_PREFIXES.stream().noneMatch(path::startsWith);
+    }
+
+    private boolean isListResourceEndpoint(HandlerMethod handlerMethod) {
+        return AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getMethod(), ListResourceEndpoint.class) != null
+            || AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), ListResourceEndpoint.class) != null;
     }
 
     private String moduleLabel(String className) {

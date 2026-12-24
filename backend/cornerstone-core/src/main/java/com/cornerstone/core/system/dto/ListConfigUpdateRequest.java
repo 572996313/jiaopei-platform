@@ -18,6 +18,14 @@ public record ListConfigUpdateRequest(
     @NotBlank(message = "接口路径不能为空") @Size(max = 128, message = "接口路径长度不能超过128个字符")
     @Schema(description = "分页查询接口路径") String endpoint,
 
+    @Size(max = 128, message = "通用查询表名长度不能超过128个字符")
+    @Schema(description = "通用查询物理表名;为空表示不走通用查询") String queryTable,
+
+    @Size(max = 128, message = "数据范围资源键长度不能超过128个字符")
+    @Schema(description = "数据范围资源键;为空表示不做数据范围收窄") String dataScopeResourceKey,
+
+    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径)") String queryMetaJson,
+
     @NotNull(message = "默认每页条数不能为空") @Min(value = 1, message = "默认每页条数不能小于1") @Max(value = 1000, message = "默认每页条数不能超过1000")
     @Schema(description = "默认每页条数") Integer pageSize,
 
@@ -40,4 +48,14 @@ public record ListConfigUpdateRequest(
 
     @Size(max = 500, message = "备注长度不能超过500个字符") @Schema(description = "备注") String remark
 ) {
+
+    /** 兼容旧调用方：未传通用查询字段时按「保持原值」处理。 */
+    public ListConfigUpdateRequest(String resourceName, String menuCode, String endpoint,
+                                   Integer pageSize, String columnsJson, String queryJson,
+                                   String actionsJson, String formJson, String pageJson,
+                                   String dialogJson, String crudJson, String status,
+                                   String remark) {
+        this(resourceName, menuCode, endpoint, null, null, null, pageSize, columnsJson,
+            queryJson, actionsJson, formJson, pageJson, dialogJson, crudJson, status, remark);
+    }
 }

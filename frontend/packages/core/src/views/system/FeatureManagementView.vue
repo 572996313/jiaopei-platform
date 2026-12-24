@@ -239,6 +239,26 @@
           <section class="feature-editor-endpoints">
             <div class="feature-endpoint-head">
               <div>
+                <b>可访问列表资源</b>
+                <span class="feature-muted">已选 {{ selectedListResourceCodes.length }} 个</span>
+              </div>
+            </div>
+            <div v-if="listResources.length" class="feature-list-resource-panel">
+              <el-checkbox
+                v-for="resource in listResources"
+                :key="resource.resourceCode"
+                :model-value="selectedListResourceCodes.includes(resource.resourceCode)"
+                @change="toggleListResource(resource.resourceCode, $event as boolean)"
+              >
+                {{ resource.resourceName }}
+                <span class="feature-muted">{{ resource.resourceCode }}</span>
+              </el-checkbox>
+            </div>
+            <div v-else class="feature-muted feature-list-resource-empty">
+              暂无配置了通用查询的列表资源
+            </div>
+            <div class="feature-endpoint-head">
+              <div>
                 <b>可访问接口</b>
                 <span class="feature-muted">已选 {{ selectedHandlerKeys.length }} 个</span>
               </div>
@@ -398,6 +418,7 @@ import {
 import type {
   FeatureApiView,
   FeatureEndpointView,
+  FeatureListResourceView,
   FeaturePage,
   FeatureSavePayload,
   FeatureView,
@@ -429,6 +450,7 @@ interface FeatureForm {
 
 const pages = ref<FeaturePage[]>([])
 const endpoints = ref<FeatureEndpointView[]>([])
+const listResources = ref<FeatureListResourceView[]>([])
 const unboundWriteCount = ref(0)
 const loadingPages = ref(false)
 const pageError = ref('')
@@ -443,6 +465,7 @@ const editingFeature = ref<FeatureView | null>(null)
 const featureFormRef = ref<FormInstance>()
 const featureForm = ref<FeatureForm>(emptyFeatureForm())
 const selectedHandlerKeys = ref<string[]>([])
+const selectedListResourceCodes = ref<string[]>([])
 const endpointKeyword = ref('')
 const methodFilter = ref('')
 const selectedOnly = ref(false)
@@ -498,7 +521,7 @@ const unboundWriteEndpoints = computed(() =>
 const allEndpoints = computed<FeatureEndpointView[]>(() => {
   const known = new Set(endpoints.value.map((endpoint) => endpoint.handlerKey))
   const stale: FeatureEndpointView[] = (editingFeature.value?.apis ?? [])
-    .filter((api) => !known.has(api.handlerKey))
+    .filter((api) => !api.resourceCode && !known.has(api.handlerKey))
     .map((api: FeatureApiView) => ({
       handlerKey: api.handlerKey,
       httpMethod: api.httpMethod,
@@ -598,6 +621,7 @@ async function loadEndpointCatalog() {
   try {
     const catalog = await fetchFeatureEndpointCatalog()
     endpoints.value = catalog.endpoints
+    listResources.value = catalog.listResources
     unboundWriteCount.value = catalog.unboundWriteCount
   } catch {
     // 接口目录失败不挡功能列表维护；打开编辑器时再试
@@ -618,6 +642,7 @@ function openCreateFeature() {
   editorError.value = ''
   featureForm.value = emptyFeatureForm()
   selectedHandlerKeys.value = []
+  selectedListResourceCodes.value = []
   resetEndpointFilter()
   editorVisible.value = true
 }
@@ -635,9 +660,28 @@ function openEditFeature(feature: FeatureView) {
     status: feature.status || 'active',
     remark: feature.remark || '',
   }
-  selectedHandlerKeys.value = feature.apis.map((api) => api.handlerKey)
+  selectedHandlerKeys.value = feature.apis
+    .filter((api) => !api.resourceCode)
+    .map((api) => api.handlerKey)
+  selectedListResourceCodes.value = [
+    ...new Set(
+      feature.apis
+        .map((api) => api.resourceCode)
+        .filter((code): code is string => Boolean(code))
+    ),
+  ]
   resetEndpointFilter()
   editorVisible.value = true
+}
+
+function toggleListResource(resourceCode: string, checked: boolean | string | number) {
+  const next = new Set(selectedListResourceCodes.value)
+  if (Boolean(checked)) {
+    next.add(resourceCode)
+  } else {
+    next.delete(resourceCode)
+  }
+  selectedListResourceCodes.value = [...next]
 }
 
 function resetEndpointFilter() {
@@ -751,6 +795,7 @@ async function submitFeature() {
       status: featureForm.value.status,
       remark: trimToUndefined(featureForm.value.remark),
       handlerKeys: [...selectedHandlerKeys.value],
+      listResourceCodes: [...selectedListResourceCodes.value],
     }
     if (editorMode.value === 'create') {
       await createSystemFeature(payload)
@@ -782,7 +827,16 @@ async function toggleFeatureStatus(feature: FeatureView, enabled: boolean | stri
       sortNo: feature.sortNo ?? 0,
       status: Boolean(enabled) ? 'active' : 'disabled',
       remark: trimToUndefined(feature.remark),
-      handlerKeys: feature.apis.map((api) => api.handlerKey),
+      handlerKeys: feature.apis
+        .filter((api) => !api.resourceCode)
+        .map((api) => api.handlerKey),
+      listResourceCodes: [
+        ...new Set(
+          feature.apis
+            .map((api) => api.resourceCode)
+            .filter((code): code is string => Boolean(code))
+        ),
+      ],
     })
     ElMessage.success(Boolean(enabled) ? '功能已启用' : '功能已停用，持有该功能的角色需重新登录')
     await loadPages()
@@ -1023,6 +1077,21 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.feature-list-resource-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-block);
+  background: var(--tint-bg);
+}
+
+.feature-list-resource-empty {
+  margin-bottom: 12px;
 }
 
 .feature-selected-panel {

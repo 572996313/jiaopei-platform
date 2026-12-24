@@ -36,6 +36,16 @@ public class ListConfigEntity extends BaseEntity {
     @QueryField(preset = QueryField.OpsPreset.TEXT)
     private String endpoint;
 
+    @Schema(description = "通用查询物理表名;为空表示不走通用查询")
+    @QueryField(preset = QueryField.OpsPreset.TEXT)
+    private String queryTable;
+
+    @Schema(description = "数据范围资源键;为空表示不做数据范围收窄")
+    private String dataScopeResourceKey;
+
+    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径)")
+    private String queryMetaJson;
+
     @Schema(description = "默认每页条数", requiredMode = Schema.RequiredMode.REQUIRED)
     @QueryField
     private Integer pageSize;

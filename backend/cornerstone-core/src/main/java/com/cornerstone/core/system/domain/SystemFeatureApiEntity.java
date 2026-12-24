@@ -18,4 +18,7 @@ public class SystemFeatureApiEntity extends BaseEntity {
 
     @Schema(description = "接口处理器键(全限定类名#方法名(参数类型))")
     private String handlerKey;
+
+    @Schema(description = "列表资源编码(sys_list_config.resource_code)；普通接口为空串")
+    private String resourceCode;
 }
