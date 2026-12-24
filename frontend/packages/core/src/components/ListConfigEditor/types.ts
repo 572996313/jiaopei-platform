@@ -353,48 +353,32 @@ export const QUERY_OPERATOR_OPTIONS = [
   { value: 'isNotNull', label: 'isNotNull(不为空,不需要查询值)' },
 ]
 
+/** 按钮位置:表格上方工具栏 / 表格行内操作列 */
 export const ACTION_POSITION_OPTIONS = [
-  { value: 'toolbar', label: 'toolbar(表格上方工具栏)' },
-  { value: 'row', label: 'row(表格行内操作)' },
+  { value: 'toolbar', label: '工具栏' },
+  { value: 'row', label: '行内' },
 ]
 
+/** 按钮样式:表格里下拉较窄,中文在前、英文枚举值跟在后面 */
 export const ACTION_BUTTON_TYPE_OPTIONS = [
-  { value: 'primary', label: 'primary(主色强调)' },
-  { value: 'default', label: 'default(普通)' },
-  { value: 'text', label: 'text(文字按钮)' },
-  { value: 'danger', label: 'danger(红色危险)' },
+  { value: 'primary', label: '主色 primary' },
+  { value: 'default', label: '普通 default' },
+  { value: 'text', label: '文字 text' },
+  { value: 'danger', label: '危险 danger' },
 ]
 
+/** 点击行为:分组说明只在文档/帮助里展开,表格下拉用短文案 */
 export const ACTION_TYPE_OPTIONS = [
-  { value: 'create', label: 'create(标准新增 · 列表弹窗)' },
-  { value: 'edit', label: 'edit(标准编辑 · 列表弹窗)' },
-  { value: 'delete', label: 'delete(确认后删除)' },
-  { value: 'batch-delete', label: 'batch-delete(批量删除选中行)' },
-  { value: 'toggle-status', label: 'toggle-status(启/停切换)' },
-  { value: 'form', label: 'form(打开自定义表单)' },
-  { value: 'download', label: 'download(下载/导出文件)' },
-  { value: 'request', label: 'request(通用接口请求)' },
-  { value: 'custom', label: 'custom(由页面代码实现,默认)' },
+  { value: 'create', label: '标准新增' },
+  { value: 'edit', label: '标准编辑' },
+  { value: 'delete', label: '删除' },
+  { value: 'batch-delete', label: '批量删除' },
+  { value: 'toggle-status', label: '启用/停用' },
+  { value: 'form', label: '打开表单' },
+  { value: 'download', label: '下载/导出' },
+  { value: 'request', label: '接口操作' },
+  { value: 'custom', label: '自定义' },
 ]
-
-/**
- * 点击行为分组：create/edit 是「列表内置弹窗」的标准增改，表单只管字段；
- * form 是「打开一张独立表单」，数据源/提交接口/提交体全由表单自己负责。
- * 分组只影响编辑器展示，不改变 actionType 的运行时语义。
- */
-export const ACTION_TYPE_GROUPS: Array<{ label: string; values: string[] }> = [
-  { label: '标准增改（列表内置弹窗）', values: ['create', 'edit'] },
-  { label: '打开自定义表单', values: ['form'] },
-  {
-    label: '其它内置动作',
-    values: ['delete', 'batch-delete', 'toggle-status', 'download', 'request'],
-  },
-  { label: '页面代码实现', values: ['custom'] },
-]
-
-export function actionTypeOptionsOf(values: string[]) {
-  return ACTION_TYPE_OPTIONS.filter((option) => values.includes(option.value))
-}
 
 /** 底座自身概念的渲染器(机构、权限、密码态、文件、注册凭证) */
 const BASE_RENDERER_OPTIONS = [

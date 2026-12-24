@@ -351,8 +351,8 @@
 
           <el-tab-pane label="操作" name="operations">
             <div class="editor-block-desc tab-pane-desc">
-              这个页面能做什么：每个动作一张卡片，卡片里直接配按钮、表单、弹窗和提交接口；
-              新增/编辑的提交字段在「表单配置 → 提交字段」维护。
+              这个页面能做什么：左侧表格一行一个按钮，文案、动作名、位置、点击行为、样式与权限直接在表格里改；
+              选中一行，右侧同屏配置这个按钮的专属项与规则，顶部预览按当前配置模拟工具栏与行内操作列。
             </div>
             <ActionEditor
               v-model="formState.actions"
@@ -360,13 +360,14 @@
               :dialog="formState.dialog"
               :endpoint="listConfigForm.endpoint"
               :form-payload-state-by-key="dialogFormPayloadState"
+              :selectable="formState.page.selectable"
             />
 
             <el-collapse class="defaults-collapse">
               <el-collapse-item name="defaults">
                 <template #title>
                   <span class="defaults-collapse-title">
-                    高级：页面默认值（仅操作卡片留空时兜底）
+                    高级：页面默认值（仅按钮行留空时兜底）
                   </span>
                 </template>
                 <el-alert
@@ -374,9 +375,9 @@
                   :closable="false"
                   show-icon
                   class="education-alert"
-                  title="普通页面只需要配上面的操作卡片"
+                  title="普通页面只需要配上面的按钮表格"
                 >
-                  新增/编辑卡片里填了表单或接口，就以卡片为准；卡片留空时才回落到这里的
+                  新增/编辑按钮行里填了表单或接口，就以按钮行为准；按钮行留空时才回落到这里的
                   默认弹窗与接口根路径。提交字段已移到「表单配置 → 提交字段」，
                   这里只保留接口路径；旧配置里的 crud_json.payload 仍兼容读取。
                 </el-alert>
@@ -1050,12 +1051,12 @@ const guideSteps = [
   {
     title: '怎么加一个按钮(比如「新增」)?',
     lines: [
-      '进「编辑」→「操作」→ 点顶部「+ 新增 / + 编辑 / + 删除」生成对应动作卡片。',
-      '每张卡片里直接填「按钮文案 label」「动作名 action」和位置、样式、权限。',
-      '新增/编辑卡片在「弹窗与表单」里选表单，在「提交接口」里填接口地址、请求方法和提交字段。',
-      '新增和编辑是两张独立卡片，可以各用一张表单、各走一个接口。',
-      '卡片留空时才回落到最下方「高级：页面默认值」里的默认配置。',
-      'action 写错会不渲染;不确定动作名时,看同页面已有按钮是怎么填的。',
+      '进「编辑」→「操作」→ 点顶部「添加按钮 ▾」，选「新增/编辑/删除/批量删除/启用停用/独立表单/下载/接口操作」生成对应按钮，也可选「自定义按钮」。',
+      '常用项直接在左侧表格里改：「按钮文案 label」「动作名 action」「位置」「点击行为 actionType」「样式」「权限码」。',
+      '选中一行，右侧同屏配置：新增/编辑在「弹窗与表单」里选表单，在「提交接口」里填接口地址、请求方法；勾选语义与行规则也在右侧配。',
+      '新增和编辑是两行独立按钮，可以各用一张表单、各走一个接口。',
+      '行内留空时才回落到最下方「高级：页面默认值」里的默认配置。',
+      '顶部「按钮预览」会按当前配置模拟工具栏与行内操作列；action 写错会不渲染，不确定动作名时看同页面已有按钮。',
     ],
   },
   {
@@ -1072,7 +1073,7 @@ const guideSteps = [
     title: '怎么给「新增/编辑」弹窗加一个输入框?',
     lines: [
       '字段不再在列表配置里维护:进「表单配置」新建或编辑一张 mode=列表弹窗的表单,在里面加字段。',
-      '回到「列表配置」→「操作」:在「新增」「编辑」卡片里各选一张弹窗表单。',
+      '回到「列表配置」→「操作」:分别选中「新增」「编辑」行，在右侧「弹窗与表单」里各选一张弹窗表单。',
       '字段名 field 填保存接口的字段名(如 displayName);标签 label 填弹窗里的文案。',
       '弹窗整页没配置字段时,页面上点新增/编辑会提示先配置。',
     ],
@@ -1081,7 +1082,7 @@ const guideSteps = [
     title: '想改弹窗的标题、宽度或提交接口?',
     lines: [
       '页面级默认:进「编辑」→「操作」→ 最下方「高级：页面默认值」,改默认表单、标题、宽度与按钮文案。',
-      '单个动作覆盖:在「新增」「编辑」卡片里直接填弹窗和提交接口;留空则用页面默认。',
+      '单个动作覆盖:选中「新增」「编辑」行，在右侧展开「弹窗外壳覆盖」直接填弹窗和提交接口;留空则用页面默认。',
       '新增和编辑可以是两张不同的表单、两个不同的接口,适合字段或提交规则不同的业务表单。',
     ],
   },
@@ -1205,7 +1206,7 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       {
         field: 'submit',
-        meaning: '操作卡片里的提交接口；留空才走「高级：页面默认值」',
+        meaning: '右侧「提交接口」里的接口地址；留空才走「高级：页面默认值」',
         values:
           '{"api":"/system/config","method":"POST","payload":{"fields":["configKey"]}}；编辑用 {id} 占位',
       },
@@ -1224,6 +1225,21 @@ const fieldGuideGroups: FieldGuideGroup[] = [
         field: 'successMessage',
         meaning: 'request 的成功提示；{result} 为响应 data（如清理条数）',
         values: '{"successMessage":"本次清理 {result} 个文件"}',
+      },
+      {
+        field: 'selectionMode / seedFromSelection',
+        meaning: '工具栏动作的勾选数量（single=恰好一条）；create 可从勾选行预填表单字段',
+        values: 'selectionMode="single"；seedFromSelection={"parentId":"id"}',
+      },
+      {
+        field: 'visibleWhen / disabledWhen',
+        meaning: '行内按钮：条件不成立就不显示 / 条件成立就置灰',
+        values: '{"field":"isSystem","op":"eq","value":true}；op 支持 eq/ne/in/notIn/empty/notEmpty/truthy/falsy',
+      },
+      {
+        field: 'skipWhen / skippedLabel',
+        meaning: '工具栏删除 / 批量删除：命中的行自动跳过，及跳过原因短语',
+        values: '{"field":"bizId","op":"notEmpty"} / "已绑定业务数据"',
       },
     ],
   },

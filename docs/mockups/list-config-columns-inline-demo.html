@@ -1,0 +1,1767 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>列表配置 · 表格列交互优化 Demo</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --border: #dfe4ee;
+        --line: #edf0f6;
+        --text: #1f2a3d;
+        --muted: #64708a;
+        --faint: #98a2b3;
+        --primary: #2f6fed;
+        --primary-soft: #eef4ff;
+        --success: #1f9d63;
+        --success-soft: #eaf8f0;
+        --warning: #b26a00;
+        --warning-soft: #fff6e5;
+        --danger: #d64545;
+        --danger-soft: #fdeeee;
+        --radius: 8px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0 0 56px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'Microsoft YaHei',
+          'PingFang SC',
+          sans-serif;
+      }
+      header {
+        background: linear-gradient(105deg, #1d3557, #2a5182);
+        color: #fff;
+        padding: 22px 32px 18px;
+      }
+      header h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      header p {
+        margin: 0;
+        font-size: 13px;
+        opacity: 0.82;
+      }
+      .wrap {
+        max-width: 1260px;
+        margin: 0 auto;
+        padding: 20px 16px 0;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #52607a;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 1px 2px rgba(16, 34, 64, 0.04);
+      }
+
+      /* ---------- 顶部要点与参考案例 ---------- */
+      .idea-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .idea-card {
+        padding: 12px 14px;
+      }
+      .idea-card b {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 13px;
+        color: #1d3557;
+      }
+      .idea-card span {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .refs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-bottom: 18px;
+        padding: 10px 14px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .refs b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .refs a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+      .refs a:hover {
+        text-decoration: underline;
+      }
+      .ref-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #f1f4fa;
+        color: #4b5a75;
+      }
+
+      /* ---------- 模式切换 ---------- */
+      .mode-tabs {
+        display: inline-flex;
+        margin-bottom: 12px;
+        padding: 3px;
+        border-radius: 8px;
+        background: #e8edf6;
+      }
+      .mode-tabs button {
+        border: none;
+        background: transparent;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .mode-tabs button.is-active {
+        background: #fff;
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(16, 34, 64, 0.1);
+      }
+
+      /* ---------- 编辑面板 ---------- */
+      .panel-card {
+        padding: 14px 16px 16px;
+      }
+      .panel-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .panel-top h2 {
+        margin: 0 0 2px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .panel-top p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .panel-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .count-pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .issue-pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .issue-pill.is-ok {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+      .issue-pill.is-warn {
+        background: var(--warning-soft);
+        color: var(--warning);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 30px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: #fff;
+        font-size: 13px;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .btn:hover {
+        border-color: #b9c6db;
+        background: #fafcff;
+      }
+      .btn-primary {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: #2460d6;
+        border-color: #2460d6;
+      }
+      .btn-ghost {
+        border-style: dashed;
+      }
+
+      /* ---------- 实时预览 ---------- */
+      .preview-card {
+        margin-bottom: 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fbfcff;
+        overflow: hidden;
+      }
+      .preview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .preview-head b {
+        color: #1d3557;
+        font-weight: 600;
+      }
+      .preview-head span {
+        color: var(--faint);
+      }
+      .preview-scroll {
+        overflow-x: auto;
+        padding: 10px 12px 12px;
+      }
+      .preview-table {
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 12px;
+        background: #fff;
+      }
+      .preview-table th,
+      .preview-table td {
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .preview-table th {
+        background: #f4f6fb;
+        color: #4b5a75;
+        font-weight: 600;
+        text-align: center;
+      }
+      .preview-table td.al-center {
+        text-align: center;
+      }
+      .preview-table td.al-right {
+        text-align: right;
+      }
+      .preview-table td.ellipsis {
+        text-overflow: ellipsis;
+      }
+      .preview-table .empty-cell {
+        color: var(--faint);
+      }
+      .preview-table .cell-link {
+        color: var(--primary);
+        text-decoration: underline dotted;
+      }
+      .preview-empty {
+        padding: 18px 0;
+        text-align: center;
+        color: var(--faint);
+        font-size: 12px;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 7px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .tag + .tag {
+        margin-left: 4px;
+      }
+      .tag-default {
+        background: #f1f4fa;
+        color: #4b5a75;
+        border-color: #dfe5f0;
+      }
+      .tag-primary {
+        background: #eef4ff;
+        color: #2f6fed;
+        border-color: #c9dcff;
+      }
+      .tag-success {
+        background: var(--success-soft);
+        color: var(--success);
+        border-color: #bfe8d3;
+      }
+      .tag-warning {
+        background: var(--warning-soft);
+        color: var(--warning);
+        border-color: #f3d9a6;
+      }
+      .tag-info {
+        background: #f1f4fa;
+        color: #64708a;
+        border-color: #dfe5f0;
+      }
+      .tag-danger {
+        background: var(--danger-soft);
+        color: var(--danger);
+        border-color: #f5c4c4;
+      }
+
+      /* ---------- 编辑主表 ---------- */
+      .editor-scroll {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .editor-table {
+        width: 100%;
+        min-width: 1102px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        font-size: 13px;
+      }
+      .editor-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        padding: 8px 6px;
+        background: #f4f6fb;
+        border-bottom: 1px solid var(--border);
+        color: #52607a;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .editor-table thead th.center {
+        text-align: center;
+      }
+      .editor-table thead th .th-sub {
+        display: block;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--faint);
+      }
+      .editor-table tbody td {
+        padding: 6px 6px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+        background: #fff;
+      }
+      .editor-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .editor-table td.center {
+        text-align: center;
+      }
+      .col-order {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #fff;
+      }
+      .editor-table thead th.col-order {
+        z-index: 5;
+        background: #f4f6fb;
+      }
+      .col-ops {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        background: #fff;
+        box-shadow: -4px 0 8px -6px rgba(16, 34, 64, 0.18);
+      }
+      .editor-table thead th.col-ops {
+        z-index: 5;
+        background: #f4f6fb;
+      }
+      .editor-table tbody tr.main-row:hover td {
+        background: #fbfcff;
+      }
+
+      .editor-table input[type='text'],
+      .editor-table input[type='number'],
+      .editor-table input:not([type]),
+      .editor-table select {
+        width: 100%;
+        height: 28px;
+        padding: 0 6px;
+        border: 1px solid #d5dce8;
+        border-radius: 5px;
+        background: #fff;
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+      }
+      .editor-table input:focus,
+      .editor-table select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.12);
+      }
+      .editor-table input[type='number'] {
+        -moz-appearance: textfield;
+      }
+      .editor-table input[type='number']::-webkit-outer-spin-button,
+      .editor-table input[type='number']::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      .order-input {
+        width: 40px !important;
+        text-align: center;
+        padding: 0 2px !important;
+      }
+      .cell-with-warn {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .cell-with-warn input {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .warn-slot {
+        flex: none;
+        display: inline-flex;
+      }
+      .warn-dot {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--warning);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: help;
+      }
+      .width-cell {
+        display: flex;
+        gap: 4px;
+      }
+      .width-cell input {
+        min-width: 0;
+        flex: 1 1 0;
+        padding: 0 4px !important;
+      }
+      .ops {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        white-space: nowrap;
+      }
+      .link-btn {
+        padding: 2px 5px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--primary);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .link-btn:hover {
+        background: var(--primary-soft);
+      }
+      .link-btn.danger {
+        color: var(--danger);
+      }
+      .link-btn.danger:hover {
+        background: var(--danger-soft);
+      }
+      .more-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: #fff;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .more-btn:hover {
+        border-color: #b9c6db;
+        color: var(--text);
+      }
+      .more-btn.is-open {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .more-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 11px;
+        line-height: 1;
+      }
+      .chev {
+        font-size: 10px;
+        color: var(--faint);
+      }
+
+      /* 开关 */
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 32px;
+        height: 18px;
+        vertical-align: middle;
+      }
+      .switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .switch .slider {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: #cbd5e1;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .switch .slider::before {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s ease;
+      }
+      .switch input:checked + .slider {
+        background: var(--primary);
+      }
+      .switch input:checked + .slider::before {
+        transform: translateX(14px);
+      }
+
+      /* 展开行 */
+      .expand-row td {
+        padding: 10px 14px 14px 44px !important;
+        background: #f8faff !important;
+      }
+      .expand-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 22px;
+      }
+      .expand-grid .full {
+        grid-column: 1 / -1;
+      }
+      .field {
+        display: grid;
+        align-content: start;
+        gap: 4px;
+        min-width: 0;
+      }
+      .field > span {
+        font-size: 12px;
+        color: #52607a;
+        font-weight: 500;
+      }
+      .field input,
+      .field select {
+        width: 100%;
+        height: 28px;
+        padding: 0 6px;
+        border: 1px solid #d5dce8;
+        border-radius: 5px;
+        background: #fff;
+        font-size: 13px;
+        outline: none;
+      }
+      .field .hint {
+        font-style: normal;
+        font-size: 11px;
+        color: var(--faint);
+      }
+      .field-group {
+        padding: 10px 12px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .field-group-title {
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .field-group .expand-grid {
+        gap: 8px 18px;
+      }
+      .kv-list {
+        display: grid;
+        gap: 6px;
+      }
+      .kv-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .kv-row input,
+      .kv-row select {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 26px;
+        padding: 0 6px;
+        border: 1px solid #d5dce8;
+        border-radius: 5px;
+        font-size: 12px;
+      }
+      .kv-del {
+        flex: none;
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--faint);
+        font-size: 15px;
+        cursor: pointer;
+      }
+      .kv-del:hover {
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .type-empty-hint {
+        padding: 8px 0;
+        font-size: 12px;
+        color: var(--faint);
+      }
+
+      .te-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        margin-top: 12px;
+      }
+      .te-footer .block-tip {
+        flex: 1 1 360px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      /* 样本比对面板 */
+      .probe-panel {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border: 1px solid #c9dcff;
+        border-radius: var(--radius);
+        background: var(--primary-soft);
+        font-size: 12px;
+        color: #33507d;
+      }
+      .probe-panel.hidden {
+        display: none;
+      }
+      .probe-panel .probe-fields {
+        margin: 6px 0 8px;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.7;
+        color: #1d3557;
+        word-break: break-all;
+      }
+      .probe-panel .btn {
+        height: 26px;
+        font-size: 12px;
+      }
+
+      /* ---------- 现状（旧版）静态对比 ---------- */
+      .old-layout {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 12px;
+      }
+      .old-list {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+        overflow: hidden;
+      }
+      .old-list-head {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .old-list-head span {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--faint);
+      }
+      .old-item {
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+      }
+      .old-item:last-child {
+        border-bottom: none;
+      }
+      .old-item.is-active {
+        background: var(--primary-soft);
+        box-shadow: inset 3px 0 0 var(--primary);
+      }
+      .old-item-title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .old-item-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .old-detail {
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .old-detail h3 {
+        margin: 0 0 2px;
+        font-size: 14px;
+        color: #1d3557;
+      }
+      .old-detail .old-sub {
+        margin-bottom: 10px;
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .old-section-title {
+        margin: 12px 0 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .old-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 16px;
+      }
+      .old-form-grid .full {
+        grid-column: 1 / -1;
+      }
+      .old-note {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: var(--radius);
+        background: var(--warning-soft);
+        color: var(--warning);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      /* ---------- 说明 ---------- */
+      .notes {
+        margin-top: 18px;
+        padding: 14px 16px;
+      }
+      .notes h3 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        color: #1d3557;
+      }
+      .notes ol {
+        margin: 0;
+        padding-left: 20px;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.9;
+      }
+      .notes b {
+        color: var(--text);
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 960px) {
+        .idea-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .old-layout {
+          grid-template-columns: 1fr;
+        }
+        .expand-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>列表配置 · 表格列交互优化 Demo</h1>
+      <p>
+        从「左边列清单 + 右边单列详情」改成「一整个表格看全 + 更多展开」——日常配置在一张表上完成，
+        低频项收进展开行，并配实时预览与就地校验。
+      </p>
+    </header>
+
+    <div class="wrap">
+      <section class="idea-grid">
+        <div class="card idea-card">
+          <b>① 一屏看全</b>
+          <span>列标题、字段名、类型、宽度、对齐、固定、排序、省略全部平铺在一张表上，不用逐列点开看。</span>
+        </div>
+        <div class="card idea-card">
+          <b>② 更多展开</b>
+          <span>空值文案、统计、自定义渲染器、字典/映射等类型专属项收进展开行；已配项带数字徽标。</span>
+        </div>
+        <div class="card idea-card">
+          <b>③ 实时预览</b>
+          <span>顶部按当前配置 + 示例数据实时渲染真实列头与单元格，改完立刻知道页面长什么样。</span>
+        </div>
+        <div class="card idea-card">
+          <b>④ 就地校验</b>
+          <span>缺标题/字段名、prop 重复、字典未选等直接在行首标黄，不弹窗打断，顶部汇总待完善数量。</span>
+        </div>
+      </section>
+
+      <div class="card refs">
+        <b>参考案例：</b>
+        <span class="ref-chip">Airtable / Notion 数据库属性：行内改名称与类型，点开配高级项</span>
+        <span class="ref-chip">
+          <a href="https://nocode.docs.nocobase.com/cn/interface-builder/fields/generic/table-column" target="_blank" rel="noopener">NocoBase 表格字段</a>
+          ：列设置里行内改标题/宽度/排序，特定字段再配格式化
+        </span>
+        <span class="ref-chip">Ant Design Pro Table / Retool：列设置面板 + 高级配置抽屉</span>
+        <span class="ref-chip">简道云 / 宜搭：字段列表表格，主属性行内、高级属性展开</span>
+      </div>
+
+      <div class="mode-tabs">
+        <button type="button" class="is-active" data-mode="new">新方案 · 单表行内</button>
+        <button type="button" data-mode="old">现状 · 左右分栏（对比）</button>
+      </div>
+
+      <!-- ================= 新方案 ================= -->
+      <section id="view-new" class="card panel-card">
+        <div class="panel-top">
+          <div>
+            <h2>表格列</h2>
+            <p>这个页面显示哪些列，以及每列的标题、渲染方式、宽度与统计。常用项在表上直接改，其余点「更多」展开。</p>
+          </div>
+          <div class="panel-actions">
+            <span id="col-count" class="count-pill">共 8 列</span>
+            <span id="issue-pill" class="issue-pill is-ok">配置完整 ✓</span>
+            <button type="button" class="btn btn-ghost" id="btn-toggle-all">全部展开</button>
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-head">
+            <b>页面预览</b>
+            <span>按当前列配置 + 示例数据实时渲染（保存后真实页面即按此显示）</span>
+          </div>
+          <div id="preview-wrap" class="preview-scroll"></div>
+        </div>
+
+        <div class="editor-scroll">
+          <table id="editor-table" class="editor-table"></table>
+        </div>
+
+        <div class="te-footer">
+          <button type="button" class="btn btn-primary" id="btn-add">＋ 添加列</button>
+          <button type="button" class="btn" id="btn-probe">从接口取样本比对</button>
+          <span class="block-tip">
+            <code>prop</code> 必须与后端返回字段名一致；<code>label</code> 是表头中文。
+            对齐只管数据格，表头全站居中；宽度「固定」与「最小」二选一，都留空则自适应。
+          </span>
+        </div>
+
+        <div id="probe-panel" class="probe-panel hidden"></div>
+      </section>
+
+      <!-- ================= 现状（静态对比） ================= -->
+      <section id="view-old" class="card panel-card hidden">
+        <div class="panel-top">
+          <div>
+            <h2>表格列（现状）</h2>
+            <p>左边列清单、右边单列详情。要核对每列配置只能逐列点选，一屏同时只能看到一列的完整信息。</p>
+          </div>
+        </div>
+        <div id="old-layout" class="old-layout"></div>
+        <div class="old-note">
+          问题：第一次进来只能看到列标题、类型、prop 和少量标记，宽度/对齐/固定/排序/省略/字典/映射等
+          全藏在右侧，必须一列一列点；列多时来回切换，既看不全也容易漏配。
+        </div>
+      </section>
+
+      <section class="card notes">
+        <h3>落地改动范围（确认后实施）</h3>
+        <ol>
+          <li>
+            <b>ColumnEditor.vue</b>：改用与「查询条件」相同的 <code>TableEditorShell</code>
+            行内表格 + <code>#expand</code> 展开行结构，复用现有 <code>te-expand-grid</code> 样式，交互手感统一。
+          </li>
+          <li>
+            <b>types.ts 不变</b>：只用 <code>ColumnRow</code> 现有字段，不新增配置键，后端校验零改动。
+          </li>
+          <li>
+            <b>预览区</b>：用当前配置渲染列头与示例单元格；「从接口取样本比对」沿用现有探针接口，并支持按样本一键补齐缺失列。
+          </li>
+          <li>
+            <b>同步文档</b>：更新 <code>docs/list-config-guide.md</code> 3.1 节（现写的是「左清单 + 右详情」）。
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script>
+      /* ===================== 常量与示例数据 ===================== */
+      const TYPE_OPTIONS = [
+        { value: 'text', label: '文本' },
+        { value: 'datetime', label: '日期' },
+        { value: 'dict', label: '字典' },
+        { value: 'boolean', label: '是否' },
+        { value: 'tags', label: '标签组' },
+        { value: 'map', label: '映射' },
+      ]
+      const TYPE_LABELS = Object.fromEntries(TYPE_OPTIONS.map((o) => [o.value, o.label]))
+      const ALIGN_OPTIONS = [
+        { value: '', label: '默认' },
+        { value: 'center', label: '居中' },
+        { value: 'right', label: '右对齐' },
+      ]
+      const FIXED_OPTIONS = [
+        { value: '', label: '不固定' },
+        { value: 'left', label: '左固定' },
+        { value: 'right', label: '右固定' },
+      ]
+      const AGG_OPTIONS = [
+        { value: '', label: '不统计（默认）' },
+        { value: 'sum', label: 'sum 合计' },
+        { value: 'avg', label: 'avg 平均值' },
+      ]
+      const RENDERER_OPTIONS = [
+        { value: '', label: '不使用（默认）' },
+        { value: 'amountCurrency', label: 'amountCurrency 金额千分位' },
+        { value: 'phoneLink', label: 'phoneLink 手机号拨号' },
+        { value: 'institutionName', label: 'institutionName 机构名称' },
+        { value: 'permissionTags', label: 'permissionTags 权限标签组' },
+        { value: 'fileSize', label: 'fileSize 文件大小' },
+      ]
+      const TAG_COLORS = [
+        { value: 'primary', label: 'primary 蓝色' },
+        { value: 'success', label: 'success 绿色' },
+        { value: 'warning', label: 'warning 橙色' },
+        { value: 'info', label: 'info 灰色' },
+        { value: 'danger', label: 'danger 红色' },
+      ]
+      const DICT_COMMON_STATUS = { active: '启用', disabled: '停用' }
+
+      const sampleRows = [
+        {
+          username: 'admin',
+          displayName: '系统管理员',
+          institutionName: '总部校区',
+          roles: ['超级管理员', '教务'],
+          status: 'active',
+          phone: '13800000001',
+          createdAt: '2025-03-12 09:24',
+          remark: '默认管理员账号',
+          email: 'admin@example.com',
+        },
+        {
+          username: 'li.teacher',
+          displayName: '李老师',
+          institutionName: '东城校区',
+          roles: ['教师'],
+          status: 'active',
+          phone: '13800000002',
+          createdAt: '2025-04-08 14:10',
+          remark: '',
+          email: 'li@example.com',
+        },
+        {
+          username: 'wang.parent',
+          displayName: '王家长',
+          institutionName: '东城校区',
+          roles: [],
+          status: 'disabled',
+          phone: '13800000003',
+          createdAt: '2025-05-21 08:45',
+          remark: '已停用，待重新开通',
+          email: 'wang@example.com',
+        },
+      ]
+      const sampleFieldLabels = {
+        username: '账号',
+        displayName: '显示名称',
+        institutionName: '机构',
+        roles: '角色',
+        status: '状态',
+        phone: '手机号',
+        createdAt: '创建时间',
+        remark: '备注',
+        email: '邮箱',
+      }
+      const sampleFieldTypes = { roles: 'tags', createdAt: 'datetime' }
+
+      /* ===================== 状态 ===================== */
+      let seq = 1
+      function makeCol(partial) {
+        return {
+          id: 'c' + seq++,
+          prop: '',
+          label: '',
+          type: 'text',
+          width: null,
+          minWidth: null,
+          fixed: '',
+          align: '',
+          sortable: false,
+          showOverflowTooltip: false,
+          emptyText: '',
+          aggregate: '',
+          renderer: '',
+          dictType: '',
+          tagTypeMap: [],
+          trueLabel: '',
+          falseLabel: '',
+          valueMap: [],
+          ...partial,
+        }
+      }
+
+      const state = [
+        makeCol({ prop: 'username', label: '账号', type: 'text', width: 120, fixed: 'left', sortable: true }),
+        makeCol({ prop: 'displayName', label: '显示名称', type: 'text', minWidth: 130 }),
+        makeCol({
+          prop: 'institutionName',
+          label: '机构',
+          type: 'text',
+          minWidth: 130,
+          renderer: 'institutionName',
+        }),
+        makeCol({ prop: 'roles', label: '角色', type: 'tags', minWidth: 160, emptyText: '未分配' }),
+        makeCol({
+          prop: 'status',
+          label: '状态',
+          type: 'dict',
+          width: 96,
+          align: 'center',
+          dictType: 'common_status',
+          tagTypeMap: [
+            { key: 'active', value: 'success' },
+            { key: 'disabled', value: 'info' },
+          ],
+        }),
+        makeCol({ prop: 'phone', label: '手机号', type: 'text', width: 126, renderer: 'phoneLink' }),
+        makeCol({ prop: 'createdAt', label: '创建时间', type: 'datetime', width: 160, sortable: true }),
+        makeCol({
+          prop: 'remark',
+          label: '备注',
+          type: 'text',
+          minWidth: 160,
+          showOverflowTooltip: true,
+        }),
+      ]
+      const expandedIds = new Set()
+      let probeVisible = false
+
+      /* ===================== 小工具 ===================== */
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+      function escapeAttr(value) {
+        return escapeHtml(value).replace(/'/g, '&#39;')
+      }
+      function findCol(id) {
+        return state.find((c) => c.id === id)
+      }
+
+      /* ===================== 校验与徽标 ===================== */
+      function validateCol(col) {
+        const issues = []
+        if (!col.label.trim()) issues.push('未填列标题 label')
+        if (!col.prop.trim()) issues.push('未填字段名 prop')
+        else if (state.filter((c) => c.prop.trim() === col.prop.trim()).length > 1)
+          issues.push('字段名 prop 重复')
+        if (col.width && col.minWidth) issues.push('width 与 minWidth 同时填写，建议只填其一')
+        if (col.type === 'dict' && !(col.dictType || '').trim()) issues.push('字典列未选字典类型 dictType')
+        if (col.type === 'map' && !(col.valueMap || []).some((r) => r.key.trim()))
+          issues.push('映射列未配置值映射 valueMap')
+        return issues
+      }
+
+      function advancedCount(col) {
+        let n = 0
+        if ((col.emptyText || '').trim()) n++
+        if (col.aggregate) n++
+        if ((col.renderer || '').trim()) n++
+        if (col.type === 'dict') {
+          if ((col.dictType || '').trim()) n++
+          if ((col.tagTypeMap || []).some((r) => r.key.trim())) n++
+        }
+        if (col.type === 'map') {
+          if ((col.valueMap || []).some((r) => r.key.trim())) n++
+          if ((col.tagTypeMap || []).some((r) => r.key.trim())) n++
+        }
+        if (col.type === 'boolean') {
+          if ((col.trueLabel || '').trim()) n++
+          if ((col.falseLabel || '').trim()) n++
+        }
+        return n
+      }
+
+      /* ===================== 渲染：编辑主表 ===================== */
+      function selectField(col, field, options) {
+        const html = options
+          .map(
+            (o) =>
+              `<option value="${escapeAttr(o.value)}" ${col[field] === o.value ? 'selected' : ''}>${escapeHtml(o.label)}</option>`
+          )
+          .join('')
+        return `<select data-field="${field}" data-id="${col.id}">${html}</select>`
+      }
+
+      function switchField(col, field) {
+        return `<label class="switch"><input type="checkbox" data-field="${field}" data-id="${col.id}" ${
+          col[field] ? 'checked' : ''
+        }/><span class="slider"></span></label>`
+      }
+
+      function renderKv(col, key, mode) {
+        const rows = col[key] || []
+        const rowsHtml = rows
+          .map((row, idx) => {
+            const keyPlaceholder = mode === 'color' ? '值,如 active' : '后端值,如 auth'
+            const valueControl =
+              mode === 'color'
+                ? `<select data-kv="${key}" data-kv-part="value" data-id="${col.id}" data-idx="${idx}">${TAG_COLORS.map(
+                    (o) =>
+                      `<option value="${o.value}" ${row.value === o.value ? 'selected' : ''}>${escapeHtml(o.label)}</option>`
+                  ).join('')}</select>`
+                : `<input data-kv="${key}" data-kv-part="value" data-id="${col.id}" data-idx="${idx}" value="${escapeAttr(
+                    row.value
+                  )}" placeholder="显示文案,如 认证"/>`
+            return `<div class="kv-row">
+              <input data-kv="${key}" data-kv-part="key" data-id="${col.id}" data-idx="${idx}" value="${escapeAttr(
+                row.key
+              )}" placeholder="${keyPlaceholder}"/>
+              ${valueControl}
+              <button type="button" class="kv-del" data-action="kv-del" data-kv="${key}" data-id="${col.id}" data-idx="${idx}" title="删除这一行">×</button>
+            </div>`
+          })
+          .join('')
+        return `<div class="kv-list">${rowsHtml}
+          <div><button type="button" class="link-btn" data-action="kv-add" data-kv="${key}" data-id="${col.id}">＋ 添加一行</button></div>
+        </div>`
+      }
+
+      function renderTypeSettings(col) {
+        if (col.type === 'dict') {
+          return `<div class="field-group full">
+            <div class="field-group-title">类型设置（字典标签）</div>
+            <div class="expand-grid">
+              <label class="field"><span>字典类型 <code>dictType</code></span>
+                <input data-field="dictType" data-id="${col.id}" value="${escapeAttr(col.dictType || '')}" placeholder="如 common_status"/>
+              </label>
+              <div class="field"><span>标签颜色 <code>tagTypeMap</code>（可选）</span>${renderKv(col, 'tagTypeMap', 'color')}</div>
+            </div>
+          </div>`
+        }
+        if (col.type === 'map') {
+          return `<div class="field-group full">
+            <div class="field-group-title">类型设置（值映射）</div>
+            <div class="expand-grid">
+              <div class="field"><span>值映射 <code>valueMap</code>（必填）</span>${renderKv(col, 'valueMap', 'text')}</div>
+              <div class="field"><span>标签颜色 <code>tagTypeMap</code>（可选）</span>${renderKv(col, 'tagTypeMap', 'color')}</div>
+            </div>
+          </div>`
+        }
+        if (col.type === 'boolean') {
+          return `<div class="field-group full">
+            <div class="field-group-title">类型设置（是 / 否）</div>
+            <div class="expand-grid">
+              <label class="field"><span>「是」文案 <code>trueLabel</code></span>
+                <input data-field="trueLabel" data-id="${col.id}" value="${escapeAttr(col.trueLabel || '')}" placeholder="默认 是"/>
+              </label>
+              <label class="field"><span>「否」文案 <code>falseLabel</code></span>
+                <input data-field="falseLabel" data-id="${col.id}" value="${escapeAttr(col.falseLabel || '')}" placeholder="默认 否"/>
+              </label>
+            </div>
+          </div>`
+        }
+        if (col.type === 'tags') {
+          return `<div class="field-group full">
+            <div class="field-group-title">类型设置（标签组）</div>
+            <div class="type-empty-hint">标签组要求后端返回数组；JSON 列由通用接口自动还原成数组后直接渲染，无需额外配置。</div>
+          </div>`
+        }
+        return `<div class="field-group full">
+          <div class="field-group-title">类型设置（${TYPE_LABELS[col.type] || '文本'}）</div>
+          <div class="type-empty-hint">该渲染类型没有额外的类型专属配置。</div>
+        </div>`
+      }
+
+      function renderExpand(col) {
+        const rendererOptions = RENDERER_OPTIONS.map(
+          (o) =>
+            `<option value="${escapeAttr(o.value)}" ${(col.renderer || '') === o.value ? 'selected' : ''}>${escapeHtml(
+              o.label
+            )}</option>`
+        ).join('')
+        const aggOptions = AGG_OPTIONS.map(
+          (o) =>
+            `<option value="${escapeAttr(o.value)}" ${(col.aggregate || '') === o.value ? 'selected' : ''}>${escapeHtml(
+              o.label
+            )}</option>`
+        ).join('')
+        return `<div class="expand-grid">
+          <label class="field"><span>空值文案 <code>emptyText</code></span>
+            <input data-field="emptyText" data-id="${col.id}" value="${escapeAttr(col.emptyText || '')}" placeholder="缺省 -，如 长期 / 未绑定"/>
+          </label>
+          <label class="field"><span>表尾统计 <code>aggregate</code></span>
+            <select data-field="aggregate" data-id="${col.id}">${aggOptions}</select>
+            <em class="hint">按当前筛选条件统计全部记录，只有数值列和已支持 aggregates 的接口可用。</em>
+          </label>
+          <label class="field full"><span>自定义渲染器 <code>renderer</code></span>
+            <select data-field="renderer" data-id="${col.id}">${rendererOptions}</select>
+            <em class="hint">普通列不要填；特殊列才需要（金额、手机号拨号、机构名等）。</em>
+          </label>
+          ${renderTypeSettings(col)}
+        </div>`
+      }
+
+      function renderEditor() {
+        const table = document.getElementById('editor-table')
+        const cols = state
+        const colWidths = [58, 140, 142, 122, 148, 96, 92, 62, 62, 92, 88]
+        const colgroup = `<colgroup>${colWidths.map((w) => `<col style="width:${w}px"/>`).join('')}</colgroup>`
+        const head = `<thead><tr>
+          <th class="col-order">序号</th>
+          <th>列标题 <code>label</code></th>
+          <th>字段名 <code>prop</code></th>
+          <th>渲染类型 <code>type</code></th>
+          <th title="左：固定宽度 width；右：最小宽度 minWidth，二选一">宽度<span class="th-sub">固定 / 最小</span></th>
+          <th>对齐 <code>align</code></th>
+          <th>固定 <code>fixed</code></th>
+          <th class="center" title="可点表头排序 sortable（服务端排序）">排序</th>
+          <th class="center" title="超出省略 showOverflowTooltip">省略</th>
+          <th>更多</th>
+          <th class="col-ops">操作</th>
+        </tr></thead>`
+
+        const rows = cols
+          .map((col, index) => {
+            const issues = validateCol(col)
+            const adv = advancedCount(col)
+            const expanded = expandedIds.has(col.id)
+            const mainRow = `<tr class="main-row" data-id="${col.id}">
+              <td class="col-order">
+                <input type="number" class="order-input" min="1" max="${cols.length}" value="${index + 1}"
+                  data-action="move" data-id="${col.id}" title="输入目标位置，回车或失焦后移动到该行"/>
+              </td>
+              <td>
+                <div class="cell-with-warn">
+                  <span class="warn-slot">${
+                    issues.length
+                      ? `<span class="warn-dot" title="${escapeAttr(issues.join('；'))}">!</span>`
+                      : ''
+                  }</span>
+                  <input data-field="label" data-id="${col.id}" value="${escapeAttr(col.label)}" placeholder="如 账号"/>
+                </div>
+              </td>
+              <td><input data-field="prop" data-id="${col.id}" value="${escapeAttr(col.prop)}" placeholder="如 username"/></td>
+              <td>${selectField(col, 'type', TYPE_OPTIONS)}</td>
+              <td>
+                <div class="width-cell">
+                  <input type="number" data-field="width" data-id="${col.id}" value="${col.width ?? ''}" placeholder="固定" title="固定宽度 width（像素）"/>
+                  <input type="number" data-field="minWidth" data-id="${col.id}" value="${col.minWidth ?? ''}" placeholder="最小" title="最小宽度 minWidth（像素）"/>
+                </div>
+              </td>
+              <td>${selectField(col, 'align', ALIGN_OPTIONS)}</td>
+              <td>${selectField(col, 'fixed', FIXED_OPTIONS)}</td>
+              <td class="center">${switchField(col, 'sortable')}</td>
+              <td class="center">${switchField(col, 'showOverflowTooltip')}</td>
+              <td>
+                <button type="button" class="more-btn ${expanded ? 'is-open' : ''}" data-action="toggle" data-id="${col.id}">
+                  更多${adv ? `<span class="more-count">${adv}</span>` : ''}<span class="chev">${expanded ? '▴' : '▾'}</span>
+                </button>
+              </td>
+              <td class="col-ops">
+                <div class="ops">
+                  <button type="button" class="link-btn" data-action="dup" data-id="${col.id}">复制</button>
+                  <button type="button" class="link-btn danger" data-action="del" data-id="${col.id}">删除</button>
+                </div>
+              </td>
+            </tr>`
+            const expandRow = expanded
+              ? `<tr class="expand-row"><td colspan="11">${renderExpand(col)}</td></tr>`
+              : ''
+            return mainRow + expandRow
+          })
+          .join('')
+
+        table.innerHTML = `${colgroup}${head}<tbody>${rows}</tbody>`
+        updateHeaderSummary()
+      }
+
+      function updateHeaderSummary() {
+        document.getElementById('col-count').textContent = `共 ${state.length} 列`
+        const bad = state.filter((c) => validateCol(c).length > 0).length
+        const pill = document.getElementById('issue-pill')
+        if (bad === 0) {
+          pill.className = 'issue-pill is-ok'
+          pill.textContent = '配置完整 ✓'
+        } else {
+          pill.className = 'issue-pill is-warn'
+          pill.textContent = `${bad} 列待完善`
+        }
+        const allExpanded = state.length > 0 && state.every((c) => expandedIds.has(c.id))
+        document.getElementById('btn-toggle-all').textContent = allExpanded ? '全部收起' : '全部展开'
+      }
+
+      function updateRowBadges(id) {
+        const col = findCol(id)
+        if (!col) return
+        const tr = document.querySelector(`tr.main-row[data-id="${id}"]`)
+        if (!tr) return
+        const issues = validateCol(col)
+        const slot = tr.querySelector('.warn-slot')
+        if (slot) {
+          slot.innerHTML = issues.length
+            ? `<span class="warn-dot" title="${escapeAttr(issues.join('；'))}">!</span>`
+            : ''
+        }
+        const adv = advancedCount(col)
+        const btn = tr.querySelector('.more-btn')
+        if (btn) {
+          const expanded = expandedIds.has(col.id)
+          btn.innerHTML = `更多${adv ? `<span class="more-count">${adv}</span>` : ''}<span class="chev">${
+            expanded ? '▴' : '▾'
+          }</span>`
+        }
+      }
+
+      /* ===================== 渲染：实时预览 ===================== */
+      function renderCell(col, value) {
+        const alignClass =
+          col.align === 'center' ? ' al-center' : col.align === 'right' ? ' al-right' : ''
+        const overflowClass = col.showOverflowTooltip ? ' ellipsis' : ''
+        const td = (inner) =>
+          `<td class="${alignClass}${overflowClass}" ${col.showOverflowTooltip ? `title="${escapeAttr(stripTags(inner))}"` : ''}>${inner}</td>`
+
+        const isEmpty =
+          value === undefined ||
+          value === null ||
+          value === '' ||
+          (Array.isArray(value) && value.length === 0)
+        if (isEmpty) {
+          return td(`<span class="empty-cell">${escapeHtml(col.emptyText || '-')}</span>`)
+        }
+
+        if (col.type === 'tags') {
+          const list = Array.isArray(value) ? value : [value]
+          return td(list.map((v) => `<span class="tag tag-default">${escapeHtml(v)}</span>`).join(''))
+        }
+        if (col.type === 'dict') {
+          const raw = String(value)
+          const label =
+            col.dictType === 'common_status' ? DICT_COMMON_STATUS[raw] || raw : raw
+          const colorRow = (col.tagTypeMap || []).find((r) => r.key.trim() === raw)
+          if (colorRow && colorRow.value) {
+            return td(`<span class="tag tag-${colorRow.value}">${escapeHtml(label)}</span>`)
+          }
+          return td(escapeHtml(label))
+        }
+        if (col.type === 'map') {
+          const raw = String(value)
+          const mapped = (col.valueMap || []).find((r) => r.key.trim() === raw)
+          const label = mapped ? mapped.value || raw : raw
+          const colorRow = (col.tagTypeMap || []).find((r) => r.key.trim() === raw)
+          if (colorRow && colorRow.value) {
+            return td(`<span class="tag tag-${colorRow.value}">${escapeHtml(label)}</span>`)
+          }
+          return td(escapeHtml(label))
+        }
+        if (col.type === 'boolean') {
+          return td(escapeHtml(value ? col.trueLabel || '是' : col.falseLabel || '否'))
+        }
+        if (col.renderer === 'phoneLink') {
+          return td(`<span class="cell-link">${escapeHtml(value)}</span>`)
+        }
+        return td(escapeHtml(value))
+      }
+
+      function stripTags(html) {
+        return String(html).replace(/<[^>]+>/g, '')
+      }
+
+      function renderPreview() {
+        const wrap = document.getElementById('preview-wrap')
+        if (!state.length) {
+          wrap.innerHTML = '<div class="preview-empty">还没有表格列</div>'
+          return
+        }
+        const widths = state.map((c) => Number(c.width) || Number(c.minWidth) || 120)
+        const totalWidth = widths.reduce((sum, w) => sum + w, 0)
+        const colgroup = widths.map((w) => `<col style="width:${w}px"/>`).join('')
+        const head = state
+          .map((c) => `<th title="${escapeAttr(c.prop || '')}">${escapeHtml(c.label || '（未命名列）')}</th>`)
+          .join('')
+        const body = sampleRows
+          .map(
+            (row) =>
+              `<tr>${state
+                .map((c) => renderCell(c, row[c.prop.trim()]))
+                .join('')}</tr>`
+          )
+          .join('')
+        wrap.innerHTML = `<table class="preview-table" style="width:${totalWidth}px">
+          <colgroup>${colgroup}</colgroup>
+          <thead><tr>${head}</tr></thead>
+          <tbody>${body}</tbody>
+        </table>`
+      }
+
+      function refreshDerived() {
+        renderPreview()
+        updateHeaderSummary()
+      }
+
+      /* ===================== 渲染：现状静态对比 ===================== */
+      function renderOldView() {
+        const listHtml = state
+          .map((col, index) => {
+            const flags = []
+            if (col.sortable) flags.push('排序')
+            if (col.aggregate) flags.push(col.aggregate === 'sum' ? '合计' : '平均')
+            if (col.fixed) flags.push(col.fixed === 'left' ? '左固定' : '右固定')
+            if (col.renderer) flags.push('自定义渲染')
+            return `<div class="old-item ${index === 0 ? 'is-active' : ''}">
+              <div class="old-item-title">${escapeHtml(col.label || col.prop || '未命名列')}</div>
+              <div class="old-item-meta">
+                <span class="tag tag-default">${escapeHtml(TYPE_LABELS[col.type] || col.type)}</span>
+                <span>${escapeHtml(col.prop || '未填字段名')}</span>
+              </div>
+              ${
+                flags.length
+                  ? `<div class="old-item-meta">${flags.map((f) => `<span>${f}</span>`).join(' · ')}</div>`
+                  : ''
+              }
+            </div>`
+          })
+          .join('')
+
+        const first = state[0]
+        const detailHtml = `<div class="old-detail">
+          <h3>列设置 · ${escapeHtml(first.label)}</h3>
+          <div class="old-sub">${escapeHtml(first.prop)} · 第 1 列</div>
+          <div class="old-section-title">基本</div>
+          <div class="old-form-grid">
+            <label class="field"><span>列标题 label</span><input value="${escapeAttr(first.label)}" readonly/></label>
+            <label class="field"><span>数据字段名 prop</span><input value="${escapeAttr(first.prop)}" readonly/></label>
+            <label class="field"><span>渲染类型 type</span><input value="${escapeHtml(TYPE_LABELS[first.type])}" readonly/></label>
+            <label class="field"><span>固定列 fixed</span><input value="${escapeHtml(first.fixed === 'left' ? 'left 钉在左侧' : '不固定')}" readonly/></label>
+            <label class="field"><span>宽度 width</span><input value="${escapeHtml(first.width ?? '自适应')}" readonly/></label>
+            <label class="field"><span>最小宽度 minWidth</span><input value="${escapeHtml(first.minWidth ?? '自适应')}" readonly/></label>
+            <label class="field"><span>对齐 align</span><input value="left 默认" readonly/></label>
+          </div>
+          <div class="old-section-title">显示与交互</div>
+          <div class="old-form-grid">
+            <label class="field"><span>可点表头排序 sortable</span><input value="${first.sortable ? '开' : '关'}" readonly/></label>
+            <label class="field"><span>超出省略 showOverflowTooltip</span><input value="${first.showOverflowTooltip ? '开' : '关'}" readonly/></label>
+            <label class="field full"><span>空值文案 emptyText</span><input value="${escapeAttr(first.emptyText || '缺省 -')}" readonly/></label>
+            <label class="field full"><span>表尾统计 aggregate</span><input value="${escapeHtml(first.aggregate || '不统计')}" readonly/></label>
+          </div>
+          <div class="old-section-title">高级</div>
+          <div class="old-form-grid">
+            <label class="field full"><span>自定义渲染器 renderer</span><input value="${escapeHtml(first.renderer || '特殊列才需要')}" readonly/></label>
+          </div>
+        </div>`
+
+        document.getElementById('old-layout').innerHTML = `
+          <aside class="old-list">
+            <div class="old-list-head">列清单<span>${state.length} 列</span></div>
+            ${listHtml}
+          </aside>
+          ${detailHtml}`
+      }
+
+      /* ===================== 事件处理 ===================== */
+      function onFieldInput(el) {
+        const id = el.dataset.id
+        const field = el.dataset.field
+        const col = findCol(id)
+        if (!col || !field) return
+        if (el.type === 'checkbox') {
+          col[field] = el.checked
+        } else if (field === 'width' || field === 'minWidth') {
+          col[field] = el.value === '' ? null : Number(el.value)
+        } else {
+          col[field] = el.value
+        }
+        refreshDerived()
+        updateRowBadges(id)
+      }
+
+      function onKvInput(el) {
+        const id = el.dataset.id
+        const key = el.dataset.kv
+        const part = el.dataset.kvPart
+        const idx = Number(el.dataset.idx)
+        const col = findCol(id)
+        if (!col || !key || !part) return
+        const list = col[key] || (col[key] = [])
+        if (!list[idx]) list[idx] = { key: '', value: '' }
+        list[idx][part] = el.value
+        refreshDerived()
+        updateRowBadges(id)
+      }
+
+      document.addEventListener('input', (event) => {
+        const el = event.target
+        if (el.matches('[data-kv]')) {
+          onKvInput(el)
+        } else if (el.matches('[data-field]') && el.tagName !== 'SELECT' && el.type !== 'checkbox') {
+          onFieldInput(el)
+        }
+      })
+
+      document.addEventListener('change', (event) => {
+        const el = event.target
+        if (el.matches('[data-action="move"]')) {
+          const col = findCol(el.dataset.id)
+          if (!col) return
+          const value = Number(el.value)
+          if (!Number.isFinite(value)) return
+          const from = state.indexOf(col)
+          const to = Math.min(Math.max(Math.trunc(value), 1), state.length) - 1
+          if (from < 0 || to === from) {
+            el.value = from + 1
+            return
+          }
+          const [item] = state.splice(from, 1)
+          state.splice(to, 0, item)
+          renderEditor()
+          refreshDerived()
+          renderOldView()
+          return
+        }
+        if (el.matches('[data-kv]')) {
+          onKvInput(el)
+          return
+        }
+        if (el.matches('[data-field]')) {
+          onFieldInput(el)
+          // 切换渲染类型 / 渲染器等需要重绘展开区内容
+          if (el.dataset.field === 'type' || el.dataset.field === 'renderer') {
+            renderEditor()
+            renderOldView()
+          }
+        }
+      })
+
+      document.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-action]')
+        if (!btn) return
+        const action = btn.dataset.action
+        const id = btn.dataset.id
+
+        if (action === 'toggle') {
+          if (expandedIds.has(id)) expandedIds.delete(id)
+          else expandedIds.add(id)
+          renderEditor()
+          return
+        }
+        if (action === 'dup') {
+          const col = findCol(id)
+          if (!col) return
+          const index = state.indexOf(col)
+          const copy = makeCol(JSON.parse(JSON.stringify({ ...col, id: undefined })))
+          state.splice(index + 1, 0, copy)
+          renderEditor()
+          refreshDerived()
+          renderOldView()
+          return
+        }
+        if (action === 'del') {
+          const col = findCol(id)
+          if (!col) return
+          const index = state.indexOf(col)
+          state.splice(index, 1)
+          expandedIds.delete(id)
+          renderEditor()
+          refreshDerived()
+          renderOldView()
+          return
+        }
+        if (action === 'kv-add') {
+          const col = findCol(id)
+          if (!col) return
+          const key = btn.dataset.kv
+          if (!col[key]) col[key] = []
+          col[key].push({ key: '', value: key === 'tagTypeMap' ? 'primary' : '' })
+          renderEditor()
+          return
+        }
+        if (action === 'kv-del') {
+          const col = findCol(id)
+          if (!col) return
+          const key = btn.dataset.kv
+          const idx = Number(btn.dataset.idx)
+          ;(col[key] || []).splice(idx, 1)
+          renderEditor()
+          refreshDerived()
+          return
+        }
+      })
+
+      document.getElementById('btn-add').addEventListener('click', () => {
+        const col = makeCol({})
+        state.push(col)
+        expandedIds.add(col.id)
+        renderEditor()
+        refreshDerived()
+        renderOldView()
+        const tr = document.querySelector(`tr.main-row[data-id="${col.id}"]`)
+        if (tr) {
+          tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+          const input = tr.querySelector('input[data-field="label"]')
+          if (input) input.focus()
+        }
+      })
+
+      document.getElementById('btn-toggle-all').addEventListener('click', () => {
+        const allExpanded = state.length > 0 && state.every((c) => expandedIds.has(c.id))
+        if (allExpanded) {
+          expandedIds.clear()
+        } else {
+          state.forEach((c) => expandedIds.add(c.id))
+        }
+        renderEditor()
+      })
+
+      document.getElementById('btn-probe').addEventListener('click', () => {
+        probeVisible = !probeVisible
+        renderProbePanel()
+      })
+
+      function renderProbePanel() {
+        const panel = document.getElementById('probe-panel')
+        if (!probeVisible) {
+          panel.classList.add('hidden')
+          return
+        }
+        panel.classList.remove('hidden')
+        const sampleFields = Object.keys(sampleRows[0])
+        const existing = new Set(state.map((c) => c.prop.trim()).filter(Boolean))
+        const missing = sampleFields.filter((f) => !existing.has(f))
+        panel.innerHTML = `
+          <div>已请求分页接口取到 1 条样本，识别到 ${sampleFields.length} 个字段：</div>
+          <div class="probe-fields">${sampleFields
+            .map((f) => (existing.has(f) ? f : `<b>${f}（缺失）</b>`))
+            .join('、')}</div>
+          ${
+            missing.length
+              ? `<button type="button" class="btn btn-primary" id="btn-probe-fill">按样本补齐 ${missing.length} 个缺失列</button>`
+              : `<span>当前配置已覆盖样本全部字段，无需补齐。</span>`
+          }`
+        const fillBtn = document.getElementById('btn-probe-fill')
+        if (fillBtn) {
+          fillBtn.addEventListener('click', () => {
+            missing.forEach((field) => {
+              state.push(
+                makeCol({
+                  prop: field,
+                  label: sampleFieldLabels[field] || field,
+                  type: sampleFieldTypes[field] || 'text',
+                  minWidth: 130,
+                })
+              )
+            })
+            probeVisible = false
+            renderProbePanel()
+            renderEditor()
+            refreshDerived()
+            renderOldView()
+          })
+        }
+      }
+
+      /* ===================== 模式切换 ===================== */
+      document.querySelectorAll('.mode-tabs button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.mode-tabs button').forEach((b) => b.classList.remove('is-active'))
+          btn.classList.add('is-active')
+          const mode = btn.dataset.mode
+          document.getElementById('view-new').classList.toggle('hidden', mode !== 'new')
+          document.getElementById('view-old').classList.toggle('hidden', mode !== 'old')
+        })
+      })
+
+      /* ===================== 初始化 ===================== */
+      renderEditor()
+      renderPreview()
+      renderOldView()
+    </script>
+  </body>
+</html>

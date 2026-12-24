@@ -13,7 +13,7 @@
 | | 列表配置 `sys_list_config` | 表单配置 `sys_form_config` |
 |---|---|---|
 | 归属 | 一条列表配置 | 独立一张表，按 `formKey` 全局唯一 |
-| 负责 | 表格列 / 查询条件 / 页面设置 / 操作卡片（按钮、用哪张表单、提交接口） | 表单字段、布局、校验、数据源、提交 |
+| 负责 | 表格列 / 查询条件 / 页面设置 / 操作页按钮（用哪张表单、提交接口） | 表单字段、布局、校验、数据源、提交 |
 | 新增/编辑弹窗 | 动作级 `actions_json[].formKey` 或页面默认 `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：字段与布局，可选提交字段策略 |
 | 详情 / 审批 / 业务动作 | 按钮 `actionType=form` + `formKey` | `view` / `action` / `create` / `edit` 等模式 |
 

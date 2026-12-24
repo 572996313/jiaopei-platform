@@ -1,91 +1,143 @@
 <template>
   <div class="action-editor">
+    <!-- 顶部汇总 + 添加入口 -->
     <div class="action-editor-toolbar">
-      <div>
-        <span class="action-editor-title">操作卡片</span>
-        <span class="field-hint">卡片顺序就是按钮顺序；新增、编辑各自独立配置</span>
+      <div class="action-editor-summary">
+        <span class="action-editor-count">共 {{ actions.length }} 个按钮</span>
+        <el-tag v-if="issueActionCount === 0" size="small" type="success" effect="plain">
+          配置完整
+        </el-tag>
+        <el-tag v-else size="small" type="warning" effect="plain">
+          {{ issueActionCount }} 个待完善
+        </el-tag>
+        <span class="action-editor-count">工具栏 {{ toolbarCount }} · 行内 {{ rowCount }}</span>
       </div>
-      <div class="action-add-group">
-        <el-button size="small" text @click="expandAll">展开全部</el-button>
-        <el-button size="small" text @click="collapseAll">收起全部</el-button>
-        <el-button
-          v-for="preset in ACTION_PRESETS"
-          :key="preset.type"
-          size="small"
-          plain
-          @click="addPreset(preset)"
-        >
-          + {{ preset.label }}
-        </el-button>
+      <el-dropdown trigger="click" placement="bottom-end" @command="addByCommand">
+        <el-button type="primary" plain size="small">＋ 添加按钮 ▾</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item
+              v-for="preset in ACTION_PRESETS"
+              :key="preset.type"
+              :command="preset.type"
+            >
+              {{ preset.label }}
+              <span class="action-preset-meta">
+                {{ preset.position === 'row' ? '行内' : '工具栏' }}
+              </span>
+            </el-dropdown-item>
+            <el-dropdown-item divided command="__custom">自定义按钮</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+
+    <!-- 按钮预览：按当前配置模拟页面上的工具栏与行内操作列 -->
+    <div class="action-preview-card">
+      <div class="action-preview-head">
+        <span class="action-preview-title">按钮预览</span>
+        <span class="action-preview-hint">
+          按当前配置模拟页面上的工具栏按钮与行内操作列；行内最多平铺 3 个，超出自动收进「更多」
+        </span>
+      </div>
+      <div class="action-preview-body">
+        <div class="action-preview-line">
+          <span class="action-preview-line-label">工具栏</span>
+          <div class="action-preview-buttons">
+            <template v-if="toolbarActions.length">
+              <el-button
+                v-for="row in toolbarActions"
+                :key="rowKeyOf(row)"
+                size="small"
+                :type="toolbarPreviewType(row)"
+                @click="selectRow(row)"
+              >
+                {{ row.label || '未命名' }}
+              </el-button>
+            </template>
+            <span v-else class="action-preview-empty">暂无工具栏按钮</span>
+          </div>
+        </div>
+        <div class="action-preview-line">
+          <span class="action-preview-line-label">行内操作</span>
+          <div class="action-preview-buttons">
+            <template v-if="rowActions.length">
+              <el-button
+                v-for="row in inlineRowActions"
+                :key="rowKeyOf(row)"
+                text
+                size="small"
+                :type="rowPreviewType(row)"
+                @click="selectRow(row)"
+              >
+                {{ row.label || '未命名' }}
+              </el-button>
+              <el-tooltip v-if="overflowRowActions.length" :content="overflowRowTip" placement="top">
+                <el-button text size="small">更多 ▾</el-button>
+              </el-tooltip>
+            </template>
+            <span v-else class="action-preview-empty">暂无行内按钮</span>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div v-if="!actions.length" class="action-editor-empty">
-      <div class="field-hint" style="margin-bottom: 10px">
-        还没有操作按钮。先添加一个常用动作，再在卡片里选表单、填接口。
-      </div>
-      <div class="action-add-group" style="justify-content: center">
-        <el-button
-          v-for="preset in ACTION_PRESETS"
-          :key="preset.type"
+    <!-- 左表 + 右详情：按钮常驻左侧，选中行在右侧同屏配置，详情再长也只在自己栏内滚动 -->
+    <div class="action-split">
+      <div class="action-table-pane">
+        <el-table
+          :data="actions"
+          :row-key="rowKeyOf"
+          :row-class-name="rowClassName"
+          :max-height="428"
           size="small"
-          plain
-          @click="addPreset(preset)"
+          border
+          table-layout="fixed"
+          class="action-table"
+          empty-text="还没有按钮，点右上角「添加按钮」开始配置"
+          @row-click="onRowClick"
         >
-          + {{ preset.label }}
-        </el-button>
-      </div>
-    </div>
+          <el-table-column label="序号" width="60" align="center">
+            <template #default="{ row, $index }">
+              <el-input-number
+                :model-value="$index + 1"
+                size="small"
+                :min="1"
+                :max="actions.length"
+                :step="1"
+                :precision="0"
+                :controls="false"
+                :value-on-clear="$index + 1"
+                title="输入目标位置，回车或失焦后移动到该行"
+                @change="(value: number | null | undefined) => moveToIndex(row, value)"
+              />
+            </template>
+          </el-table-column>
 
-    <div
-      v-for="(row, index) in actions"
-      :key="rowKeyOf(row)"
-      class="action-card"
-      :class="{ 'is-collapsed': !isOpen(row, index) }"
-    >
-      <div class="action-card-head" @click="toggle(row, index)">
-        <div class="action-card-head-main">
-          <span class="action-card-index">{{ index + 1 }}</span>
-          <span class="action-card-title">{{ row.label || '未命名按钮' }}</span>
-          <el-tag size="small" :type="actionTypeTagType(effectiveType(row))">
-            {{ actionTypeLabel(effectiveType(row)) }}
-          </el-tag>
-          <el-tag size="small" effect="plain">{{ positionLabel(row.position) }}</el-tag>
-          <span class="action-card-summary">{{ summary(row) }}</span>
-        </div>
-        <div class="action-card-head-ops" @click.stop>
-          <el-button text size="small" :disabled="index === 0" @click="move(index, -1)">
-            上移
-          </el-button>
-          <el-button
-            text
-            size="small"
-            :disabled="index === actions.length - 1"
-            @click="move(index, 1)"
-          >
-            下移
-          </el-button>
-          <el-button text size="small" @click="duplicate(row)">复制</el-button>
-          <el-button text type="danger" size="small" @click="remove(row)">删除</el-button>
-          <el-button text size="small" @click="toggle(row, index)">
-            {{ isOpen(row, index) ? '收起' : '展开' }}
-          </el-button>
-        </div>
-      </div>
+          <el-table-column label="按钮文案 label" min-width="118">
+            <template #default="{ row }">
+              <div class="column-label-cell">
+                <el-tooltip
+                  v-if="issuesOf(row).length"
+                  :content="issuesOf(row).join('；')"
+                  placement="top"
+                >
+                  <el-icon class="column-warn-icon"><WarningFilled /></el-icon>
+                </el-tooltip>
+                <el-input v-model="row.label" size="small" placeholder="如 新增学员" />
+              </div>
+            </template>
+          </el-table-column>
 
-      <div v-show="isOpen(row, index)" class="action-card-body">
-        <!-- 按钮本身 -->
-        <div class="action-section">
-          <div class="action-section-title">按钮</div>
-          <div class="form-grid">
-            <el-form-item label="按钮文案 label">
-              <el-input v-model="row.label" size="small" placeholder="如 新增客户" />
-            </el-form-item>
-            <el-form-item label="动作名 action">
-              <el-input v-model="row.action" size="small" placeholder="如 customer-create" />
-            </el-form-item>
-            <el-form-item label="位置 position">
-              <el-select v-model="row.position" size="small" filterable>
+          <el-table-column label="动作名 action" min-width="126">
+            <template #default="{ row }">
+              <el-input v-model="row.action" size="small" placeholder="如 student-create" />
+            </template>
+          </el-table-column>
+
+          <el-table-column label="位置" width="92">
+            <template #default="{ row }">
+              <el-select v-model="row.position" size="small">
                 <el-option
                   v-for="opt in ACTION_POSITION_OPTIONS"
                   :key="opt.value"
@@ -93,15 +145,29 @@
                   :value="opt.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="样式 buttonType">
+            </template>
+          </el-table-column>
+
+          <el-table-column label="点击行为" width="124">
+            <template #default="{ row }">
               <el-select
-                v-model="row.buttonType"
+                :model-value="effectiveType(row)"
                 size="small"
-                clearable
-                filterable
-                placeholder="默认"
+                @update:model-value="(value: string) => (row.actionType = value)"
               >
+                <el-option
+                  v-for="opt in ACTION_TYPE_OPTIONS"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="样式" width="112">
+            <template #default="{ row }">
+              <el-select v-model="row.buttonType" size="small" clearable placeholder="跟随默认">
                 <el-option
                   v-for="opt in ACTION_BUTTON_TYPE_OPTIONS"
                   :key="opt.value"
@@ -109,110 +175,126 @@
                   :value="opt.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="权限码 permission" class="full-span">
-              <el-select
-                v-model="row.permission"
-                size="small"
-                allow-create
-                filterable
-                clearable
-                placeholder="可下拉选或手输；不选=所有人可见"
-              >
-                <el-option
-                  v-for="item in permissionOptions"
-                  :key="item.code"
-                  :label="`${item.label}(${item.code})`"
-                  :value="item.code"
-                />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="点击行为 actionType" class="full-span">
-              <div class="action-type-groups">
-                <div
-                  v-for="group in ACTION_TYPE_GROUPS"
-                  :key="group.label"
-                  class="action-type-group-row"
+            </template>
+          </el-table-column>
+
+          <el-table-column label="权限码 permission" min-width="146">
+            <template #default="{ row }">
+              <span class="action-permission-cell" :title="row.permission || '公开（不限制）'">
+                <el-select
+                  v-model="row.permission"
+                  size="small"
+                  allow-create
+                  filterable
+                  clearable
+                  placeholder="公开（不限制）"
                 >
-                  <span class="action-type-group-label">{{ group.label }}</span>
-                  <el-radio-group v-model="row.actionType" size="small" class="action-type-group">
-                    <el-radio
-                      v-for="opt in actionTypeOptionsOf(group.values)"
-                      :key="opt.value"
-                      :value="opt.value"
-                    >
-                      {{ opt.label }}
-                    </el-radio>
-                  </el-radio-group>
-                </div>
-              </div>
-              <div class="field-hint">
-                标准新增/编辑由列表引擎打开弹窗：表单只管字段，弹窗外壳、提交接口和提交字段由列表页负责；
-                打开自定义表单则由表单配置自己负责数据源、提交接口与请求体。 custom
-                由页面代码注册的处理器执行，action 必须与注册名一致。
-              </div>
-            </el-form-item>
-          </div>
-        </div>
+                  <el-option
+                    v-for="item in permissionOptions"
+                    :key="item.code"
+                    :label="`${item.label}（${item.code}）`"
+                    :value="item.code"
+                  />
+                </el-select>
+              </span>
+            </template>
+          </el-table-column>
 
-        <!-- 勾选语义：工具栏动作要求恰好一条 / 新增下级从勾选行预填 -->
-        <div
-          v-if="['create', 'delete', 'batch-delete'].includes(effectiveType(row))"
-          class="action-section"
-        >
-          <div class="action-section-title">勾选语义</div>
-          <div class="form-grid">
-            <el-form-item label="勾选数量 selectionMode">
-              <el-select
-                v-model="row.selectionMode"
+          <el-table-column label="操作" width="112" align="center">
+            <template #default="{ row }">
+              <div class="action-table-ops">
+                <el-button
+                  text
+                  size="small"
+                  :type="inspectorRow === row ? 'primary' : undefined"
+                  title="在右侧配置这个按钮的专属项与规则"
+                  @click.stop="selectRow(row)"
+                >
+                  配置<span v-if="advancedCount(row)" class="column-more-count">{{
+                    advancedCount(row)
+                  }}</span>
+                </el-button>
+                <el-button text size="small" title="复制这个按钮" @click.stop="duplicateRow(row)">
+                  <el-icon><CopyDocument /></el-icon>
+                </el-button>
+                <el-button
+                  text
+                  type="danger"
+                  size="small"
+                  title="删除这个按钮"
+                  @click.stop="removeRow(row)"
+                >
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <aside class="action-inspector">
+        <template v-if="inspectorRow">
+          <div class="action-insp-head">
+            <div class="action-insp-title">
+              <span class="action-insp-index">{{ inspectorIndex }}</span>
+              <b class="action-insp-name" :title="inspectorRow.label || '未命名按钮'">
+                {{ inspectorRow.label || '未命名按钮' }}
+              </b>
+              <el-tag size="small" effect="plain">
+                {{ inspectorRow.position === 'row' ? '行内' : '工具栏' }}
+              </el-tag>
+              <el-tag
                 size="small"
-                clearable
-                placeholder="不限制（多选）"
+                effect="plain"
+                :type="actionTypeTagType(effectiveType(inspectorRow))"
               >
-                <el-option value="multi" label="多选（不限制）" />
-                <el-option value="single" label="恰好一条" />
-              </el-select>
-              <div class="field-hint">
-                选「恰好一条」时，未勾选或勾选多条会把按钮置灰并提示，适合工具栏编辑/删除/新增下级。
-              </div>
-            </el-form-item>
-            <el-form-item
-              v-if="effectiveType(row) === 'create'"
-              label="新增时从勾选行预填 seedFromSelection"
-              class="full-span"
-            >
-              <KeyValueEditor
-                v-model="row.seedFromSelection"
-                key-placeholder="表单字段，如 parentId"
-                value-placeholder="勾选行字段，如 id"
-              />
-              <div class="field-hint">
-                键是表单字段、值是勾选行的字段。例如新增下级：parentId ← id、orgType ←
-                orgType；配了它，新增动作会要求先勾选一行。
-              </div>
-            </el-form-item>
+                {{ actionTypeLabel(effectiveType(inspectorRow)) }}
+              </el-tag>
+              <el-tooltip
+                v-if="inspectorIssues.length"
+                :content="inspectorIssues.join('；')"
+                placement="top"
+              >
+                <el-tag size="small" type="warning" effect="plain">待完善</el-tag>
+              </el-tooltip>
+            </div>
+            <div class="action-insp-actions">
+              <el-button text size="small" title="复制这个按钮" @click="duplicateRow(inspectorRow)">
+                <el-icon><CopyDocument /></el-icon>
+              </el-button>
+              <el-button
+                text
+                type="danger"
+                size="small"
+                title="删除这个按钮"
+                @click="removeRow(inspectorRow)"
+              >
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
           </div>
-        </div>
 
-        <!-- 新增/编辑：弹窗与表单 -->
-        <template v-if="needsDialogForm(row)">
-          <div class="action-section">
-            <div class="action-section-head">
-              <div class="action-section-title">弹窗与表单</div>
-              <el-button text type="primary" size="small" @click="materializeDialog(row)">
+          <div class="action-insp-note">{{ typeHint(inspectorRow) }}</div>
+
+          <!-- create / edit：弹窗与表单 -->
+          <div v-if="needsDialogForm(inspectorRow)" class="action-insp-section">
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">弹窗与表单</span>
+              <el-button text type="primary" size="small" @click="materializeDialog(inspectorRow)">
                 复制页面默认值
               </el-button>
             </div>
-            <div class="form-grid">
-              <el-form-item label="弹窗表单 formKey" class="full-span">
+            <div class="action-insp-grid">
+              <label class="action-fld full-span">
+                <span class="action-fld-label">弹窗表单 formKey</span>
                 <el-select
-                  v-model="row.formKey"
+                  v-model="inspectorRow.formKey"
                   size="small"
                   filterable
                   allow-create
                   clearable
                   :loading="optionLoading"
-                  :placeholder="formKeyPlaceholder(row)"
+                  :placeholder="formKeyPlaceholder(inspectorRow)"
                   class="full-width"
                   @focus="ensureOptions"
                 >
@@ -223,200 +305,230 @@
                     :value="item.formKey"
                   />
                 </el-select>
-                <div class="field-hint">
-                  留空跟随页面默认：{{
-                    dialog.formKey || '未设置'
-                  }}；新增和编辑可以各选一张不同的表单。
+                <span class="field-hint">
+                  留空跟随页面默认：{{ dialog.formKey || '未设置' }}；新增和编辑可以各选一张不同的表单。
+                </span>
+                <span v-if="formModeWarning(inspectorRow)" class="field-hint is-error">
+                  {{ formModeWarning(inspectorRow) }}
+                </span>
+                <span v-if="optionError" class="field-hint">{{ optionError }}</span>
+              </label>
+            </div>
+
+            <div class="action-override-box">
+              <button
+                type="button"
+                class="action-override-head"
+                @click="overrideOpen = !overrideOpen"
+              >
+                <span class="action-override-title">弹窗外壳覆盖</span>
+                <span class="action-override-sum">{{ overrideSummary(inspectorRow) }}</span>
+                <span class="action-override-caret">{{ overrideOpen ? '收起' : '展开' }}</span>
+              </button>
+              <div v-if="overrideOpen" class="action-override-body">
+                <div class="action-insp-grid">
+                  <label class="action-fld">
+                    <span class="action-fld-label">弹窗标题 title</span>
+                    <el-input
+                      v-model="inspectorRow.dialogTitle"
+                      size="small"
+                      :placeholder="dialogTitlePlaceholder(inspectorRow)"
+                    />
+                  </label>
+                  <label class="action-fld">
+                    <span class="action-fld-label">弹窗宽度 width</span>
+                    <el-input
+                      v-model="inspectorRow.dialogWidth"
+                      size="small"
+                      :placeholder="dialogWidthPlaceholder(inspectorRow)"
+                    />
+                  </label>
+                  <label class="action-fld">
+                    <span class="action-fld-label">提交按钮 submitText</span>
+                    <el-input
+                      v-model="inspectorRow.dialogSubmitText"
+                      size="small"
+                      :placeholder="`跟随默认：${dialog.submitText || '保存'}`"
+                    />
+                  </label>
+                  <label class="action-fld">
+                    <span class="action-fld-label">取消按钮 cancelText</span>
+                    <el-input
+                      v-model="inspectorRow.dialogCancelText"
+                      size="small"
+                      :placeholder="`跟随默认：${dialog.cancelText || '取消'}`"
+                    />
+                  </label>
+                  <label class="action-fld">
+                    <span class="action-fld-label">成功提示 successMessage</span>
+                    <el-input
+                      v-model="inspectorRow.dialogSuccessMessage"
+                      size="small"
+                      :placeholder="successPlaceholder(inspectorRow)"
+                    />
+                  </label>
+                  <label class="action-fld">
+                    <span class="action-fld-label">提交后刷新 reloadAfterSubmit</span>
+                    <el-select
+                      v-model="inspectorRow.dialogReloadAfterSubmit"
+                      size="small"
+                      clearable
+                      :placeholder="reloadPlaceholder"
+                    >
+                      <el-option :value="true" label="刷新列表" />
+                      <el-option :value="false" label="不刷新" />
+                    </el-select>
+                  </label>
                 </div>
-                <div v-if="formModeWarning(row)" class="field-hint is-error">
-                  {{ formModeWarning(row) }}
-                </div>
-                <div v-if="optionError" class="field-hint">{{ optionError }}</div>
-              </el-form-item>
-              <el-form-item label="弹窗标题 title">
-                <el-input
-                  v-model="row.dialogTitle"
-                  size="small"
-                  :placeholder="dialogTitlePlaceholder(row)"
-                />
-              </el-form-item>
-              <el-form-item label="弹窗宽度 width">
-                <el-input
-                  v-model="row.dialogWidth"
-                  size="small"
-                  :placeholder="dialogWidthPlaceholder(row)"
-                />
-              </el-form-item>
-              <el-form-item label="提交按钮 submitText">
-                <el-input
-                  v-model="row.dialogSubmitText"
-                  size="small"
-                  :placeholder="`跟随默认：${dialog.submitText || '保存'}`"
-                />
-              </el-form-item>
-              <el-form-item label="取消按钮 cancelText">
-                <el-input
-                  v-model="row.dialogCancelText"
-                  size="small"
-                  :placeholder="`跟随默认：${dialog.cancelText || '取消'}`"
-                />
-              </el-form-item>
-              <el-form-item label="成功提示 successMessage" class="full-span">
-                <el-input
-                  v-model="row.dialogSuccessMessage"
-                  size="small"
-                  :placeholder="successPlaceholder(row)"
-                />
-              </el-form-item>
-              <el-form-item label="提交后刷新 reloadAfterSubmit">
-                <el-select
-                  v-model="row.dialogReloadAfterSubmit"
-                  size="small"
-                  clearable
-                  :placeholder="reloadPlaceholder"
-                >
-                  <el-option :value="true" label="刷新列表" />
-                  <el-option :value="false" label="不刷新" />
-                </el-select>
-              </el-form-item>
+              </div>
             </div>
           </div>
-        </template>
 
-        <!-- 独立表单 actionType=form -->
-        <div v-if="effectiveType(row) === 'form'" class="action-section">
-          <div class="action-section-title">独立表单</div>
-          <div class="form-grid">
-            <el-form-item label="表单 formKey" class="full-span">
-              <el-select
-                v-model="row.formKey"
-                size="small"
-                filterable
-                allow-create
-                clearable
-                :loading="optionLoading"
-                placeholder="选择启用中的表单，或直接输入 formKey"
-                class="full-width"
-                @focus="ensureOptions"
-              >
-                <el-option
-                  v-for="item in actionFormOptions"
-                  :key="item.formKey"
-                  :label="formOptionLabel(item)"
-                  :value="item.formKey"
-                />
-              </el-select>
-              <div v-if="formModeWarning(row)" class="field-hint is-error">
-                {{ formModeWarning(row) }}
-              </div>
-              <div v-if="optionError" class="field-hint">{{ optionError }}</div>
-              <div class="field-hint">
-                数据源、初始值、提交接口与请求体都由这张表单自己负责；这里只决定按钮、权限和传参。
-              </div>
-            </el-form-item>
+          <!-- form：独立表单 -->
+          <div v-if="effectiveType(inspectorRow) === 'form'" class="action-insp-section">
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">独立表单</span>
+            </div>
+            <div class="action-insp-grid">
+              <label class="action-fld full-span">
+                <span class="action-fld-label">表单 formKey</span>
+                <el-select
+                  v-model="inspectorRow.formKey"
+                  size="small"
+                  filterable
+                  allow-create
+                  clearable
+                  :loading="optionLoading"
+                  placeholder="选择启用中的表单，或直接输入 formKey"
+                  class="full-width"
+                  @focus="ensureOptions"
+                >
+                  <el-option
+                    v-for="item in actionFormOptions"
+                    :key="item.formKey"
+                    :label="formOptionLabel(item)"
+                    :value="item.formKey"
+                  />
+                </el-select>
+                <span v-if="formModeWarning(inspectorRow)" class="field-hint is-error">
+                  {{ formModeWarning(inspectorRow) }}
+                </span>
+                <span v-if="optionError" class="field-hint">{{ optionError }}</span>
+                <span class="field-hint">
+                  数据源、初始值、提交接口与请求体都由这张表单自己负责；附加参数 formParams
+                  如需配置，请切到「JSON 编辑」页签。
+                </span>
+              </label>
+            </div>
           </div>
-        </div>
 
-        <!-- 新增/编辑/删除/批量删除：提交接口 -->
-        <template v-if="needsSubmit(row)">
-          <div class="action-section">
-            <div class="action-section-head">
-              <div class="action-section-title">提交接口</div>
+          <!-- 提交接口：create/edit/delete/batch-delete/download/request -->
+          <div v-if="needsSubmit(inspectorRow)" class="action-insp-section">
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">提交接口</span>
               <el-button
-                v-if="hasDefaultSubmit(row)"
+                v-if="hasDefaultSubmit(inspectorRow)"
                 text
                 type="primary"
                 size="small"
-                @click="materializeSubmit(row)"
+                @click="materializeSubmit(inspectorRow)"
               >
                 复制页面默认值
               </el-button>
             </div>
-            <div class="form-grid">
-              <el-form-item label="接口 api" class="full-span">
-                <el-input v-model="row.submitApi" size="small" :placeholder="apiPlaceholder(row)" />
-                <div v-if="hasDefaultSubmit(row)" class="field-hint">
-                  留空跟随页面默认：{{ effectiveApi(row) }}（{{ effectiveMethod(row) }}）；
-                  必须是站内相对路径，编辑/删除可用 {id} 占位。
-                </div>
-                <div v-else class="field-hint">
+            <div class="action-insp-grid">
+              <label class="action-fld full-span">
+                <span class="action-fld-label">接口 submitApi</span>
+                <el-input
+                  v-model="inspectorRow.submitApi"
+                  size="small"
+                  :placeholder="apiPlaceholder(inspectorRow)"
+                />
+                <span v-if="hasDefaultSubmit(inspectorRow)" class="field-hint">
+                  留空跟随页面默认：{{ effectiveApi(inspectorRow) }}（{{
+                    effectiveMethod(inspectorRow)
+                  }}）；必须是站内相对路径，编辑/删除可用 {id} 占位。
+                </span>
+                <span v-else class="field-hint">
                   必须是站内相对路径；行内动作可用 {id} 或 {字段名} 占位。
-                </div>
-              </el-form-item>
-              <el-form-item label="请求方法 method">
+                </span>
+              </label>
+              <label class="action-fld">
+                <span class="action-fld-label">请求方法 submitMethod</span>
                 <el-select
-                  v-model="row.submitMethod"
+                  v-model="inspectorRow.submitMethod"
                   size="small"
                   clearable
-                  :disabled="effectiveType(row) === 'download'"
-                  :placeholder="methodPlaceholder(row)"
+                  :disabled="effectiveType(inspectorRow) === 'download'"
+                  :placeholder="methodPlaceholder(inspectorRow)"
                 >
                   <el-option
-                    v-if="effectiveType(row) === 'download'"
+                    v-if="effectiveType(inspectorRow) === 'download'"
                     value="GET"
                     label="GET(下载固定)"
                   />
                   <template v-else>
-                    <el-option v-if="effectiveType(row) === 'request'" value="GET" label="GET" />
+                    <el-option v-if="effectiveType(inspectorRow) === 'request'" value="GET" label="GET" />
                     <el-option value="POST" label="POST" />
                     <el-option value="PUT" label="PUT" />
                     <el-option value="DELETE" label="DELETE" />
                   </template>
                 </el-select>
-              </el-form-item>
-              <el-form-item
-                v-if="effectiveType(row) === 'download'"
-                label="保存文件名 fileName"
-                class="full-span"
+              </label>
+              <label
+                v-if="effectiveType(inspectorRow) === 'download'"
+                class="action-fld full-span"
               >
+                <span class="action-fld-label">保存文件名 submitFileName</span>
                 <el-input
-                  v-model="row.submitFileName"
+                  v-model="inspectorRow.submitFileName"
                   size="small"
                   placeholder="留空取页面展示字段（displayField）；支持 {name}"
                 />
-              </el-form-item>
-              <el-form-item
-                v-if="effectiveType(row) === 'batch-delete'"
-                label="批量 id 字段 idsField"
-              >
+              </label>
+              <label v-if="effectiveType(inspectorRow) === 'batch-delete'" class="action-fld">
+                <span class="action-fld-label">批量 id 字段 idsField</span>
                 <el-input
-                  v-model="row.submitIdsField"
+                  v-model="inspectorRow.submitIdsField"
                   size="small"
                   :placeholder="`跟随默认：${crud.batchDeleteIdsField || 'ids'}`"
                 />
-              </el-form-item>
-              <el-form-item
-                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(row))"
-                label="确认框标题 confirmTitle"
+              </label>
+              <label
+                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(inspectorRow))"
+                class="action-fld"
               >
+                <span class="action-fld-label">确认标题 confirmTitle</span>
                 <el-input
-                  v-model="row.confirmTitle"
+                  v-model="inspectorRow.confirmTitle"
                   size="small"
                   placeholder="留空=删除确认/批量删除确认/操作确认"
                 />
-              </el-form-item>
-              <el-form-item
-                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(row))"
-                label="确认正文 confirmMessage"
-                class="full-span"
+              </label>
+              <label
+                v-if="['delete', 'batch-delete', 'request'].includes(effectiveType(inspectorRow))"
+                class="action-fld full-span"
               >
+                <span class="action-fld-label">确认正文 confirmMessage</span>
                 <el-input
-                  v-model="row.confirmMessage"
+                  v-model="inspectorRow.confirmMessage"
                   size="small"
                   placeholder="支持 {name} 与 {Resource}；request 两项都留空则直接执行"
                 />
-              </el-form-item>
-              <template v-if="effectiveType(row) === 'request'">
-                <el-form-item label="成功提示 successMessage" class="full-span">
+              </label>
+              <template v-if="effectiveType(inspectorRow) === 'request'">
+                <label class="action-fld full-span">
+                  <span class="action-fld-label">成功提示 successMessage</span>
                   <el-input
-                    v-model="row.successMessage"
+                    v-model="inspectorRow.successMessage"
                     size="small"
                     placeholder="支持 {result}（响应 data）、{name}；留空=「{按钮文案}成功」"
                   />
-                </el-form-item>
-                <el-form-item label="成功后刷新 reloadAfterSubmit">
+                </label>
+                <label class="action-fld">
+                  <span class="action-fld-label">成功后刷新 reloadAfterSubmit</span>
                   <el-select
-                    v-model="row.submitReloadAfterSubmit"
+                    v-model="inspectorRow.submitReloadAfterSubmit"
                     size="small"
                     clearable
                     placeholder="跟随默认：刷新"
@@ -424,87 +536,209 @@
                     <el-option :value="true" label="刷新列表" />
                     <el-option :value="false" label="不刷新" />
                   </el-select>
-                </el-form-item>
+                </label>
               </template>
-              <el-form-item v-if="needsDialogForm(row)" label="提交字段" class="full-span">
-                <div class="field-hint submit-source-hint">{{ submitSourceHint(row) }}</div>
-              </el-form-item>
+              <label v-if="needsDialogForm(inspectorRow)" class="action-fld full-span">
+                <span class="action-fld-label">提交字段</span>
+                <span class="field-hint submit-source-hint">{{ submitSourceHint(inspectorRow) }}</span>
+              </label>
             </div>
-            <div v-if="effectiveType(row) === 'delete'" class="field-hint">
+            <div v-if="effectiveType(inspectorRow) === 'delete'" class="field-hint">
               工具栏删除按勾选行走批量通道；行内删除只作用于当前行。
             </div>
-            <div v-if="effectiveType(row) === 'batch-delete'" class="field-hint">
+            <div v-if="effectiveType(inspectorRow) === 'batch-delete'" class="field-hint">
               需要同时在「页面设置」打开「可多选 selectable」，否则页面上没有勾选框。
             </div>
-            <div v-if="effectiveType(row) === 'download'" class="field-hint">
+            <div v-if="effectiveType(inspectorRow) === 'download'" class="field-hint">
               按行取 {id} 拼路径并另存为；工具栏下载需先勾选且只勾选一条。
             </div>
-            <div v-if="effectiveType(row) === 'request'" class="field-hint">
+            <div v-if="effectiveType(inspectorRow) === 'request'" class="field-hint">
               路径不含占位时工具栏直接执行；含 {id} 时需勾选一条。配了确认标题或正文才弹确认。
             </div>
           </div>
+
+          <!-- 勾选语义 -->
+          <div v-if="showSelectionSection(inspectorRow)" class="action-insp-section">
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">勾选语义</span>
+            </div>
+            <div class="action-insp-grid">
+              <label v-if="showSelectionModeField(inspectorRow)" class="action-fld">
+                <span class="action-fld-label">勾选数量 selectionMode</span>
+                <el-select
+                  v-model="inspectorRow.selectionMode"
+                  size="small"
+                  clearable
+                  placeholder="不限制（多选）"
+                >
+                  <el-option value="multi" label="多选（不限制）" />
+                  <el-option value="single" label="恰好一条" />
+                </el-select>
+                <span class="field-hint">
+                  选「恰好一条」时，未勾选或勾选多条会把按钮置灰并提示，适合工具栏编辑/删除/新增下级。
+                </span>
+              </label>
+              <label
+                v-if="effectiveType(inspectorRow) === 'create'"
+                class="action-fld full-span"
+              >
+                <span class="action-fld-label">新增时从勾选行预填 seedFromSelection</span>
+                <KeyValueEditor
+                  v-model="inspectorRow.seedFromSelection"
+                  key-placeholder="表单字段，如 parentId"
+                  value-placeholder="勾选行字段，如 id"
+                />
+                <span class="field-hint">
+                  键是表单字段、值是勾选行的字段。例如新增下级：parentId ← id、orgType ←
+                  orgType；配了它，新增动作会要求先勾选一行。
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- toggle-status：接口全局共用，就在这一行里编辑，避免再占页面高度 -->
+          <div
+            v-if="effectiveType(inspectorRow) === 'toggle-status'"
+            class="action-insp-section"
+          >
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">启用/停用接口（全局共用）</span>
+              <el-popover placement="left" :width="560" trigger="click">
+                <template #reference>
+                  <el-button text type="primary" size="small">编辑接口</el-button>
+                </template>
+                <div class="action-shared-popover">
+                  <div class="action-insp-grid">
+                    <label class="action-fld full-span">
+                      <span class="action-fld-label">请求路径 status.path</span>
+                      <el-input
+                        v-model="crud.status.path"
+                        size="small"
+                        placeholder="留空=/{id}/status"
+                      />
+                    </label>
+                    <label class="action-fld">
+                      <span class="action-fld-label">请求方法 method</span>
+                      <el-select
+                        v-model="crud.status.method"
+                        size="small"
+                        clearable
+                        placeholder="留空=PUT"
+                      >
+                        <el-option value="PUT" label="PUT" />
+                        <el-option value="POST" label="POST" />
+                      </el-select>
+                    </label>
+                    <label class="action-fld">
+                      <span class="action-fld-label">状态字段 field</span>
+                      <el-input v-model="crud.status.field" size="small" placeholder="留空=status" />
+                    </label>
+                    <label class="action-fld">
+                      <span class="action-fld-label">启用值 activeValue</span>
+                      <el-input
+                        v-model="crud.status.activeValue"
+                        size="small"
+                        placeholder="留空=active"
+                      />
+                    </label>
+                    <label class="action-fld">
+                      <span class="action-fld-label">停用值 inactiveValue</span>
+                      <el-input
+                        v-model="crud.status.inactiveValue"
+                        size="small"
+                        placeholder="留空=disabled"
+                      />
+                    </label>
+                  </div>
+                  <div class="field-hint">
+                    所有「启用/停用」按钮共用这套接口与字段；实际请求：{{ statusRequestHint }}
+                  </div>
+                </div>
+              </el-popover>
+            </div>
+            <div class="action-insp-note">
+              所有「启用/停用」按钮共用这一份接口。当前实际请求：{{ statusRequestHint }}
+            </div>
+          </div>
+
+          <!-- 行规则：行内按钮控显隐/禁用；工具栏删除类控跳过 -->
+          <div v-if="hasRuleSection(inspectorRow)" class="action-insp-section">
+            <div class="action-insp-sec-head">
+              <span class="action-insp-sec-title">行规则</span>
+              <span class="action-insp-sec-sub">
+                {{ inspectorRow.position === 'row' ? '按当前行字段判断' : '按勾选行字段判断' }}
+              </span>
+            </div>
+            <div class="action-insp-grid">
+              <template v-if="inspectorRow.position === 'row'">
+                <div class="action-fld full-span">
+                  <span class="action-fld-label">显示条件 visibleWhen</span>
+                  <ActionRuleEditor
+                    v-model="inspectorRow.visibleWhen"
+                    hint="条件不成立时该行不显示这个按钮，如草稿才显示「编辑」。"
+                  />
+                </div>
+                <div class="action-fld full-span">
+                  <span class="action-fld-label">禁用条件 disabledWhen</span>
+                  <ActionRuleEditor
+                    v-model="inspectorRow.disabledWhen"
+                    hint="条件成立时该行按钮置灰。"
+                  />
+                </div>
+              </template>
+              <template v-else>
+                <div class="action-fld full-span">
+                  <span class="action-fld-label">跳过条件 skipWhen</span>
+                  <ActionRuleEditor
+                    :model-value="skipRuleOf(inspectorRow)"
+                    hint="命中的行自动跳过；工具栏删除 / 批量删除生效。"
+                    @update:model-value="setSkipRule(inspectorRow, $event)"
+                  />
+                </div>
+                <div class="action-fld">
+                  <span class="action-fld-label">跳过原因 skippedLabel</span>
+                  <el-input
+                    v-model="inspectorRow.skippedLabel"
+                    size="small"
+                    placeholder="如 系统内置参数"
+                  />
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="action-insp-foot">
+            提交字段裁剪 / 空值转 null 等低频项在「JSON 编辑」页签配置。
+          </div>
         </template>
 
-        <!-- 启用/停用：接口是全局共用的一份 -->
-        <div v-if="effectiveType(row) === 'toggle-status'" class="action-section">
-          <div class="action-section-title">启用/停用接口</div>
-          <div class="field-hint">
-            所有启停按钮共用这一份接口；地址 = 接口根路径 + 路径，留空使用默认值。
-          </div>
-          <div class="form-grid">
-            <el-form-item label="路径 status.path" class="full-span">
-              <el-input v-model="crud.status.path" size="small" placeholder="留空=/{id}/status" />
-            </el-form-item>
-            <el-form-item label="请求方法 method">
-              <el-select v-model="crud.status.method" size="small" clearable placeholder="留空=PUT">
-                <el-option value="PUT" label="PUT" />
-                <el-option value="POST" label="POST" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="状态字段 field">
-              <el-input v-model="crud.status.field" size="small" placeholder="留空=status" />
-            </el-form-item>
-            <el-form-item label="启用值 activeValue">
-              <el-input v-model="crud.status.activeValue" size="small" placeholder="留空=active" />
-            </el-form-item>
-            <el-form-item label="停用值 inactiveValue">
-              <el-input
-                v-model="crud.status.inactiveValue"
-                size="small"
-                placeholder="留空=disabled"
-              />
-            </el-form-item>
-            <el-form-item label="实际请求" class="full-span">
-              <span class="field-hint">{{ statusRequestHint }}</span>
-            </el-form-item>
-          </div>
+        <div v-else class="action-insp-empty">
+          <b>还没有按钮</b>
+          <span>点右上角「添加按钮」，选一个预设或自定义按钮开始配置。</span>
         </div>
-      </div>
-    </div>
-
-    <div v-if="actions.length" class="action-editor-footer">
-      <el-button size="small" @click="addCustom">+ 添加自定义按钮</el-button>
-      <span class="field-hint">自定义按钮的 action 必须与页面代码注册的动作名一致。</span>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { CopyDocument, Delete, WarningFilled } from '@element-plus/icons-vue'
 import { permissionGroups } from '@cornerstone/core/constants/permissionLabels'
 import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
 import type { FormConfigOption } from '@cornerstone/core/api/system'
+import ActionRuleEditor from './ActionRuleEditor.vue'
+import KeyValueEditor from './KeyValueEditor.vue'
 import {
   ACTION_BUTTON_TYPE_OPTIONS,
   ACTION_POSITION_OPTIONS,
-  ACTION_TYPE_GROUPS,
-  actionTypeOptionsOf,
+  ACTION_TYPE_OPTIONS,
   type ActionRow,
+  type ActionRuleRow,
   type CrudState,
   type DialogShellState,
 } from './types'
-import KeyValueEditor from './KeyValueEditor.vue'
 
 const actions = defineModel<ActionRow[]>({ required: true })
 const crud = defineModel<CrudState>('crud', { required: true })
@@ -513,20 +747,23 @@ const props = withDefaults(
   defineProps<{
     /** formKey → 该表单是否已接管提交字段（config_json.submit.payload 是否存在） */
     formPayloadStateByKey?: Record<string, boolean>
-    /** 页面默认弹窗，用于在卡片里显示「跟随默认」的实际值 */
+    /** 页面默认弹窗，用于在右侧详情里显示「跟随默认」的实际值 */
     dialog: DialogShellState
     /** 分页接口，用于推导默认接口根路径 */
     endpoint?: string
+    /** 页面是否打开可多选 selectable；仅用于批量删除的配置提醒 */
+    selectable?: boolean
   }>(),
   {
     formPayloadStateByKey: () => ({}),
     endpoint: '',
+    selectable: undefined,
   }
 )
 
 type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
-/** 常用动作预设：点一下生成一张完整卡片，用户再改文案/选表单 */
+/** 常用动作预设：点一下生成一行完整按钮，再改文案/选表单 */
 const ACTION_PRESETS = [
   { type: 'create', label: '新增', actionBase: 'create', buttonLabel: '新增', position: 'toolbar' },
   { type: 'edit', label: '编辑', actionBase: 'edit', buttonLabel: '编辑', position: 'row' },
@@ -584,6 +821,18 @@ const ACTION_TYPE_TAG: Record<string, TagType> = {
   download: 'success',
   request: 'warning',
   custom: 'info',
+}
+
+const TYPE_HINTS: Record<string, string> = {
+  create: '标准新增：由列表引擎打开弹窗；表单只管字段，弹窗外壳与提交接口可在这里覆盖。',
+  edit: '标准编辑：由列表引擎打开弹窗；留空的弹窗与接口项跟随页面默认。',
+  delete: '删除：确认后调接口；行内删除作用于当前行，工具栏删除按勾选行走批量通道。',
+  'batch-delete': '批量删除：对勾选行批量提交；需在「页面设置」打开可多选。',
+  'toggle-status': '启用/停用：接口全页共用一份，在下方「启用/停用接口（全局共用）」里点「编辑接口」维护。',
+  form: '打开自定义表单：数据源、初始值、提交接口由表单自己负责；这里只选表单与传参。',
+  download: '下载/导出：按行取 {id} 拼路径并另存为；必须填接口地址。',
+  request: '接口操作：确认 → 调接口 → 提示 → 刷新；确认标题与正文都留空则直接执行。',
+  custom: '自定义：由页面代码注册的处理器执行，action 必须与注册名一致。',
 }
 
 /** 全部权限码(按分组),供 permission 下拉选择 */
@@ -651,8 +900,8 @@ function actionTypeTagType(value: string): TagType {
   return ACTION_TYPE_TAG[value] ?? 'info'
 }
 
-function positionLabel(value: string) {
-  return value === 'row' ? '行内' : '工具栏'
+function typeHint(row: ActionRow) {
+  return TYPE_HINTS[effectiveType(row)] ?? ''
 }
 
 /** create/edit 打开列表弹窗表单；form 打开独立表单；其余动作不绑定表单 */
@@ -845,27 +1094,6 @@ const statusRequestHint = computed(() => {
   return `${method} ${url}；请求体 {"${field}":"${active}"} / {"${field}":"${inactive}"}`
 })
 
-function summary(row: ActionRow) {
-  const type = effectiveType(row)
-  if (type === 'create' || type === 'edit') {
-    return `表单：${effectiveFormKey(row) || '未选'} · ${effectiveMethod(row)} ${effectiveApi(row)}`
-  }
-  if (['delete', 'batch-delete', 'download', 'request'].includes(type)) {
-    return `${effectiveMethod(row)} ${effectiveApi(row)}`
-  }
-  if (type === 'toggle-status') {
-    const status = crud.value.status
-    return `${(status.method?.trim() || 'PUT').toUpperCase()} ${joinPath(
-      basePath.value,
-      status.path?.trim() || '/{id}/status'
-    )}`
-  }
-  if (type === 'form') {
-    return `表单：${row.formKey || '未选'}`
-  }
-  return row.action || '未填写动作名'
-}
-
 /** 把页面默认弹窗复制到当前动作，之后这个按钮不再跟随页面默认 */
 function materializeDialog(row: ActionRow) {
   if (!needsDialogForm(row)) {
@@ -902,8 +1130,9 @@ function materializeSubmit(row: ActionRow) {
   ElMessage.success('已把页面默认接口复制到本操作')
 }
 
-/* ---------------- 卡片操作 ---------------- */
+/* ---------------- 预览 ---------------- */
 
+/** 行对象 → 稳定键，仅用于表格与预览渲染，不写进配置 JSON */
 let nextRowKey = 1
 const rowKeys = new WeakMap<object, number>()
 
@@ -916,28 +1145,306 @@ function rowKeyOf(row: ActionRow) {
   return key
 }
 
-/** 卡片展开状态：第一张默认打开，其余默认收起；展开后仍可在卡片里看到全部配置 */
-const openState = reactive<Record<number, boolean>>({})
+/** 运行时 position 非 row 一律按 toolbar 处理 */
+const toolbarActions = computed(() => actions.value.filter((row) => row.position !== 'row'))
+const rowActions = computed(() => actions.value.filter((row) => row.position === 'row'))
+const toolbarCount = computed(() => toolbarActions.value.length)
+const rowCount = computed(() => rowActions.value.length)
 
-function isOpen(row: ActionRow, index: number) {
-  return openState[rowKeyOf(row)] ?? index === 0
+/** 与 ConfigurableList 的 MAX_INLINE_ROW_ACTIONS 保持一致 */
+const MAX_INLINE_ROW_ACTIONS = 3
+const inlineRowActions = computed(() => rowActions.value.slice(0, MAX_INLINE_ROW_ACTIONS))
+const overflowRowActions = computed(() => rowActions.value.slice(MAX_INLINE_ROW_ACTIONS))
+const overflowRowTip = computed(
+  () =>
+    `收进「更多」：${overflowRowActions.value.map((row) => row.label || '未命名').join('、')}`
+)
+
+/** 工具栏样式：primary/danger 原样，其余（含 text）归一到 default */
+function toolbarPreviewType(row: ActionRow): 'primary' | 'default' | 'danger' {
+  return row.buttonType === 'primary' || row.buttonType === 'danger'
+    ? row.buttonType
+    : 'default'
 }
 
-function toggle(row: ActionRow, index: number) {
-  openState[rowKeyOf(row)] = !isOpen(row, index)
-}
-
-function expandAll() {
-  for (const row of actions.value) {
-    openState[rowKeyOf(row)] = true
+/** 行内样式：primary/danger 原样，其余归一到默认文字按钮 */
+function rowPreviewType(row: ActionRow): 'primary' | 'default' | 'danger' | undefined {
+  if (row.buttonType === 'danger') {
+    return 'danger'
   }
+  if (row.buttonType === 'primary') {
+    return 'primary'
+  }
+  return undefined
 }
 
-function collapseAll() {
-  for (const row of actions.value) {
-    openState[rowKeyOf(row)] = false
+/* ---------------- 选中行与右侧详情 ---------------- */
+
+/** 用户显式选中的行；失效（被删/被整组替换）时回落到第一行 */
+const selectedRow = ref<ActionRow | null>(null)
+
+const inspectorRow = computed<ActionRow | null>(() => {
+  const current = selectedRow.value
+  if (current && actions.value.includes(current)) {
+    return current
   }
+  return actions.value[0] ?? null
+})
+
+const inspectorIndex = computed(() =>
+  inspectorRow.value ? actions.value.indexOf(inspectorRow.value) + 1 : 0
+)
+
+const inspectorIssues = computed(() =>
+  inspectorRow.value ? issuesOf(inspectorRow.value) : []
+)
+
+/** 弹窗外壳覆盖是低频项，默认收成一行摘要；切换按钮行时自动收起 */
+const overrideOpen = ref(false)
+
+function selectRow(row: ActionRow) {
+  if (selectedRow.value === row) {
+    return
+  }
+  selectedRow.value = row
+  overrideOpen.value = false
 }
+
+function onRowClick(row: ActionRow) {
+  selectRow(row)
+}
+
+function rowClassName({ row }: { row: ActionRow }) {
+  return row === inspectorRow.value ? 'action-row is-selected' : 'action-row'
+}
+
+function overrideSummary(row: ActionRow) {
+  const parts: string[] = []
+  if (row.dialogTitle?.trim()) {
+    parts.push(`标题「${row.dialogTitle.trim()}」`)
+  }
+  if (row.dialogWidth?.trim()) {
+    parts.push(`宽 ${row.dialogWidth.trim()}`)
+  }
+  if (row.dialogSubmitText?.trim()) {
+    parts.push(`提交「${row.dialogSubmitText.trim()}」`)
+  }
+  if (row.dialogCancelText?.trim()) {
+    parts.push(`取消「${row.dialogCancelText.trim()}」`)
+  }
+  if (row.dialogSuccessMessage?.trim()) {
+    parts.push('成功提示')
+  }
+  if (row.dialogReloadAfterSubmit !== undefined) {
+    parts.push(row.dialogReloadAfterSubmit ? '提交后刷新' : '提交后不刷新')
+  }
+  return parts.length ? parts.join(' · ') : '未设置 · 跟随页面默认'
+}
+
+/* ---------------- 校验：只做提示，不拦保存（后端另有校验） ---------------- */
+
+const duplicateActions = computed(() => {
+  const counts = new Map<string, number>()
+  for (const row of actions.value) {
+    const name = row.action?.trim()
+    if (!name) {
+      continue
+    }
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return new Set(
+    [...counts.entries()].filter(([, count]) => count > 1).map(([name]) => name)
+  )
+})
+
+function issuesOf(row: ActionRow): string[] {
+  const issues: string[] = []
+  const type = effectiveType(row)
+  if (!row.label?.trim()) {
+    issues.push('未填按钮文案 label')
+  }
+  if (!row.action?.trim()) {
+    issues.push('未填动作名 action')
+  } else if (duplicateActions.value.has(row.action.trim())) {
+    issues.push('动作名 action 重复')
+  }
+  if (needsDialogForm(row) && !effectiveFormKey(row)) {
+    issues.push('未选弹窗表单，页面默认也未设置')
+  }
+  if (type === 'form' && !row.formKey?.trim()) {
+    issues.push('打开自定义表单必须选 formKey')
+  }
+  if (type === 'download' && !row.submitApi?.trim()) {
+    issues.push('下载/导出必须填接口地址 submit.api')
+  }
+  if (type === 'request' && !row.submitApi?.trim()) {
+    issues.push('接口操作必须填接口地址 submit.api')
+  }
+  if (type === 'batch-delete' && props.selectable === false) {
+    issues.push('批量删除需要在「页面设置」打开「可多选 selectable」')
+  }
+  const modeWarning = formModeWarning(row)
+  if (modeWarning) {
+    issues.push(modeWarning)
+  }
+  return issues
+}
+
+const issueActionCount = computed(
+  () => actions.value.filter((row) => issuesOf(row).length > 0).length
+)
+
+/** 「配置」徽标计数：该按钮已配的专属项与规则数，便于一眼看出哪些按钮配过高级项 */
+function advancedCount(row: ActionRow) {
+  const type = effectiveType(row)
+  let count = 0
+
+  const countDialog = () => {
+    let total = 0
+    if (row.formKey?.trim()) {
+      total++
+    }
+    if (row.dialogTitle?.trim()) {
+      total++
+    }
+    if (row.dialogWidth?.trim()) {
+      total++
+    }
+    if (row.dialogSubmitText?.trim()) {
+      total++
+    }
+    if (row.dialogCancelText?.trim()) {
+      total++
+    }
+    if (row.dialogSuccessMessage?.trim()) {
+      total++
+    }
+    if (row.dialogReloadAfterSubmit !== undefined) {
+      total++
+    }
+    return total
+  }
+
+  const countSubmit = () => {
+    let total = 0
+    if (row.submitApi?.trim()) {
+      total++
+    }
+    if (row.submitMethod?.trim()) {
+      total++
+    }
+    return total
+  }
+
+  if (type === 'create' || type === 'edit') {
+    count += countDialog()
+    count += countSubmit()
+    if (row.selectionMode?.trim()) {
+      count++
+    }
+    if ((row.seedFromSelection ?? []).some((pair) => pair.key?.trim())) {
+      count++
+    }
+  } else if (type === 'form') {
+    if (row.formKey?.trim()) {
+      count++
+    }
+  } else if (type === 'delete' || type === 'batch-delete') {
+    count += countSubmit()
+    if (row.submitIdsField?.trim()) {
+      count++
+    }
+    if (row.confirmTitle?.trim()) {
+      count++
+    }
+    if (row.confirmMessage?.trim()) {
+      count++
+    }
+    if (row.selectionMode?.trim()) {
+      count++
+    }
+  } else if (type === 'download') {
+    count += countSubmit()
+    if (row.submitFileName?.trim()) {
+      count++
+    }
+  } else if (type === 'request') {
+    count += countSubmit()
+    if (row.confirmTitle?.trim()) {
+      count++
+    }
+    if (row.confirmMessage?.trim()) {
+      count++
+    }
+    if (row.successMessage?.trim()) {
+      count++
+    }
+    if (row.submitReloadAfterSubmit !== undefined) {
+      count++
+    }
+  }
+
+  if (row.position === 'row') {
+    if (row.visibleWhen) {
+      count++
+    }
+    if (row.disabledWhen) {
+      count++
+    }
+  } else if (supportsSkipRule(row)) {
+    if (row.skipWhen || row.disabledWhen) {
+      count++
+    }
+    if (row.skippedLabel?.trim()) {
+      count++
+    }
+  }
+  return count
+}
+
+/* ---------------- 类型专属区块显隐 ---------------- */
+
+function showSelectionSection(row: ActionRow) {
+  const type = effectiveType(row)
+  if (type === 'create') {
+    return true
+  }
+  if (type === 'delete' || type === 'batch-delete') {
+    return row.position !== 'row' || Boolean(row.selectionMode?.trim())
+  }
+  return false
+}
+
+function showSelectionModeField(row: ActionRow) {
+  const type = effectiveType(row)
+  if (type === 'create') {
+    return row.position !== 'row' || Boolean(row.selectionMode?.trim())
+  }
+  return type === 'delete' || type === 'batch-delete'
+}
+
+/** 工具栏删除 / 批量删除用 skipWhen 跳过行 */
+function supportsSkipRule(row: ActionRow) {
+  const type = effectiveType(row)
+  return row.position !== 'row' && (type === 'delete' || type === 'batch-delete')
+}
+
+function hasRuleSection(row: ActionRow) {
+  return row.position === 'row' || supportsSkipRule(row)
+}
+
+/** 兼容旧配置：skipWhen 缺失时运行时回落到 disabledWhen */
+function skipRuleOf(row: ActionRow): ActionRuleRow | undefined {
+  return row.skipWhen ?? row.disabledWhen
+}
+
+function setSkipRule(row: ActionRow, rule: ActionRuleRow | undefined) {
+  row.skipWhen = rule
+  // 运行时 skipWhen 优先；清掉旧字段，避免移除新条件后又回落到旧条件
+  row.disabledWhen = undefined
+}
+
+/* ---------------- 行操作 ---------------- */
 
 function uniqueAction(base: string) {
   const used = new Set(actions.value.map((row) => row.action.trim()).filter(Boolean))
@@ -951,6 +1458,15 @@ function uniqueAction(base: string) {
   return `${base}-${index}`
 }
 
+function createRow(): ActionRow {
+  return {
+    action: uniqueAction('custom'),
+    label: '自定义按钮',
+    position: 'row',
+    actionType: 'custom',
+  }
+}
+
 function addPreset(preset: (typeof ACTION_PRESETS)[number]) {
   const row: ActionRow = {
     action: uniqueAction(preset.actionBase),
@@ -959,53 +1475,66 @@ function addPreset(preset: (typeof ACTION_PRESETS)[number]) {
     actionType: preset.type,
   }
   actions.value.push(row)
-  const added = actions.value[actions.value.length - 1]
-  if (added) {
-    openState[rowKeyOf(added)] = true
+  // 预设按钮通常还要选表单/填接口，添加后直接选中，右侧即可继续配置
+  selectRow(row)
+}
+
+function addByCommand(command: unknown) {
+  const key = String(command ?? '')
+  if (key === '__custom') {
+    const row = createRow()
+    actions.value.push(row)
+    selectRow(row)
+    return
+  }
+  const preset = ACTION_PRESETS.find((item) => item.type === key)
+  if (preset) {
+    addPreset(preset)
   }
 }
 
-function addCustom() {
-  const row: ActionRow = {
-    action: uniqueAction('custom'),
-    label: '自定义按钮',
-    position: 'row',
-    actionType: 'custom',
+/** 输入目标位置后移动整行：值会被夹在 1..N，序号始终连续 */
+function moveToIndex(row: ActionRow, value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return
   }
-  actions.value.push(row)
-  const added = actions.value[actions.value.length - 1]
-  if (added) {
-    openState[rowKeyOf(added)] = true
+  const list = actions.value
+  const from = list.indexOf(row)
+  if (from < 0) {
+    return
   }
+  const to = Math.min(Math.max(Math.trunc(value), 1), list.length) - 1
+  if (to === from) {
+    return
+  }
+  const [item] = list.splice(from, 1)
+  list.splice(to, 0, item)
+  // 移动后详情继续停在这一个按钮上，不跟着「第一行」跳走
+  selectedRow.value = row
 }
 
-function duplicate(row: ActionRow) {
+function duplicateRow(row: ActionRow) {
   const index = actions.value.indexOf(row)
   if (index < 0) {
     return
   }
+  // 行结构是可 JSON 化的纯数据，深拷贝一份作为副本
   const copy = JSON.parse(JSON.stringify(row)) as ActionRow
+  copy.action = uniqueAction(copy.action?.trim() || 'action')
+  copy.label = `${copy.label?.trim() || '按钮'} 副本`
   actions.value.splice(index + 1, 0, copy)
-  const added = actions.value[index + 1]
-  if (added) {
-    openState[rowKeyOf(added)] = true
-  }
+  selectRow(copy)
 }
 
-function remove(row: ActionRow) {
+function removeRow(row: ActionRow) {
   const index = actions.value.indexOf(row)
-  if (index >= 0) {
-    actions.value.splice(index, 1)
-  }
-}
-
-function move(index: number, delta: number) {
-  const target = index + delta
-  if (target < 0 || target >= actions.value.length) {
+  if (index < 0) {
     return
   }
-  const [row] = actions.value.splice(index, 1)
-  actions.value.splice(target, 0, row)
+  actions.value.splice(index, 1)
+  const next = actions.value[Math.min(index, actions.value.length - 1)]
+  selectedRow.value = next ?? null
+  overrideOpen.value = false
 }
 
 onMounted(() => {

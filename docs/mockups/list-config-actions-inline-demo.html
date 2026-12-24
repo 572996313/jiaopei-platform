@@ -1,0 +1,2731 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>列表配置 · 操作按钮一屏化 Demo</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --border: #dfe4ee;
+        --line: #edf0f6;
+        --text: #1f2a3d;
+        --muted: #64708a;
+        --faint: #98a2b3;
+        --primary: #2f6fed;
+        --primary-soft: #eef4ff;
+        --success: #1f9d63;
+        --success-soft: #eaf8f0;
+        --warning: #b26a00;
+        --warning-soft: #fff6e5;
+        --danger: #d64545;
+        --danger-soft: #fdeeee;
+        --radius: 8px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0 0 56px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'Microsoft YaHei',
+          'PingFang SC',
+          sans-serif;
+      }
+      header {
+        background: linear-gradient(105deg, #1d3557, #2a5182);
+        color: #fff;
+        padding: 22px 32px 18px;
+      }
+      header h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      header p {
+        margin: 0;
+        font-size: 13px;
+        opacity: 0.82;
+      }
+      .wrap {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 20px 16px 0;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #52607a;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 1px 2px rgba(16, 34, 64, 0.04);
+      }
+
+      /* ---------- 顶部要点与参考案例 ---------- */
+      .idea-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .idea-card {
+        padding: 12px 14px;
+      }
+      .idea-card b {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 13px;
+        color: #1d3557;
+      }
+      .idea-card span {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .refs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-bottom: 18px;
+        padding: 10px 14px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .refs b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .ref-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #f1f4fa;
+        color: #4b5a75;
+      }
+
+      /* ---------- 模式切换 ---------- */
+      .mode-tabs {
+        display: inline-flex;
+        margin-bottom: 12px;
+        padding: 3px;
+        border-radius: 8px;
+        background: #e8edf6;
+      }
+      .mode-tabs button {
+        border: none;
+        background: transparent;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--muted);
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .mode-tabs button.is-active {
+        background: #fff;
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(16, 34, 64, 0.1);
+      }
+
+      /* ---------- 面板头部 ---------- */
+      .panel-card {
+        padding: 14px 16px 14px;
+      }
+      .panel-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .panel-top h2 {
+        margin: 0 0 2px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .panel-top p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .panel-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .count-pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .issue-pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: help;
+      }
+      .issue-pill.is-ok {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+      .issue-pill.is-warn {
+        background: var(--warning-soft);
+        color: var(--warning);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: #fff;
+        font-size: 12px;
+        color: var(--text);
+        cursor: pointer;
+        font-family: inherit;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        border-color: #b9c6db;
+        background: #fafcff;
+      }
+      .btn-primary {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: #2460d6;
+        border-color: #2460d6;
+      }
+      .btn-sm {
+        height: 26px;
+        padding: 0 9px;
+      }
+
+      /* 添加按钮菜单 */
+      .add-wrap {
+        position: relative;
+      }
+      .add-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 5px);
+        width: 256px;
+        padding: 6px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(16, 34, 64, 0.14);
+        display: none;
+        z-index: 40;
+      }
+      .add-wrap.is-open .add-menu {
+        display: block;
+      }
+      .menu-group-title {
+        padding: 4px 8px 2px;
+        font-size: 11px;
+        color: var(--faint);
+      }
+      .menu-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px;
+        border: none;
+        background: transparent;
+        border-radius: 5px;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+        font-size: 12px;
+        color: var(--text);
+      }
+      .menu-item:hover {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .menu-item .mi-type {
+        font-size: 11px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .menu-item:hover .mi-type {
+        color: var(--primary);
+      }
+      .menu-sep {
+        height: 1px;
+        background: var(--line);
+        margin: 4px 2px;
+      }
+
+      /* ---------- 实时预览 ---------- */
+      .preview-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fbfcff;
+        overflow: visible;
+      }
+      .preview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .ph-left {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+      }
+      .ph-left b {
+        font-size: 12px;
+        font-weight: 600;
+        color: #1d3557;
+      }
+      .ph-left span {
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .meter-pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: help;
+      }
+      .meter-pill.is-ok {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+      .meter-pill.is-over {
+        background: var(--warning-soft);
+        color: var(--warning);
+      }
+      .preview-body {
+        display: grid;
+        gap: 6px;
+        padding: 8px 12px;
+        background: #fff;
+        border-radius: 0 0 var(--radius) var(--radius);
+      }
+      .preview-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 26px;
+      }
+      .preview-line-label {
+        flex: none;
+        width: 42px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .preview-buttons {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 6px;
+        min-width: 0;
+      }
+      .pv-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 26px;
+        padding: 0 10px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: #606266;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .pv-btn:hover {
+        border-color: #c6d4ee;
+      }
+      .pv-btn.pv-primary {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #fff;
+      }
+      .pv-btn.pv-primary:hover {
+        background: #2460d6;
+      }
+      .pv-btn.pv-danger {
+        border-color: var(--danger);
+        background: var(--danger);
+        color: #fff;
+      }
+      .pv-btn.pv-danger:hover {
+        background: #c13b3b;
+      }
+      .pv-link {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 5px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .pv-link:hover {
+        background: #f4f6fa;
+      }
+      .pv-link.is-primary {
+        color: var(--primary);
+      }
+      .pv-link.is-danger {
+        color: var(--danger);
+      }
+      .pv-link.is-default {
+        color: #606266;
+      }
+      .pv-link.is-more {
+        color: var(--muted);
+      }
+      .pv-empty {
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .pv-more-wrap {
+        position: relative;
+        display: inline-flex;
+      }
+      .pv-more-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        min-width: 108px;
+        padding: 4px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        box-shadow: 0 6px 18px rgba(16, 34, 64, 0.14);
+        display: none;
+        z-index: 30;
+      }
+      .pv-more-wrap.is-open .pv-more-menu {
+        display: block;
+      }
+      .pv-more-item {
+        display: block;
+        width: 100%;
+        padding: 4px 8px;
+        border: none;
+        background: transparent;
+        border-radius: 4px;
+        font-size: 12px;
+        text-align: left;
+        cursor: pointer;
+        font-family: inherit;
+        color: #606266;
+        white-space: nowrap;
+      }
+      .pv-more-item:hover {
+        background: var(--primary-soft);
+      }
+      .pv-more-item.is-primary {
+        color: var(--primary);
+      }
+      .pv-more-item.is-danger {
+        color: var(--danger);
+      }
+
+      /* ---------- 通用表单控件 ---------- */
+      .inp {
+        width: 100%;
+        height: 26px;
+        padding: 0 6px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--text);
+        font-size: 12px;
+        font-family: inherit;
+        outline: none;
+        min-width: 0;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s;
+      }
+      .inp:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.12);
+      }
+      .inp::placeholder {
+        color: #b3bccb;
+      }
+      .inp.mono {
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+      select.inp.sel {
+        padding: 0 16px 0 5px;
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364708a' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 4px center;
+        background-size: 9px 6px;
+        text-overflow: ellipsis;
+      }
+      .icon-btn {
+        width: 22px;
+        height: 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        padding: 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .icon-btn:hover {
+        background: #eef2f8;
+        color: var(--text);
+      }
+      .icon-btn.is-danger:hover {
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .order-no {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        font-size: 11px;
+        color: var(--faint);
+        flex: none;
+      }
+      .order-no.is-on {
+        background: var(--primary);
+        color: #fff;
+        font-weight: 600;
+      }
+      .warn-ico {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #d98b00;
+        cursor: help;
+      }
+      .cell-label {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        min-width: 0;
+      }
+      .cell-label .inp {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .ops {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 1px;
+        white-space: nowrap;
+      }
+      .link-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 24px;
+        padding: 0 5px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--primary);
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .link-btn:hover {
+        background: var(--primary-soft);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 15px;
+        height: 15px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 10px;
+        line-height: 1;
+      }
+      .mini-tag {
+        display: inline-flex;
+        align-items: center;
+        height: 18px;
+        padding: 0 6px;
+        border: 1px solid #e3e9f2;
+        border-radius: 4px;
+        background: #f1f4fa;
+        color: #52607a;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .mini-tag.is-primary {
+        border-color: #c9dcff;
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .mini-tag.is-danger {
+        border-color: #f5c4c4;
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+
+      /* ---------- 一屏方案：左表右详情 ---------- */
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 444px;
+        gap: 12px;
+        height: 400px;
+        margin-top: 10px;
+      }
+      .table-pane {
+        min-width: 0;
+        height: 100%;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .grid-table {
+        width: 100%;
+        min-width: 726px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        font-size: 12px;
+      }
+      .grid-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        padding: 6px 4px;
+        border-bottom: 1px solid var(--border);
+        background: #f4f6fb;
+        color: #52607a;
+        font-size: 11px;
+        font-weight: 600;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .grid-table thead th.center {
+        text-align: center;
+      }
+      .grid-table tbody td {
+        height: 36px;
+        padding: 4px 4px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+        vertical-align: middle;
+      }
+      .grid-table tbody tr.main-row:last-child td {
+        border-bottom: none;
+      }
+      .grid-table tbody td.center {
+        text-align: center;
+      }
+      .grid-table tbody tr.main-row {
+        cursor: pointer;
+      }
+      .grid-table tbody tr.main-row:hover td {
+        background: #fbfcff;
+      }
+      .grid-table tbody tr.main-row.is-selected td {
+        background: #f0f6ff;
+      }
+      .grid-table tbody tr.main-row.is-selected td:first-child {
+        box-shadow: inset 3px 0 0 var(--primary);
+      }
+      .grid-table .ops .icon-btn {
+        width: 20px;
+      }
+      .grid-table .main-row.is-selected .more-btn {
+        background: var(--primary);
+        color: #fff;
+      }
+      .grid-table .main-row.is-selected .more-btn .badge {
+        background: #fff;
+        color: var(--primary);
+      }
+      .grid-table .main-row.is-selected .more-btn:hover {
+        background: #2460d6;
+      }
+
+      /* 右侧详情面板 */
+      .inspector {
+        height: 100%;
+        overflow-y: auto;
+        padding: 9px 12px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .insp-head {
+        position: sticky;
+        top: -9px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: -9px -12px 7px;
+        padding: 9px 12px 7px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .insp-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 5px;
+        min-width: 0;
+      }
+      .insp-title b {
+        max-width: 168px;
+        overflow: hidden;
+        color: #1d3557;
+        font-size: 13px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .insp-actions {
+        display: flex;
+        align-items: center;
+        gap: 1px;
+        flex: none;
+      }
+      .insp-section {
+        margin-top: 8px;
+      }
+      .insp-section:first-child {
+        margin-top: 0;
+      }
+      .insp-sec-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 5px;
+        color: #1d3557;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .insp-sec-title .sub {
+        color: var(--faint);
+        font-size: 11px;
+        font-weight: 400;
+        white-space: nowrap;
+      }
+      .fld-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 10px;
+      }
+      .fld-grid .full {
+        grid-column: 1 / -1;
+      }
+      .fld {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .fld-label {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .fld-label .req {
+        color: var(--danger);
+        font-style: normal;
+      }
+      .fld-label .opt {
+        color: var(--faint);
+        font-size: 10px;
+      }
+      .insp-note {
+        padding: 8px 10px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        background: #f8faff;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+      .insp-note b {
+        color: #1d3557;
+      }
+      .insp-note code {
+        padding: 1px 4px;
+        border-radius: 3px;
+        background: #eef2f8;
+        font-size: 11px;
+      }
+      .insp-empty {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        color: var(--faint);
+        font-size: 12px;
+        text-align: center;
+      }
+      .insp-empty b {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      /* 弹窗外壳覆盖（折叠摘要） */
+      .override-box {
+        margin-top: 8px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: #fafcff;
+      }
+      .override-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 9px;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+      }
+      .override-head:hover {
+        background: #f2f6fd;
+      }
+      .ov-title {
+        flex: none;
+        color: #1d3557;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .ov-sum {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ov-caret {
+        flex: none;
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .override-body {
+        padding: 8px 9px 9px;
+        border-top: 1px dashed var(--line);
+        background: #fff;
+      }
+
+      /* 规则编辑器 */
+      .rule-block + .rule-block {
+        margin-top: 7px;
+      }
+      .rule-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 2px;
+      }
+      .rule-title {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .rule-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .rule-row .inp {
+        height: 26px;
+      }
+      .rule-row .r-field {
+        flex: 1.1 1 0;
+        min-width: 0;
+      }
+      .rule-row .r-op {
+        flex: 0 0 78px;
+      }
+      .rule-row .r-val {
+        flex: 0 1 108px;
+        min-width: 56px;
+      }
+      .rule-row .r-noval {
+        flex: 1 1 auto;
+        padding: 0 4px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .rule-row .icon-btn {
+        flex: none;
+        height: 26px;
+      }
+      .rule-add {
+        width: 100%;
+        height: 28px;
+        border: 1px dashed #cfd8e6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--muted);
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .rule-add:hover {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+
+      /* 行内展开对比里的覆盖区块 */
+      .ov-inline {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--line);
+      }
+      .ov-inline-title {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin-bottom: 6px;
+        color: #1d3557;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .ov-inline-title span {
+        color: var(--faint);
+        font-size: 11px;
+        font-weight: 400;
+      }
+
+      /* ---------- 当前实现：行内展开（对比） ---------- */
+      .old-table-wrap {
+        margin-top: 10px;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .old-table {
+        width: 100%;
+        min-width: 940px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        font-size: 13px;
+      }
+      .old-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        padding: 7px 6px;
+        border-bottom: 1px solid var(--border);
+        background: #f4f6fb;
+        color: #52607a;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .old-table thead th.center {
+        text-align: center;
+      }
+      .old-table tbody td {
+        padding: 5px 6px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+        vertical-align: middle;
+      }
+      .old-table tbody tr.main-row:last-child td {
+        border-bottom: none;
+      }
+      .old-table tbody td.center {
+        text-align: center;
+      }
+      .old-table tbody tr.main-row {
+        cursor: pointer;
+      }
+      .old-table tbody tr.main-row:hover td {
+        background: #fbfcff;
+      }
+      .old-table tbody tr.main-row.is-selected td {
+        background: #f0f6ff;
+      }
+      .old-table .inp {
+        height: 28px;
+      }
+      .old-table .ops {
+        justify-content: center;
+      }
+      .old-expand-row td {
+        padding: 0 !important;
+        border-bottom: 1px solid var(--border) !important;
+        background: #fbfcff !important;
+      }
+      .old-expand-body {
+        display: grid;
+        gap: 10px;
+        padding: 10px 12px 12px 38px;
+        background: #fbfcff;
+      }
+      .old-expand-section {
+        padding: 10px 12px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .old-expand-section .insp-sec-title {
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+      .old-expand-body .fld-label {
+        font-size: 12px;
+      }
+      .old-expand-body .inp {
+        height: 28px;
+      }
+      .old-expand-body .fld-grid {
+        gap: 8px 16px;
+      }
+      .old-expand-body .rule-row {
+        max-width: 560px;
+      }
+      .old-expand-body .rule-row .inp {
+        height: 28px;
+      }
+      .old-expand-body .rule-row .r-field {
+        flex: 0 0 190px;
+      }
+      .old-expand-body .rule-row .r-op {
+        flex: 0 0 100px;
+      }
+      .old-expand-body .rule-row .r-val {
+        flex: 0 0 160px;
+      }
+      .old-note {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border: 1px solid #f3d9a6;
+        border-radius: var(--radius);
+        background: var(--warning-soft);
+        color: #7a5200;
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      /* ---------- 启用/停用共用配置条 ---------- */
+      .shared-bar {
+        position: relative;
+        margin-top: 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #f8faff;
+      }
+      .shared-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 5px 12px;
+      }
+      .shared-icon {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .shared-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 1px 8px;
+      }
+      .shared-title {
+        flex: none;
+        color: #1d3557;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .shared-sum {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .shared-sum code {
+        padding: 1px 4px;
+        border-radius: 3px;
+        background: #eef2f8;
+        color: #3b4a63;
+        font-size: 11px;
+      }
+      .shared-edit {
+        flex: none;
+      }
+      .shared-body {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 6px);
+        left: 0;
+        z-index: 25;
+        display: none;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(16, 34, 64, 0.14);
+      }
+      .shared-bar.is-open .shared-body {
+        display: block;
+      }
+      .shared-body .fld-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 5px 12px;
+      }
+      .shared-tip {
+        margin-top: 4px;
+        color: var(--faint);
+        font-size: 11px;
+        line-height: 1.45;
+      }
+      .pair-inputs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .pair-inputs .inp {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .pair-inputs span {
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      /* ---------- 底部说明与对比笔记 ---------- */
+      .te-footer {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .block-tip {
+        flex: 1 1 360px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+      .block-tip code {
+        font-size: 11px;
+      }
+      .notes {
+        margin-top: 14px;
+        padding: 14px 16px;
+      }
+      .notes h3 {
+        margin: 0 0 8px;
+        color: #1d3557;
+        font-size: 14px;
+      }
+      .notes ol {
+        margin: 0;
+        padding-left: 20px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.9;
+      }
+      .notes b {
+        color: var(--text);
+      }
+      .notes code {
+        font-size: 12px;
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 1120px) {
+        .idea-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .split {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .table-pane {
+          height: 380px;
+        }
+        .inspector {
+          height: auto;
+          max-height: 380px;
+        }
+      }
+      @media (max-width: 720px) {
+        .idea-grid {
+          grid-template-columns: 1fr;
+        }
+        .shared-body .fld-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>列表配置 · 操作按钮一屏化 Demo</h1>
+      <p>
+        从「行内展开详情」改成「左表 + 右详情」：所有按钮常驻左侧，选中任意按钮在右侧同屏配置，
+        详情再长也只在自己栏内滚动，不把页面顶出屏幕。
+      </p>
+    </header>
+
+    <div class="wrap">
+      <section class="idea-grid">
+        <div class="card idea-card">
+          <b>① 一屏看全</b>
+          <span>左表列出全部按钮的文案、动作名、位置、行为、样式、权限；右栏同屏显示当前按钮的专属配置，8 个按钮和详情都在一屏内。</span>
+        </div>
+        <div class="card idea-card">
+          <b>② 高度锁定</b>
+          <span>双栏固定约 400px 高，详情再长也只在自己栏内滚动；不会像展开行那样把后面的按钮和共用配置顶下去。</span>
+        </div>
+        <div class="card idea-card">
+          <b>③ 实时预览</b>
+          <span>顶部工具栏 + 行内两行按钮实时渲染；行内前 3 个直接显示，其余自动收进「更多」，点预览按钮可定位到配置行。</span>
+        </div>
+        <div class="card idea-card">
+          <b>④ 按需展开</b>
+          <span>弹窗外壳覆盖默认收成一行摘要（未设置显示「跟随页面默认」）；显隐 / 禁用 / 跳过规则用可视化条件行编辑。</span>
+        </div>
+      </section>
+
+      <div class="card refs">
+        <b>参考案例：</b>
+        <span class="ref-chip">Airtable / Notion 数据库：列表常驻，记录详情用右侧面板而不是把行撑高</span>
+        <span class="ref-chip">飞书多维表格 / 钉钉宜搭：字段列表 + 右侧属性栏，选中即配</span>
+        <span class="ref-chip">Retool / Power Apps：画布 + Inspector 属性面板</span>
+        <span class="ref-chip">Ant Design ProTable：列设置 + 抽屉式高级配置（备选方案 C）</span>
+      </div>
+
+      <div class="mode-tabs">
+        <button type="button" class="is-active" data-mode="new">一屏方案 · 左表右详情</button>
+        <button type="button" data-mode="old">当前实现 · 行内展开（对比）</button>
+      </div>
+
+      <!-- ================= 一屏方案：左表右详情 ================= -->
+      <section id="view-new" class="card panel-card">
+        <div class="panel-top">
+          <div>
+            <h2>操作按钮</h2>
+            <p>
+              常用项在左表直接改；选中任意按钮，右侧同屏配置它的专属项与规则。一屏预算按 1440×900 屏幕实测：真实弹窗内容区可视高度约
+              731px。
+            </p>
+          </div>
+          <div class="panel-actions">
+            <span class="count-pill">共 8 个按钮</span>
+            <span class="issue-pill is-ok">配置完整 ✓</span>
+            <div class="add-wrap">
+              <button type="button" class="btn btn-primary" data-add-toggle>＋ 添加按钮 ▾</button>
+              <div class="add-menu">
+                <div class="menu-group-title">常用</div>
+                <button type="button" class="menu-item" data-preset="create">标准新增 <span class="mi-type">工具栏 · 弹窗</span></button>
+                <button type="button" class="menu-item" data-preset="edit">标准编辑 <span class="mi-type">行内 · 弹窗</span></button>
+                <button type="button" class="menu-item" data-preset="delete">删除 <span class="mi-type">行内 · 确认</span></button>
+                <button type="button" class="menu-item" data-preset="batchDelete">批量删除 <span class="mi-type">工具栏 · 勾选</span></button>
+                <button type="button" class="menu-item" data-preset="toggle">启用/停用 <span class="mi-type">行内 · 共用接口</span></button>
+                <div class="menu-sep"></div>
+                <div class="menu-group-title">其他</div>
+                <button type="button" class="menu-item" data-preset="form">打开表单 <span class="mi-type">行内</span></button>
+                <button type="button" class="menu-item" data-preset="download">下载/导出 <span class="mi-type">工具栏</span></button>
+                <button type="button" class="menu-item" data-preset="request">接口操作 <span class="mi-type">行内</span></button>
+                <button type="button" class="menu-item" data-preset="custom">自定义按钮 <span class="mi-type">行内</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-head">
+            <div class="ph-left">
+              <b>按钮预览</b>
+              <span>按当前配置实时渲染；行内前 3 个直接显示，其余收进「更多」；点按钮可定位到对应行</span>
+            </div>
+            <span id="meter-new" class="meter-pill is-ok">…</span>
+          </div>
+          <div class="preview-body"></div>
+        </div>
+
+        <div class="split">
+          <div class="table-pane">
+            <table id="new-table" class="grid-table"></table>
+          </div>
+          <aside id="inspector" class="inspector"></aside>
+        </div>
+
+        <div id="shared-new" class="shared-host" data-view="new"></div>
+
+        <div class="te-footer">
+          <span class="block-tip">
+            表内直接改文案 / 动作名 / 位置 / 点击行为 / 样式 / 权限；选中行后在右侧改专属项与规则；
+            提交字段裁剪、空值转 null、<code>formParams</code> 等低频项在「JSON 编辑」页签配置。
+          </span>
+        </div>
+      </section>
+
+      <!-- ================= 当前实现：行内展开（对比） ================= -->
+      <section id="view-old" class="card panel-card hidden">
+        <div class="panel-top">
+          <div>
+            <h2>操作按钮（当前实现）</h2>
+            <p>
+              单表 + 行内展开：不展开时也能看全；点任意「更多」展开后，详情会把后面的按钮、共用配置和底部说明一起顶下去。
+            </p>
+          </div>
+          <div class="panel-actions">
+            <span class="count-pill">共 8 个按钮</span>
+            <span class="issue-pill is-ok">配置完整 ✓</span>
+            <div class="add-wrap">
+              <button type="button" class="btn btn-primary" data-add-toggle>＋ 添加按钮 ▾</button>
+              <div class="add-menu">
+                <div class="menu-group-title">常用</div>
+                <button type="button" class="menu-item" data-preset="create">标准新增 <span class="mi-type">工具栏 · 弹窗</span></button>
+                <button type="button" class="menu-item" data-preset="edit">标准编辑 <span class="mi-type">行内 · 弹窗</span></button>
+                <button type="button" class="menu-item" data-preset="delete">删除 <span class="mi-type">行内 · 确认</span></button>
+                <button type="button" class="menu-item" data-preset="batchDelete">批量删除 <span class="mi-type">工具栏 · 勾选</span></button>
+                <button type="button" class="menu-item" data-preset="toggle">启用/停用 <span class="mi-type">行内 · 共用接口</span></button>
+                <div class="menu-sep"></div>
+                <div class="menu-group-title">其他</div>
+                <button type="button" class="menu-item" data-preset="form">打开表单 <span class="mi-type">行内</span></button>
+                <button type="button" class="menu-item" data-preset="download">下载/导出 <span class="mi-type">工具栏</span></button>
+                <button type="button" class="menu-item" data-preset="request">接口操作 <span class="mi-type">行内</span></button>
+                <button type="button" class="menu-item" data-preset="custom">自定义按钮 <span class="mi-type">行内</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-head">
+            <div class="ph-left">
+              <b>按钮预览</b>
+              <span>按当前配置实时渲染；行内前 3 个直接显示，其余收进「更多」；点按钮可定位到对应行</span>
+            </div>
+            <span id="meter-old" class="meter-pill is-over">…</span>
+          </div>
+          <div class="preview-body"></div>
+        </div>
+
+        <div class="old-table-wrap">
+          <table id="old-table" class="old-table"></table>
+        </div>
+
+        <div id="shared-old" class="shared-host" data-view="old"></div>
+
+        <div class="te-footer">
+          <span class="block-tip">
+            点「更多」展开类型专属项、弹窗外壳覆盖与规则；再次点击收起。展开第一行模拟真实维护时查看详情的状态。
+          </span>
+        </div>
+      </section>
+
+      <div id="old-note" class="old-note hidden">
+        当前实现的问题：展开任意一行后，详情区会把后面的按钮、共用配置和底部说明一起顶下去；要改第二个按钮通常得先收起或上下滑动。
+        右侧固定高度的详情面板则把高度锁在双栏内，长内容只在右栏内部滚动，页面高度不变。
+      </div>
+
+      <section class="card notes">
+        <h3>一屏化方案对比与落地建议</h3>
+        <ol>
+          <li>
+            <b>方案 A · 左表右详情（本 Demo，推荐）</b>：常用项在左表直接改，专属项与规则在右侧固定高度面板；8~10
+            个按钮可常驻可见，切换详情不改变页面高度。代价是左表变窄（约 750px），长权限码需截断/悬浮看全；窄屏（&lt;
+            1120px）可退化为上下布局。
+          </li>
+          <li>
+            <b>方案 B · 行内展开（当前实现，对比）</b>：表格横向空间更宽、详情可双列铺开；但展开行会把下方按钮和共用配置顶出屏幕，8
+            个按钮展开一行后页签内容高度约 1001px，超过 731px 一屏预算约 270px，需要上下滑动；收起状态约 636px 仍可一屏。
+          </li>
+          <li>
+            <b>方案 C · 浮层抽屉 / 气泡（备选）</b>：不改变页面高度，但会遮挡表格，字段多时抽屉内仍要滚；跨行对比配置要反复开关，不如右栏常驻直观。
+          </li>
+          <li>
+            <b>落地改动范围（确认后实施）</b>：<code>ActionEditor.vue</code> 改为左侧紧凑表 + 右侧详情面板（固定高度、独立滚动）；行尾「更多」改为选中并切换右栏；「启用/停用共用配置」收成底部可展开条；同步
+            <code>docs/list-config-guide.md</code> 3.3 节。
+          </li>
+          <li>
+            <b>一屏预算说明</b>：按 1440×900 屏幕实测真实弹窗内容区高 731px（弹窗高 852px、页签体高 731px）；Demo 的页签内容按此预算校验，实际弹窗更宽/更高时左表列宽和可视行数会更充裕。Demo
+            示例按常见「用户管理」页 8 个按钮构造（新增、批量删除、导出、编辑、启用/停用、重置密码、删除、详情）。
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <script>
+      /* ===================== 图标与选项常量 ===================== */
+      const WARN_SVG =
+        '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M8 1.5 15 14H1L8 1.5Zm0 4.2a.8.8 0 0 0-.8.8v3a.8.8 0 0 0 1.6 0v-3a.8.8 0 0 0-.8-.8Zm0 6.4a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z"/></svg>'
+      const COPY_SVG =
+        '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 3.8V3a1 1 0 0 0-1-1H3.8a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h.7"/></svg>'
+      const TRASH_SVG =
+        '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4.5h11M6 4.5V3a.8.8 0 0 1 .8-.8h2.4A.8.8 0 0 1 10 3v1.5M4.2 4.5l.6 8.2a1 1 0 0 0 1 .8h4.4a1 1 0 0 0 1-.8l.6-8.2M6.6 7v4M9.4 7v4"/></svg>'
+      const TOGGLE_SVG =
+        '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 5.5h7M11.5 5.5H14M2 10.5h2.5M7 10.5h7"/><circle cx="10" cy="5.5" r="1.6"/><circle cx="5.5" cy="10.5" r="1.6"/></svg>'
+
+      const POSITION_OPTIONS = [
+        { value: 'toolbar', label: '工具栏' },
+        { value: 'row', label: '行内' },
+      ]
+      const TYPE_OPTIONS = [
+        { value: 'create', label: '标准新增' },
+        { value: 'edit', label: '标准编辑' },
+        { value: 'delete', label: '删除' },
+        { value: 'batch-delete', label: '批量删除' },
+        { value: 'toggle-status', label: '启用/停用' },
+        { value: 'form', label: '打开表单' },
+        { value: 'download', label: '下载/导出' },
+        { value: 'request', label: '接口操作' },
+        { value: 'custom', label: '自定义' },
+      ]
+      const BUTTON_TYPE_OPTIONS = [
+        { value: 'primary', label: '主色' },
+        { value: 'default', label: '普通' },
+        { value: 'text', label: '文字' },
+        { value: 'danger', label: '危险' },
+      ]
+      const FORM_OPTIONS = [
+        { value: 'system-user-form', label: '用户表单' },
+        { value: 'reset-password-form', label: '重置密码' },
+        { value: 'user-detail-form', label: '用户详情' },
+        { value: 'user-import-form', label: '用户导入' },
+      ]
+      const METHOD_OPTIONS = [
+        { value: 'GET', label: 'GET' },
+        { value: 'POST', label: 'POST' },
+        { value: 'PUT', label: 'PUT' },
+        { value: 'PATCH', label: 'PATCH' },
+        { value: 'DELETE', label: 'DELETE' },
+      ]
+      const RULE_FIELDS = [
+        { value: 'status', label: 'status 状态' },
+        { value: 'deleted', label: 'deleted 删除标记' },
+        { value: 'deptId', label: 'deptId 部门' },
+        { value: 'roleId', label: 'roleId 角色' },
+        { value: 'username', label: 'username 用户名' },
+      ]
+      const RULE_OPS = [
+        { value: 'eq', label: '等于' },
+        { value: 'ne', label: '不等于' },
+        { value: 'in', label: '属于' },
+        { value: 'notIn', label: '不属于' },
+        { value: 'empty', label: '为空' },
+        { value: 'notEmpty', label: '不为空' },
+        { value: 'truthy', label: '为真' },
+        { value: 'falsy', label: '为假' },
+      ]
+      const VALUE_OPS = new Set(['eq', 'ne', 'in', 'notIn'])
+
+      const PRESETS = {
+        create: { actionBase: 'create', label: '新增', position: 'toolbar', actionType: 'create', buttonType: 'primary' },
+        edit: { actionBase: 'edit', label: '编辑', position: 'row', actionType: 'edit', buttonType: 'primary' },
+        delete: { actionBase: 'delete', label: '删除', position: 'row', actionType: 'delete', buttonType: 'danger' },
+        batchDelete: {
+          actionBase: 'batchDelete',
+          label: '批量删除',
+          position: 'toolbar',
+          actionType: 'batch-delete',
+          buttonType: 'danger',
+        },
+        toggle: {
+          actionBase: 'toggleStatus',
+          label: '启用/停用',
+          position: 'row',
+          actionType: 'toggle-status',
+          buttonType: 'default',
+        },
+        form: { actionBase: 'formAction', label: '打开表单', position: 'row', actionType: 'form', buttonType: 'default' },
+        download: {
+          actionBase: 'download',
+          label: '导出',
+          position: 'toolbar',
+          actionType: 'download',
+          buttonType: 'default',
+        },
+        request: { actionBase: 'request', label: '接口操作', position: 'row', actionType: 'request', buttonType: 'default' },
+        custom: { actionBase: 'custom', label: '自定义按钮', position: 'row', actionType: 'custom', buttonType: 'default' },
+      }
+
+      const SCREEN_BUDGET = 731
+
+      /* ===================== 示例数据（按常见用户管理页 8 个按钮构造） ===================== */
+      let idSeq = 8
+      const state = {
+        selectable: true,
+        status: {
+          api: '/system/users/{id}/status',
+          method: 'PUT',
+          field: 'status',
+          onValue: '1',
+          offValue: '0',
+        },
+        actions: [
+          {
+            id: 'a1',
+            action: 'create',
+            label: '新增用户',
+            position: 'toolbar',
+            actionType: 'create',
+            buttonType: 'primary',
+            permission: 'system:user:create',
+            formKey: 'system-user-form',
+            submitApi: '/system/users',
+            submitMethod: 'POST',
+            dialogTitle: '新增用户',
+            dialogWidth: '640px',
+          },
+          {
+            id: 'a2',
+            action: 'batchDelete',
+            label: '批量删除',
+            position: 'toolbar',
+            actionType: 'batch-delete',
+            buttonType: 'danger',
+            permission: 'system:user:delete',
+            submitIdsField: 'ids',
+            confirmTitle: '批量删除确认',
+            confirmMessage: '确定删除选中的 {n} 位用户吗？',
+            successMessage: '已删除 {result} 位用户',
+            skipWhen: { field: 'status', op: 'eq', value: 0 },
+            skippedLabel: '已停用跳过',
+          },
+          {
+            id: 'a3',
+            action: 'export',
+            label: '导出',
+            position: 'toolbar',
+            actionType: 'download',
+            buttonType: 'default',
+            permission: 'system:user:export',
+            submitApi: '/system/users/export',
+            submitMethod: 'GET',
+            submitFileName: '用户列表.xlsx',
+          },
+          {
+            id: 'a4',
+            action: 'edit',
+            label: '编辑',
+            position: 'row',
+            actionType: 'edit',
+            buttonType: 'primary',
+            permission: 'system:user:update',
+            formKey: 'system-user-form',
+            submitApi: '/system/users/{id}',
+            submitMethod: 'PUT',
+            disabledWhen: { field: 'status', op: 'eq', value: 0 },
+          },
+          {
+            id: 'a5',
+            action: 'toggleStatus',
+            label: '启用/停用',
+            position: 'row',
+            actionType: 'toggle-status',
+            buttonType: 'default',
+            permission: 'system:user:update',
+          },
+          {
+            id: 'a6',
+            action: 'resetPwd',
+            label: '重置密码',
+            position: 'row',
+            actionType: 'form',
+            buttonType: 'default',
+            permission: 'system:user:reset',
+            formKey: 'reset-password-form',
+            submitApi: '/system/users/{id}/reset-password',
+            submitMethod: 'POST',
+            dialogTitle: '重置密码',
+            confirmTitle: '重置密码',
+            confirmMessage: '确定重置「{name}」的登录密码吗？',
+            successMessage: '密码已重置',
+            visibleWhen: { field: 'status', op: 'eq', value: 1 },
+          },
+          {
+            id: 'a7',
+            action: 'delete',
+            label: '删除',
+            position: 'row',
+            actionType: 'delete',
+            buttonType: 'danger',
+            permission: 'system:user:delete',
+            confirmMessage: '确定删除用户「{name}」吗？',
+            successMessage: '已删除',
+            disabledWhen: { field: 'status', op: 'eq', value: 1 },
+          },
+          {
+            id: 'a8',
+            action: 'detail',
+            label: '详情',
+            position: 'row',
+            actionType: 'form',
+            buttonType: 'default',
+            permission: '',
+            formKey: 'user-detail-form',
+          },
+        ],
+      }
+
+      let currentMode = 'new'
+      let selectedId = 'a1'
+      const expandedIds = new Set(['a1'])
+      const overrideOpenIds = new Set()
+      const sharedOpen = { new: false, old: false }
+
+      /* ===================== 基础工具 ===================== */
+      function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+        })
+      }
+      function getRow(id) {
+        return state.actions.find((r) => r.id === id)
+      }
+      function effectiveType(row) {
+        return row.actionType || 'custom'
+      }
+      function labelOf(options, value) {
+        const hit = options.find((o) => o.value === value)
+        return hit ? hit.label : value
+      }
+      function typeLabelOf(type) {
+        return labelOf(TYPE_OPTIONS, type)
+      }
+      function typeHintOf(type) {
+        return (
+          {
+            create: '弹窗 + 提交接口',
+            edit: '弹窗 + 提交接口',
+            delete: '确认框 + 接口',
+            'batch-delete': '批量勾选 + 跳过规则',
+            'toggle-status': '共用启用/停用配置',
+            form: '独立表单弹窗',
+            download: '文件导出',
+            request: '自定义接口',
+            custom: '自由配置',
+          }[type] || ''
+        )
+      }
+      function typeToneClass(type) {
+        if (type === 'create' || type === 'edit' || type === 'form') return 'is-primary'
+        if (type === 'delete' || type === 'batch-delete') return 'is-danger'
+        return ''
+      }
+      function parseScalar(raw) {
+        const s = String(raw == null ? '' : raw).trim()
+        if (s === '') return ''
+        if (s === 'true') return true
+        if (s === 'false') return false
+        if (!Number.isNaN(Number(s))) return Number(s)
+        return s
+      }
+      function displayRuleValue(rule) {
+        const v = rule.value
+        if (Array.isArray(v)) return v.join(', ')
+        if (v === undefined || v === null) return ''
+        return String(v)
+      }
+
+      /* ===================== 校验与计数 ===================== */
+      const DETAIL_KEYS = [
+        'formKey',
+        'formParams',
+        'dialogTitle',
+        'dialogWidth',
+        'dialogSubmitText',
+        'dialogCancelText',
+        'dialogSuccessMessage',
+        'dialogReloadAfterSubmit',
+        'submitApi',
+        'submitMethod',
+        'submitFields',
+        'submitTrim',
+        'submitEmptyToNull',
+        'submitIdsField',
+        'submitFileName',
+        'selectionMode',
+        'seedFromSelection',
+        'confirmTitle',
+        'confirmMessage',
+        'successMessage',
+        'submitReloadAfterSubmit',
+        'visibleWhen',
+        'disabledWhen',
+        'skipWhen',
+        'skippedLabel',
+      ]
+      function detailCount(row) {
+        let n = 0
+        for (const k of DETAIL_KEYS) {
+          const v = row[k]
+          if (v === undefined || v === null || v === '') continue
+          if (Array.isArray(v) && v.length === 0) continue
+          if (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0) continue
+          n++
+        }
+        return n
+      }
+      function issuesOf(row) {
+        const out = []
+        const type = effectiveType(row)
+        if (!row.label || !row.label.trim()) out.push('缺少按钮文案')
+        if (!row.action || !row.action.trim()) out.push('缺少动作名')
+        if (row.action && state.actions.filter((r) => r.action === row.action).length > 1) out.push('动作名重复')
+        if ((type === 'create' || type === 'edit' || type === 'form') && !row.formKey) out.push('未选择表单')
+        if ((type === 'download' || type === 'request') && !row.submitApi) out.push('缺少接口地址')
+        if (type === 'batch-delete' && !state.selectable) out.push('页面未开启勾选列')
+        return out
+      }
+
+      /* ===================== 表单控件 HTML ===================== */
+      function rowSelect(row, field, options, placeholder, valueOverride) {
+        const raw = valueOverride !== undefined ? valueOverride : row[field]
+        const cur = raw == null ? '' : String(raw)
+        const opts = options
+          .map((o) => `<option value="${esc(o.value)}"${String(o.value) === cur ? ' selected' : ''}>${esc(o.label)}</option>`)
+          .join('')
+        const ph =
+          placeholder !== undefined
+            ? `<option value=""${cur === '' ? ' selected' : ''}>${esc(placeholder)}</option>`
+            : ''
+        return `<select class="inp sel" data-id="${row.id}" data-field="${field}">${ph}${opts}</select>`
+      }
+      function formOptionsFor(row) {
+        const list = FORM_OPTIONS.slice()
+        if (row.formKey && !list.some((o) => o.value === row.formKey)) {
+          list.unshift({ value: row.formKey, label: row.formKey })
+        }
+        return list
+      }
+      function reloadSelect(row, field, placeholder) {
+        const cur = row[field] === true ? 'true' : row[field] === false ? 'false' : ''
+        const ph = placeholder || '跟随页面'
+        return `<select class="inp sel" data-id="${row.id}" data-field="${field}" data-bool="1">
+          <option value=""${cur === '' ? ' selected' : ''}>${esc(ph)}</option>
+          <option value="true"${cur === 'true' ? ' selected' : ''}>刷新</option>
+          <option value="false"${cur === 'false' ? ' selected' : ''}>不刷新</option>
+        </select>`
+      }
+      function textInput(row, field, opts) {
+        const o = opts || {}
+        const v = row[field] == null ? '' : String(row[field])
+        return `<input class="inp${o.mono ? ' mono' : ''}" type="text" data-id="${row.id}" data-field="${field}" value="${esc(v)}" placeholder="${esc(o.placeholder || '')}" title="${esc(v || o.placeholder || '')}" />`
+      }
+      function fld(label, control, opts) {
+        const o = opts || {}
+        return `<label class="fld${o.full ? ' full' : ''}">
+          <span class="fld-label">${label}${o.req ? ' <i class="req">*</i>' : ''}${o.opt ? ' <span class="opt">可选</span>' : ''}</span>
+          ${control}
+        </label>`
+      }
+      function optTag(text) {
+        return `<span class="opt">${esc(text || '可选')}</span>`
+      }
+
+      /* ===================== 各类型字段 ===================== */
+      function overrideFieldItems(row) {
+        return [
+          fld(`弹窗标题 ${optTag()}`, textInput(row, 'dialogTitle', { placeholder: '跟随页面默认' })),
+          fld(`弹窗宽度 ${optTag()}`, textInput(row, 'dialogWidth', { placeholder: '如 720px' })),
+          fld(`提交按钮文案 ${optTag()}`, textInput(row, 'dialogSubmitText', { placeholder: '跟随页面默认' })),
+          fld(`取消按钮文案 ${optTag()}`, textInput(row, 'dialogCancelText', { placeholder: '跟随页面默认' })),
+          fld(`提交成功提示 ${optTag()}`, textInput(row, 'dialogSuccessMessage', { placeholder: '跟随页面默认' })),
+          fld('提交后刷新', reloadSelect(row, 'dialogReloadAfterSubmit')),
+        ].join('')
+      }
+      function overrideCount(row) {
+        let n = 0
+        for (const k of [
+          'dialogTitle',
+          'dialogWidth',
+          'dialogSubmitText',
+          'dialogCancelText',
+          'dialogSuccessMessage',
+          'dialogReloadAfterSubmit',
+        ]) {
+          if (row[k] !== undefined && row[k] !== null && row[k] !== '') n++
+        }
+        return n
+      }
+      function overrideSummary(row) {
+        const n = overrideCount(row)
+        if (!n) return '未设置 · 跟随页面默认'
+        const parts = []
+        if (row.dialogTitle) parts.push(`标题「${row.dialogTitle}」`)
+        if (row.dialogWidth) parts.push(`宽 ${row.dialogWidth}`)
+        return `已配 ${n} 项${parts.length ? '：' + parts.join(' · ') : ''}`
+      }
+
+      function coreFieldsHtml(row, opts) {
+        const o = opts || {}
+        const includeOverrides = o.includeOverrides !== false
+        const type = effectiveType(row)
+        const fields = []
+        if (type === 'create' || type === 'edit') {
+          fields.push(fld(`打开表单 <span class="opt">弹窗</span>`, rowSelect(row, 'formKey', formOptionsFor(row), '请选择表单'), { req: true }))
+          fields.push(
+            fld(
+              `提交接口 ${optTag()}`,
+              textInput(row, 'submitApi', {
+                mono: true,
+                placeholder: type === 'edit' ? '默认 PUT 资源/{id}' : '默认 POST 资源',
+              })
+            )
+          )
+          fields.push(fld('提交方式', rowSelect(row, 'submitMethod', METHOD_OPTIONS, '默认')))
+        } else if (type === 'form') {
+          fields.push(fld('打开表单', rowSelect(row, 'formKey', formOptionsFor(row), '请选择表单'), { req: true }))
+          fields.push(
+            fld(`提交接口 ${optTag()}`, textInput(row, 'submitApi', { mono: true, placeholder: '默认走表单配置' }))
+          )
+          fields.push(fld('提交方式', rowSelect(row, 'submitMethod', METHOD_OPTIONS, '默认')))
+        } else if (type === 'delete') {
+          fields.push(
+            fld(
+              `提交接口 ${optTag()}`,
+              textInput(row, 'submitApi', { mono: true, placeholder: '默认走资源删除接口' })
+            )
+          )
+          fields.push(fld('提交方式', rowSelect(row, 'submitMethod', METHOD_OPTIONS, '默认')))
+          fields.push(fld(`确认标题 ${optTag()}`, textInput(row, 'confirmTitle', { placeholder: '默认「删除确认」' })))
+          fields.push(fld(`成功提示 ${optTag()}`, textInput(row, 'successMessage', { placeholder: '默认提示' })))
+          fields.push(
+            fld(
+              `确认正文 ${optTag()}`,
+              textInput(row, 'confirmMessage', { placeholder: '支持 {name} 与 {Resource}' }),
+              { full: true }
+            )
+          )
+          fields.push(fld('提交后刷新', reloadSelect(row, 'submitReloadAfterSubmit')))
+        } else if (type === 'batch-delete') {
+          fields.push(
+            fld(
+              '勾选数量',
+              rowSelect(row, 'selectionMode', [{ value: 'single', label: '恰好 1 条' }], '不限制')
+            )
+          )
+          fields.push(
+            fld(`id 数组字段 ${optTag()}`, textInput(row, 'submitIdsField', { mono: true, placeholder: '默认 ids' }))
+          )
+          fields.push(
+            fld(
+              `提交接口 ${optTag()}`,
+              textInput(row, 'submitApi', { mono: true, placeholder: '默认走资源批量删除接口' })
+            )
+          )
+          fields.push(
+            fld(`确认标题 ${optTag()}`, textInput(row, 'confirmTitle', { placeholder: '默认「批量删除确认」' }))
+          )
+          fields.push(
+            fld(
+              `确认正文 ${optTag()}`,
+              textInput(row, 'confirmMessage', { placeholder: '支持 {name} 与 {Resource}' }),
+              { full: true }
+            )
+          )
+          fields.push(fld(`成功提示 ${optTag()}`, textInput(row, 'successMessage', { placeholder: '默认提示' })))
+          fields.push(fld('提交后刷新', reloadSelect(row, 'submitReloadAfterSubmit')))
+        } else if (type === 'toggle-status') {
+          fields.push(`<div class="insp-note full">
+            <b>启用/停用</b> 走页面级共用配置，不单独配接口：当前
+            <code>${esc(state.status.method)} ${esc(state.status.api)}</code>，状态字段
+            <code>${esc(state.status.field)}</code>，启用值 <code>${esc(state.status.onValue)}</code> / 停用值
+            <code>${esc(state.status.offValue)}</code>。在下方「启用/停用共用配置」条统一修改。
+          </div>`)
+        } else if (type === 'download') {
+          fields.push(
+            fld(
+              '下载接口',
+              textInput(row, 'submitApi', { mono: true, placeholder: '如 /system/users/export' }),
+              { req: true, full: true }
+            )
+          )
+          fields.push(fld('提交方式', rowSelect(row, 'submitMethod', METHOD_OPTIONS, '默认 GET')))
+          fields.push(
+            fld(`保存文件名 ${optTag()}`, textInput(row, 'submitFileName', { placeholder: '如 用户列表.xlsx' }))
+          )
+        } else {
+          fields.push(
+            fld(
+              `接口地址${type === 'request' ? ' <i class="req">*</i>' : ' ' + optTag()}`,
+              textInput(row, 'submitApi', { mono: true, placeholder: '如 /system/users/{id}/unlock' }),
+              { full: true }
+            )
+          )
+          fields.push(fld('提交方式', rowSelect(row, 'submitMethod', METHOD_OPTIONS, '默认 POST')))
+          fields.push(fld(`确认标题 ${optTag()}`, textInput(row, 'confirmTitle', { placeholder: '默认「操作确认」' })))
+          fields.push(
+            fld(
+              `确认正文 ${optTag()}`,
+              textInput(row, 'confirmMessage', { placeholder: '支持 {name} 与 {Resource}' }),
+              { full: true }
+            )
+          )
+          fields.push(
+            fld(`成功提示 ${optTag()}`, textInput(row, 'successMessage', { placeholder: '支持 {result}、{name}' }))
+          )
+          fields.push(fld('提交后刷新', reloadSelect(row, 'submitReloadAfterSubmit')))
+        }
+        let html = `<div class="fld-grid">${fields.join('')}</div>`
+        if (includeOverrides && (type === 'create' || type === 'edit' || type === 'form')) {
+          html += `<div class="ov-inline">
+            <div class="ov-inline-title">弹窗外壳覆盖 <span>留空跟随页面默认</span></div>
+            <div class="fld-grid">${overrideFieldItems(row)}</div>
+          </div>`
+        }
+        return html
+      }
+
+      /* ===================== 规则编辑器 ===================== */
+      function supportsSkipRule(row) {
+        const type = effectiveType(row)
+        return row.position !== 'row' && (type === 'delete' || type === 'batch-delete')
+      }
+      function ruleFieldOptions(rule) {
+        const list = RULE_FIELDS.slice()
+        if (rule.field && !list.some((o) => o.value === rule.field)) {
+          list.unshift({ value: rule.field, label: rule.field })
+        }
+        return list
+      }
+      function renderRuleBlock(row, key, title, hint) {
+        const rule = row[key]
+        if (!rule) {
+          return `<div class="rule-block">
+            <div class="rule-head"><span class="rule-title" title="${esc(hint)}">${esc(title)}</span></div>
+            <button type="button" class="rule-add" data-rule-add="${key}" data-id="${row.id}">＋ 添加${esc(title)}</button>
+          </div>`
+        }
+        const curField = rule.field || 'status'
+        const curOp = rule.op || 'eq'
+        const fieldOpts = ruleFieldOptions({ field: curField })
+          .map((o) => `<option value="${esc(o.value)}"${o.value === curField ? ' selected' : ''}>${esc(o.label)}</option>`)
+          .join('')
+        const opOpts = RULE_OPS.map(
+          (o) => `<option value="${esc(o.value)}"${o.value === curOp ? ' selected' : ''}>${esc(o.label)}</option>`
+        ).join('')
+        const needValue = VALUE_OPS.has(curOp)
+        const valueInput = needValue
+          ? `<input class="inp r-val" type="text" data-id="${row.id}" data-rule-key="${key}" data-rule-part="value" value="${esc(displayRuleValue(rule))}" placeholder="${curOp === 'in' || curOp === 'notIn' ? '逗号分隔' : '值'}" />`
+          : `<span class="r-noval">无需填写值</span>`
+        return `<div class="rule-block">
+          <div class="rule-head"><span class="rule-title" title="${esc(hint)}">${esc(title)}</span></div>
+          <div class="rule-row">
+            <select class="inp sel r-field" data-id="${row.id}" data-rule-key="${key}" data-rule-part="field" title="字段">${fieldOpts}</select>
+            <select class="inp sel r-op" data-id="${row.id}" data-rule-key="${key}" data-rule-part="op" title="比较方式">${opOpts}</select>
+            ${valueInput}
+            <button type="button" class="icon-btn is-danger" title="移除规则" data-rule-clear="${key}" data-id="${row.id}">×</button>
+          </div>
+        </div>`
+      }
+      function rulesHtml(row) {
+        if (row.position === 'row') {
+          return (
+            renderRuleBlock(row, 'visibleWhen', '显示条件', '满足条件时才显示该行按钮') +
+            renderRuleBlock(row, 'disabledWhen', '禁用条件', '满足条件时按钮置灰不可点')
+          )
+        }
+        if (supportsSkipRule(row)) {
+          return (
+            renderRuleBlock(row, 'skipWhen', '跳过条件', '勾选行满足条件时跳过不处理') +
+            fld(
+              `被跳过行原因 ${optTag()}`,
+              textInput(row, 'skippedLabel', { placeholder: '如：已停用跳过' })
+            )
+          )
+        }
+        return ''
+      }
+
+      /* ===================== 渲染：按钮预览 ===================== */
+      function toolbarPreviewClass(row) {
+        return row.buttonType === 'primary' || row.buttonType === 'danger' ? row.buttonType : 'default'
+      }
+      function rowPreviewClass(row) {
+        if (row.buttonType === 'danger') return 'is-danger'
+        if (row.buttonType === 'primary') return 'is-primary'
+        return 'is-default'
+      }
+      function previewHtml() {
+        const toolbar = state.actions.filter((r) => r.position !== 'row')
+        const rowActs = state.actions.filter((r) => r.position === 'row')
+        const inline = rowActs.slice(0, 3)
+        const overflow = rowActs.slice(3)
+        const tbHtml = toolbar.length
+          ? toolbar
+              .map((r) => {
+                const label = r.label || '未命名'
+                return `<button type="button" class="pv-btn pv-${toolbarPreviewClass(r)}" data-pv-id="${r.id}" title="点击定位到「${esc(label)}」">${esc(label)}</button>`
+              })
+              .join('')
+          : '<span class="pv-empty">未配置工具栏按钮</span>'
+        const rowHtml = rowActs.length
+          ? inline
+              .map((r) => {
+                const label = r.label || '未命名'
+                return `<button type="button" class="pv-link ${rowPreviewClass(r)}" data-pv-id="${r.id}" title="点击定位到「${esc(label)}」">${esc(label)}</button>`
+              })
+              .join('') +
+            (overflow.length
+              ? `<span class="pv-more-wrap">
+                  <button type="button" class="pv-link is-more" data-pv-more>更多 ▾</button>
+                  <div class="pv-more-menu">${overflow
+                    .map((r) => {
+                      const label = r.label || '未命名'
+                      return `<button type="button" class="pv-more-item ${rowPreviewClass(r)}" data-pv-id="${r.id}">${esc(label)}</button>`
+                    })
+                    .join('')}</div>
+                </span>`
+              : '')
+          : '<span class="pv-empty">未配置行内按钮</span>'
+        return `<div class="preview-line">
+            <span class="preview-line-label">工具栏</span>
+            <div class="preview-buttons">${tbHtml}</div>
+          </div>
+          <div class="preview-line">
+            <span class="preview-line-label">行内</span>
+            <div class="preview-buttons">${rowHtml}</div>
+          </div>`
+      }
+      function renderPreview() {
+        const html = previewHtml()
+        document.querySelectorAll('.preview-body').forEach((el) => {
+          el.innerHTML = html
+        })
+      }
+
+      /* ===================== 渲染：表格 ===================== */
+      function warnIconHtml(issues) {
+        if (!issues.length) return ''
+        return `<span class="warn-ico" title="${esc(issues.join('；'))}">${WARN_SVG}</span>`
+      }
+      function newMoreHtml(row) {
+        const dc = detailCount(row)
+        return `配置${dc ? `<span class="badge">${dc}</span>` : ''}`
+      }
+      function oldMoreHtml(row) {
+        const dc = detailCount(row)
+        const open = expandedIds.has(row.id)
+        return `${open ? '收起' : '更多'}${dc ? `<span class="badge">${dc}</span>` : ''}${open ? ' ▴' : ' ▾'}`
+      }
+      function renderNewTable() {
+        const cols = `<colgroup>
+          <col style="width:30px" /><col style="width:106px" /><col style="width:116px" /><col style="width:72px" />
+          <col style="width:96px" /><col style="width:76px" /><col style="width:112px" /><col style="width:118px" />
+        </colgroup>`
+        const head = `<thead><tr>
+          <th class="center">#</th><th>按钮文案</th><th>动作名</th><th>位置</th><th>点击行为</th><th>样式</th><th>权限码</th>
+          <th style="text-align:right">操作</th>
+        </tr></thead>`
+        const rows = state.actions
+          .map((row, i) => {
+            const issues = issuesOf(row)
+            const selected = row.id === selectedId
+            return `<tr class="main-row${selected ? ' is-selected' : ''}" data-select="${row.id}">
+              <td class="center"><span class="order-no${selected ? ' is-on' : ''}">${i + 1}</span></td>
+              <td><div class="cell-label">${warnIconHtml(issues)}${textInput(row, 'label', { placeholder: '按钮文案' })}</div></td>
+              <td>${textInput(row, 'action', { mono: true, placeholder: '动作名' })}</td>
+              <td>${rowSelect(row, 'position', POSITION_OPTIONS)}</td>
+              <td>${rowSelect(row, 'actionType', TYPE_OPTIONS, undefined, effectiveType(row))}</td>
+              <td>${rowSelect(row, 'buttonType', BUTTON_TYPE_OPTIONS)}</td>
+              <td>${textInput(row, 'permission', { mono: true, placeholder: '公开（不限制）' })}</td>
+              <td><div class="ops">
+                <button type="button" class="link-btn more-btn" data-new-more="${row.id}" title="在右侧配置该按钮的专属项">${newMoreHtml(row)}</button>
+                <button type="button" class="icon-btn" title="复制按钮" data-copy="${row.id}">${COPY_SVG}</button>
+                <button type="button" class="icon-btn is-danger" title="删除按钮" data-del="${row.id}">${TRASH_SVG}</button>
+              </div></td>
+            </tr>`
+          })
+          .join('')
+        document.getElementById('new-table').innerHTML = cols + head + `<tbody>${rows}</tbody>`
+      }
+      function renderOldExpandBody(row) {
+        const type = effectiveType(row)
+        const sections = []
+        sections.push(`<div class="old-expand-section">
+          <div class="insp-sec-title"><span>${esc(typeLabelOf(type))}设置</span><span class="sub">${esc(typeHintOf(type))}</span></div>
+          ${coreFieldsHtml(row, { includeOverrides: true })}
+        </div>`)
+        const rules = rulesHtml(row)
+        if (rules) {
+          sections.push(`<div class="old-expand-section">
+            <div class="insp-sec-title"><span>${row.position === 'row' ? '显示 / 禁用规则' : '跳过规则'}</span><span class="sub">${row.position === 'row' ? '按当前行字段判断' : '按勾选行字段判断'}</span></div>
+            ${rules}
+          </div>`)
+        }
+        return `<div class="old-expand-body">${sections.join('')}</div>`
+      }
+      function renderOldTable() {
+        const cols = `<colgroup>
+          <col style="width:34px" /><col style="width:136px" /><col style="width:146px" /><col style="width:92px" />
+          <col style="width:120px" /><col style="width:96px" /><col style="width:150px" /><col style="width:118px" />
+        </colgroup>`
+        const head = `<thead><tr>
+          <th class="center">#</th><th>按钮文案</th><th>动作名</th><th>位置</th><th>点击行为</th><th>样式</th><th>权限码</th>
+          <th class="center">操作</th>
+        </tr></thead>`
+        const rows = state.actions
+          .map((row, i) => {
+            const issues = issuesOf(row)
+            const selected = row.id === selectedId
+            const open = expandedIds.has(row.id)
+            const main = `<tr class="main-row${selected ? ' is-selected' : ''}" data-select="${row.id}">
+              <td class="center"><span class="order-no${selected ? ' is-on' : ''}">${i + 1}</span></td>
+              <td><div class="cell-label">${warnIconHtml(issues)}${textInput(row, 'label', { placeholder: '按钮文案' })}</div></td>
+              <td>${textInput(row, 'action', { mono: true, placeholder: '动作名' })}</td>
+              <td>${rowSelect(row, 'position', POSITION_OPTIONS)}</td>
+              <td>${rowSelect(row, 'actionType', TYPE_OPTIONS, undefined, effectiveType(row))}</td>
+              <td>${rowSelect(row, 'buttonType', BUTTON_TYPE_OPTIONS)}</td>
+              <td>${textInput(row, 'permission', { mono: true, placeholder: '公开（不限制）' })}</td>
+              <td class="center"><div class="ops">
+                <button type="button" class="link-btn more-btn" data-old-more="${row.id}" title="${open ? '收起更多配置' : '展开更多配置'}">${oldMoreHtml(row)}</button>
+                <button type="button" class="icon-btn" title="复制按钮" data-copy="${row.id}">${COPY_SVG}</button>
+                <button type="button" class="icon-btn is-danger" title="删除按钮" data-del="${row.id}">${TRASH_SVG}</button>
+              </div></td>
+            </tr>`
+            const expand = open
+              ? `<tr class="old-expand-row"><td colspan="8">${renderOldExpandBody(row)}</td></tr>`
+              : ''
+            return main + expand
+          })
+          .join('')
+        document.getElementById('old-table').innerHTML = cols + head + `<tbody>${rows}</tbody>`
+      }
+      function renderTables() {
+        renderNewTable()
+        renderOldTable()
+      }
+
+      /* ===================== 渲染：右侧详情面板 ===================== */
+      function renderInspector(keepScroll) {
+        const box = document.getElementById('inspector')
+        if (!box) return
+        const top = box.scrollTop
+        const row = getRow(selectedId)
+        if (!row) {
+          box.innerHTML = `<div class="insp-empty"><b>未选中按钮</b><span>点击左侧任意一行，在这里配置它的专属项与规则。</span></div>`
+          box.scrollTop = 0
+          return
+        }
+        const idx = state.actions.indexOf(row) + 1
+        const type = effectiveType(row)
+        const overrideTypes = type === 'create' || type === 'edit' || type === 'form'
+        const overrideOpen = overrideOpenIds.has(row.id)
+        const issues = issuesOf(row)
+        const secs = []
+        secs.push(`<div class="insp-section">
+          <div class="insp-sec-title"><span>${esc(typeLabelOf(type))}设置</span><span class="sub">${esc(typeHintOf(type))}</span></div>
+          ${coreFieldsHtml(row, { includeOverrides: false })}
+        </div>`)
+        if (overrideTypes) {
+          secs.push(`<div class="override-box">
+            <button type="button" class="override-head" data-override-toggle="${row.id}" title="弹窗标题、宽度、按钮文案、成功提示、提交后刷新；留空跟随页面默认">
+              <span class="ov-title">弹窗外壳覆盖</span>
+              <span class="ov-sum">${esc(overrideSummary(row))}</span>
+              <span class="ov-caret">${overrideOpen ? '▴ 收起' : '▾ 展开'}</span>
+            </button>
+            ${overrideOpen ? `<div class="override-body"><div class="fld-grid">${overrideFieldItems(row)}</div></div>` : ''}
+          </div>`)
+        }
+        const rules = rulesHtml(row)
+        if (rules) {
+          const ruleTitle = row.position === 'row' ? '显示 / 禁用规则' : '跳过规则'
+          const ruleHint = row.position === 'row' ? '按当前行字段判断' : '按勾选行字段判断'
+          secs.push(`<div class="insp-section">
+            <div class="insp-sec-title"><span>${ruleTitle}</span><span class="sub">${ruleHint}</span></div>
+            ${rules}
+          </div>`)
+        }
+        box.innerHTML = `<div class="insp-head">            <div class="insp-title">
+              <span class="order-no is-on">${idx}</span>
+              <b title="${esc(row.label || '未命名按钮')}">${esc(row.label || '未命名按钮')}</b>
+              <span class="mini-tag">${row.position === 'row' ? '行内' : '工具栏'}</span>
+              <span class="mini-tag ${typeToneClass(type)}">${esc(typeLabelOf(type))}</span>
+              <span class="mini-tag is-danger insp-issue" style="display:${issues.length ? '' : 'none'}" title="${esc(issues.join('；'))}">待完善</span>
+            </div>
+            <div class="insp-actions">
+              <button type="button" class="icon-btn" title="复制按钮" data-copy="${row.id}">${COPY_SVG}</button>
+              <button type="button" class="icon-btn is-danger" title="删除按钮" data-del="${row.id}">${TRASH_SVG}</button>
+            </div>
+          </div>
+          ${secs.join('')}`
+        box.scrollTop = keepScroll ? top : 0
+      }
+
+      /* ===================== 渲染：启用/停用共用配置条 ===================== */
+      function hasToggleStatus() {
+        return state.actions.some((r) => effectiveType(r) === 'toggle-status')
+      }
+      function statusConfigured() {
+        return Boolean(state.status.api && state.status.field)
+      }
+      function sharedSummaryHtml() {
+        const s = state.status
+        return `<code>${esc(s.method)} ${esc(s.api)}</code> · 状态字段 <code>${esc(s.field)}</code> · 启用值 <code>${esc(s.onValue)}</code> / 停用值 <code>${esc(s.offValue)}</code>`
+      }
+      function sharedBarHtml(view) {
+        const open = sharedOpen[view]
+        const s = state.status
+        return `<div class="shared-bar${open ? ' is-open' : ''}">
+          <div class="shared-line">
+            <span class="shared-icon">${TOGGLE_SVG}</span>
+            <div class="shared-main">
+              <span class="shared-title">启用/停用共用配置</span>
+              <span class="shared-sum">${sharedSummaryHtml()}</span>
+            </div>
+            <button type="button" class="btn btn-sm shared-edit" data-shared-toggle="${view}">${open ? '完成' : '编辑'}</button>
+          </div>
+          <div class="shared-body">
+            <div class="fld-grid">
+              ${fld('接口地址', `<input class="inp mono" type="text" data-status-field="api" value="${esc(s.api)}" placeholder="/system/users/{id}/status" />`)}
+              ${fld('提交方式', `<select class="inp sel" data-status-field="method">${['PUT', 'POST', 'PATCH'].map((m) => `<option value="${m}"${s.method === m ? ' selected' : ''}>${m}</option>`).join('')}</select>`)}
+              ${fld('状态字段', `<input class="inp mono" type="text" data-status-field="field" value="${esc(s.field)}" placeholder="status" />`)}
+              ${fld('启用值 / 停用值', `<div class="pair-inputs"><input class="inp mono" type="text" data-status-field="onValue" value="${esc(s.onValue)}" placeholder="1" /><span>/</span><input class="inp mono" type="text" data-status-field="offValue" value="${esc(s.offValue)}" placeholder="0" /></div>`)}
+            </div>
+            <div class="shared-tip">所有「启用/停用」按钮共用这套接口与字段；单个按钮只配文案、样式、权限与显隐规则。</div>
+          </div>
+        </div>`
+      }
+      function renderSharedBars() {
+        const show = hasToggleStatus() || statusConfigured()
+        document.querySelectorAll('.shared-host').forEach((el) => {
+          el.innerHTML = show ? sharedBarHtml(el.dataset.view) : ''
+        })
+      }
+
+      /* ===================== 渲染：汇总与一屏高度 ===================== */
+      function renderSummary() {
+        const total = state.actions.length
+        const toolbar = state.actions.filter((r) => r.position !== 'row').length
+        const row = total - toolbar
+        const countText = `共 ${total} 个按钮 · 工具栏 ${toolbar} / 行内 ${row}`
+        document.querySelectorAll('.count-pill').forEach((el) => {
+          el.textContent = countText
+        })
+        const badRows = state.actions.filter((r) => issuesOf(r).length > 0)
+        document.querySelectorAll('.issue-pill').forEach((el) => {
+          el.className = 'issue-pill ' + (badRows.length ? 'is-warn' : 'is-ok')
+          el.textContent = badRows.length ? `${badRows.length} 个待完善` : '配置完整 ✓'
+          el.title = badRows.length
+            ? badRows.map((r) => `${r.label || r.action || '未命名'}：${issuesOf(r).join('、')}`).join('；')
+            : '没有必填项缺失'
+        })
+      }
+      function updateMeter() {
+        const isNew = currentMode === 'new'
+        const view = document.getElementById(isNew ? 'view-new' : 'view-old')
+        const meter = document.getElementById(isNew ? 'meter-new' : 'meter-old')
+        if (!view || !meter) return
+        const h = Math.round(view.offsetHeight)
+        const over = h - SCREEN_BUDGET
+        if (over <= 0) {
+          meter.className = 'meter-pill is-ok'
+          meter.innerHTML = `页签内容 ${h}px · 一屏放得下 ✓`
+        } else {
+          meter.className = 'meter-pill is-over'
+          meter.innerHTML = `页签内容 ${h}px · 超出 ${over}px ↕ 需要滚动`
+        }
+        meter.title = `按 1440×900 屏幕实测，弹窗页签内容区约 ${SCREEN_BUDGET}px；当前页签内容高度 ${h}px（含内边距）`
+      }
+      function renderAll() {
+        renderTables()
+        renderInspector(true)
+        renderPreview()
+        renderSharedBars()
+        renderSummary()
+        requestAnimationFrame(updateMeter)
+      }
+
+      /* ===================== 行内同步（输入时不重绘表格/面板，避免丢焦点） ===================== */
+      function syncAllRowMeta() {
+        for (const row of state.actions) {
+          const issues = issuesOf(row)
+          document.querySelectorAll(`tr[data-select="${row.id}"] .cell-label`).forEach((cell) => {
+            const input = cell.querySelector('input')
+            const existing = cell.querySelector('.warn-ico')
+            if (issues.length) {
+              if (existing) {
+                existing.title = issues.join('；')
+              } else if (input) {
+                input.insertAdjacentHTML('beforebegin', warnIconHtml(issues))
+              }
+            } else if (existing) {
+              existing.remove()
+            }
+          })
+          document.querySelectorAll(`[data-new-more="${row.id}"]`).forEach((btn) => {
+            btn.innerHTML = newMoreHtml(row)
+          })
+          document.querySelectorAll(`[data-old-more="${row.id}"]`).forEach((btn) => {
+            const open = expandedIds.has(row.id)
+            btn.innerHTML = oldMoreHtml(row)
+            btn.title = open ? '收起更多配置' : '展开更多配置'
+          })
+          if (row.id === selectedId) {
+            const b = document.querySelector('#inspector .insp-title b')
+            if (b) {
+              b.textContent = row.label || '未命名按钮'
+              b.title = row.label || '未命名按钮'
+            }
+            const ovSum = document.querySelector('#inspector .ov-sum')
+            if (ovSum) ovSum.textContent = overrideSummary(row)
+            const issueTag = document.querySelector('#inspector .insp-issue')
+            if (issueTag) {
+              issueTag.style.display = issues.length ? '' : 'none'
+              issueTag.title = issues.join('；')
+            }
+          }
+        }
+      }
+      function afterFieldInput() {
+        renderPreview()
+        renderSummary()
+        syncAllRowMeta()
+      }
+      function updateStatusSummaries() {
+        const html = sharedSummaryHtml()
+        document.querySelectorAll('.shared-sum').forEach((el) => {
+          el.innerHTML = html
+        })
+        if (currentMode === 'new') {
+          renderInspector(true)
+        } else {
+          renderOldTable()
+        }
+      }
+
+      /* ===================== 行选择、展开、增删复制 ===================== */
+      function selectRow(id) {
+        if (!getRow(id)) return
+        const changed = selectedId !== id
+        selectedId = id
+        document.querySelectorAll('tr[data-select]').forEach((tr) => {
+          const on = tr.dataset.select === id
+          tr.classList.toggle('is-selected', on)
+          const no = tr.querySelector('.order-no')
+          if (no) no.classList.toggle('is-on', on)
+        })
+        if (changed) renderInspector(false)
+      }
+      function toggleExpand(id) {
+        if (!getRow(id)) return
+        if (expandedIds.has(id)) expandedIds.delete(id)
+        else expandedIds.add(id)
+        selectRow(id)
+        renderOldTable()
+        requestAnimationFrame(updateMeter)
+      }
+      function uniqueAction(base) {
+        const names = new Set(state.actions.map((r) => r.action))
+        const safe = base || 'action'
+        if (!names.has(safe)) return safe
+        let i = 2
+        while (names.has(safe + i)) i++
+        return safe + i
+      }
+      function clearTypeSpecific(row, type) {
+        const keep = new Set(['id', 'action', 'label', 'position', 'actionType', 'buttonType', 'permission'])
+        if (row.position === 'row') {
+          keep.add('visibleWhen')
+          keep.add('disabledWhen')
+        } else if (type === 'delete' || type === 'batch-delete') {
+          keep.add('skipWhen')
+          keep.add('skippedLabel')
+        }
+        if (type === 'create' || type === 'edit' || type === 'form') {
+          ;[
+            'formKey',
+            'submitApi',
+            'submitMethod',
+            'dialogTitle',
+            'dialogWidth',
+            'dialogSubmitText',
+            'dialogCancelText',
+            'dialogSuccessMessage',
+            'dialogReloadAfterSubmit',
+          ].forEach((k) => keep.add(k))
+        }
+        if (type === 'delete') {
+          ;['submitApi', 'submitMethod', 'confirmTitle', 'confirmMessage', 'successMessage', 'submitReloadAfterSubmit'].forEach(
+            (k) => keep.add(k)
+          )
+        }
+        if (type === 'batch-delete') {
+          ;[
+            'selectionMode',
+            'submitIdsField',
+            'submitApi',
+            'submitMethod',
+            'confirmTitle',
+            'confirmMessage',
+            'successMessage',
+            'submitReloadAfterSubmit',
+          ].forEach((k) => keep.add(k))
+        }
+        if (type === 'download') {
+          ;['submitApi', 'submitMethod', 'submitFileName'].forEach((k) => keep.add(k))
+        }
+        if (type === 'request' || type === 'custom') {
+          ;['submitApi', 'submitMethod', 'confirmTitle', 'confirmMessage', 'successMessage', 'submitReloadAfterSubmit'].forEach(
+            (k) => keep.add(k)
+          )
+        }
+        for (const k of Object.keys(row)) {
+          if (!keep.has(k)) delete row[k]
+        }
+      }
+      function normalizeRulesForPosition(row) {
+        if (row.position === 'row') {
+          delete row.skipWhen
+          delete row.skippedLabel
+        } else {
+          delete row.visibleWhen
+          delete row.disabledWhen
+        }
+      }
+      function copyRow(id) {
+        const src = getRow(id)
+        if (!src) return
+        const copy = JSON.parse(JSON.stringify(src))
+        copy.id = 'a' + ++idSeq
+        copy.action = uniqueAction(src.action || 'action')
+        copy.label = (src.label || '按钮') + ' 副本'
+        const idx = state.actions.indexOf(src)
+        state.actions.splice(idx + 1, 0, copy)
+        selectedId = copy.id
+        renderAll()
+      }
+      function deleteRow(id) {
+        const idx = state.actions.findIndex((r) => r.id === id)
+        if (idx < 0) return
+        state.actions.splice(idx, 1)
+        expandedIds.delete(id)
+        overrideOpenIds.delete(id)
+        if (selectedId === id) {
+          const next = state.actions[Math.min(idx, state.actions.length - 1)]
+          selectedId = next ? next.id : null
+        }
+        renderAll()
+      }
+      function addPreset(key) {
+        const preset = PRESETS[key]
+        if (!preset) return
+        const row = {
+          id: 'a' + ++idSeq,
+          action: uniqueAction(preset.actionBase),
+          label: preset.label,
+          position: preset.position,
+          actionType: preset.actionType,
+          buttonType: preset.buttonType,
+          permission: '',
+        }
+        if (preset.actionType === 'batch-delete') {
+          row.confirmMessage = '确定删除选中的 {n} 条记录吗？'
+          row.submitIdsField = 'ids'
+        }
+        if (preset.actionType === 'delete') row.confirmMessage = '确定删除「{name}」吗？'
+        if (preset.actionType === 'download') row.submitMethod = 'GET'
+        state.actions.push(row)
+        selectedId = row.id
+        if (currentMode === 'old') expandedIds.add(row.id)
+        renderAll()
+        const scope = document.getElementById(currentMode === 'new' ? 'view-new' : 'view-old')
+        const input = scope && scope.querySelector(`tr[data-select="${row.id}"] input[data-field="label"]`)
+        if (input) {
+          input.focus()
+          input.select()
+        }
+      }
+      function closeAddMenus() {
+        document.querySelectorAll('.add-wrap.is-open').forEach((w) => w.classList.remove('is-open'))
+      }
+      function closePvMenus(except) {
+        document.querySelectorAll('.pv-more-wrap.is-open').forEach((w) => {
+          if (w !== except) w.classList.remove('is-open')
+        })
+      }
+
+      /* ===================== 事件委托 ===================== */
+      document.addEventListener('click', (e) => {
+        const target = e.target
+        const pvMore = target.closest('[data-pv-more]')
+        if (pvMore) {
+          const wrap = pvMore.closest('.pv-more-wrap')
+          const open = wrap.classList.contains('is-open')
+          closePvMenus(null)
+          if (!open) wrap.classList.add('is-open')
+          return
+        }
+        closePvMenus(null)
+
+        const copyBtn = target.closest('[data-copy]')
+        if (copyBtn) {
+          copyRow(copyBtn.dataset.copy)
+          return
+        }
+        const delBtn = target.closest('[data-del]')
+        if (delBtn) {
+          deleteRow(delBtn.dataset.del)
+          return
+        }
+        const oldMore = target.closest('[data-old-more]')
+        if (oldMore) {
+          toggleExpand(oldMore.dataset.oldMore)
+          return
+        }
+        const newMore = target.closest('[data-new-more]')
+        if (newMore) {
+          selectRow(newMore.dataset.newMore)
+          return
+        }
+        const pvBtn = target.closest('[data-pv-id]')
+        if (pvBtn) {
+          const id = pvBtn.dataset.pvId
+          selectRow(id)
+          if (currentMode === 'old' && !expandedIds.has(id)) {
+            expandedIds.add(id)
+            renderOldTable()
+            requestAnimationFrame(updateMeter)
+          }
+          return
+        }
+        const ruleAdd = target.closest('[data-rule-add]')
+        if (ruleAdd) {
+          const row = getRow(ruleAdd.dataset.id)
+          if (!row) return
+          row[ruleAdd.dataset.ruleAdd] = { field: 'status', op: 'eq', value: '' }
+          renderAll()
+          return
+        }
+        const ruleClear = target.closest('[data-rule-clear]')
+        if (ruleClear) {
+          const row = getRow(ruleClear.dataset.id)
+          if (!row) return
+          delete row[ruleClear.dataset.ruleClear]
+          renderAll()
+          return
+        }
+        const ovToggle = target.closest('[data-override-toggle]')
+        if (ovToggle) {
+          const id = ovToggle.dataset.overrideToggle
+          if (overrideOpenIds.has(id)) overrideOpenIds.delete(id)
+          else overrideOpenIds.add(id)
+          renderInspector(true)
+          requestAnimationFrame(updateMeter)
+          return
+        }
+        const sharedToggle = target.closest('[data-shared-toggle]')
+        if (sharedToggle) {
+          const view = sharedToggle.dataset.sharedToggle
+          sharedOpen[view] = !sharedOpen[view]
+          renderSharedBars()
+          requestAnimationFrame(updateMeter)
+          return
+        }
+        const addToggle = target.closest('[data-add-toggle]')
+        if (addToggle) {
+          const wrap = addToggle.closest('.add-wrap')
+          const open = wrap.classList.contains('is-open')
+          closeAddMenus()
+          if (!open) wrap.classList.add('is-open')
+          return
+        }
+        const presetBtn = target.closest('[data-preset]')
+        if (presetBtn) {
+          closeAddMenus()
+          addPreset(presetBtn.dataset.preset)
+          return
+        }
+        if (!target.closest('.add-wrap')) closeAddMenus()
+
+        const tr = target.closest('tr[data-select]')
+        if (tr) {
+          selectRow(tr.dataset.select)
+        }
+      })
+
+      document.addEventListener('input', (e) => {
+        const t = e.target
+        if (t.matches('[data-field]') && t.tagName !== 'SELECT') {
+          const row = getRow(t.dataset.id)
+          if (!row) return
+          row[t.dataset.field] = t.value
+          afterFieldInput()
+          return
+        }
+        if (t.matches('[data-rule-part="value"]')) {
+          const row = getRow(t.dataset.id)
+          if (!row) return
+          const rule = row[t.dataset.ruleKey]
+          if (!rule) return
+          const raw = t.value
+          if (rule.op === 'in' || rule.op === 'notIn') {
+            rule.value = raw
+              .split(/[,，]/)
+              .map((s) => parseScalar(s))
+              .filter((s) => s !== '')
+          } else {
+            rule.value = parseScalar(raw)
+          }
+          return
+        }
+        if (t.matches('[data-status-field]')) {
+          state.status[t.dataset.statusField] = t.value
+          updateStatusSummaries()
+        }
+      })
+
+      document.addEventListener('change', (e) => {
+        const t = e.target
+        if (t.matches('select[data-field]')) {
+          const row = getRow(t.dataset.id)
+          if (!row) return
+          const field = t.dataset.field
+          if (t.dataset.bool === '1') {
+            row[field] = t.value === '' ? undefined : t.value === 'true'
+          } else {
+            row[field] = t.value
+            if (field === 'position') normalizeRulesForPosition(row)
+            if (field === 'actionType') clearTypeSpecific(row, t.value)
+          }
+          renderAll()
+          return
+        }
+        if (t.matches('[data-rule-part="field"]') || t.matches('[data-rule-part="op"]')) {
+          const row = getRow(t.dataset.id)
+          if (!row) return
+          const key = t.dataset.ruleKey
+          const rule = row[key]
+          if (!rule) return
+          if (t.dataset.rulePart === 'field') {
+            rule.field = t.value
+          } else {
+            rule.op = t.value
+            if (!VALUE_OPS.has(rule.op)) {
+              delete rule.value
+            } else if (rule.value === undefined) {
+              rule.value = rule.op === 'in' || rule.op === 'notIn' ? [] : ''
+            }
+          }
+          renderAll()
+          return
+        }
+        if (t.matches('[data-status-field]')) {
+          state.status[t.dataset.statusField] = t.value
+          updateStatusSummaries()
+        }
+      })
+
+      document.querySelectorAll('.mode-tabs button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentMode = btn.dataset.mode
+          document.querySelectorAll('.mode-tabs button').forEach((b) => {
+            b.classList.toggle('is-active', b === btn)
+          })
+          document.getElementById('view-new').classList.toggle('hidden', currentMode !== 'new')
+          document.getElementById('view-old').classList.toggle('hidden', currentMode !== 'old')
+          document.getElementById('old-note').classList.toggle('hidden', currentMode !== 'old')
+          closeAddMenus()
+          closePvMenus(null)
+          renderAll()
+        })
+      })
+
+      window.addEventListener('resize', () => {
+        requestAnimationFrame(updateMeter)
+      })
+
+      /* ===================== 初始化 ===================== */
+      renderAll()
+    </script>
+  </body>
+</html>
