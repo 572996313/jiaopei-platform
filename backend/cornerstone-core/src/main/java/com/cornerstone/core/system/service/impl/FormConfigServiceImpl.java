@@ -272,6 +272,7 @@ public class FormConfigServiceImpl implements FormConfigService {
         entity.setContainer(defaultContainer(request.container()));
         entity.setConfigJson(request.configJson());
         entity.setSubmitPermission(request.submitPermission());
+        entity.setSubmitFeatureKeys(request.submitFeatureKeys());
         entity.setStatus(request.status());
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setVersion(0);
@@ -307,6 +308,7 @@ public class FormConfigServiceImpl implements FormConfigService {
         patch.setContainer(defaultContainer(request.container()));
         patch.setConfigJson(request.configJson());
         patch.setSubmitPermission(request.submitPermission());
+        patch.setSubmitFeatureKeys(request.submitFeatureKeys());
         patch.setStatus(request.status());
         patch.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         patch.setRemark(request.remark());
@@ -628,6 +630,7 @@ public class FormConfigServiceImpl implements FormConfigService {
             entity.getContainer(),
             entity.getConfigJson(),
             entity.getSubmitPermission(),
+            entity.getSubmitFeatureKeys(),
             entity.getStatus(),
             entity.getSortNo(),
             entity.getVersion(),
@@ -644,7 +647,8 @@ public class FormConfigServiceImpl implements FormConfigService {
             entity.getMode(),
             entity.getContainer(),
             entity.getConfigJson(),
-            entity.getSubmitPermission()
+            entity.getSubmitPermission(),
+            entity.getSubmitFeatureKeys()
         );
     }
 }

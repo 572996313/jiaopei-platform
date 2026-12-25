@@ -216,6 +216,7 @@ pnpm dev:h5            # H5 调试
 2. `sys_feature_api`（功能→接口）：`handler_key = 控制器全限定类名#方法名(参数类型全名,...)`，精确到方法；一个功能可绑多个接口，一个接口也可被多个功能绑定。`resource_code` 区分普通接口（空串）与通用列表资源绑定：绑定列表资源时同时写入 `/page` 与 `/list` 两个通用 handler 行并带同一 `resource_code`，不同资源互不放行。
 3. `sys_role_feature`（角色→功能）：角色授权的唯一事实源。页面入口仍由 `sys_role_menu` 的页面节点决定。
 4. 维护页 `/system/features`（菜单 `system_features`）：平台管理员维护，业务驱动；左侧页面、右侧功能，编辑功能时从接口目录勾选要放行的接口（支持按模块/控制器整组勾、搜索、方法过滤）。
+5. **跨页面能力统一挂隐藏页「系统能力」**（`system_capabilities`，`visible=0`、不配 path/component，不进侧边栏与路由）：`miniapp:access`→功能键 `miniapp-access`（小程序端访问）、`system:file:upload`→`file-upload`（文件上传）。由 `CapabilityFeatureBootstrap`（`@Order(110)`，排在 `FeatureBootstrap` 之后、列表按钮迁移之前）按 `legacy_permission_code` 幂等迁移，只改归属页面/键/名，保留原功能 ID，不动角色授权与接口绑定；它们不属于任何业务页面，别再塞回业务页。角色授权弹窗仍会把它列在独立的「系统能力」分组里。
 
 ### 授权与拦截口径
 
@@ -225,7 +226,7 @@ pnpm dev:h5            # H5 调试
    - **通用列表接口按资源绑定判定，未绑定直接拒绝（含 GET）**：`@ListResourceEndpoint` 标记的 `/api/system/lists/{resourceCode}/page|/list` 必须命中 `(handlerKey, resourceCode)` 的功能绑定；不能落到「未绑定 GET 登录即可」。
    - **未绑定的写接口直接拒绝**（提示中文“接口未绑定页面功能”）。发布前维护页/接口目录的「未绑定写接口」计数必须为 0。
    - `PLATFORM_ADMIN` 角色跳过动态判定。
-3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。`v-permission` 与 `action.permission` 仅作过渡期兜底，二期随权限码一起移除。前端隐藏不是安全边界，接口仍由后端拦。
+3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。表单提交按钮用 `sys_form_config.submit_feature_keys`（逗号分隔，**任一命中即可见**）；留空才回退旧 `submit_permission`，表单一律优先配功能键。`v-permission`、`action.permission` 与 `submit_permission` 仅作过渡期兜底，二期随权限码一起移除。前端隐藏不是安全边界，接口仍由后端拦。
 4. **功能停用/删除/改绑后必须刷新缓存并踢掉持有角色的会话**（`SystemFeatureServiceImpl` 已统一处理），否则旧令牌还能按旧快照访问。
 5. 新增接口时：先确认所属页面已存在功能；若属于新业务能力，先在维护页建功能并绑定接口；不要为了省事把接口留空绑定——未绑定写接口会在运行期 403。
 
@@ -234,7 +235,7 @@ pnpm dev:h5            # H5 调试
 1. `AuthenticatedUser` 同时携带旧 `permissions` 与新 `featureIds`/`featureKeys`；旧会话（无 `featureIds`）退回按 `@RequiresPermission` 判定，新会话按功能判定。
 2. `legacy_permission_code` 把功能映射回旧权限码，供尚未改造的 `v-permission`、列表按钮和旧注解继续工作。
 3. 角色 `permission_codes` CSV 只保留“没有任何功能认领”的孤儿码（如 `miniapp:access`）；已由功能承载的码不再从 CSV 授权，避免撤销功能后旧码仍然生效。菜单按钮节点带的码不再参与换发令牌。
-4. 存量列表按钮的 `permission` 由 `ListActionFeatureKeyBootstrap`（`@Order(120)`，排在 `FeatureBootstrap` 之后）按“同名动作键 → 批量/导入/导出沿用单条动作 → 同页同旧码唯一功能”一次性改写成 `featureKey`；对不上的保留 `permission`，等人工在列表配置里重选。迁移只做数据搬运，不改历史脚本。
+4. 存量列表按钮的 `permission` 由 `ListActionFeatureKeyBootstrap`（`@Order(120)`，排在 `FeatureBootstrap` 之后）按“同义动作键别名 → 同名动作键 → 批量/导入/导出沿用单条动作 → 同页同旧码唯一功能”一次性改写成 `featureKey`；对不上的保留 `permission`，等人工在列表配置里重选。别名表收敛历史命名差异（如 `system-config-batch-delete`→`config-delete`、`role-data-scope`→`role-assign-menus`、`fee-ledger-payment`→`fee-payment-create`），并删除已废弃的 `role-advanced-csv` 按钮行；迁移只做数据搬运，不改历史脚本。`FormSubmitFeatureBackfill`（`@Order(130)`）按资源→列表配置→页面，为已有 `submit_permission` 的表单回填 `submit_feature_keys`，对不上的保留旧码。
 5. 迁移脚本必须双轨同体：底座 `cornerstone/migration/V177`、`V178` 与教培 `app/.../db/migration/V197`、`V198`。`sensitive` 是 MySQL 8 关键字，列名用 `sensitive_flag`，实体属性也不能叫 `sensitive`（MyBatis-Plus 会生成未转义别名 `AS sensitive`）。
 6. 存量数据由 `FeatureBootstrap` 一次性播种（仅当 `sys_feature` 为空）：动作目录→功能、菜单权限码→兜底功能、孤儿码→功能、旧注解接口按相同权限码粗绑定、角色菜单/CSV→角色功能。播种后以维护页为准。**顺序不能动**：删除按钮节点的 `LegacyMenuButtonCleanup` 必须晚于播种，且功能表为空时主动放弃，否则全新库会先删掉按钮、再播种不到写权限。
 
@@ -242,13 +243,14 @@ pnpm dev:h5            # H5 调试
 
 - 维护页「未绑定写接口」为 0；接口目录里每个写接口都能看到所属功能。
 - 用非平台管理员账号验证：撤掉某功能后，该功能绑定的写接口返回 403，页面仍能进入（若页面仍授权）。
-- 权限码总览页的“未登记码/已登记未挂菜单”仍保持为空（过渡期规则继续有效）。
+- 权限总览页（`/system/permission-overview`，`PermissionOverviewView.vue`）已改为**功能视角**：取 `GET /api/system/permission-overview/features`，按「页面 → 功能 → 绑定接口/持有角色」展示，并单列未绑定任何功能的写接口（应为 0）；旧的 `/permission-overview` 权限码聚合接口保留但界面不再使用。
+- 菜单管理界面已冻结权限码编辑：不再提供权限码输入框，保存其他字段时后端对请求未传（null）保留旧值，避免静默清空历史码。
 
 ### 第二阶段（待办）：移除权限码
 
 目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`；②删除 `@RequiresPermission` 与 `PermissionGuardAspect` 的权限码分支；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code` 与 `FeatureBootstrap` 兼容逻辑。完成前，新增功能一律走功能键，不得再新增权限码。
 
-**进度（2026-12-25）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 已切 `featureKey`（编辑器只暴露功能键下拉，`permission` 仅存量兜底）。尚未完成：`v-permission` 与 `hasPermission` 前端开关、276 处 `@RequiresPermission`、角色 CSV 与 `legacy_permission_code`。下一步优先把前端 `hasPermission` 全部换成 `hasFeature`（映射靠 `sys_feature.legacy_permission_code`），再删注解与兼容分支。
+**进度（2026-12-25）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 已切 `featureKey`（编辑器只暴露功能键下拉，`permission` 仅存量兜底；遗留别名与 `role-advanced-csv` 已由启动任务清理）；跨页面能力迁到隐藏的「系统能力」页；权限总览页改为功能视角；表单提交按钮支持 `submit_feature_keys`（任一命中）并回填存量；菜单权限码编辑已冻结。尚未完成：`v-permission` 与 `hasPermission` 前端开关、约 259 处 `@RequiresPermission`、角色 CSV 与 `legacy_permission_code`。下一步优先把前端 `hasPermission` 全部换成 `hasFeature`（映射靠 `sys_feature.legacy_permission_code`），再删注解与兼容分支。
 
 ### 通用单表列表查询（2026-12 落地，查询语义进列表配置）
 

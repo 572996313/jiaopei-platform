@@ -1429,6 +1429,65 @@ export function fetchPermissionOverview() {
   return requestGet<PermissionOverview>('/system/permission-overview')
 }
 
+/** 功能绑定的接口（通用列表资源按 resource:{资源编码} 计一条） */
+export interface FeatureBoundApi {
+  handlerKey: string
+  httpMethod: string | null
+  path: string | null
+  summary: string | null
+  write: boolean | null
+  moduleLabel: string | null
+  resourceCode: string | null
+}
+
+export interface FeatureRoleRef {
+  roleId: string | number
+  roleCode: string
+  roleName: string
+}
+
+export interface FeatureOverviewItem {
+  pageMenuId: string | number | null
+  menuCode: string | null
+  menuName: string | null
+  groupName: string | null
+  pageVisible: boolean | null
+  featureId: string | number
+  featureKey: string
+  featureName: string
+  description: string | null
+  builtIn: boolean | null
+  sensitive: boolean | null
+  status: string | null
+  legacyPermissionCode: string | null
+  apiCount: number
+  apis: FeatureBoundApi[]
+  roles: FeatureRoleRef[]
+}
+
+export interface UnboundWriteApi {
+  handlerKey: string
+  httpMethod: string | null
+  path: string | null
+  summary: string | null
+  moduleLabel: string | null
+  legacyPermissionCode: string | null
+}
+
+export interface FeatureOverview {
+  pageCount: number
+  featureCount: number
+  boundApiCount: number
+  unboundWriteCount: number
+  roleGrantCount: number
+  features: FeatureOverviewItem[]
+  unboundWriteApis: UnboundWriteApi[]
+}
+
+export function fetchFeatureOverview() {
+  return requestGet<FeatureOverview>('/system/permission-overview/features')
+}
+
 /** 权限码下拉选项(角色弹窗「预设权限」/菜单节点权限码下拉/列表权限标签回显的公共数据源) */
 export interface PermissionOption {
   /** 权限码,如 system:user:manage */
@@ -2172,6 +2231,8 @@ export interface FormConfigSummary {
   container: FormConfigContainer
   configJson: string
   submitPermission?: string | null
+  /** 提交按钮所需页面功能键（逗号分隔，任一命中即可见） */
+  submitFeatureKeys?: string | null
   status: string
   sortNo?: number | null
   version?: number | null
@@ -2188,6 +2249,8 @@ export interface FormConfigDefinition {
   container: FormConfigContainer
   configJson: string
   submitPermission?: string | null
+  /** 提交按钮所需页面功能键（逗号分隔，任一命中即可见） */
+  submitFeatureKeys?: string | null
 }
 
 export interface FormConfigPayload {
@@ -2199,6 +2262,7 @@ export interface FormConfigPayload {
   container: FormConfigContainer
   configJson: string
   submitPermission?: string | null
+  submitFeatureKeys?: string | null
   status: string
   sortNo?: number
   remark?: string | null

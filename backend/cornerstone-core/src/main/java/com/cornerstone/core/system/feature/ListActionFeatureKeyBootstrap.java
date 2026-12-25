@@ -51,6 +51,31 @@ public class ListActionFeatureKeyBootstrap implements ApplicationRunner {
     private static final String KEY_FEATURE = "featureKey";
     private static final String TYPE_MENU = "menu";
 
+    /** 动作名与功能键不同名的存量按钮：显式别名，比拼音/前缀猜测可靠 */
+    private static final Map<String, String> ACTION_ALIASES = Map.ofEntries(
+        Map.entry("system-config-batch-delete", "config-delete"),
+        Map.entry("invitation-create-activation", "activation-create"),
+        Map.entry("invitation-create-invite", "invitation-create"),
+        Map.entry("teacher-link", "teacher-account-link"),
+        Map.entry("fee-item-price", "fee-price-edit"),
+        Map.entry("fee-ledger-payment", "fee-payment-create"),
+        Map.entry("fee-ledger-monthly", "fee-monthly-override"),
+        // 套用模板/数据范围没有独立功能，复用角色编辑与授权功能即可
+        Map.entry("role-apply-template", "role-edit"),
+        Map.entry("role-data-scope", "role-assign-menus"),
+        // 小程序用户列表与用户管理共页，动作前缀不同但语义同名
+        Map.entry("miniapp-edit", "user-edit"),
+        Map.entry("miniapp-toggle-status", "user-toggle-status"),
+        Map.entry("miniapp-deregister", "user-deregister"),
+        // 排课管理列表的按钮对应课次（lesson）功能，不是周期计划
+        Map.entry("schedule-create", "schedule-lesson-create"),
+        Map.entry("schedule-edit", "schedule-lesson-edit"),
+        Map.entry("schedule-delete", "schedule-lesson-delete")
+    );
+
+    /** 已下线的按钮：角色「高级视图」维护的历史 CSV，随权限码一起退场 */
+    private static final java.util.Set<String> REMOVED_ACTIONS = java.util.Set.of("role-advanced-csv");
+
     private final ListConfigMapper listConfigMapper;
     private final SystemFeatureMapper featureMapper;
     private final SystemMenuMapper menuMapper;
@@ -108,6 +133,11 @@ public class ListActionFeatureKeyBootstrap implements ApplicationRunner {
                 continue;
             }
             boolean changed = false;
+            int beforeSize = actions.size();
+            actions.removeIf(action -> REMOVED_ACTIONS.contains(text(action.get(KEY_ACTION))));
+            if (actions.size() != beforeSize) {
+                changed = true;
+            }
             for (Map<String, Object> action : actions) {
                 String existing = text(action.get(KEY_FEATURE));
                 if (existing != null) {
@@ -152,6 +182,14 @@ public class ListActionFeatureKeyBootstrap implements ApplicationRunner {
         String actionKey = text(action.get(KEY_ACTION));
         String candidateKey = actionKey;
         if (candidateKey != null) {
+            String alias = ACTION_ALIASES.get(candidateKey);
+            if (alias != null) {
+                for (SystemFeatureEntity feature : pageFeatures) {
+                    if (alias.equals(feature.getFeatureKey())) {
+                        return feature;
+                    }
+                }
+            }
             for (SystemFeatureEntity feature : pageFeatures) {
                 if (candidateKey.equals(feature.getFeatureKey())) {
                     return feature;

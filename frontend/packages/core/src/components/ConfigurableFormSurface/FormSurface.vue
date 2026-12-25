@@ -187,6 +187,14 @@ const definitionMode = computed<FormMode>(() => {
 const formDefinition = computed(() => (config.value ? toFormPageConfig(config.value) : undefined))
 const detailFields = computed(() => (config.value?.fields ?? []) as FormDetailFieldConfig[])
 const submitAllowed = computed(() => {
+  // 新口径：功能键任一命中即可见；旧权限码只在没配功能键时兜底
+  const featureKeys = (definition.value?.submitFeatureKeys || '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean)
+  if (featureKeys.length) {
+    return featureKeys.some((key) => auth.hasFeature(key))
+  }
   const permission = definition.value?.submitPermission
   return !permission || auth.hasPermission(permission)
 })

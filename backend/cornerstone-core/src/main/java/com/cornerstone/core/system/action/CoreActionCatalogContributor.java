@@ -48,13 +48,13 @@ public class CoreActionCatalogContributor implements ActionCatalogContributor {
             linked("system_roles", "role-toggle-status", ROLE_MANAGE,
                 "停用 / 启用", "停用后持有该角色的账号失去其权限", 30),
             linked("system_roles", "role-assign-menus", ROLE_MANAGE,
-                "授权页面与按钮", "调整该角色能进入哪些页面、能做哪些操作", 40),
+                "授权页面与功能", "调整该角色能进入哪些页面、能做哪些功能", 40),
 
             // 菜单管理
             linked("system_menus", "menu-create", MENU_MANAGE,
-                "新增菜单", "创建目录、页面或按钮节点", 10),
+                "新增菜单", "创建目录或页面节点", 10),
             linked("system_menus", "menu-edit", MENU_MANAGE,
-                "编辑菜单", "修改节点名称、路径与权限码", 20),
+                "编辑菜单", "修改节点名称、路径、图标与顺序", 20),
             linked("system_menus", "menu-delete", MENU_MANAGE,
                 "删除菜单", "删除节点；有子节点时拒绝", 30),
 

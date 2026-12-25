@@ -9,6 +9,7 @@ public record FormConfigDefinitionView(
     @Schema(description = "表单模式 create/edit/view/action") String mode,
     @Schema(description = "容器 dialog/drawer") String container,
     @Schema(description = "表单配置 JSON") String configJson,
-    @Schema(description = "提交按钮权限码，仅用于前端隐藏") String submitPermission
+    @Schema(description = "提交按钮权限码，仅用于前端隐藏") String submitPermission,
+    @Schema(description = "提交按钮所需页面功能键(逗号分隔,任一命中即可见)") String submitFeatureKeys
 ) {
 }

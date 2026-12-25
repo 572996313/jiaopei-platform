@@ -40,6 +40,9 @@ public record FormConfigCreateRequest(
     @Size(max = 128, message = "提交权限码长度不能超过128个字符")
     @Schema(description = "提交按钮权限码，仅用于前端隐藏") String submitPermission,
 
+    @Size(max = 1000, message = "提交功能键长度不能超过1000个字符")
+    @Schema(description = "提交按钮所需页面功能键(逗号分隔,任一命中即可见)") String submitFeatureKeys,
+
     @NotBlank(message = "状态不能为空") @Size(max = 16, message = "状态长度不能超过16个字符")
     @Schema(description = "状态 active启用/disabled停用", allowableValues = {"active", "disabled"})
     String status,

@@ -188,27 +188,6 @@
           <el-form-item label="名称" prop="menuName">
             <el-input v-model="menuForm.menuName" placeholder="如 学员档案" />
           </el-form-item>
-          <el-form-item label="权限码" prop="permissionCode">
-            <el-select
-              v-model="menuForm.permissionCode"
-              filterable
-              allow-create
-              default-first-option
-              clearable
-              :placeholder="
-                menuForm.menuType === 'menu'
-                  ? '过渡期可留旧码;新页面请留空，权限到「页面功能」里配'
-                  : '目录节点不挂权限码'
-              "
-            >
-              <el-option
-                v-for="item in permissionOptions"
-                :key="item.value"
-                :label="`${item.label}(${item.value})`"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
           <el-form-item label="排序">
             <el-input-number v-model="menuForm.sortNo" :min="0" :max="9999" />
           </el-form-item>
@@ -379,7 +358,6 @@ import {
 import {
   ensurePermissionOptionsLoaded,
   permissionOptionLabel,
-  usePermissionOptionList,
 } from '@cornerstone/core/stores/permissionOptions'
 import {
   defaultStatusValue,
@@ -398,8 +376,6 @@ const auth = useAuthStore()
 const permissions = useSystemPermissions()
 const statusOptions = useStatusOptions()
 const statusLabelMap = useStatusLabelMap()
-
-const permissionOptions = usePermissionOptionList()
 
 const menuTreeLoading = ref(false)
 

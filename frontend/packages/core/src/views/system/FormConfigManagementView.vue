@@ -317,11 +317,34 @@
           <el-form-item label="排序号">
             <el-input-number v-model="form.sortNo" :min="0" :max="9999" controls-position="right" />
           </el-form-item>
-          <el-form-item label="提交权限码">
+          <el-form-item label="提交功能键">
+            <el-select
+              v-model="form.submitFeatureKeys"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              class="full-width"
+              placeholder="留空=不限制；选中任一功能即可见"
+              :no-data-text="
+                submitFeatureOptions.length
+                  ? '没有匹配的功能键'
+                  : '未找到所属页面的功能，可直接输入功能键'
+              "
+            >
+              <el-option
+                v-for="item in submitFeatureOptions"
+                :key="item.key"
+                :label="`${item.name}（${item.key}）`"
+                :value="item.key"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="旧权限码">
             <el-input
               v-model="form.submitPermission"
               maxlength="128"
-              placeholder="仅前端隐藏提交按钮，如 education:write"
+              placeholder="过渡兜底，改选功能键后可清空"
             />
           </el-form-item>
           <el-form-item label="备注">
@@ -471,18 +494,22 @@ import { templateForMode } from '@cornerstone/core/components/FormConfigDesigner
 import {
   createFormConfig,
   deleteFormConfig,
+  fetchFeaturePages,
   fetchFormConfigMenuOptions,
   fetchFormConfigs,
   fetchFormConfigUsages,
+  fetchListConfigOptions,
   updateFormConfig,
   updateFormConfigStatus,
 } from '@cornerstone/core/api/system'
 import type {
+  FeaturePage,
   FormConfigContainer,
   FormConfigMode,
   FormConfigPayload,
   FormConfigSummary,
   FormConfigUsage,
+  ListConfigOption,
   SystemMenuTreeNode,
 } from '@cornerstone/core/api/system'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
@@ -813,12 +840,56 @@ interface FormState {
   container: FormConfigContainer
   configJson: string
   submitPermission: string
+  submitFeatureKeys: string[]
   status: string
   sortNo: number
   remark: string
 }
 
 const form = reactive<FormState>(emptyForm('edit'))
+
+/** 提交按钮功能键可选项：按表单所属资源反查页面，再取该页启用功能；找不到页面时给全量兜底 */
+const featurePages = ref<FeaturePage[]>([])
+const listConfigOptions = ref<ListConfigOption[]>([])
+
+async function loadSubmitFeatureOptions() {
+  try {
+    const [pages, options] = await Promise.all([fetchFeaturePages(), fetchListConfigOptions()])
+    featurePages.value = pages
+    listConfigOptions.value = options
+  } catch {
+    featurePages.value = []
+    listConfigOptions.value = []
+  }
+}
+
+const submitFeatureOptions = computed(() => {
+  const resourceCode = form.resourceCode.trim()
+  const menuCode = resourceCode
+    ? listConfigOptions.value.find((item) => item.resourceCode === resourceCode)?.menuCode
+    : null
+  const page = menuCode ? featurePages.value.find((item) => item.menuCode === menuCode) : null
+  const source = page
+    ? page.features.map((feature) => ({ ...feature, pageName: page.menuName }))
+    : featurePages.value.flatMap((item) =>
+        item.features.map((feature) => ({ ...feature, pageName: item.menuName }))
+      )
+  const seen = new Set<string>()
+  return source
+    .filter((feature) => feature.status === 'active' && feature.featureKey)
+    .filter((feature) => (seen.has(feature.featureKey) ? false : seen.add(feature.featureKey)))
+    .map((feature) => ({
+      key: feature.featureKey,
+      name: page ? feature.featureName : `${feature.pageName}·${feature.featureName}`,
+    }))
+})
+
+function splitFeatureKeys(raw?: string | null): string[] {
+  return (raw || '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean)
+}
 
 function emptyForm(mode: FormConfigMode): FormState {
   return {
@@ -830,6 +901,7 @@ function emptyForm(mode: FormConfigMode): FormState {
     container: 'dialog',
     configJson: templateForMode(mode),
     submitPermission: '',
+    submitFeatureKeys: [],
     status: 'active',
     sortNo: 0,
     remark: '',
@@ -956,6 +1028,7 @@ function openEdit(row: FormConfigSummary) {
     container: row.container,
     configJson: row.configJson,
     submitPermission: row.submitPermission ?? '',
+    submitFeatureKeys: splitFeatureKeys(row.submitFeatureKeys),
     status: row.status,
     sortNo: row.sortNo ?? 0,
     remark: row.remark ?? '',
@@ -978,6 +1051,7 @@ function openCopy(row: FormConfigSummary) {
     container: row.container,
     configJson: row.configJson,
     submitPermission: row.submitPermission ?? '',
+    submitFeatureKeys: splitFeatureKeys(row.submitFeatureKeys),
     status: row.status,
     sortNo: row.sortNo ?? 0,
     remark: row.remark ?? '',
@@ -1113,6 +1187,7 @@ async function save() {
     container: form.container,
     configJson: form.configJson,
     submitPermission: form.submitPermission.trim() || null,
+    submitFeatureKeys: form.submitFeatureKeys.join(',') || null,
     status: form.status,
     sortNo: form.sortNo,
     remark: form.remark.trim() || null,
@@ -1179,6 +1254,7 @@ onMounted(async () => {
   }
   // 菜单目录与列表并行加载；目录失败时仍保留「全部/未关联」两个入口
   void loadMenuCatalog()
+  void loadSubmitFeatureOptions()
   await load()
 })
 </script>

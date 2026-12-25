@@ -150,7 +150,11 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setPath(normalize(request.path()));
         entity.setComponent(normalize(request.component()));
         entity.setPropsJson(normalizePropsJson(request.propsJson()));
-        entity.setPermissionCode(normalize(request.permissionCode()));
+        // 权限码已冻结：界面不再提供编辑入口。请求不传（null）时保留旧值，
+        // 避免菜单管理保存其他字段时把历史权限码静默清空。
+        entity.setPermissionCode(request.permissionCode() == null
+            ? previousPermissionCode
+            : normalize(request.permissionCode()));
         entity.setIcon(normalize(request.icon()));
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setVisible(request.visible() == null ? Boolean.TRUE : request.visible());

@@ -107,7 +107,7 @@ class FormConfigServiceImplTest {
             """;
 
         FormConfigUpdateRequest request = new FormConfigUpdateRequest(
-            "测试表单", null, null, "view", "drawer", config, null, "active", 0, null, 1);
+            "测试表单", null, null, "view", "drawer", config, null, null, "active", 0, null, 1);
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.updateFormConfig(1L, request));
@@ -419,6 +419,6 @@ class FormConfigServiceImplTest {
 
     private FormConfigCreateRequest createRequest(String mode, String configJson) {
         return new FormConfigCreateRequest(
-            "test:form", "测试表单", null, null, mode, "dialog", configJson, null, "active", 0, null);
+            "test:form", "测试表单", null, null, mode, "dialog", configJson, null, null, "active", 0, null);
     }
 }

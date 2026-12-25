@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>本控制器的接口访问由功能权限链路判定（{@link FeatureManaged}）：平台管理员直通，
  * 其他角色需要在角色授权里获得「岗位模板 → 维护岗位模板」；读取类接口同时绑定到
- * 「角色管理 → 授权页面与按钮」，让业务员在角色管理里套用模板时也能加载模板列表。</p>
+ * 「角色管理 → 授权页面与功能」，让业务员在角色管理里套用模板时也能加载模板列表。</p>
  */
 @RestController
 @RequestMapping("/api/system/job-templates")

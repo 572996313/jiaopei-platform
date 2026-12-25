@@ -40,6 +40,9 @@ public class FormConfigEntity extends BaseEntity {
     @Schema(description = "提交按钮权限码，仅用于前端隐藏")
     private String submitPermission;
 
+    @Schema(description = "提交按钮所需页面功能键(逗号分隔,任一命中即可见)")
+    private String submitFeatureKeys;
+
     @Schema(description = "状态 active/disabled", requiredMode = Schema.RequiredMode.REQUIRED)
     private String status;
 

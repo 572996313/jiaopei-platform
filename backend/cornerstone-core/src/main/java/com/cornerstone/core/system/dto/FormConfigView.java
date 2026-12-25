@@ -16,6 +16,7 @@ public record FormConfigView(
     @Schema(description = "容器 dialog/drawer") String container,
     @Schema(description = "表单配置 JSON") String configJson,
     @Schema(description = "提交按钮权限码，仅用于前端隐藏") String submitPermission,
+    @Schema(description = "提交按钮所需页面功能键(逗号分隔,任一命中即可见)") String submitFeatureKeys,
     @Schema(description = "状态 active/disabled") String status,
     @Schema(description = "排序号") Integer sortNo,
     @Schema(description = "乐观锁版本号") Integer version,
