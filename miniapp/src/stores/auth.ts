@@ -63,10 +63,6 @@ export const useAuthStore = defineStore('auth', {
       return this.currentPortal() === 'admin'
     },
 
-    hasPermission(code: string): boolean {
-      return this.userInfo?.permissions?.includes(code) ?? false
-    },
-
     applyLogin(auth: LoginResponse, loginMode: LoginMode) {
       setStoredAuthSession(toSessionSnapshot(auth, loginMode))
     },

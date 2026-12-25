@@ -174,7 +174,7 @@ const auth = useAuthStore()
 const institutionId = computed(() => institutionStore.currentInstitutionId)
 
 // 写操作与后端 @RequiresPermission("education:catalog:write") 同一口径
-const canManage = computed(() => auth.hasPermission('education:catalog:write'))
+const canManage = computed(() => ['course-create', 'course-edit', 'course-delete', 'course-category-create', 'course-category-edit', 'course-category-delete'].some((key) => auth.hasFeature(key)))
 
 /**
  * 分类卡给三行（表头 38 + 3×36 = 146，整卡 229）。

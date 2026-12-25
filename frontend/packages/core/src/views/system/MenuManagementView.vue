@@ -97,7 +97,7 @@
                     :content="row.permissionCode"
                     placement="top"
                   >
-                    <span>{{ permissionOptionLabel(row.permissionCode || '') }}</span>
+                    <span>{{ permissionLabel(row.permissionCode || '') }}</span>
                   </el-tooltip>
                   <span v-else>-</span>
                 </template>
@@ -155,10 +155,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { deleteSystemMenu, fetchSystemMenusTree } from '@cornerstone/core/api/system'
 import type { SystemMenuTreeNode } from '@cornerstone/core/api/system'
-import {
-  ensurePermissionOptionsLoaded,
-  permissionOptionLabel,
-} from '@cornerstone/core/stores/permissionOptions'
+import { permissionLabel } from '@cornerstone/core/constants/permissionLabels'
 import {
   ensureStatusDictLoaded,
   menuTypeLabel,
@@ -378,7 +375,7 @@ async function handleDeleteMenu(node: SystemMenuTreeNode) {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([ensureStatusDictLoaded(), ensurePermissionOptionsLoaded(), loadMenuTree()])
+  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuTree()])
 })
 </script>
 

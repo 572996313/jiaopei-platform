@@ -264,7 +264,7 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuthStore()
-const canManage = computed(() => auth.hasPermission('education:schedule:write'))
+const canManage = computed(() => auth.hasFeature('schedule-auto-fill'))
 
 const activeTab = ref('fill')
 const formCampusId = ref<string | null>(null)

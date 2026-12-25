@@ -23,10 +23,6 @@ import {
 } from '@/api/archive'
 
 const authStore = useAuthStore()
-const canWriteProfile = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:profile:write'),
-)
-
 const student = ref<StudentRecord | null>(null)
 const handoffMissing = ref(false)
 const initialized = ref(false)
@@ -400,7 +396,7 @@ function openClass(row: ClassStudentRecord) {
           <text class="ent-label">备注</text>
           <text class="ent-value">{{ student.remark }}</text>
         </view>
-        <view v-if="canWriteProfile" class="ent-btn-row right">
+        <view class="ent-btn-row right">
           <view class="ent-btn small" @click="openEditStudent">编辑档案</view>
           <view class="ent-btn danger small" @click="confirmDeleteStudent">删除学员</view>
         </view>
@@ -411,7 +407,7 @@ function openClass(row: ClassStudentRecord) {
           <text>家长联系人</text>
           <text class="ent-link">{{ parents.length }} 人</text>
         </view>
-        <view v-if="canWriteProfile" class="ent-btn-row">
+        <view class="ent-btn-row">
           <view class="ent-btn primary small" @click="openParentCreate">新增联系人</view>
           <view class="ent-btn small" @click="loadParents">刷新</view>
         </view>
@@ -451,7 +447,7 @@ function openClass(row: ClassStudentRecord) {
               <text class="ent-label">备注</text>
               <text class="ent-value">{{ row.remark }}</text>
             </view>
-            <view v-if="canWriteProfile" class="ent-btn-row right">
+            <view class="ent-btn-row right">
               <view class="ent-btn small" @click="openParentEdit(row)">编辑</view>
               <view class="ent-btn danger small" @click="confirmDeleteParent(row)">删除</view>
             </view>

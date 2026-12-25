@@ -16,11 +16,6 @@ const authStore = useAuthStore()
 const institutionId = computed(
   () => authStore.userInfo?.institutionId || authStore.userInfo?.orgId || '',
 )
-// 权限信息还没拉到时先按“可用”渲染，真正的拦截在后端 @RequiresPermission
-const canWrite = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:profile:write'),
-)
-
 const records = ref<StudentRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -290,7 +285,7 @@ onPullDownRefresh(async () => {
           <text v-if="item.guardianPhone" class="ent-muted">（{{ item.guardianPhone }}）</text>
         </text>
       </view>
-      <view v-if="canWrite" class="ent-btn-row right">
+      <view class="ent-btn-row right">
         <view class="ent-btn small" @click.stop="openEdit(item)">编辑</view>
         <view class="ent-btn ghost small" @click.stop="openDetail(item)">详情 ›</view>
       </view>
@@ -301,7 +296,7 @@ onPullDownRefresh(async () => {
     </view>
     <view v-else-if="records.length > 0 && loading" class="ent-empty">加载中…</view>
 
-    <view v-if="canWrite" class="fab" @click="openCreate">
+    <view class="fab" @click="openCreate">
       <uni-icons type="plusempty" size="30" color="#ffffff" />
     </view>
   </view>

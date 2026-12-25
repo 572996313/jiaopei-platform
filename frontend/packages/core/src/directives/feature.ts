@@ -5,7 +5,7 @@ import { useAuthStore } from '@cornerstone/core/stores/auth'
  * 按钮按页面功能显隐：`v-feature="'system_users-user-create'"`。
  *
  * <p>业务在「页面功能」里维护功能键后，前端按钮直接引用功能键，不再依赖权限码。
- * 与 v-permission 一样只负责隐藏，不是安全边界；接口仍由后端按功能绑定拦截。</p>
+ * 只负责隐藏，不是安全边界；接口仍由后端按功能绑定拦截。</p>
  */
 function resolveFeatureKeys(value: unknown): string[] {
   if (typeof value === 'string') {

@@ -32,9 +32,6 @@ import {
 } from '@/api/archive'
 
 const authStore = useAuthStore()
-const canWrite = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:class:write'),
-)
 const institutionId = computed(
   () => authStore.userInfo?.institutionId || authStore.userInfo?.orgId || '',
 )
@@ -442,7 +439,7 @@ onPullDownRefresh(async () => {
           <text class="ent-label">备注</text>
           <text class="ent-value">{{ detail.remark }}</text>
         </view>
-        <view v-if="canWrite" class="ent-btn-row right">
+        <view class="ent-btn-row right">
           <view class="ent-btn small" @click="openEdit">编辑班级</view>
           <view class="ent-btn danger small" @click="confirmDeleteClass">删除班级</view>
         </view>
@@ -453,7 +450,7 @@ onPullDownRefresh(async () => {
           <text>班级名册</text>
           <text class="ent-link">共 {{ rosterTotal }} 条</text>
         </view>
-        <view v-if="canWrite" class="ent-btn-row">
+        <view class="ent-btn-row">
           <view class="ent-btn primary small" @click="openJoin">新增入班</view>
           <view class="ent-btn small" @click="loadRoster(true)">刷新</view>
         </view>
@@ -483,7 +480,7 @@ onPullDownRefresh(async () => {
               <text class="ent-label">备注</text>
               <text class="ent-value">{{ row.remark }}</text>
             </view>
-            <view v-if="canWrite" class="ent-btn-row right">
+            <view class="ent-btn-row right">
               <view class="ent-btn danger small" @click="confirmRemove(row)">移出</view>
             </view>
           </view>

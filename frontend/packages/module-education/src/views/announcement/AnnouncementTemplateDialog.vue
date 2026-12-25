@@ -191,7 +191,7 @@ const scopeStore = useEducationScopeStore()
 const campusRestricted = computed(() => scopeStore.campusRestricted)
 
 // 写操作仍由后端 @RequiresPermission 硬拦，这里只是不给没有写权限的人看按钮
-const canWrite = computed(() => auth.hasPermission('announcement:write'))
+const canWrite = computed(() => auth.hasFeature('announcement-template-edit'))
 
 const mode = ref<'list' | 'form'>('list')
 const loading = ref(false)

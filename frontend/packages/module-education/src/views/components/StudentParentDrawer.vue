@@ -16,7 +16,7 @@
 
     <div class="table-toolbar">
       <el-button
-        v-permission="'education:profile:write'"
+        v-feature="'student-parent-write'"
         link
         type="primary"
         :disabled="!studentId"
@@ -57,7 +57,7 @@
         <template #default="{ row }">
           <div class="table-actions">
             <el-button
-              v-permission="'education:profile:write'"
+              v-feature="'student-parent-write'"
               link
               type="warning"
               :disabled="row.isPrimary"
@@ -66,14 +66,14 @@
               设为主联系人
             </el-button>
             <el-button
-              v-permission="'education:profile:write'"
+              v-feature="'student-parent-write'"
               link
               type="primary"
               @click="openDialog('edit', row)"
               >编辑</el-button
             >
             <el-button
-              v-permission="'education:profile:write'"
+              v-feature="'student-parent-write'"
               link
               type="danger"
               @click="removeParent(row)"

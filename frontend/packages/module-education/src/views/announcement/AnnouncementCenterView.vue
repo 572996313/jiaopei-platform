@@ -243,7 +243,7 @@ const scopeStore = useEducationScopeStore()
 const campusRestricted = computed(() => scopeStore.campusRestricted)
 
 const institutionId = computed(() => institutionStore.currentInstitutionId)
-const canWrite = computed(() => auth.hasPermission('announcement:write'))
+const canWrite = computed(() => ['announcement-create', 'announcement-edit', 'announcement-publish', 'announcement-recall'].some((key) => auth.hasFeature(key)))
 
 const announcementPageRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 const campuses = ref<CampusSummary[]>([])

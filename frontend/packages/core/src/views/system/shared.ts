@@ -141,29 +141,39 @@ export function menuTypeLabel(type?: string | null) {
 }
 
 /**
- * 权限判定集合(从原 SystemManagementView 拆分)。
- * canManageMenus 等依赖 auth store 的当前用户权限。
+ * 系统各模块页的写操作开关（从原 SystemManagementView 拆分）。
+ * 判定按页面功能键（sys_feature.feature_key）：任一命中即视为可维护，与按钮/表单配置同源。
  */
 export function useSystemPermissions() {
   const auth = useAuthStore()
+  const anyFeature = (keys: string[]) => keys.some((key) => auth.hasFeature(key))
   return computed(() => ({
-    canManageMenus: auth.hasPermission('system:menu:manage'),
-    canManageUsers: auth.hasPermission('system:user:manage'),
-    canManageRoles: auth.hasPermission('system:role:manage'),
-    canWriteConfigs: auth.hasPermission('system:config:write'),
-    // 机构=租户属底座，权限码用底座自己的 tenant:*（阶段五-0c，业务模块的 organization:* 不混用）
-    canWriteInstitution: auth.hasPermission('tenant:write'),
-    canManageDicts: auth.hasPermission('system:dict:manage'),
-    canManageListConfigs: auth.hasPermission('system:list-config:manage'),
-    canManageFormConfigs: auth.hasPermission('system:form-config:manage'),
-    canManageWorkbenches: auth.hasPermission('system:workbench:manage'),
-    canManageDataSources: auth.hasPermission('system:data-source:manage'),
-    canManageDynamicTables: auth.hasPermission('system:dynamic-table:manage'),
-    canManageDataScopes: auth.hasPermission('system:dynamic-table:manage'),
-    canManageAuthProviders: auth.hasPermission('system:auth-provider:manage'),
-    canManageInvitations: auth.hasPermission('system:invitation:manage'),
-    canManageCodeRules: auth.hasPermission('system:code-rule:manage'),
-    canManageNavigation: auth.hasPermission('system:nav:manage'),
+    canManageMenus: anyFeature(['menu-create', 'menu-edit', 'menu-delete']),
+    canManageListConfigs: anyFeature([
+      'list-config-create',
+      'list-config-edit',
+      'list-config-copy',
+      'list-config-delete',
+    ]),
+    canManageFormConfigs: anyFeature([
+      'form-config-create',
+      'form-config-edit',
+      'form-config-delete',
+    ]),
+    canManageWorkbenches: auth.hasFeature('system_workbenches_manage'),
+    canManageDataSources: anyFeature([
+      'data-source-create',
+      'data-source-edit',
+      'data-source-delete',
+    ]),
+    canManageDynamicTables: auth.hasFeature('system_dynamic_tables'),
+    canManageDataScopes: auth.hasFeature('system_dynamic_tables'),
+    canManageAuthProviders: anyFeature([
+      'auth-provider-create',
+      'auth-provider-edit',
+      'auth-provider-delete',
+    ]),
+    canManageNavigation: anyFeature(['nav-save', 'nav-create-group']),
   }))
 }
 

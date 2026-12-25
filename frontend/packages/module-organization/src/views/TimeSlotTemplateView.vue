@@ -184,7 +184,7 @@ const institutionStore = useInstitutionStore()
 const educationScope = useEducationScopeStore()
 
 const institutionId = computed(() => institutionStore.currentInstitutionId)
-const canWrite = computed(() => auth.hasPermission('organization:write'))
+const canWrite = computed(() => ['time-slot-template-create', 'time-slot-template-delete', 'time-slot-save', 'time-slot-generate'].some((key) => auth.hasFeature(key)))
 
 /** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
 const helpVisible = ref(false)

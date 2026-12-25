@@ -168,7 +168,7 @@
                 主讲教师同一时间只有一位；「设为主讲」会把原主讲降为普通教师。
               </span>
               <el-button
-                v-permission="'education:class:write'"
+                v-feature="'class-edit'"
                 type="primary"
                 plain
                 @click="openTeacherDialog('create')"
@@ -213,7 +213,7 @@
                 <template #default="{ row }">
                   <div class="table-actions">
                     <el-button
-                      v-permission="'education:class:write'"
+                      v-feature="'class-edit'"
                       link
                       type="warning"
                       :disabled="row.isPrimary"
@@ -221,14 +221,14 @@
                       >设为主讲</el-button
                     >
                     <el-button
-                      v-permission="'education:class:write'"
+                      v-feature="'class-edit'"
                       link
                       type="primary"
                       @click="openTeacherDialog('edit', row)"
                       >编辑</el-button
                     >
                     <el-button
-                      v-permission="'education:class:write'"
+                      v-feature="'class-edit'"
                       link
                       type="danger"
                       @click="removeClassTeacher(row)"

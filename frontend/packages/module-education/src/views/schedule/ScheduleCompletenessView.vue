@@ -249,7 +249,7 @@ const helpSections = [
 ]
 
 /** 「去补排」是写流程入口，按排课维护码收口；报表本身登录即可读取 */
-const canManage = computed(() => auth.hasPermission('education:schedule:write'))
+const canManage = computed(() => ['schedule-auto-fill', 'schedule-calendar-edit'].some((key) => auth.hasFeature(key)))
 
 const classId = ref<string | null>(null)
 const dateRange = ref<[string, string] | null>(null)

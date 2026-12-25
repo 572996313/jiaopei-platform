@@ -162,7 +162,7 @@ const props = defineProps<{
 
 const auth = useAuthStore()
 /** 写操作按排课维护码收口（与排课规则同口径），后端仍按权限串硬拦 */
-const canManage = computed(() => auth.hasPermission('education:schedule:write'))
+const canManage = computed(() => auth.hasFeature('schedule-calendar-edit'))
 
 const year = ref(String(new Date().getFullYear()))
 const days = ref<SchoolCalendarDayRecord[]>([])

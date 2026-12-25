@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
   billingModeLabel,
@@ -38,11 +38,6 @@ const form = ref({
   status: 'active',
   remark: '',
 })
-
-// 权限信息还没拉到时先按"可用"渲染，真正的拦截在后端 @RequiresPermission
-const canWrite = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:fee:config:write'),
-)
 
 onShow(() => {
   if (!authStore.isLoggedIn()) {
@@ -185,7 +180,7 @@ function confirmDelete(item: FeeItemRecord) {
         <text class="ent-link">{{ items.length }} 项</text>
       </view>
       <view class="ent-btn-row">
-        <view v-if="canWrite" class="ent-btn primary small" @click="openCreate">新增收费项目</view>
+        <view class="ent-btn primary small" @click="openCreate">新增收费项目</view>
         <view class="ent-btn small" @click="load">刷新</view>
       </view>
       <view class="ent-tip">
@@ -217,7 +212,7 @@ function confirmDelete(item: FeeItemRecord) {
         <text class="ent-label">备注</text>
         <text class="ent-value">{{ item.remark }}</text>
       </view>
-      <view v-if="canWrite" class="ent-btn-row right">
+      <view class="ent-btn-row right">
         <view class="ent-btn small" @click="openEdit(item)">编辑</view>
         <view class="ent-btn danger small" @click="confirmDelete(item)">删除</view>
       </view>

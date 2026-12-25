@@ -486,7 +486,7 @@ const dictStore = useDictStore()
 const institutionStore = useInstitutionStore()
 const router = useRouter()
 
-const canWrite = computed(() => auth.hasPermission('message:item:write'))
+const canWrite = computed(() => auth.hasFeature('message_item_write'))
 
 const scopeMode = ref<'all' | 'mine'>('all')
 const records = ref<MessageEventRecord[]>([])

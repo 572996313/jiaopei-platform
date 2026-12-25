@@ -62,10 +62,6 @@ const form = ref({
   remark: '',
 })
 
-const canWrite = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:fee:config:write'),
-)
-
 const itemMap = computed(() => {
   const map: Record<string, string> = {}
   feeItems.value.forEach((item) => {
@@ -376,7 +372,7 @@ function priceText(value?: number | null) {
         />
       </view>
       <view class="ent-btn-row">
-        <view v-if="canWrite" class="ent-btn primary small" @click="openCreate">新增价目</view>
+        <view class="ent-btn primary small" @click="openCreate">新增价目</view>
         <view class="ent-btn small" @click="load">刷新</view>
       </view>
       <view class="ent-tip">
@@ -408,7 +404,7 @@ function priceText(value?: number | null) {
         <text class="ent-label">备注</text>
         <text class="ent-value">{{ price.remark }}</text>
       </view>
-      <view v-if="canWrite" class="ent-btn-row right">
+      <view class="ent-btn-row right">
         <view class="ent-btn small" @click="openEdit(price)">编辑</view>
         <view class="ent-btn danger small" @click="confirmDelete(price)">删除</view>
       </view>

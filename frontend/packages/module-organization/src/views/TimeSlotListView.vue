@@ -197,9 +197,11 @@ const institutionStore = useInstitutionStore()
 const scopeStore = useEducationScopeStore()
 const auth = useAuthStore()
 
-/** 清理墓碑归排课域，按写权限显隐；查看引用课次已改为登录即可，不再按读码隐藏 */
-const canWriteSchedule = computed(() => auth.hasPermission('education:schedule:write'))
-const canWriteOrganization = computed(() => auth.hasPermission('organization:write'))
+/** 清理墓碑归排课域，按功能键显隐；查看引用课次已改为登录即可，不再按读码隐藏 */
+const canWriteSchedule = computed(() => auth.hasFeature('time-slot-clean-references'))
+const canWriteOrganization = computed(() =>
+  ['time-slot-create', 'time-slot-edit', 'time-slot-delete'].some((key) => auth.hasFeature(key))
+)
 
 const institutionId = computed(() => institutionStore.currentInstitutionId)
 /** 校区范围全站只有一份：横幅那颗芯片改，本页只读；模板页跳过来时停在同一个范围 */

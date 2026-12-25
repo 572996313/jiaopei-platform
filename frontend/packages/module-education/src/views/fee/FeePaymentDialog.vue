@@ -178,7 +178,7 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const dictStore = useDictStore()
-const canWrite = computed(() => auth.hasPermission('education:fee:write'))
+const canWrite = computed(() => auth.hasFeature('fee-payment-create'))
 
 const visible = computed({
   get: () => props.modelValue,

@@ -157,7 +157,7 @@ import {
 const auth = useAuthStore()
 const dictStore = useDictStore()
 
-const canWrite = computed(() => auth.hasPermission('message:self:write'))
+const canWrite = computed(() => auth.hasFeature('message_self_write'))
 const loading = ref(false)
 const saving = ref(false)
 const rules = ref<MessageSubscriptionRule[]>([])

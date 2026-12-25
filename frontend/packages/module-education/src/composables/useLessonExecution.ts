@@ -25,9 +25,12 @@ export function useLessonExecution(options: {
   const router = useRouter()
   const auth = useAuthStore()
 
-  /** 点名按课次点名码收口（按钮节点 113），结课/调课/停课/补课走排课更新接口、按排课维护码收口（按钮节点 112），后端仍按权限串硬拦 */
-  const canMark = computed(() => auth.hasPermission('education:attendance:write'))
-  const canExecute = computed(() => auth.hasPermission('education:schedule:write'))
+  /** 点名按课次点名（attendance-save），结课/调课/停课/补课按执行动作键收口，后端按功能绑定硬拦 */
+  const canMark = computed(() => auth.hasFeature('attendance-save'))
+  const canExecute = computed(() =>
+    ['lesson-complete', 'lesson-reschedule', 'lesson-cancel', 'lesson-makeup']
+      .some((key) => auth.hasFeature(key))
+  )
 
   const formDialogVisible = ref(false)
   const formDialogMode = ref<ExecutionMode>('reschedule')

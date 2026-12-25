@@ -286,7 +286,7 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
 const auth = useAuthStore()
-const canConfig = computed(() => auth.hasPermission('education:fee:config:write'))
+const canConfig = computed(() => auth.hasFeature('fee-price-edit'))
 
 const visible = computed({
   get: () => props.modelValue,

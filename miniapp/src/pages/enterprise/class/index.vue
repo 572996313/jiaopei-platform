@@ -20,10 +20,6 @@ const authStore = useAuthStore()
 const institutionId = computed(
   () => authStore.userInfo?.institutionId || authStore.userInfo?.orgId || '',
 )
-const canWrite = computed(
-  () => !authStore.userInfo || authStore.hasPermission('education:class:write'),
-)
-
 /** 小号机构的主数据 id 运行期可能是数字，比较与展示统一转成字符串 */
 function idText(value?: string | number | null) {
   return value === null || value === undefined ? '' : String(value)
@@ -465,7 +461,7 @@ onPullDownRefresh(async () => {
       </view>
     </view>
 
-    <view v-if="canWrite" class="fab" @click="openCreate">
+    <view class="fab" @click="openCreate">
       <uni-icons type="plusempty" size="30" color="#ffffff" />
     </view>
   </view>

@@ -302,7 +302,7 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuthStore()
-const canWrite = computed(() => auth.hasPermission('education:fee:write'))
+const canWrite = computed(() => auth.hasFeature('fee-monthly-override'))
 
 const visible = computed({
   get: () => props.modelValue,

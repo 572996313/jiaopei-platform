@@ -35,7 +35,7 @@ const props = defineProps<{ row: InvitationSummary }>()
 
 const auth = useAuthStore()
 // 生成小程序码消耗微信接口配额，与入班邀约同按班级学员维护码放开
-const visible = computed(() => auth.hasPermission('education:class:write'))
+const visible = computed(() => auth.hasFeature('roster-create'))
 
 const loading = ref(false)
 const dialogVisible = ref(false)
