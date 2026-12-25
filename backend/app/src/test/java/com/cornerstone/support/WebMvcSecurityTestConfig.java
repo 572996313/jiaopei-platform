@@ -46,7 +46,6 @@ public class WebMvcSecurityTestConfig {
                     request.username(),
                     "平台管理员",
                     new ArrayList<>(user.roles()),
-                    new ArrayList<>(user.permissions()),
                     "Bearer",
                     "stub-access-token",
                     false,
@@ -74,7 +73,6 @@ public class WebMvcSecurityTestConfig {
                     "平台管理员",
                     100L,
                     new ArrayList<>(user.roles()),
-                    new ArrayList<>(user.permissions()),
                     false,
                     false,
                     user.portal(),
@@ -110,25 +108,6 @@ public class WebMvcSecurityTestConfig {
                     1L,
                     "admin",
                     new LinkedHashSet<>(List.of("PLATFORM_ADMIN")),
-                    new LinkedHashSet<>(List.of(
-                        "organization:read",
-                        "organization:write",
-                        "education:read",
-                        // 教务写码按页面域拆分（V74），stub 全授以免切片测试被 403 挡掉
-                        "education:schedule:write",
-                        "education:attendance:write",
-                        "education:attendance:manage",
-                        "education:class:write",
-                        "education:profile:write",
-                        "education:catalog:write",
-                        "system:user:manage",
-                        "system:role:manage",
-                        "system:menu:manage",
-                        "system:dict:manage",
-                        // 机构=租户属底座，权限码与业务的 organization:* 分开（阶段五-0c）
-                        "tenant:read",
-                        "tenant:write"
-                    )),
                     false,
                     "admin"
                 );
@@ -198,19 +177,19 @@ public class WebMvcSecurityTestConfig {
 
             @Override
             public RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId) {
-                return new RoleAuthorizationView(roleId, List.of(), List.of(), List.of());
+                return new RoleAuthorizationView(roleId, List.of(), List.of(), null, null, null, Boolean.TRUE, List.of());
             }
 
             @Override
             public RoleAuthorizationView updateRoleAuthorization(Long roleId, RoleMenuUpdateRequest request,
                                                                 Long institutionId) {
-                return new RoleAuthorizationView(roleId, request.menuIds(), List.of(), List.of());
+                return new RoleAuthorizationView(roleId, request.menuIds(), List.of(), null, null, null, Boolean.TRUE, List.of());
             }
 
             @Override
             public RoleAuthorizationView updateRoleDataScope(Long roleId, RoleDataScopeSaveRequest request,
                                                              Long institutionId) {
-                return new RoleAuthorizationView(roleId, List.of(), List.of(), List.of());
+                return new RoleAuthorizationView(roleId, List.of(), List.of(), null, null, null, Boolean.TRUE, List.of());
             }
 
             @Override

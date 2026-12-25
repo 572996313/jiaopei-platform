@@ -331,6 +331,6 @@ class AuthInvitationServiceImplTest {
 
     private LoginResponse loginResponse() {
         return new LoginResponse(77L, 1L, "zhangsan", "张三",
-            List.of(), List.of(), "Bearer", "token", false, "admin");
+            List.of(), "Bearer", "token", false, "admin");
     }
 }

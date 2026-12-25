@@ -72,7 +72,7 @@ class DynamicDataServiceImplTest {
         service = new DynamicDataServiceImpl(jdbcTemplate, mapper, schemaService, registry, applier);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(
-                new AuthenticatedUser(9L, 5L, "admin", Set.of("PLATFORM_ADMIN"), Set.of(),
+                new AuthenticatedUser(9L, 5L, "admin", Set.of("PLATFORM_ADMIN"),
                     false, "admin"),
                 "token", Set.of()));
     }

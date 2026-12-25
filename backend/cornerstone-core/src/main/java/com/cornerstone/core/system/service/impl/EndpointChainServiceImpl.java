@@ -110,7 +110,7 @@ public class EndpointChainServiceImpl implements EndpointChainService {
     }
 
     private EndpointChainView load() {
-        Map<String, List<EndpointChainActionView>> actionsByPermission = actionsByPermission();
+        Map<String, List<EndpointChainActionView>> actionsByKey = actionsByActionKey();
         Map<String, String> tableComments = tableComments();
 
         List<EndpointChainEndpointView> endpoints = new ArrayList<>();
@@ -121,18 +121,19 @@ public class EndpointChainServiceImpl implements EndpointChainService {
                 continue;
             }
             RequestMappingInfo info = entry.getKey();
-            String permissionCode = permissionCodeOf(handler);
+            String featureKeys = permissionCodeOf(handler);
             Deps deps = depsOf(handler);
             endpoints.add(new EndpointChainEndpointView(
                 httpMethod(info),
                 pathOf(info),
                 operationSummary(handler),
                 operationDescription(handler),
-                permissionCode,
+                featureKeys,
                 moduleKeyOf(beanType.getName()),
                 beanType.getSimpleName(),
                 handler.getMethod().getName(),
-                actionsByPermission.getOrDefault(permissionCode, List.of()),
+                // 按接口声明的功能键对齐动作目录：一个接口可绑定多个键，命中几个动作就列几个
+                actionsForKeys(featureKeys, actionsByKey),
                 deps.services(),
                 toTables(deps.tables(), tableComments)
             ));
@@ -288,20 +289,17 @@ public class EndpointChainServiceImpl implements EndpointChainService {
 
     // ------------------------------------------------------------------ 权限与按钮
 
-    private Map<String, List<EndpointChainActionView>> actionsByPermission() {
+    private Map<String, List<EndpointChainActionView>> actionsByActionKey() {
         Map<String, List<EndpointChainActionView>> result = new HashMap<>();
         try {
             for (ActionDefinition definition : actionCatalogService.allDefinitions()) {
-                String code = definition.permissionCode();
-                if (code == null || code.isBlank()) {
-                    continue;
-                }
-                result.computeIfAbsent(code, key -> new ArrayList<>()).add(new EndpointChainActionView(
-                    definition.pageMenuCode(),
-                    definition.actionKey(),
-                    definition.label(),
-                    definition.description(),
-                    definition.sensitive()));
+                result.computeIfAbsent(definition.actionKey(), key -> new ArrayList<>())
+                    .add(new EndpointChainActionView(
+                        definition.pageMenuCode(),
+                        definition.actionKey(),
+                        definition.label(),
+                        definition.description(),
+                        definition.sensitive()));
             }
         } catch (RuntimeException ex) {
             log.warn("按钮目录读取失败，接口链路将不显示按钮", ex);
@@ -309,6 +307,24 @@ public class EndpointChainServiceImpl implements EndpointChainService {
         }
         result.values().forEach(actions -> actions.sort(Comparator.comparing(EndpointChainActionView::label)));
         return result;
+    }
+
+    /** 接口声明的功能键（逗号分隔）→ 命中的动作；动作键与功能键同源。 */
+    private List<EndpointChainActionView> actionsForKeys(String featureKeys,
+                                                         Map<String, List<EndpointChainActionView>> actionsByKey) {
+        if (featureKeys == null || featureKeys.isBlank()) {
+            return List.of();
+        }
+        List<EndpointChainActionView> matched = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String key : featureKeys.split(",")) {
+            for (EndpointChainActionView action : actionsByKey.getOrDefault(key.trim(), List.of())) {
+                if (seen.add(action.actionKey())) {
+                    matched.add(action);
+                }
+            }
+        }
+        return matched;
     }
 
     private static String permissionCodeOf(HandlerMethod handler) {

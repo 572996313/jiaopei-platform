@@ -18,7 +18,6 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.JobTemplateService;
-import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
@@ -83,7 +82,6 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         RoleEntity entity = new RoleEntity();
         entity.setRoleCode(normalize(request.roleCode()));
         entity.setRoleName(normalize(request.roleName()));
-        entity.setPermissionCodes(joinPermissionCodes(request.permissionCodes()));
         entity.setStatus(CommonStatus.requireValidOrDefault("角色状态", request.status()));
         entity.setRemark(request.remark());
         entity.setDeleted(Boolean.FALSE);
@@ -105,11 +103,10 @@ public class SystemRoleServiceImpl implements SystemRoleService {
         RoleEntity entity = requireRole(id);
         assertCanModifyRole(entity);
         entity.setRoleName(normalize(request.roleName()));
-        entity.setPermissionCodes(joinPermissionCodes(request.permissionCodes()));
         entity.setStatus(CommonStatus.requireValidIfPresent("角色状态", request.status()));
         entity.setRemark(request.remark());
         roleMapper.updateById(entity);
-        // 权限码与状态都写进了持有者令牌，改完必须按角色反查踢掉在线会话
+        // 状态写进了持有者令牌，改完必须按角色反查踢掉在线会话
         authApplicationService.invalidateUserSessionsByRole(id);
         return toView(entity);
     }
@@ -151,30 +148,10 @@ public class SystemRoleServiceImpl implements SystemRoleService {
             entity.getId(),
             entity.getRoleCode(),
             entity.getRoleName(),
-            splitPermissionCodes(entity.getPermissionCodes()),
             entity.getStatus(),
             entity.getRemark(),
             entity.getDataScopeScheme()
         );
-    }
-
-    private String joinPermissionCodes(List<String> permissionCodes) {
-        return permissionCodes == null ? "" : permissionCodes.stream()
-            .map(this::normalize)
-            .filter(value -> value != null && !value.isBlank())
-            .distinct()
-            .reduce((left, right) -> left + "," + right)
-            .orElse("");
-    }
-
-    private List<String> splitPermissionCodes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(raw.split(","))
-            .map(String::trim)
-            .filter(value -> !value.isBlank())
-            .toList();
     }
 
     private String normalize(String value) {

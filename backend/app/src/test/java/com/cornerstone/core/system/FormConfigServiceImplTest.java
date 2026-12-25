@@ -157,19 +157,19 @@ class FormConfigServiceImplTest {
 
         String config = """
             {
-              "title": "高级视图：历史预设权限码",
-              "description": "仅供平台管理员清理遗留授权。",
-              "submitText": "保存权限码",
+              "title": "高级视图：备注补充",
+              "description": "仅供平台管理员补充角色备注。",
+              "submitText": "保存备注",
               "dataSource": {"type": "row"},
               "fields": [
-                {"field": "permissionCodes", "label": "历史预设权限码", "type": "code-list", "rows": 12}
+                {"field": "remark", "label": "角色备注", "type": "code-list", "rows": 12}
               ],
               "submit": {
                 "action": {
                   "api": "/system/roles/{id}",
                   "method": "PUT",
                   "path": {"id": "row.id"},
-                  "payload": {"permissionCodes": "form.permissionCodes"}
+                  "payload": {"remark": "form.remark"}
                 }
               }
             }

@@ -23,10 +23,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 页面功能（{@code sys_feature}）承载，菜单节点只保留目录（catalog）与页面（menu）。</p>
  *
  * <p><b>为什么用启动任务而不是迁移脚本</b>：全新库的 Flyway 迁移里仍保留着历史的按钮种子，
- * 而 {@link FeatureBootstrap}（{@code @Order(100)}）恰恰要读这些节点上的权限码来播种功能与
- * 角色授权。迁移在应用启动前执行，若在迁移里直接删按钮，全新安装会"先删后播种"，
- * 非平台角色会丢掉写权限。因此清理排在 {@code FeatureBootstrap} 之后（{@code @Order(300)}），
- * 并在功能表为空时主动放弃，绝不把播种来源提前清掉。</p>
+ * 而 {@link FeatureBootstrap}（{@code @Order(100)}）播种时要按按钮节点的 menu_code 把
+ * 「组织架构维护」等接口声明键挂回父页面。迁移在应用启动前执行，若在迁移里直接删按钮，
+ * 全新安装会"先删后播种"，非平台角色会丢掉写权限。因此清理排在
+ * {@code FeatureBootstrap} 之后（{@code @Order(300)}），并在功能表为空时主动放弃，
+ * 绝不把播种来源提前清掉。</p>
  */
 @Slf4j
 @Component

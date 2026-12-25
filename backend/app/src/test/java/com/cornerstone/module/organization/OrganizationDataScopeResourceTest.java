@@ -118,7 +118,7 @@ class OrganizationDataScopeResourceTest {
     }
 
     private void authenticate(DataScopeAssignment campusAssignment) {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, "admin", null, null, null,
             Map.of("CAMPUS", campusAssignment));
         SecurityContextHolder.getContext().setAuthentication(

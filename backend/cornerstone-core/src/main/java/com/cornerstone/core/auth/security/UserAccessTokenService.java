@@ -97,7 +97,6 @@ public class UserAccessTokenService {
             user.getInstitutionId(),
             user.getUsername(),
             snapshot.roleCodes(),
-            snapshot.permissionCodes(),
             Boolean.TRUE.equals(user.getForceChangePassword()),
             portal,
             campus == null ? null : CAMPUS_DIMENSION_KEY,
@@ -119,7 +118,6 @@ public class UserAccessTokenService {
             user.getUsername(),
             user.getDisplayName(),
             new ArrayList<>(snapshot.roleCodes()),
-            new ArrayList<>(snapshot.permissionCodes()),
             "Bearer",
             accessToken,
             effectiveForceChangePassword(user),
@@ -152,23 +150,10 @@ public class UserAccessTokenService {
 
     public record RolePermissionSnapshot(
         Set<String> roleCodes,
-        Set<String> permissionCodes,
         List<Long> roleIds,
         Set<Long> featureIds,
         Set<String> featureKeys
     ) {
-        public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes) {
-            this(roleCodes, permissionCodes, List.of(), Set.of(), Set.of());
-        }
-
-        public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes, List<Long> roleIds) {
-            this(roleCodes, permissionCodes, roleIds, Set.of(), Set.of());
-        }
-
-        public RolePermissionSnapshot(Set<String> roleCodes, Set<String> permissionCodes,
-                                      List<Long> roleIds, Set<Long> featureIds) {
-            this(roleCodes, permissionCodes, roleIds, featureIds, Set.of());
-        }
     }
 
     /**
@@ -185,7 +170,7 @@ public class UserAccessTokenService {
         List<UserRoleRelEntity> relations = userRoleRelMapper.selectList(new LambdaQueryWrapper<UserRoleRelEntity>()
             .eq(UserRoleRelEntity::getUserId, userId));
         if (relations.isEmpty()) {
-            return new RolePermissionSnapshot(Set.of(), Set.of(), List.of(), Set.of(), Set.of());
+            return new RolePermissionSnapshot(Set.of(), List.of(), Set.of(), Set.of());
         }
         List<Long> roleIds = relations.stream()
             .map(UserRoleRelEntity::getRoleId)
@@ -200,31 +185,10 @@ public class UserAccessTokenService {
             roleCodes.add(role.getRoleCode());
             activeRoleIds.add(role.getId());
         }
-        // 页面功能是权限的主来源：功能携带的旧权限码派生给前端按钮与过渡期旧接口。
-        // 角色 CSV 中尚未被任何功能接管的码继续保留（小程序 miniapp:access 属此类），
-        // 已被功能接管的码不再从 CSV 二次放行，否则收回功能后旧码仍会继续生效。
+        // 页面功能是权限的唯一来源：接口准入按 featureIds 判定，前端显隐按 featureKeys。
+        // 权限码体系（角色 CSV、菜单节点码、会话 permissions）已于 2026-12-25 退役。
         RoleFeatureSnapshot featureSnapshot = featureGrantService.loadForRoles(activeRoleIds);
-        Set<String> permissionCodes = new LinkedHashSet<>(featureSnapshot.legacyPermissionCodes());
-        Set<String> featureOwnedCodes = featureGrantService.allLegacyCodes();
-        for (RoleEntity role : roles) {
-            for (String code : splitPermissionCodes(role.getPermissionCodes())) {
-                if (!featureOwnedCodes.contains(code)) {
-                    permissionCodes.add(code);
-                }
-            }
-        }
-        return new RolePermissionSnapshot(roleCodes, permissionCodes, List.copyOf(activeRoleIds),
+        return new RolePermissionSnapshot(roleCodes, List.copyOf(activeRoleIds),
             featureSnapshot.featureIds(), featureSnapshot.featureKeys());
-    }
-
-    private List<String> splitPermissionCodes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(raw.split(","))
-            .map(String::trim)
-            .filter(value -> !value.isBlank())
-            .distinct()
-            .toList();
     }
 }

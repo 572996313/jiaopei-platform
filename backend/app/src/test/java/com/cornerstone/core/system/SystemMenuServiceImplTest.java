@@ -224,7 +224,7 @@ class SystemMenuServiceImplTest {
         when(menuMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(parentMenu));
 
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-            new AuthenticatedUser(1L, 1L, "wx_p", Set.of("MINIAPP_PARENT"), Set.of("miniapp:access"), false, "parent"),
+            new AuthenticatedUser(1L, 1L, "wx_p", Set.of("MINIAPP_PARENT"), false, "parent"),
             "token", Set.of()));
 
         var result = service.currentUserMenus();

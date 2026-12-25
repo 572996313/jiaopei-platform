@@ -216,7 +216,7 @@ class DepartmentScopeGuardTest {
         Set<String> roles = role == null ? Set.of("ORG_ADMIN") : Set.of(role);
         Map<String, DataScopeAssignment> dataScopes =
             assignment == null ? null : Map.of(DepartmentScopeGuard.DIMENSION_KEY, assignment);
-        AuthenticatedUser user = new AuthenticatedUser(userId, orgId, "operator", roles, Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(userId, orgId, "operator", roles,
             Boolean.FALSE, "admin", null, null, departmentId, dataScopes);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

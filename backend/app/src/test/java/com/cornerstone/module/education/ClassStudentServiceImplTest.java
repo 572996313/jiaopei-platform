@@ -160,7 +160,7 @@ class ClassStudentServiceImplTest {
 
     private void authenticate(Set<Long> campusIds) {
         AuthenticatedUser user = new AuthenticatedUser(1L, INSTITUTION_ID, "operator",
-            Set.of("INSTITUTION_ADMIN"), Set.of(), Boolean.FALSE, "admin", "CAMPUS", campusIds);
+            Set.of("INSTITUTION_ADMIN"), Boolean.FALSE, "admin", "CAMPUS", campusIds);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", List.of()));
     }

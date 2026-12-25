@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -118,7 +117,7 @@ class FeaturePermissionInterceptorTest {
 
     private void authenticate(Set<Long> featureIds) {
         AuthenticatedUser user = new AuthenticatedUser(
-            1L, 1L, "tester", Set.of("TEACHER"), Set.of(), false, "admin",
+            1L, 1L, "tester", Set.of("TEACHER"), false, "admin",
             null, null, null, null, featureIds, Set.of());
         UsernamePasswordAuthenticationToken authentication =
             new UsernamePasswordAuthenticationToken(user, "n/a", List.of());

@@ -26,10 +26,4 @@ public final class AuthContext {
         return currentUser().orElseThrow(
             () -> new InsufficientAuthenticationException("未获取到登录认证信息"));
     }
-
-    public static boolean hasPermission(String permission) {
-        return currentUser()
-            .map(user -> user.permissions() != null && user.permissions().contains(permission))
-            .orElse(false);
-    }
 }

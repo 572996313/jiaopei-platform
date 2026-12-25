@@ -77,7 +77,7 @@ class MessageEventServiceImplTest {
     @BeforeEach
     void setUp() {
         AuthenticatedUser user = new AuthenticatedUser(
-            USER_ID, 1L, "tester", Set.of("TEACHER"), Set.of(), false, "PC");
+            USER_ID, 1L, "tester", Set.of("TEACHER"), false, "PC");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));
 

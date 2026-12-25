@@ -123,7 +123,6 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
                 feature.getBuiltIn(),
                 feature.getSensitiveFlag(),
                 feature.getStatus(),
-                feature.getLegacyPermissionCode(),
                 apis.size(),
                 apis,
                 roles));

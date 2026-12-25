@@ -370,7 +370,7 @@ class UserAccountImportServiceImplTest {
 
     private void authenticate(Long orgId) {
         AuthenticatedUser user = new AuthenticatedUser(1L, orgId, "admin",
-            Set.of("PLATFORM_ADMIN"), Set.of("system:user:manage"), false, null);
+            Set.of("PLATFORM_ADMIN"), false, null);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

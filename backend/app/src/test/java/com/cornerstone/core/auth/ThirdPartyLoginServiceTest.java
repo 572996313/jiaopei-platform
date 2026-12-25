@@ -64,7 +64,7 @@ class ThirdPartyLoginServiceTest {
         UserAccountEntity user = activeUser(7L);
         when(userAccountMapper.selectById(7L)).thenReturn(user);
         LoginResponse login = new LoginResponse(7L, 1L, "teacher", "张老师",
-            List.of("TEACHER"), List.of(), "Bearer", "token", false, "admin");
+            List.of("TEACHER"), "Bearer", "token", false, "admin");
         when(userAccessTokenService.issue(user)).thenReturn(login);
 
         ThirdPartyLoginService.LoginResult result = service.selectAccount("ticket-1", "0", true);
@@ -82,7 +82,7 @@ class ThirdPartyLoginServiceTest {
         stubTake(SELECT_TICKET_JSON);
         when(userAccountMapper.selectById(7L)).thenReturn(activeUser(7L));
         when(userAccessTokenService.issue(any())).thenReturn(new LoginResponse(7L, 1L, "teacher",
-            "张老师", List.of(), List.of(), "Bearer", "token", false, "admin"));
+            "张老师", List.of(), "Bearer", "token", false, "admin"));
 
         service.selectAccount("ticket-1", "0", true);
 

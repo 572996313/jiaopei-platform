@@ -114,7 +114,7 @@ class AuthApplicationServiceImplTest {
         assertNotEquals(first.accessToken(), second.accessToken());
 
         when(tokenCacheService.getUser(first.accessToken())).thenReturn(
-            new AuthenticatedUser(1L, 1L, "admin", Set.of(), Set.of(), false, "admin"));
+            new AuthenticatedUser(1L, 1L, "admin", Set.of(), false, "admin"));
         assertEquals("admin", service.authenticateToken(first.accessToken()).username());
 
         assertThrows(BadCredentialsException.class,
@@ -128,7 +128,7 @@ class AuthApplicationServiceImplTest {
         UserAccountEntity user = user();
         user.setStatus("active");
         when(userAccountMapper.selectById(1L)).thenReturn(user);
-        AuthenticatedUser scoped = new AuthenticatedUser(1L, 1L, "admin", Set.of("ORG_ADMIN"), Set.of(),
+        AuthenticatedUser scoped = new AuthenticatedUser(1L, 1L, "admin", Set.of("ORG_ADMIN"),
             Boolean.FALSE, "admin", "CAMPUS", Set.of(11L, 12L));
         String token = jwtTokenService.issue(scoped, 12, TimeUnit.HOURS);
         when(tokenCacheService.getUser(token)).thenReturn(scoped);
@@ -146,7 +146,7 @@ class AuthApplicationServiceImplTest {
         when(userAccountMapper.selectById(1L)).thenReturn(user);
         Map<String, DataScopeAssignment> snapshot = new LinkedHashMap<>();
         snapshot.put("CLASS", new DataScopeAssignment(DataScopeLevel.RELATED, Set.of()));
-        AuthenticatedUser scoped = new AuthenticatedUser(1L, 1L, "admin", Set.of("TEACHER"), Set.of(),
+        AuthenticatedUser scoped = new AuthenticatedUser(1L, 1L, "admin", Set.of("TEACHER"),
             Boolean.FALSE, "admin", null, null, null, snapshot);
         String token = jwtTokenService.issue(scoped, 12, TimeUnit.HOURS);
         when(tokenCacheService.getUser(token)).thenReturn(scoped);
@@ -183,9 +183,9 @@ class AuthApplicationServiceImplTest {
         user.setStatus("active");
         when(userAccountMapper.selectById(1L)).thenReturn(user);
         String token = jwtTokenService.issue(
-            new AuthenticatedUser(1L, 1L, "admin", Set.of(), Set.of(), true, "admin"), 12, TimeUnit.HOURS);
+            new AuthenticatedUser(1L, 1L, "admin", Set.of(), true, "admin"), 12, TimeUnit.HOURS);
         when(tokenCacheService.getUser(token)).thenReturn(
-            new AuthenticatedUser(1L, 1L, "admin", Set.of(), Set.of(), true, "admin"));
+            new AuthenticatedUser(1L, 1L, "admin", Set.of(), true, "admin"));
 
         user.setForceChangePassword(Boolean.FALSE);
         assertFalse(service.authenticateToken(token).forceChangePassword());
@@ -348,7 +348,6 @@ class AuthApplicationServiceImplTest {
     private static FeatureGrantService featureGrantService() {
         FeatureGrantService service = mock(FeatureGrantService.class);
         when(service.loadForRoles(any())).thenReturn(new RoleFeatureSnapshot(Set.of(), Set.of()));
-        when(service.allLegacyCodes()).thenReturn(Set.of());
         return service;
     }
 
@@ -358,7 +357,6 @@ class AuthApplicationServiceImplTest {
             1L,
             "admin",
             Set.of("PLATFORM_ADMIN"),
-            Set.of("system:user:manage"),
             true,
             "admin"
         );

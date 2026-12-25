@@ -50,12 +50,11 @@ public class StubAuthenticationFilter extends OncePerRequestFilter {
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
                 try {
                     AuthenticatedUser user = authApplicationService.authenticateToken(token);
+                    // 权限码体系已退役：authorities 只保留角色，接口准入由
+                    // FeaturePermissionInterceptor 按功能绑定判定
                     List<GrantedAuthority> authorities = user.roles().stream()
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                         .collect(Collectors.toList());
-                    authorities.addAll(user.permissions().stream()
-                        .map(SimpleGrantedAuthority::new)
-                        .toList());
 
                     UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(user, token, authorities);

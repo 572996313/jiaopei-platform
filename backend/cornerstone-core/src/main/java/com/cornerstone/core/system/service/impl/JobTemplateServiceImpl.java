@@ -2,6 +2,7 @@ package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cornerstone.core.auth.context.AuthContext;
+import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.scope.DataScopeLevel;
@@ -55,7 +56,6 @@ public class JobTemplateServiceImpl implements JobTemplateService {
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_MENU = "menu";
     private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
-    private static final String PLATFORM_ADMIN_MENU_PERMISSION = "system:menu:manage";
     private static final String PLATFORM_ROOT_MENU_CODE = "system";
 
     private final SystemJobTemplateMapper templateMapper;
@@ -407,7 +407,12 @@ public class JobTemplateServiceImpl implements JobTemplateService {
 
     private void requirePlatformSubtreePermission(Set<Long> addedMenuIds,
                                                   Map<Long, SystemMenuEntity> menuById) {
-        if (addedMenuIds.isEmpty() || AuthContext.hasPermission(PLATFORM_ADMIN_MENU_PERMISSION)) {
+        if (addedMenuIds.isEmpty()) {
+            return;
+        }
+        // 平台管理员角色放行；其余角色一律按「系统设置」子树拦下
+        AuthenticatedUser user = AuthContext.currentUser().orElse(null);
+        if (user != null && user.roles() != null && user.roles().contains(PLATFORM_ADMIN)) {
             return;
         }
         for (Long menuId : addedMenuIds) {

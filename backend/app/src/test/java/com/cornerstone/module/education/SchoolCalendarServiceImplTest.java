@@ -67,7 +67,7 @@ class SchoolCalendarServiceImplTest {
     void authenticateOperator() {
         // 校区日历的机构范围取自登录态（ScheduleInstitutionGuard），单测要先把它造出来
         AuthenticatedUser user = new AuthenticatedUser(1L, 1L, "admin",
-            Set.of("ADMIN"), Set.of("education:read", "education:schedule:write"), false, "admin");
+            Set.of("ADMIN"), false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

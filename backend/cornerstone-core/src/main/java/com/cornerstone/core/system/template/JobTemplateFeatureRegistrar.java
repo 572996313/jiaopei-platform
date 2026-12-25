@@ -17,10 +17,7 @@ import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleFeatureMapper;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -39,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>把页面功能清单接口（角色授权弹窗与模板编辑器共用）同时绑定到
  *       {@code job-template-manage} 与 {@code role-assign-menus}，让业务员只拿到角色授权功能也能加载页面列表；</li>
  *   <li>岗位模板列表/详情接口同时绑定到 {@code role-assign-menus}，供角色管理里「套用岗位模板」使用；</li>
- *   <li>角色「套用岗位模板」接口绑定到所有旧权限码为 {@code system:role:manage} 的功能；</li>
+ *   <li>角色「套用岗位模板」接口绑定到角色管理页（{@code system_roles}）的全部功能；</li>
  *   <li>平台管理员默认获得该内置功能。</li>
  * </ul>
  */
@@ -51,7 +48,7 @@ public class JobTemplateFeatureRegistrar implements ApplicationRunner {
     private static final String MENU_CODE = "system_job_templates";
     private static final String FEATURE_KEY = "job-template-manage";
     private static final String ROLE_ASSIGN_FEATURE_KEY = "role-assign-menus";
-    private static final String ROLE_MANAGE_CODE = "system:role:manage";
+    private static final String ROLE_PAGE_CODE = "system_roles";
     private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
     private final SystemMenuMapper menuMapper;
@@ -125,7 +122,7 @@ public class JobTemplateFeatureRegistrar implements ApplicationRunner {
                 continue;
             }
             if (roleController.equals(descriptor.controllerClass()) && key.contains("#applyTemplate(")) {
-                for (SystemFeatureEntity feature : featuresWithRoleManageCode()) {
+                for (SystemFeatureEntity feature : rolePageFeatures()) {
                     inserted += bind(feature.getId(), key);
                 }
             }
@@ -172,18 +169,21 @@ public class JobTemplateFeatureRegistrar implements ApplicationRunner {
         roleFeatureMapper.insert(relation);
     }
 
-    private List<SystemFeatureEntity> featuresWithRoleManageCode() {
-        List<SystemFeatureEntity> result = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        List<SystemFeatureEntity> features = featureMapper.selectList(
-            new LambdaQueryWrapper<SystemFeatureEntity>()
-                .eq(SystemFeatureEntity::getLegacyPermissionCode, ROLE_MANAGE_CODE));
-        for (SystemFeatureEntity feature : features) {
-            if (feature.getId() != null && seen.add(String.valueOf(feature.getId()))) {
-                result.add(feature);
-            }
+    /** 角色管理页（system_roles）下的全部功能：套用模板接口跟着页面走。 */
+    private List<SystemFeatureEntity> rolePageFeatures() {
+        SystemMenuEntity rolePage = menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
+                .eq(SystemMenuEntity::getMenuCode, ROLE_PAGE_CODE))
+            .stream()
+            .findFirst()
+            .orElse(null);
+        if (rolePage == null) {
+            return List.of();
         }
-        return result;
+        return featureMapper.selectList(new LambdaQueryWrapper<SystemFeatureEntity>()
+                .eq(SystemFeatureEntity::getPageMenuId, rolePage.getId()))
+            .stream()
+            .filter(feature -> feature.getId() != null)
+            .toList();
     }
 
     private int bind(Long featureId, String handlerKey) {

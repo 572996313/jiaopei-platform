@@ -176,7 +176,7 @@ class FileServiceImplTest {
 
     private void login(Long orgId, Set<String> roles) {
         AuthenticatedUser user = new AuthenticatedUser(
-            1L, orgId, "admin", roles, Set.of(), false, "admin");
+            1L, orgId, "admin", roles, false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

@@ -1,10 +1,6 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.cornerstone.core.auth.domain.RoleEntity;
-import com.cornerstone.core.auth.mapper.RoleMapper;
-import com.cornerstone.core.common.api.ResultCode;
-import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
@@ -20,7 +16,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,15 +36,12 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
     private static final String TYPE_MENU = "menu";
 
     private final SystemMenuMapper menuMapper;
-    private final RoleMapper roleMapper;
     /** 各模块代码登记的动作；模块未装配时对应实现不存在，目录自然少一段 */
     private final List<ActionCatalogContributor> contributors;
 
     public ActionCatalogServiceImpl(SystemMenuMapper menuMapper,
-                                    RoleMapper roleMapper,
                                     List<ActionCatalogContributor> contributors) {
         this.menuMapper = menuMapper;
-        this.roleMapper = roleMapper;
         this.contributors = contributors;
     }
 
@@ -82,8 +74,6 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
                 .thenComparing(SystemMenuEntity::getMenuCode))
             .toList();
 
-        Set<String> presetCodes = roleId == null ? Set.of() : loadPresetCodes(roleId);
-
         List<ActionCatalogGapView> gaps = new ArrayList<>();
         Map<String, List<ActionDefinition>> definitionsByPage = new LinkedHashMap<>();
         Set<String> seenActionKeys = new HashSet<>();
@@ -104,7 +94,7 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
                     .thenComparing(ActionDefinition::actionKey))
                 .toList();
             List<ActionCatalogActionView> actions = definitions.stream()
-                .map(definition -> toActionView(definition, presetCodes))
+                .map(this::toActionView)
                 .toList();
             SystemMenuEntity group = groupByPageId.get(page.getId());
             pageViews.add(new ActionCatalogPageView(
@@ -112,7 +102,6 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
                 page.getMenuCode(),
                 page.getMenuName(),
                 page.getPath(),
-                blankToNull(page.getPermissionCode()),
                 group == null ? page.getId() : group.getId(),
                 group == null ? page.getMenuName() : group.getMenuName(),
                 actions
@@ -154,54 +143,18 @@ public class ActionCatalogServiceImpl implements ActionCatalogService {
         if (page == null || !TYPE_MENU.equals(page.getMenuType())) {
             gaps.add(new ActionCatalogGapView(definition.actionKey(), definition.pageMenuCode(),
                 "所属页面节点不存在或不是 menu 类型"));
-            return;
-        }
-        boolean hasCode = definition.permissionCode() != null && !definition.permissionCode().isBlank();
-        if (definition.uiOnly() && hasCode) {
-            gaps.add(new ActionCatalogGapView(definition.actionKey(), definition.pageMenuCode(),
-                "纯前端动作不应绑定权限码"));
-        }
-        if (!definition.uiOnly() && !hasCode) {
-            gaps.add(new ActionCatalogGapView(definition.actionKey(), definition.pageMenuCode(),
-                "缺少权限码（过渡期仍需旧码兜底未纳管接口）"));
         }
     }
 
-    private ActionCatalogActionView toActionView(ActionDefinition definition, Set<String> presetCodes) {
-        String code = definition.permissionCode();
+    private ActionCatalogActionView toActionView(ActionDefinition definition) {
         return new ActionCatalogActionView(
             definition.actionKey(),
             definition.label(),
             definition.description(),
-            code,
             definition.sensitive(),
             definition.sortNo(),
-            presetCodes.isEmpty() ? null : (code != null && presetCodes.contains(code)),
             null
         );
-    }
-
-    private Set<String> loadPresetCodes(Long roleId) {
-        RoleEntity role = roleMapper.selectById(roleId);
-        if (role == null) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "角色不存在：" + roleId);
-        }
-        return new LinkedHashSet<>(splitCodes(role.getPermissionCodes()));
-    }
-
-    private List<String> splitCodes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(raw.split(","))
-            .map(String::trim)
-            .filter(value -> !value.isBlank())
-            .distinct()
-            .toList();
-    }
-
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 
     /**

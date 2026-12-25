@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -108,12 +107,6 @@ class ActionCatalogGuardTest {
     @Test
     void 动作必须自洽() {
         for (ActionDefinition definition : definitions) {
-            if (definition.uiOnly()) {
-                assertNull(definition.permissionCode(),
-                    "纯前端动作不应绑定权限码：" + definition.actionKey());
-                continue;
-            }
-            assertNotNull(definition.permissionCode(), "缺少权限码：" + definition.actionKey());
             assertNotNull(definition.label(), "缺少中文按钮名：" + definition.actionKey());
         }
     }

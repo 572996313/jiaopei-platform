@@ -82,7 +82,7 @@ class DataScopePermissionHandlerTest {
     @Test
     void unrestrictedUserInEnforceModeReturnsNull() {
         AuthenticatedUser platformAdmin = new AuthenticatedUser(1L, 9L, "admin", Set.of("PLATFORM_ADMIN"),
-            Set.of(), Boolean.FALSE, "admin");
+            Boolean.FALSE, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(platformAdmin, null, List.of()));
         DataScopeContextHolder.set(autoContext("jp_campus"));
@@ -116,7 +116,7 @@ class DataScopePermissionHandlerTest {
     }
 
     private void authenticate() {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, "admin", null, null, null,
             Map.of("CAMPUS", new DataScopeAssignment(
                 DataScopeLevel.CUSTOM, Set.of(11L, 12L))));

@@ -298,7 +298,7 @@ class DataScopeConfigServiceImplTest {
 
     private void authenticate() {
         AuthenticatedUser user = new AuthenticatedUser(1L, 5L, "operator",
-            Set.of("PLATFORM_ADMIN"), Set.of(), Boolean.FALSE, "admin", null, null, null,
+            Set.of("PLATFORM_ADMIN"), Boolean.FALSE, "admin", null, null, null,
             Map.of());
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

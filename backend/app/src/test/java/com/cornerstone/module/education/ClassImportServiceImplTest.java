@@ -390,7 +390,7 @@ class ClassImportServiceImplTest {
 
     private void authenticate(Long orgId) {
         AuthenticatedUser user = new AuthenticatedUser(1L, orgId, "admin",
-            Set.of("EDU"), Set.of("education:class:write"), false, null);
+            Set.of("EDU"), false, null);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", List.of()));
     }

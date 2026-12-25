@@ -150,7 +150,7 @@ class CampusScopeGuardTest {
     }
 
     private void authenticate(String portal, String dataScopeKey, Set<Long> dataScopeIds) {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, portal, dataScopeKey, dataScopeIds);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

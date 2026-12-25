@@ -274,7 +274,7 @@ class SystemUserServiceImplTest {
 
     private void authenticate(Long userId, Long orgId, Set<String> roles) {
         AuthenticatedUser user = new AuthenticatedUser(userId, orgId, "operator",
-            roles, Set.of("system:user:manage"), false, "admin");
+            roles, false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

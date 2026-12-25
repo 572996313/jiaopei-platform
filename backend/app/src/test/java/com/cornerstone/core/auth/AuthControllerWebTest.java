@@ -59,8 +59,7 @@ class AuthControllerWebTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.success").value(true))
             .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
-            .andExpect(jsonPath("$.data.accessToken").value("stub-access-token"))
-            .andExpect(jsonPath("$.data.permissions[0]").value("organization:read"));
+            .andExpect(jsonPath("$.data.accessToken").value("stub-access-token"));
     }
 
     @Test

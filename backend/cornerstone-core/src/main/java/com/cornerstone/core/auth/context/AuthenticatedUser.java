@@ -12,11 +12,15 @@ import java.util.Set;
  * DEPARTMENT …），只有受限维度才会出现。为兼容存量调用点，{@code dataScopeKey/dataScopeIds}
  * 继续保留，作为校区维度的镜像。</p>
  *
+ * <p>旧版快照携带的 {@code permissions} 权限码集合已随权限码体系退役（2026-12-25）：
+ * 接口准入按 {@code featureIds} 判定，前端显隐按 {@code featureKeys}，服务层细粒度
+ * 判定用角色码（{@link #roles()}）或功能键。</p>
+ *
  * @param dataScopeKey 兼容字段：校区维度标识，如 CAMPUS；null=不限制
  * @param dataScopeIds 兼容字段：校区白名单；null=不限制，空集=没有任何可见节点（拒绝而非放开）
  * @param departmentId 所属部门；null=未分配。部门级/部门及以下级以它为锚点
  * @param dataScopes   各维度的数据范围；null 或缺失的维度=不限制
- * @param featureIds   已授权的页面功能ID；null=升级前旧会话（回退旧权限码链路），空集=没有任何功能
+ * @param featureIds   已授权的页面功能ID；null=升级前旧会话（读放行、写拒绝），空集=没有任何功能
  * @param featureKeys  已授权功能业务键；供前端按功能显隐按钮，旧会话为 null
  */
 public record AuthenticatedUser(
@@ -24,7 +28,6 @@ public record AuthenticatedUser(
     Long orgId,
     String username,
     Set<String> roles,
-    Set<String> permissions,
     Boolean forceChangePassword,
     String portal,
     String dataScopeKey,
@@ -43,10 +46,9 @@ public record AuthenticatedUser(
                              Long orgId,
                              String username,
                              Set<String> roles,
-                             Set<String> permissions,
                              Boolean forceChangePassword,
                              String portal) {
-        this(userId, orgId, username, roles, permissions, forceChangePassword, portal, null, null, null, null, null, null);
+        this(userId, orgId, username, roles, forceChangePassword, portal, null, null, null, null, null, null);
     }
 
     /** 兼容只带单个校区维度的存量调用点。 */
@@ -54,12 +56,11 @@ public record AuthenticatedUser(
                              Long orgId,
                              String username,
                              Set<String> roles,
-                             Set<String> permissions,
                              Boolean forceChangePassword,
                              String portal,
                              String dataScopeKey,
                              Set<Long> dataScopeIds) {
-        this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
+        this(userId, orgId, username, roles, forceChangePassword, portal,
             dataScopeKey, dataScopeIds, null, null, null, null);
     }
 
@@ -68,14 +69,13 @@ public record AuthenticatedUser(
                              Long orgId,
                              String username,
                              Set<String> roles,
-                             Set<String> permissions,
                              Boolean forceChangePassword,
                              String portal,
                              String dataScopeKey,
                              Set<Long> dataScopeIds,
                              Long departmentId,
                              Map<String, DataScopeAssignment> dataScopes) {
-        this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
+        this(userId, orgId, username, roles, forceChangePassword, portal,
             dataScopeKey, dataScopeIds, departmentId, dataScopes, null, null);
     }
 
@@ -84,7 +84,6 @@ public record AuthenticatedUser(
                              Long orgId,
                              String username,
                              Set<String> roles,
-                             Set<String> permissions,
                              Boolean forceChangePassword,
                              String portal,
                              String dataScopeKey,
@@ -92,7 +91,7 @@ public record AuthenticatedUser(
                              Long departmentId,
                              Map<String, DataScopeAssignment> dataScopes,
                              Set<Long> featureIds) {
-        this(userId, orgId, username, roles, permissions, forceChangePassword, portal,
+        this(userId, orgId, username, roles, forceChangePassword, portal,
             dataScopeKey, dataScopeIds, departmentId, dataScopes, featureIds, null);
     }
 

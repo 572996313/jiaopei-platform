@@ -69,7 +69,7 @@ class AuthRegisterControllerWebTest {
     @Test
     void registerIssuesTokenWithoutAuthentication() throws Exception {
         when(authInvitationService.register(any())).thenReturn(new LoginResponse(
-            77L, 1L, "zhangsan", "张三", List.of("STAFF"), List.of(), "Bearer", "jwt-token", false, "admin"));
+            77L, 1L, "zhangsan", "张三", List.of("STAFF"), "Bearer", "jwt-token", false, "admin"));
 
         mockMvc.perform(post("/api/auth/register/invitation")
                 .contentType(MediaType.APPLICATION_JSON)

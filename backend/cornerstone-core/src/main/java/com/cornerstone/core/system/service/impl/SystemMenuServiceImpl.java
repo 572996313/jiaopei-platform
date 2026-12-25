@@ -42,7 +42,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemMenuServiceImpl implements SystemMenuService {
 
-    private static final String PLATFORM_ADMIN_MENU_PERMISSION = "system:menu:manage";
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
     private static final String PLATFORM_ROOT_MENU_CODE = "system";
     private static final String PORTAL_ADMIN = "admin";
@@ -226,7 +225,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         RoleEntity role = requireRole(roleId);
         RoleSchemeResolution scheme = schemeOrLegacy(roleDataScopeService.describeScheme(roleId, schemeCode));
         return new RoleAuthorizationView(roleId, getRoleMenuIds(roleId),
-            splitPermissionCodes(role.getPermissionCodes()),
             roleDataScopeService.list(roleId, institutionId, schemeCode),
             role.getDataScopeScheme(),
             scheme.schemeLabel(),
@@ -341,7 +339,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         RoleEntity updated = requireRole(roleId);
         RoleSchemeResolution scheme = schemeOrLegacy(roleDataScopeService.describeScheme(roleId, null));
         return new RoleAuthorizationView(roleId, new ArrayList<>(finalMenuIds),
-            splitPermissionCodes(updated.getPermissionCodes()),
             roleDataScopeService.list(roleId, institutionId),
             updated.getDataScopeScheme(),
             scheme.schemeLabel(),
@@ -496,7 +493,12 @@ public class SystemMenuServiceImpl implements SystemMenuService {
      * 勾上即跨机构读写（AGENTS「安全与数据一致性约定」第 8 条）。
      */
     private void requirePlatformSubtreePermission(Set<Long> pageIds, Map<Long, SystemMenuEntity> menuById) {
-        if (pageIds.isEmpty() || AuthContext.hasPermission(PLATFORM_ADMIN_MENU_PERMISSION)) {
+        if (pageIds.isEmpty()) {
+            return;
+        }
+        // 平台管理员角色放行；其余角色一律按「系统设置」子树拦下
+        AuthenticatedUser user = AuthContext.currentUser().orElse(null);
+        if (user != null && user.roles() != null && user.roles().contains(PLATFORM_ADMIN_ROLE)) {
             return;
         }
         for (Long pageId : pageIds) {
@@ -522,17 +524,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         for (Long roleId : roleIds) {
             authApplicationService.getObject().invalidateUserSessionsByRole(roleId);
         }
-    }
-
-    private List<String> splitPermissionCodes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(raw.split(","))
-            .map(String::trim)
-            .filter(value -> !value.isBlank())
-            .distinct()
-            .toList();
     }
 
     private void validateMenus(Set<Long> menuIds) {

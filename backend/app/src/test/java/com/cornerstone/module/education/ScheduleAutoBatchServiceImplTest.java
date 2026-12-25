@@ -95,7 +95,7 @@ class ScheduleAutoBatchServiceImplTest {
     void logIn() {
         // 三参构造才会把 authenticated 置为 true，两参的那枚是"未认证"形态
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-            new AuthenticatedUser(9L, INSTITUTION, "op", Set.of(), Set.of(), false, "pc"), "n/a", List.of()));
+            new AuthenticatedUser(9L, INSTITUTION, "op", Set.of(), false, "pc"), "n/a", List.of()));
         when(campusMapper.selectById(CAMPUS)).thenReturn(campus());
         when(termMapper.selectById(TERM)).thenReturn(term());
         when(completenessService.report(any(), any())).thenReturn(emptyReport());

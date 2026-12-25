@@ -224,7 +224,7 @@ class RoleDataScopeServiceImplTest {
     }
 
     private static void authenticate(Long institutionId, Set<String> roles) {
-        AuthenticatedUser user = new AuthenticatedUser(1L, institutionId, "admin", roles, Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, institutionId, "admin", roles,
             Boolean.FALSE, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

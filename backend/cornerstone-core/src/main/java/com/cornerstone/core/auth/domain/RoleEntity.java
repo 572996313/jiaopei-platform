@@ -20,8 +20,6 @@ public class RoleEntity extends BaseEntity {
     @QueryField(preset = QueryField.OpsPreset.KEYWORD, keyword = true)
     private String roleName;
 
-    private String permissionCodes;
-
     @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String status;
 

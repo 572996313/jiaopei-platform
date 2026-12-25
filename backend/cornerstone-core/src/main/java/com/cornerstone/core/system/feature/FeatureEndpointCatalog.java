@@ -103,7 +103,7 @@ public class FeatureEndpointCatalog {
         if (controllerName == null || controllerName.isBlank()) {
             controllerName = controllerClass.getSimpleName().replace("Controller", "");
         }
-        // 过渡期旧权限码已随 @RequiresPermission 注解移除；接口归属一律看 @FeatureApi
+        // 接口归属一律看 @FeatureApi（方法级优先，其次类级）
         List<String> featureKeys = new ArrayList<>();
         FeatureApi featureApi = AnnotatedElementUtils.findMergedAnnotation(
             handlerMethod.getMethod(), FeatureApi.class);
@@ -126,8 +126,7 @@ public class FeatureEndpointCatalog {
             controllerClass.getName(),
             moduleLabel(controllerClass.getName()),
             write,
-            List.copyOf(featureKeys),
-            List.of()
+            List.copyOf(featureKeys)
         );
     }
 

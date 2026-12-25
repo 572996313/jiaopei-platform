@@ -11,8 +11,8 @@ import lombok.EqualsAndHashCode;
 /**
  * 页面功能：角色授权的最小单位，也是接口访问的授权单位。
  *
- * <p>功能由业务在「页面功能」页维护，不要求填写权限码。存量功能通过
- * {@code legacyPermissionCode} 平滑承接旧权限码，便于前端按钮与旧注解在过渡期继续工作。</p>
+ * <p>功能由业务在「页面功能」页维护；接口绑定声明在控制器的 {@code @FeatureApi} 上，
+ * 启动任务按声明幂等补绑 {@code sys_feature_api}。</p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -33,11 +33,6 @@ public class SystemFeatureEntity extends BaseEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     @Schema(description = "功能说明")
     private String description;
-
-    /** 过渡字段：存量功能映射旧权限码；新功能为空，清空时也要写回 NULL */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    @Schema(description = "过渡用旧权限码")
-    private String legacyPermissionCode;
 
     /**
      * 属性名不能叫 sensitive：MyBatis-Plus 在列名与属性名不一致时会生成

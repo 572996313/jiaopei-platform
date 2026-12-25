@@ -3,6 +3,7 @@ package com.cornerstone.module.education.attendance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.auth.context.AuthContext;
+import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -85,9 +86,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         ATTENDANCE_STATUS_LEAVE,
         ATTENDANCE_STATUS_LATE
     );
-    // 持考勤管理码可代点任意课次；只有课次点名码的账号限本人授课课次。
-    // 权限码只回答"能不能点名"，"能点谁的课"必须由课次教师关系兜住，否则一个教师账号能点全校的名。
-    private static final String ATTENDANCE_MANAGE_PERMISSION = "education:attendance:manage";
+    // 持「代点任意课次」功能（attendance-manage）可代点任意课次；只有课次点名码的账号限本人授课课次。
+    // 功能只回答"能不能点名"，"能点谁的课"必须由课次教师关系兜住，否则一个教师账号能点全校的名。
+    private static final String ATTENDANCE_MANAGE_FEATURE = "attendance-manage";
     /** 汇总区间上限:一个季度 92 天足够日常盘点,放宽到一年防呆 */
     private static final int ATTENDANCE_SUMMARY_MAX_RANGE_DAYS = 366;
     private static final String SUMMARY_GROUP_BY_CLASS = "class";
@@ -879,8 +880,16 @@ public class AttendanceServiceImpl implements AttendanceService {
     }
 
     private void assertLessonMarkableByCurrentUser(ScheduleLessonEntity lesson) {
-        if (AuthContext.hasPermission(ATTENDANCE_MANAGE_PERMISSION)) {
-            return;
+        // 平台管理员或持「代点任意课次」功能（会话 featureKeys）的账号放行
+        AuthenticatedUser currentUser = AuthContext.currentUser().orElse(null);
+        if (currentUser != null) {
+            boolean platformAdmin = currentUser.roles() != null
+                && currentUser.roles().contains("PLATFORM_ADMIN");
+            boolean managesAttendance = currentUser.featureKeys() != null
+                && currentUser.featureKeys().contains(ATTENDANCE_MANAGE_FEATURE);
+            if (platformAdmin || managesAttendance) {
+                return;
+            }
         }
         Long userId = AuthContext.requireUser().userId();
         TeacherEntity teacher = teacherMapper.selectOne(new LambdaQueryWrapper<TeacherEntity>()

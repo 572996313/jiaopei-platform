@@ -14,8 +14,6 @@ public record LoginResponse(
     String displayName,
     @Schema(description = "角色码列表")
     List<String> roles,
-    @Schema(description = "权限码列表")
-    List<String> permissions,
     @Schema(description = "令牌类型")
     String tokenType,
     @Schema(description = "访问令牌")

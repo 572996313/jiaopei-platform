@@ -870,7 +870,7 @@ class ScheduleLessonServiceImplTest {
     /** 排课服务的机构范围来自登录态，单测要把 SecurityContext 里的用户造出来（参照 AnnouncementServiceImplTest） */
     private void authenticate(Long userId, Long institutionId) {
         AuthenticatedUser user = new AuthenticatedUser(userId, institutionId, "admin",
-            Set.of("ADMIN"), Set.of("education:read", "education:schedule:write"), false, "admin");
+            Set.of("ADMIN"), false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

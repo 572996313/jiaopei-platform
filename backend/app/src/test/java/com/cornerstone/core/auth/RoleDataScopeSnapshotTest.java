@@ -17,7 +17,7 @@ class RoleDataScopeSnapshotTest {
     void legacySevenArgConstructorLeavesDataScopeUnset() {
         // 十几处测试与内部调用还在用 7 参构造，没显式给范围时必须等价于"不限制"
         AuthenticatedUser user = new AuthenticatedUser(1L, 2L, "admin",
-            Set.of("ORG_ADMIN"), Set.of("system:role:read"), Boolean.FALSE, "admin");
+            Set.of("ORG_ADMIN"), Boolean.FALSE, "admin");
 
         assertNull(user.dataScopeKey());
         assertNull(user.dataScopeIds());
@@ -27,8 +27,7 @@ class RoleDataScopeSnapshotTest {
     void redisJsonWrittenBeforeUpgradeDeserializesToUnrestricted() throws Exception {
         // 上线前签发的会话快照没有 dataScopeKey/dataScopeIds，引用类型缺失反序列化为 null
         String legacyJson = "{\"userId\":1,\"orgId\":2,\"username\":\"admin\","
-            + "\"roles\":[\"ORG_ADMIN\"],\"permissions\":[\"system:role:read\"],"
-            + "\"forceChangePassword\":false,\"portal\":\"admin\"}";
+            + "\"roles\":[\"ORG_ADMIN\"],\"forceChangePassword\":false,\"portal\":\"admin\"}";
 
         AuthenticatedUser user = new ObjectMapper().readValue(legacyJson, AuthenticatedUser.class);
 
@@ -39,7 +38,7 @@ class RoleDataScopeSnapshotTest {
 
     @Test
     void scopedSnapshotRoundTripsThroughJackson() throws Exception {
-        AuthenticatedUser source = new AuthenticatedUser(1L, 2L, "admin", Set.of("ORG_ADMIN"), Set.of(),
+        AuthenticatedUser source = new AuthenticatedUser(1L, 2L, "admin", Set.of("ORG_ADMIN"),
             Boolean.FALSE, "admin", "CAMPUS", Set.of(11L, 12L));
 
         ObjectMapper objectMapper = new ObjectMapper();

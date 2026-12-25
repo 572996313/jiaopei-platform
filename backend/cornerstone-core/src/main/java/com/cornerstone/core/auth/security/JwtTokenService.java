@@ -39,7 +39,6 @@ public class JwtTokenService {
             .claim("username", user.username())
             .claim("orgId", user.orgId())
             .claim("roles", List.copyOf(user.roles()))
-            .claim("permissions", List.copyOf(user.permissions()))
             .claim("forceChangePassword", user.forceChangePassword())
             .claim("portal", user.portal())
             .issuedAt(Date.from(now))

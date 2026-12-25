@@ -27,12 +27,12 @@ public class FeatureGrantService {
     }
 
     /**
-     * 角色组合下的启用功能与旧权限码派生值。
+     * 角色组合下的启用功能（ID 与业务键）。
      * 停用功能仍保留在角色授权里（便于重新启用），但不进入权限快照。
      */
     public RoleFeatureSnapshot loadForRoles(List<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) {
-            return new RoleFeatureSnapshot(Set.of(), Set.of(), Set.of());
+            return new RoleFeatureSnapshot(Set.of(), Set.of());
         }
         Set<Long> grantedFeatureIds = roleFeatureMapper.selectList(
                 new LambdaQueryWrapper<SystemRoleFeatureEntity>()
@@ -41,25 +41,20 @@ public class FeatureGrantService {
             .map(SystemRoleFeatureEntity::getFeatureId)
             .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         if (grantedFeatureIds.isEmpty()) {
-            return new RoleFeatureSnapshot(Set.of(), Set.of(), Set.of());
+            return new RoleFeatureSnapshot(Set.of(), Set.of());
         }
         List<SystemFeatureEntity> features = featureMapper.selectBatchIds(grantedFeatureIds).stream()
             .filter(feature -> CommonStatus.ACTIVE.equalsIgnoreCase(feature.getStatus()))
             .toList();
         Set<Long> activeIds = new LinkedHashSet<>();
-        Set<String> legacyCodes = new LinkedHashSet<>();
         Set<String> featureKeys = new LinkedHashSet<>();
         for (SystemFeatureEntity feature : features) {
             activeIds.add(feature.getId());
             if (feature.getFeatureKey() != null && !feature.getFeatureKey().isBlank()) {
                 featureKeys.add(feature.getFeatureKey());
             }
-            if (feature.getLegacyPermissionCode() != null
-                && !feature.getLegacyPermissionCode().isBlank()) {
-                legacyCodes.add(feature.getLegacyPermissionCode());
-            }
         }
-        return new RoleFeatureSnapshot(activeIds, legacyCodes, featureKeys);
+        return new RoleFeatureSnapshot(activeIds, featureKeys);
     }
 
     /** 角色授权弹窗回显：包含停用功能，避免保存时静默丢弃。 */
@@ -72,19 +67,8 @@ public class FeatureGrantService {
             .toList();
     }
 
-    /** 所有功能占用的旧权限码（含停用功能），用于判断角色 CSV 里哪些码还没有迁移。 */
-    public Set<String> allLegacyCodes() {
-        return featureMapper.selectList(new LambdaQueryWrapper<SystemFeatureEntity>()
-                .isNotNull(SystemFeatureEntity::getLegacyPermissionCode))
-            .stream()
-            .map(SystemFeatureEntity::getLegacyPermissionCode)
-            .filter(code -> code != null && !code.isBlank())
-            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-    }
-
     public List<Long> roleIdsHoldingFeature(Long featureId) {
-        return roleFeatureMapper.selectList(new LambdaQueryWrapper<SystemRoleFeatureEntity>()
-                .eq(SystemRoleFeatureEntity::getFeatureId, featureId))
+        return roleFeatureMapper.selectList(new LambdaQueryWrapper<SystemRoleFeatureEntity>()                .eq(SystemRoleFeatureEntity::getFeatureId, featureId))
             .stream()
             .map(SystemRoleFeatureEntity::getRoleId)
             .distinct()
@@ -113,17 +97,10 @@ public class FeatureGrantService {
         }
     }
 
-    public record RoleFeatureSnapshot(Set<Long> featureIds, Set<String> legacyPermissionCodes,
-                                      Set<String> featureKeys) {
+    public record RoleFeatureSnapshot(Set<Long> featureIds, Set<String> featureKeys) {
         public RoleFeatureSnapshot {
             featureIds = featureIds == null ? Set.of() : Set.copyOf(featureIds);
-            legacyPermissionCodes = legacyPermissionCodes == null
-                ? Set.of() : Set.copyOf(legacyPermissionCodes);
             featureKeys = featureKeys == null ? Set.of() : Set.copyOf(featureKeys);
-        }
-
-        public RoleFeatureSnapshot(Set<Long> featureIds, Set<String> legacyPermissionCodes) {
-            this(featureIds, legacyPermissionCodes, Set.of());
         }
     }
 }

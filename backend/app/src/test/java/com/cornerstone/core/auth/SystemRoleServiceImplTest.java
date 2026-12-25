@@ -6,7 +6,6 @@ import com.cornerstone.core.auth.dto.RoleUpdateRequest;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.auth.service.impl.SystemRoleServiceImpl;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -28,7 +27,7 @@ class SystemRoleServiceImplTest {
         when(roleMapper.selectById(7L)).thenReturn(role(7L));
 
         assertDoesNotThrow(() -> service.updateRole(7L,
-            new RoleUpdateRequest("应用管理员", List.of("tenant:read"), "active", null)));
+            new RoleUpdateRequest("应用管理员", "active", null)));
 
         verify(roleMapper).updateById(any(RoleEntity.class));
         // 回归:权限码与状态都写进了持有者令牌，改完必须按角色反查踢掉在线会话
@@ -40,7 +39,7 @@ class SystemRoleServiceImplTest {
         when(roleMapper.selectCount(any())).thenReturn(0L);
 
         assertDoesNotThrow(() -> service.createRole(new RoleCreateRequest(
-            "NEW_ROLE", "新角色", List.of("tenant:read"), "active", null)));
+            "NEW_ROLE", "新角色", "active", null, null)));
 
         verify(authApplicationService, never()).invalidateUserSessionsByRole(any());
     }
@@ -50,7 +49,6 @@ class SystemRoleServiceImplTest {
         role.setId(id);
         role.setRoleCode("PLATFORM_ADMIN");
         role.setRoleName("平台管理员");
-        role.setPermissionCodes("tenant:read");
         role.setStatus("active");
         return role;
     }

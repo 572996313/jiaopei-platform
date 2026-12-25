@@ -96,7 +96,7 @@ class ClassScopeGuardTest {
     @Test
     void classWhitelistIsUnionedWithCampusDimension() {
         // 同时配置校区白名单与班级白名单时，两个条件都要落在同一 wrapper 上（取交集而非并集）
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, "admin", "CAMPUS", Set.of(11L), null,
             Map.of("CLASS", new DataScopeAssignment(DataScopeLevel.CUSTOM, Set.of(101L))));
         SecurityContextHolder.getContext().setAuthentication(
@@ -113,7 +113,7 @@ class ClassScopeGuardTest {
 
     @Test
     void studentVisibilityDeniesAllWhenWhitelistEmpty() {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, "admin", null, null, null,
             Map.of("CLASS", new DataScopeAssignment(DataScopeLevel.CUSTOM, Set.of())));
         SecurityContextHolder.getContext().setAuthentication(
@@ -171,7 +171,7 @@ class ClassScopeGuardTest {
     }
 
     private void authenticate(Map<String, DataScopeAssignment> dataScopes) {
-        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(), Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(1L, 9L, "operator", Set.of(),
             Boolean.FALSE, "admin", null, null, null, dataScopes);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

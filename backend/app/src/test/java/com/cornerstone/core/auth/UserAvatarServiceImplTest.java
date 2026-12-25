@@ -116,7 +116,7 @@ class UserAvatarServiceImplTest {
 
     private void authenticate() {
         AuthenticatedUser user = new AuthenticatedUser(
-            1L, 1L, "admin", Set.of("PLATFORM_ADMIN"), Set.of(), false, "admin");
+            1L, 1L, "admin", Set.of("PLATFORM_ADMIN"), false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

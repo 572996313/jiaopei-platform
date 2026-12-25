@@ -450,14 +450,14 @@ class AnnouncementServiceImplTest {
 
     private void authenticateScoped(Set<Long> campusIds) {
         AuthenticatedUser user = new AuthenticatedUser(1L, 1L, "admin", Set.of("ADMIN"),
-            Set.of("announcement:read", "announcement:write"), false, "admin", "CAMPUS", campusIds);
+            false, "admin", "CAMPUS", campusIds);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }
 
     private void authenticate(Long userId, Long institutionId) {
         AuthenticatedUser user = new AuthenticatedUser(userId, institutionId, "admin",
-            Set.of("ADMIN"), Set.of("announcement:read", "announcement:write"), false, "admin");
+            Set.of("ADMIN"), false, "admin");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

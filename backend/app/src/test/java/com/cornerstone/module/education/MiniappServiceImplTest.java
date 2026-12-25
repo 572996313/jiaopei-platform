@@ -665,7 +665,7 @@ class MiniappServiceImplTest {
     void createStudentForParentRejectsAccountWithoutInstitution() {
         AuthenticatedUser user = new AuthenticatedUser(
             1L, null, "wx_openid", java.util.Set.of("MINIAPP_PARENT"),
-            java.util.Set.of("miniapp:access"), false, "parent");
+            false, "parent");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", java.util.Set.of()));
 
@@ -694,14 +694,14 @@ class MiniappServiceImplTest {
 
     private void authenticate(Long userId) {
         AuthenticatedUser user = new AuthenticatedUser(
-            userId, 1L, "wx_openid", java.util.Set.of("MINIAPP_PARENT"), java.util.Set.of("miniapp:access"), false, "parent");
+            userId, 1L, "wx_openid", java.util.Set.of("MINIAPP_PARENT"), false, "parent");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", java.util.Set.of()));
     }
 
     private void authenticateStudent(Long userId) {
         AuthenticatedUser user = new AuthenticatedUser(
-            userId, 1L, "wx_openid", java.util.Set.of("MINIAPP_STUDENT"), java.util.Set.of("miniapp:access"), false, "student");
+            userId, 1L, "wx_openid", java.util.Set.of("MINIAPP_STUDENT"), false, "student");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", java.util.Set.of()));
     }

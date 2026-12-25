@@ -1,6 +1,5 @@
 package com.cornerstone.core.system;
 
-import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.dto.ActionCatalogPageView;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
@@ -35,7 +34,7 @@ class ActionCatalogServiceImplTest {
         ));
 
         ActionCatalogServiceImpl service = new ActionCatalogServiceImpl(
-            menuMapper, mock(RoleMapper.class), List.of());
+            menuMapper, List.of());
         List<ActionCatalogPageView> pages = service.catalog(null).pages();
 
         assertEquals(
@@ -55,7 +54,7 @@ class ActionCatalogServiceImplTest {
         ));
 
         ActionCatalogServiceImpl service = new ActionCatalogServiceImpl(
-            menuMapper, mock(RoleMapper.class), List.of());
+            menuMapper, List.of());
         ActionCatalogPageView page = service.catalog(null).pages().get(0);
 
         assertEquals(16L, page.groupId());

@@ -6,8 +6,7 @@ import java.util.List;
 /**
  * 功能视角的权限总览：页面 → 功能 → 绑定接口/持有角色。
  *
- * <p>与旧「权限码总览」的区别：主键从权限码换成页面功能，权限码只作为过渡信息
- * （{@code legacyPermissionCode}）展示，不再参与聚合。未绑定任何功能的写接口单独列出，
+ * <p>主键是页面功能（权限码体系已退役）。未绑定任何功能的写接口单独列出，
  * 它们是配置缺口。</p>
  */
 public final class FeatureOverviewViews {
@@ -41,7 +40,6 @@ public final class FeatureOverviewViews {
         @Schema(description = "是否内置功能") Boolean builtIn,
         @Schema(description = "是否敏感操作") Boolean sensitive,
         @Schema(description = "状态 active/disabled") String status,
-        @Schema(description = "过渡期旧权限码；新功能为空") String legacyPermissionCode,
         @Schema(description = "绑定接口数") Integer apiCount,
         @Schema(description = "绑定的接口") List<FeatureBoundApiView> apis,
         @Schema(description = "持有该功能的启用角色") List<FeatureRoleRefView> roles

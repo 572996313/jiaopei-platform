@@ -1,8 +1,6 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.cornerstone.core.auth.domain.RoleEntity;
-import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -56,7 +54,6 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
     private final SystemFeatureApiMapper featureApiMapper;
     private final SystemRoleFeatureMapper roleFeatureMapper;
     private final SystemMenuMapper menuMapper;
-    private final RoleMapper roleMapper;
     private final FeatureEndpointCatalog endpointCatalog;
     private final FeaturePermissionCache permissionCache;
     private final FeatureGrantService featureGrantService;
@@ -67,7 +64,6 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
                                     SystemFeatureApiMapper featureApiMapper,
                                     SystemRoleFeatureMapper roleFeatureMapper,
                                     SystemMenuMapper menuMapper,
-                                    RoleMapper roleMapper,
                                     FeatureEndpointCatalog endpointCatalog,
                                     FeaturePermissionCache permissionCache,
                                     FeatureGrantService featureGrantService,
@@ -77,7 +73,6 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
         this.featureApiMapper = featureApiMapper;
         this.roleFeatureMapper = roleFeatureMapper;
         this.menuMapper = menuMapper;
-        this.roleMapper = roleMapper;
         this.endpointCatalog = endpointCatalog;
         this.permissionCache = permissionCache;
         this.featureGrantService = featureGrantService;
@@ -303,52 +298,15 @@ public class SystemFeatureServiceImpl implements SystemFeatureService {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "内置功能不允许删除；如不再使用请停用");
         }
-        String legacyCode = entity.getLegacyPermissionCode();
         Set<Long> affectedRoleIds = new LinkedHashSet<>(
             featureGrantService.roleIdsHoldingFeature(featureId));
         roleFeatureMapper.physicalDeleteByFeatureId(featureId);
         featureApiMapper.physicalDeleteByFeatureId(featureId);
         featureMapper.physicalDeleteById(featureId);
-        // 过渡期收口：功能删除后旧码若已没有任何功能认领，必须同时从角色 CSV 里抹掉，
-        // 否则 orphan 码会重新生效（登录快照会把它当未迁移码放行），等于删功能反而恢复旧权限。
-        if (legacyCode != null && !legacyCode.isBlank() && !legacyCodeStillOwned(legacyCode)) {
-            affectedRoleIds.addAll(stripLegacyCodeFromRoles(legacyCode));
-        }
         permissionCache.refresh();
         for (Long roleId : affectedRoleIds) {
             authApplicationService.getObject().invalidateUserSessionsByRole(roleId);
         }
-    }
-
-    private boolean legacyCodeStillOwned(String legacyCode) {
-        Long count = featureMapper.selectCount(new LambdaQueryWrapper<SystemFeatureEntity>()
-            .eq(SystemFeatureEntity::getLegacyPermissionCode, legacyCode));
-        return count != null && count > 0;
-    }
-
-    /** 从角色 CSV 移除指定旧码，返回实际改动的角色；只用于该码已无功能认领的退役场景。 */
-    private List<Long> stripLegacyCodeFromRoles(String legacyCode) {
-        List<Long> changedRoleIds = new ArrayList<>();
-        for (RoleEntity role : roleMapper.selectList(new LambdaQueryWrapper<RoleEntity>())) {
-            List<String> codes = splitCodes(role.getPermissionCodes());
-            if (!codes.remove(legacyCode)) {
-                continue;
-            }
-            role.setPermissionCodes(String.join(",", codes));
-            roleMapper.updateById(role);
-            changedRoleIds.add(role.getId());
-        }
-        return changedRoleIds;
-    }
-
-    private List<String> splitCodes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return new ArrayList<>();
-        }
-        return java.util.Arrays.stream(raw.split(","))
-            .map(String::trim)
-            .filter(value -> !value.isBlank())
-            .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private void applyRequest(SystemFeatureEntity entity, FeatureSaveRequest request) {

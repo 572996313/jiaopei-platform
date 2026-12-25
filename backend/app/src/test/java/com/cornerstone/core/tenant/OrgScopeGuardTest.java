@@ -208,7 +208,7 @@ class OrgScopeGuardTest {
     private void authenticate(Long userId, Long orgId, Set<String> roles, DataScopeAssignment assignment) {
         Map<String, DataScopeAssignment> dataScopes =
             assignment == null ? null : Map.of(OrgScopeGuard.DIMENSION_KEY, assignment);
-        AuthenticatedUser user = new AuthenticatedUser(userId, orgId, "operator", roles, Set.of(),
+        AuthenticatedUser user = new AuthenticatedUser(userId, orgId, "operator", roles,
             Boolean.FALSE, "admin", null, null, null, dataScopes);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, null, List.of()));

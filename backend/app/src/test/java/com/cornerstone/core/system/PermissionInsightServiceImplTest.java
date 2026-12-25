@@ -1,6 +1,9 @@
 package com.cornerstone.core.system;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
@@ -27,6 +30,7 @@ import com.cornerstone.core.auth.scope.RoleDataScopeOption;
 import com.cornerstone.core.auth.security.UserAccessTokenService;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
+import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
@@ -52,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -104,6 +109,13 @@ class PermissionInsightServiceImplTest {
         dataScopeEndpointCatalog,
         listConfigMapper,
         dataScopeResourceRegistry);
+
+    @BeforeAll
+    static void initEntityTableInfo() {
+        // 单测环境没有 MyBatis 启动流程，手动注册实体元数据，wrapper 的 lambda 才能解析出列名
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, ListConfigEntity.class);
+    }
 
     @BeforeEach
     void stubListConfigs() {
@@ -419,12 +431,12 @@ class PermissionInsightServiceImplTest {
 
     private static FeatureEndpointDescriptor descriptor(String method, String path, boolean write) {
         return new FeatureEndpointDescriptor("k#" + path, method, path, "说明", "控制器", "c.C",
-            "模块", write, List.of(), List.of());
+            "模块", write, List.of());
     }
 
     private void authenticate(String roleCode, Set<String> featureKeys) {
         AuthenticatedUser user = new AuthenticatedUser(1L, ORG_ID, "viewer", Set.of(roleCode),
-            Set.of(), false, "admin", null, null, null, null, Set.of(), featureKeys);
+            false, "admin", null, null, null, null, Set.of(), featureKeys);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

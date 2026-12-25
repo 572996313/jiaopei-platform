@@ -106,7 +106,7 @@ class AttendanceServiceImplTest {
             return 1;
         });
         // 存盘口径的用例只关心点名结果，统一按考勤管理码登录，把"仅限本人课次"的分支让给下面的专用例
-        authenticate(Set.of("education:read", "education:attendance:write", "education:attendance:manage"));
+        authenticate(Set.of("attendance-manage"));
     }
 
     @AfterEach
@@ -116,7 +116,7 @@ class AttendanceServiceImplTest {
 
     @Test
     void teacherWithoutManagePermissionCannotMarkLessonOfOthers() {
-        authenticate(Set.of("education:read", "education:attendance:write"));
+        authenticate(Set.of());
         when(teacherMapper.selectOne(any())).thenReturn(teacher(500L, 7L, "王老师"));
         when(scheduleTeacherRelMapper.selectCount(any())).thenReturn(0L);
         inClassStudents(1L);
@@ -131,7 +131,7 @@ class AttendanceServiceImplTest {
 
     @Test
     void teacherCanMarkOwnLesson() {
-        authenticate(Set.of("education:read", "education:attendance:write"));
+        authenticate(Set.of());
         when(teacherMapper.selectOne(any())).thenReturn(teacher(500L, 7L, "王老师"));
         when(scheduleTeacherRelMapper.selectCount(any())).thenReturn(1L);
         inClassStudents(1L);
@@ -143,7 +143,7 @@ class AttendanceServiceImplTest {
 
     @Test
     void accountWithoutTeacherProfileCannotMarkEvenWithAttendanceWrite() {
-        authenticate(Set.of("education:read", "education:attendance:write"));
+        authenticate(Set.of());
         when(teacherMapper.selectOne(any())).thenReturn(null);
         inClassStudents(1L);
 
@@ -155,9 +155,10 @@ class AttendanceServiceImplTest {
         verify(attendanceMapper, never()).insert(any(AttendanceEntity.class));
     }
 
-    private void authenticate(Set<String> permissions) {
+    /** featureKeys 为空=仅有本人课次点名权；含 attendance-manage=可代点任意课次 */
+    private void authenticate(Set<String> featureKeys) {
         AuthenticatedUser user = new AuthenticatedUser(7L, INSTITUTION_ID, "teacher01",
-            Set.of("TEACHER"), permissions, false, "admin");
+            Set.of("TEACHER"), false, "admin", null, null, null, null, null, featureKeys);
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }

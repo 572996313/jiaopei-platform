@@ -87,10 +87,10 @@ class EducationFourthMainlineValidationTest {
 
     @BeforeEach
     void authenticateAsAttendanceManager() {
-        // 点名保存现在会判数据范围，本类只验参数校验与异常映射，统一按考勤管理码登录
+        // 点名保存现在会判数据范围，本类只验参数校验与异常映射，统一按持考勤管理功能登录
         AuthenticatedUser user = new AuthenticatedUser(7L, 1L, "admin",
-            Set.of("ADMIN"), Set.of("education:read", "education:attendance:write", "education:attendance:manage"),
-            false, "admin");
+            Set.of("ADMIN"), false, "admin", null, null, null, null, null,
+            Set.of("attendance-manage"));
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(user, "token", Set.of()));
     }
