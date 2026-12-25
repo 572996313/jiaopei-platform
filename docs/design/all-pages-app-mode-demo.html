@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全部功能 · 应用式候选方案 Demo</title>
+<style>
+  :root {
+    --ink: #1f2329;
+    --ink-2: #4e5969;
+    --ink-3: #86909c;
+    --line: #e8ecf4;
+    --bg: #f2f3f8;
+    --panel: #ffffff;
+    --hover: #f5f7fb;
+    --accent: #2d6cdf;
+    --fav: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.6 "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    padding: 28px 20px 60px;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+
+  /* ================= 页头与页签 ================= */
+  .page-head { max-width: 1120px; margin: 0 auto 16px; }
+  .page-head h1 { font-size: 20px; margin: 0 0 6px; }
+  .page-head .sub { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .page-head .sub b { color: var(--accent); }
+  .tabs { max-width: 1120px; margin: 0 auto 14px; display: flex; gap: 8px; }
+  .tab {
+    padding: 7px 16px; border-radius: 999px; font-size: 13.5px;
+    background: #fff; color: var(--ink-2); border: 1px solid var(--line);
+    transition: all .15s;
+  }
+  .tab:hover { color: var(--ink); border-color: #c9d4ea; }
+  .tab.is-on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .stage { max-width: 1120px; margin: 0 auto; }
+  .stage[hidden] { display: none; }
+
+  /* ================= 对话框仿真壳 ================= */
+  .dlg {
+    background: var(--panel); border-radius: 14px;
+    box-shadow: 0 8px 40px rgba(31, 35, 41, .12);
+    overflow: hidden; border: 1px solid #eef1f7;
+  }
+  .dlg-head {
+    position: relative;
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 20px 10px; flex-wrap: wrap;
+  }
+  .dlg-title { font-size: 16px; font-weight: 700; }
+  .search {
+    flex: 1; min-width: 220px; max-width: 420px;
+    display: flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+    color: var(--ink-3); background: #f7f8fc;
+  }
+  .search:focus-within { border-color: var(--accent); background: #fff; }
+  .search input { border: 0; outline: 0; background: none; flex: 1; font: inherit; color: var(--ink); }
+  .search input::placeholder { color: #a8b3c4; }
+  .hint { font-size: 12px; color: #a8b3c4; }
+  .seg-group {
+    display: inline-flex; background: #f2f4f9; border-radius: 8px; padding: 3px; gap: 2px;
+  }
+  .seg {
+    padding: 4px 14px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2);
+  }
+  .seg.is-on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(31,35,41,.1); }
+  .recents {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 0 20px 12px; font-size: 12.5px; color: var(--ink-3);
+  }
+  .recent-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #f4f6fb; border-radius: 999px; padding: 3px 12px 3px 8px;
+    color: var(--ink-2); font-size: 12.5px;
+  }
+  .recent-chip svg { color: var(--ink-3); }
+  .dlg-body {
+    border-top: 1px solid var(--line);
+    height: 600px; overflow: auto;
+    background: #fcfdff;
+  }
+  .dlg-body::-webkit-scrollbar { width: 8px; }
+  .dlg-body::-webkit-scrollbar-thumb { background: #dde3ee; border-radius: 4px; }
+  .dlg-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 20px; border-top: 1px solid var(--line); background: #fff;
+  }
+  .foot-note { font-size: 12px; color: var(--ink-3); }
+  .btn-ghost { padding: 6px 22px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .btn-ghost:hover { border-color: #c9d4ea; color: var(--ink); }
+
+  /* ================= 通用小组件 ================= */
+  .gicon {
+    width: 26px; height: 26px; border-radius: 8px; flex: none;
+    display: inline-grid; place-items: center;
+    background: color-mix(in srgb, var(--tone) 12%, #fff);
+    color: var(--tone);
+  }
+  .cnt {
+    font-size: 11.5px; color: var(--ink-3);
+    background: #f0f2f8; border-radius: 999px; padding: 1px 8px;
+  }
+  .star { position: absolute; top: 7px; right: 7px; color: #c3ccd9; opacity: 0; transition: opacity .12s; }
+  .star.is-fav { opacity: 1; color: var(--fav); }
+  .tile:hover .star, .grow:hover .star, .row:hover .star { opacity: 1; }
+  .is-active-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+
+  /* ================= 方案 A · 统一网格 + 可折叠 ================= */
+  .a-controls {
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 22px 0; font-size: 12px; color: var(--ink-3);
+  }
+  .sec-head {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; align-items: center;
+    padding: 11px 22px 9px; margin-top: 6px;
+    background: #fcfdff;
+    cursor: pointer; user-select: none;
+  }
+  .sec-cluster { display: inline-flex; align-items: center; gap: 9px; }
+  .sec-cluster b { font-size: 13.5px; }
+  .sec-cluster .caret { color: var(--ink-3); transition: transform .15s; }
+  .sec.is-folded .sec-cluster .caret { transform: rotate(-90deg); }
+  /* 组头居中·形态一：分隔线夹字（两侧细线托底，Element Plus el-divider 居中形态） */
+  .a-head-divide .sec-head { justify-content: center; gap: 14px; }
+  .a-head-divide .sec-head::before,
+  .a-head-divide .sec-head::after { content: ''; flex: 1 1 24px; height: 1px; background: var(--line); }
+  /* 组头居中·形态二：胶囊托底（图标+组名+数量收进一枚圆角胶囊） */
+  .a-head-pill .sec-head { justify-content: center; }
+  .a-head-pill .sec-cluster {
+    background: #eef2f9; border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 16px 4px 8px; gap: 8px;
+  }
+  .sec.is-folded .tile-grid { display: none; }
+  .tile-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 8), 1fr);
+    gap: 4px 10px; padding: 0 14px 10px;
+  }
+  .tile {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 15px 6px 11px; border-radius: 12px; border: 1px solid transparent;
+    transition: background .12s, border-color .12s;
+    min-width: 0;
+  }
+  .tile:hover { background: #fff; border-color: var(--line); box-shadow: 0 2px 10px rgba(31,35,41,.06); }
+  .tile-icon {
+    width: 42px; height: 42px; border-radius: 12px; flex: none;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, var(--tone) 12%, #fff);
+    color: var(--tone);
+  }
+  .tile-name {
+    font-size: 12.5px; color: var(--ink-2); text-align: center; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .tile.is-active .tile-name { color: var(--accent); font-weight: 600; }
+  /* 对比开关：面板标题居中 */
+  .dlg-title-center .dlg-title { position: absolute; left: 50%; transform: translateX(-50%); }
+
+  /* ================= 方案 B · 组卡片瀑布 ================= */
+  .cards { columns: 3; column-gap: 14px; padding: 14px 20px 20px; }
+  .gcard {
+    break-inside: avoid; margin-bottom: 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    padding: 3px 5px 7px;
+  }
+  .gcard-head { display: flex; align-items: center; gap: 9px; padding: 9px 9px 7px; }
+  .gcard-head b { font-size: 13.5px; }
+  .gcard-head .flex1, .sec-head .flex1 { flex: 1; }
+  .grow {
+    position: relative;
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 9px; border-radius: 8px; font-size: 13px; color: var(--ink-2);
+    min-width: 0;
+  }
+  .grow:hover { background: var(--hover); }
+  .grow .gicon { width: 24px; height: 24px; border-radius: 7px; }
+  .grow .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grow.is-active { color: var(--accent); font-weight: 600; }
+  .grow .star { top: 50%; margin-top: -8px; }
+
+  /* ================= 方案 C · 并入目录式轨道 ================= */
+  .c-wrap { display: flex; height: 100%; }
+  .c-rail {
+    flex: 0 0 212px; border-right: 1px solid var(--line);
+    overflow: auto; padding: 10px 8px; background: #f9fafd;
+  }
+  .c-item {
+    display: flex; align-items: center; gap: 9px;
+    width: 100%; padding: 7px 9px; border-radius: 8px;
+    font-size: 13px; color: var(--ink-2); text-align: left; margin-bottom: 2px;
+  }
+  .c-item:hover { background: #eef1f8; }
+  .c-item.is-on { background: color-mix(in srgb, var(--tone) 11%, #fff); color: var(--tone); font-weight: 600; }
+  .c-item .glabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-item .cnt { flex: none; }
+  .c-main { flex: 1; min-width: 0; overflow: auto; padding: 4px 18px 18px; }
+  .c-main-head { display: flex; align-items: center; gap: 10px; padding: 10px 2px 12px; }
+  .c-main-head b { font-size: 14.5px; }
+  .c-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px 12px; padding: 0 2px; }
+  .c-tiles .tile { padding: 13px 6px 10px; }
+  .c-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 2px 10px; padding: 0 2px; }
+  .c-sec-head {
+    display: flex; align-items: center; gap: 9px;
+    padding: 14px 2px 8px; font-size: 13.5px;
+  }
+  .c-sec-head:first-child { padding-top: 10px; }
+
+  /* ================= 方案 D · 双区自定义 ================= */
+  .pin-zone { padding: 10px 22px 14px; border-bottom: 1px solid var(--line); background: #fff; }
+  .pin-head { display: flex; align-items: center; gap: 9px; padding: 4px 2px 10px; }
+  .pin-head b { font-size: 13.5px; }
+  .pin-tip { font-size: 12px; color: var(--ink-3); }
+  .pin-empty {
+    border: 1.5px dashed #d5dcea; border-radius: 10px; padding: 18px;
+    text-align: center; font-size: 12.5px; color: var(--ink-3); background: #fafbfe;
+  }
+  .d-auto-head { position: static; }
+  .tile.is-dragging { opacity: .35; }
+  .tile.drop-before { box-shadow: -3px 0 0 0 var(--accent); }
+  .tile.drop-after { box-shadow: 3px 0 0 0 var(--accent); }
+
+  /* ================= 方案 E · 桌面画板 ================= */
+  .e-canvas {
+    position: relative; margin: 10px auto 16px;
+    background-color: #fff;
+    background-image:
+      linear-gradient(to right, #eef1f8 1px, transparent 1px),
+      linear-gradient(to bottom, #eef1f8 1px, transparent 1px);
+    background-size: 112px 90px;
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px;
+    touch-action: none; user-select: none; overflow: hidden;
+  }
+  .e-tile {
+    position: absolute; top: 0; left: 0;
+    width: 104px; height: 82px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    border-radius: 12px; border: 1px solid transparent;
+    transition: transform .18s ease;
+    will-change: transform;
+    cursor: pointer;
+  }
+  .e-tile:hover { background: #f5f7fb; }
+  .e-tile.is-drag {
+    transition: none; z-index: 5;
+    background: #fff; border-color: var(--line);
+    box-shadow: 0 10px 30px rgba(31,35,41,.18);
+  }
+  .e-tile.is-dim { opacity: .14; }
+  .e-tile .tile-icon { width: 36px; height: 36px; border-radius: 10px; }
+  .e-tile .tile-name {
+    font-size: 12px; color: var(--ink-2); line-height: 1.3; text-align: center;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .e-drop-hint {
+    position: absolute; top: 0; left: 0; width: 104px; height: 82px;
+    border: 1.5px dashed var(--accent); border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    pointer-events: none;
+  }
+  /* 图标右上角的 × 隐藏钮：悬停才出现 */
+  .e-hide {
+    position: absolute; top: 4px; right: 4px; width: 18px; height: 18px;
+    border-radius: 6px; display: grid; place-items: center;
+    background: #f1f3f9; color: #98a3b5; font-size: 13px; line-height: 1;
+    opacity: 0; transition: opacity .12s;
+  }
+  .e-tile:hover .e-hide { opacity: 1; }
+  .e-hide:hover { background: #fdecee; color: #be123c; }
+  /* 底部「已隐藏」抽屉 */
+  .e-hidden { margin: 0 auto 12px; }
+  .e-hidden-bar {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 7px 14px; border: 1px dashed #d5dcea; border-radius: 10px;
+    background: #fafbfe; color: var(--ink-3); font-size: 12.5px; text-align: left;
+  }
+  button.e-hidden-bar { cursor: pointer; }
+  button.e-hidden-bar:hover { color: var(--ink-2); }
+  .e-hidden .caret { transition: transform .15s; }
+  .e-hidden.is-open .e-hidden-bar .caret { transform: rotate(180deg); }
+  .e-hidden-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 2px 2px; }
+  .e-hidden-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px 5px 6px; border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; font-size: 12.5px; color: var(--ink-2);
+  }
+  .e-hidden-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .e-hidden-chip .gicon { width: 20px; height: 20px; border-radius: 6px; }
+
+  /* ================= 方案说明卡 ================= */
+  .note {
+    max-width: 1120px; margin: 14px auto 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  }
+  .note-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 16px; font-size: 12.5px; color: var(--ink-2);
+  }
+  .note-card b { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
+  .note-card .pro { color: #0f766e; }
+  .note-card .con { color: #be123c; }
+  .refs { max-width: 1120px; margin: 18px auto 0; font-size: 12px; color: var(--ink-3); }
+  .refs a { color: var(--accent); text-decoration: none; }
+  .empty-tip { padding: 60px 0; text-align: center; color: var(--ink-3); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>「全部功能 · 应用式」候选方案对比</h1>
+  <p class="sub">之前两版乱在：<b>磁贴宽度不统一</b>（flex 拉伸后 14 行 14 种节奏）。成熟应用中心的共同解是
+    <b>全板统一列网格、跨组对齐</b>，空白靠"折叠分组"消化。下面三个方案都能交互：搜索框、组头折叠、左栏切换、列表/磁贴切换都点得动。</p>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab is-on" data-tab="a">方案 A · 统一网格 + 可折叠</button>
+  <button class="tab" data-tab="b">方案 B · 组卡片瀑布</button>
+  <button class="tab" data-tab="c">方案 C · 并入目录式轨道</button>
+  <button class="tab" data-tab="d">方案 D · 双区自定义</button>
+  <button class="tab" data-tab="e">方案 E · 桌面画板</button>
+</nav>
+
+<!-- 方案 A -->
+<section class="stage" id="stage-a">
+  <div class="dlg">
+    <div data-chrome="a"></div>
+    <div class="a-controls">
+      <span>磁贴列数：</span>
+      <span class="seg-group" id="a-cols">
+        <button class="seg" data-cols="8">8 列</button>
+        <button class="seg is-on" data-cols="6">6 列</button>
+        <button class="seg" data-cols="5">5 列</button>
+      </span>
+      <span style="margin-left:6px">组头：</span>
+      <span class="seg-group" id="a-head-pos">
+        <button class="seg is-on" data-pos="left">居左</button>
+        <button class="seg" data-pos="divide">居中·线夹字</button>
+        <button class="seg" data-pos="pill">居中·胶囊</button>
+      </span>
+      <span>面板标题：</span>
+      <span class="seg-group" id="a-title-pos">
+        <button class="seg is-on" data-pos="left">居左</button>
+        <button class="seg" data-pos="center">居中</button>
+      </span>
+      <span>· 组头可点击折叠（真实实现会记住偏好）</span>
+    </div>
+    <div class="dlg-body" id="body-a"></div>
+    <div class="dlg-foot"><span class="foot-note">14 个分组 · 50 个页面</span><button class="btn-ghost">关 闭</button></div>
+  </div>
+  <div class="note">
+    <div class="note-card"><b>做法</b>全板一套列网格：磁贴等宽、跨组上下对齐；组头是通栏行，可折叠。小组的空位保留——因为严格对齐，空白读作"规律的留白"。</div>
+    <div class="note-card"><b class="pro">好处</b>最像成熟"应用中心"；密度高、节奏统一；不常用组折叠后空白消失；滚动浏览顺畅。</div>
+    <div class="note-card"><b class="con">代价</b>1 页的组仍占一整行头（折叠可解）；首屏看不到全部分组，需要滚动。</div>
+  </div>
+</section>
+
+<!-- 方案 B -->
+<section class="stage" id="stage-b" hidden>
+  <div class="dlg">
+    <div data-chrome="b"></div>
+    <div class="dlg-body" id="body-b"></div>
+    <div class="dlg-foot"><span class="foot-note">14 个分组 · 50 个页面</span><button class="btn-ghost">关 闭</button></div>
+  </div>
+  <div class="note">
+    <div class="note-card"><b>做法</b>每组一张自然高度卡片（卡头 + 组内页面行），2~3 列瀑布流。空白被卡片吸收，而不是行内空位。</div>
+    <div class="note-card"><b class="pro">好处</b>整页填满、没有空位；组边界最清晰；一屏能看到 14 组里的 9 组左右。</div>
+    <div class="note-card"><b class="con">代价</b>视觉是"卡片列表"而不是"磁贴"，应用中心的味道变弱；卡片高度参差，强迫症可能不适。</div>
+  </div>
+</section>
+
+<!-- 方案 C -->
+<section class="stage" id="stage-c" hidden>
+  <div class="dlg">
+    <div data-chrome="c"></div>
+    <div class="dlg-body" id="body-c"></div>
+    <div class="dlg-foot"><span class="foot-note">14 个分组 · 50 个页面</span><button class="btn-ghost">关 闭</button></div>
+  </div>
+  <div class="note">
+    <div class="note-card"><b>做法</b>取消独立的磁贴整板：目录式左栏轨道常驻，右侧内容可切「列表 / 磁贴」。页面少的组自动给列表形态，磁贴只用在页面多的组。</div>
+    <div class="note-card"><b class="pro">好处</b>彻底没有"铺板"问题——任何时刻右侧内容都接近满的；全站只剩一种面板结构，心智最简单。</div>
+    <div class="note-card"><b class="con">代价</b>失去"一次看全部磁贴"的视图；目录式与应用式两个选项合并成一个。</div>
+  </div>
+</section>
+
+<!-- 方案 D -->
+<section class="stage" id="stage-d" hidden>
+  <div class="dlg">
+    <div data-chrome="d"></div>
+    <div class="dlg-body" id="body-d"></div>
+    <div class="dlg-foot"><span class="foot-note">14 个分组 · 50 个页面</span><button class="btn-ghost">关 闭</button></div>
+  </div>
+  <div class="note">
+    <div class="note-card"><b>做法</b>双区：上面「常用」区是用户收藏的页面，按自己拖动的顺序排；下面「全部分组」区是方案 A 的统一网格自动排，新增页面自动出现，永不"过期"。</div>
+    <div class="note-card"><b class="pro">好处</b>肌肉记忆与发现各司其职（Windows 11 开始菜单同款结构）；常用区与现有收藏机制同源——点星即加入、侧栏窄栏同步、零新增存储概念。</div>
+    <div class="note-card"><b class="con">代价</b>拖拽是几个方案里交互最重的（但仓库已有两处同款手法：侧栏收藏排序、工作台搭建器画布）；布局按浏览器存，换电脑不跟人走。</div>
+  </div>
+</section>
+
+<!-- 方案 E -->
+<section class="stage" id="stage-e" hidden>
+  <div class="dlg">
+    <div data-chrome="e"></div>
+    <div class="a-controls">
+      <button class="btn-ghost" id="e-reset" style="padding:3px 14px;font-size:12px">恢复默认摆放</button>
+      <span>· 按住图标拖到任意格（放进占用格交换）；悬停点 × 隐藏、底部抽屉可恢复；恢复默认 = 摆位与隐藏全部还原</span>
+    </div>
+    <div class="dlg-body" id="body-e"></div>
+    <div class="dlg-foot"><span class="foot-note">14 个分组 · 50 个页面</span><button class="btn-ghost">关 闭</button></div>
+  </div>
+  <div class="note">
+    <div class="note-card"><b>做法</b>面板中央一块「桌面」画板，50 个图标按分组顺序预铺（同组颜色成簇）；拖到哪放到哪——吸附网格、占用格交换；不想要的图标悬停点 × 收进「已隐藏」抽屉，随时恢复；搜索连隐藏页也能搜到（点击即恢复）。布局与隐藏清单都记在浏览器。</div>
+    <div class="note-card"><b class="pro">好处</b>自由度天花板：完全按个人顺手摆位，「桌面」心智零学习，和工作台搭建器画布是同一种交互。</div>
+    <div class="note-card"><b class="con">代价</b>分组标题没了，靠图标颜色认组；必须配套「恢复默认」+ 新页面自动落到第一个空格，否则新功能没人发现；布局按浏览器存，换电脑不跟人走。</div>
+  </div>
+</section>
+
+<p class="refs">
+  参考：<a href="https://www.lightningdesignsystem.com/components/app-launcher/" target="_blank">Salesforce Lightning App Launcher</a>
+  （统一磁贴 + 可折叠分区） ·
+  <a href="https://microsoft.design/articles/start-fresh-redesigning-windows-start-menu/" target="_blank">Windows 11 开始菜单改版</a>
+  （分类网格 + "Expand the section you use most; collapse the ones you don't"） ·
+  <a href="https://www.feishu.cn/hc/zh-CN/articles/286924103234" target="_blank">飞书「应用列表」小组件</a>
+  （固定列数磁贴 + 组头，或横向分组页签） ·
+  <a href="https://developers.dingtalk.com/document/development/design-specification" target="_blank">钉钉工作台设计规范</a>
+  （分组卡片路线）
+</p>
+
+<script>
+/* ==================== 数据：与当前系统菜单一致（14 组 / 50 页） ==================== */
+const TONES = [
+  '#2d6cdf', '#0e7490', '#0f766e', '#b45309', '#6d28d9', '#047857', '#be123c',
+  '#4338ca', '#a21caf', '#c2410c', '#475569', '#4d7c0f', '#0369a1', '#6b7280',
+]
+const GROUPS = [
+  { name: '工作台', icon: 'grid', pages: [['今日教务', 'grid', 'active']] },
+  { name: '排课与上课', icon: 'calendar', pages: [['排课管理', 'calendar'], ['课表总览', 'table'], ['课表与点名', 'clipboard'], ['点名总览', 'check'], ['课时完成度', 'chart']] },
+  { name: '学员与班级', icon: 'users', pages: [['学员档案', 'user'], ['班级档案', 'users'], ['分班与名册', 'list']] },
+  { name: '收费与财务', icon: 'wallet', pages: [['收费台账', 'receipt'], ['收费项目与价目', 'wallet']] },
+  { name: '教学资源', icon: 'book', pages: [['教师档案', 'user'], ['课程档案', 'book'], ['班型档案', 'blocks']] },
+  { name: '组织与场地', icon: 'pin', pages: [['校区与学期', 'building'], ['教室管理', 'pin'], ['时段模板', 'clock'], ['节次明细', 'list']] },
+  { name: '公告中心', icon: 'bell', pages: [['公告中心', 'bell']] },
+  { name: '消息与事项', icon: 'message', pages: [['事件中心', 'message'], ['我的订阅', 'star'], ['事件目录', 'folder'], ['事件阅读台账', 'eye']] },
+  { name: '模板管理', icon: 'template', pages: [['客户跟进（参考模板）', 'template']] },
+  { name: '机构与权限', icon: 'shield', pages: [['组织架构', 'users'], ['部门管理', 'building'], ['用户管理', 'user'], ['注册凭证', 'file'], ['角色管理', 'shield'], ['岗位模板', 'template'], ['权限洞察', 'eye'], ['权限码总览', 'key'], ['第三方登录', 'link']] },
+  { name: '配置中心', icon: 'settings', pages: [['字典管理', 'bookopen'], ['编号规则', 'file'], ['导航编排', 'blocks'], ['文件管理', 'folder'], ['页面功能', 'grid']] },
+  { name: '平台诊断', icon: 'activity', pages: [['表结构字典', 'table'], ['接口链路', 'link'], ['业务链路', 'activity']] },
+  { name: '系统运维', icon: 'server', pages: [['系统参数', 'settings'], ['操作日志', 'file']] },
+  { name: '低代码配置', icon: 'blocks', pages: [['列表配置', 'template'], ['表单配置', 'file'], ['菜单管理', 'blocks'], ['数据源配置', 'database'], ['动态表登记', 'table'], ['数据范围配置', 'shield'], ['工作台配置', 'grid']] },
+]
+const groups = GROUPS.map((g, i) => ({
+  name: g.name, icon: g.icon, tone: TONES[i % TONES.length],
+  pages: g.pages.map(([name, icon, flag]) => ({ name, icon, active: flag === 'active', groupName: g.name })),
+}))
+const PAGES = groups.flatMap((g) => g.pages)
+const FAVS = new Set(['客户跟进（参考模板）'])
+const RECENTS = ['今日教务', '班型档案', '列表配置', '客户跟进（参考模板）', '菜单管理', '表单配置']
+
+/* ==================== 图标（线性 SVG path） ==================== */
+const ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M9 9.5V20"/>',
+  clipboard: '<path d="M9 4h6M9 4a3 3 0 0 0-3 3v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7a3 3 0 0 0-3-3"/><path d="m9 13 2 2 4-4"/>',
+  check: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>',
+  chart: '<path d="M4.5 20V11M10 20V5M15.5 20v-6M21 20H3"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16.5 5.2a3 3 0 0 1 0 5.6M17.6 14.3a5 5 0 0 1 3.6 5.7"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  receipt: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="15" r="1.2"/>',
+  book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V4.5"/>',
+  bookopen: '<path d="M12 6.5C10 4.8 7.5 4.2 4 4.5v14c3.5-.3 6 .3 8 2 2-1.7 4.5-2.3 8-2v-14c-3.5-.3-6 .3-8 2z"/><path d="M12 6.5v14"/>',
+  blocks: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><path d="M17.25 13.5v7.5M13.5 17.25h7.5"/>',
+  pin: '<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  building: '<rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  bell: '<path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  message: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2.2-3.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8 11h8M8 15h5"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  template: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
+  shield: '<path d="M12 21s7-3.2 7-9V5.6L12 3 5 5.6V12c0 5.8 7 9 7 9z"/><path d="m9 11.5 2.2 2.2 4-4.2"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  link: '<path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M4.2 7l2.6 1.5M17.2 15.5l2.6 1.5M19.8 7l-2.6 1.5M6.8 15.5 4.2 17"/>',
+  activity: '<path d="M3 12h4l2.5-7 4 14 2.5-7h5"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  database: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  key: '<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M15 7l2 2M18 4l2 2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/>',
+  caret: '<path d="m6 9 6 6 6-6"/>',
+}
+function svg(name, size = 16) {
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.grid}</svg>`
+}
+function starSvg(fav, size = 13) {
+  return `<span class="star ${fav ? 'is-fav' : ''}"><svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">${ICONS.star}</svg></span>`
+}
+
+/* ==================== 状态 ==================== */
+const state = {
+  q: { a: '', b: '', c: '', d: '', e: '' },
+  aCols: 6,
+  folded: new Set(),          // 方案 A 已折叠的组名
+  cSel: 'all',                // 方案 C 左栏选中：'all' 或组名
+  cView: {},                  // 方案 C 每组的内容形态：'tiles' | 'rows'
+  pins: ['今日教务', '排课管理', '课表总览', '学员档案', '收费台账', '组织架构', '权限洞察', '列表配置'], // 方案 D 常用区（真实实现与收藏同源）
+  cells: new Map(),           // 方案 E 画板：页面名 -> { col, row }
+  hidden: new Set(),          // 方案 E：已从画板隐藏的页面（只影响画板，不影响搜索/目录式）
+  eHiddenOpen: false,         // 方案 E：已隐藏抽屉是否展开
+}
+// 默认形态：页面多的组给磁贴，页面少的给列表（真实实现同样按页数给默认值）
+groups.forEach((g) => { state.cView[g.name] = g.pages.length >= 4 ? 'tiles' : 'rows' })
+
+/* ==================== 过滤：空格分词、全命中（与系统 matchesPageKeyword 同口径） ==================== */
+function matchPages(g, term) {
+  if (!term) return g.pages
+  const terms = term.toLowerCase().split(/\s+/).filter(Boolean)
+  return g.pages.filter((p) => terms.every((t) => `${p.name} ${p.groupName}`.toLowerCase().includes(t)))
+}
+function matchedGroups(key) {
+  const term = state.q[key].trim()
+  if (!term) return groups
+  return groups.map((g) => ({ ...g, pages: matchPages(g, term) })).filter((g) => g.pages.length)
+}
+
+/* ==================== 公共片段 ==================== */
+function chrome(key, extraSeg) {
+  return `
+  <div class="dlg-head">
+    <span class="dlg-title">全部功能</span>
+    <div class="search">${svg('search', 15)}<input id="q-${key}" placeholder="搜索页面：如 排课 / 权限 / 列表" value="${state.q[key]}"></div>
+    <span class="hint">输入即过滤（各方案同口径）</span>
+    <span class="seg-group">${extraSeg ?? '<button class="seg">目录式</button><button class="seg is-on">应用式</button>'}</span>
+  </div>
+  <div class="recents">最近打开：${RECENTS.map((n) => `<span class="recent-chip">${svg('clock', 12)}${n}</span>`).join('')}</div>`
+}
+function tileHtml(p, tone) {
+  return `
+  <button class="tile ${p.active ? 'is-active' : ''}" style="--tone:${tone}">
+    ${starSvg(FAVS.has(p.name))}
+    <span class="tile-icon">${svg(p.icon, 21)}</span>
+    <span class="tile-name">${p.name}</span>
+  </button>`
+}
+function rowHtml(p, tone) {
+  return `
+  <button class="grow ${p.active ? 'is-active' : ''}" style="--tone:${tone}">
+    ${starSvg(FAVS.has(p.name))}
+    <span class="gicon">${svg(p.icon, 14)}</span>
+    <span class="name">${p.name}</span>
+    ${p.active ? '<span class="is-active-dot"></span>' : ''}
+  </button>`
+}
+
+/* ==================== 方案 A 渲染 ==================== */
+function toneOfPage(p) {
+  return (groups.find((g) => g.name === p.groupName) || {}).tone || '#6b7280'
+}
+function secHtml(g, cols) {
+  return `
+  <section class="sec ${state.folded.has(g.name) ? 'is-folded' : ''}">
+    <div class="sec-head" data-fold="${g.name}" style="--tone:${g.tone}">
+      <span class="sec-cluster">
+        <span class="gicon">${svg(g.icon, 15)}</span>
+        <b>${g.name}</b><span class="cnt">${g.pages.length}</span>
+        <span class="caret">${svg('caret', 14)}</span>
+      </span>
+    </div>
+    <div class="tile-grid" style="--cols:${cols}">
+      ${g.pages.map((p) => tileHtml(p, g.tone)).join('')}
+    </div>
+  </section>`
+}
+function renderA() {
+  const gs = matchedGroups('a')
+  document.getElementById('body-a').innerHTML = gs.length
+    ? gs.map((g) => secHtml(g, state.aCols)).join('')
+    : '<div class="empty-tip">没有匹配的页面</div>'
+}
+
+/* ==================== 方案 B 渲染 ==================== */
+function renderB() {
+  const body = document.getElementById('body-b')
+  const gs = matchedGroups('b')
+  body.innerHTML = gs.length
+    ? `<div class="cards">${gs.map((g) => `
+      <section class="gcard" style="--tone:${g.tone}">
+        <div class="gcard-head"><span class="gicon">${svg(g.icon, 15)}</span><b>${g.name}</b><span class="flex1"></span><span class="cnt">${g.pages.length}</span></div>
+        ${g.pages.map((p) => rowHtml(p, g.tone)).join('')}
+      </section>`).join('')}</div>`
+    : '<div class="empty-tip">没有匹配的页面</div>'
+}
+
+/* ==================== 方案 D 渲染：常用拖拽区 + 自动分组区 ==================== */
+function pinTileHtml(p, i) {
+  return `
+  <button class="tile ${p.active ? 'is-active' : ''}" style="--tone:${toneOfPage(p)}" draggable="true" data-pin="${i}">
+    <span class="star is-fav">${svg('star', 13)}</span>
+    <span class="tile-icon">${svg(p.icon, 21)}</span>
+    <span class="tile-name">${p.name}</span>
+  </button>`
+}
+function renderD() {
+  const gs = matchedGroups('d')
+  const pins = state.pins.map((name) => PAGES.find((p) => p.name === name)).filter(Boolean)
+  document.getElementById('body-d').innerHTML = `
+  <div class="pin-zone">
+    <div class="pin-head">
+      <span class="gicon" style="--tone:#b45309">${svg('star', 15)}</span>
+      <b>常用</b><span class="cnt">${pins.length}</span>
+      <span style="flex:1"></span>
+      <span class="pin-tip">按住拖动排序 · 点星移除</span>
+    </div>
+    ${pins.length
+      ? `<div class="tile-grid" style="--cols:${state.aCols}">${pins.map((p, i) => pinTileHtml(p, i)).join('')}</div>`
+      : '<div class="pin-empty">还没有常用页面——在下方分组里点 ☆ 收藏，就会出现在这里</div>'}
+  </div>
+  <div class="sec-head d-auto-head">
+    <span class="sec-cluster">
+      <span class="gicon">${svg('grid', 15)}</span>
+      <b>全部分组</b><span class="cnt">${PAGES.length}</span>
+    </span>
+  </div>
+  ${gs.length ? gs.map((g) => secHtml(g, state.aCols)).join('') : '<div class="empty-tip">没有匹配的页面</div>'}`
+}
+
+/* ==================== 方案 E：桌面式画板 ==================== */
+const E_COLS = 9
+const E_CELL_W = 112
+const E_CELL_H = 90
+let eRows = 6
+function defaultCanvasLayout() {
+  state.cells = new Map()
+  PAGES.forEach((p, i) => {
+    state.cells.set(p.name, { col: i % E_COLS, row: Math.floor(i / E_COLS) })
+  })
+}
+defaultCanvasLayout()
+function clampCell(v, max) {
+  return Math.max(0, Math.min(v, max))
+}
+function hiddenChipHtml(p) {
+  return `<button class="e-hidden-chip" data-restore="${p.name}" style="--tone:${toneOfPage(p)}" title="点击恢复到画板">
+    <span class="gicon">${svg(p.icon, 13)}</span>${p.name}<span style="color:var(--ink-3)">↩</span>
+  </button>`
+}
+function renderE() {
+  const term = state.q.e.trim().toLowerCase()
+  const terms = term ? term.split(/\s+/).filter(Boolean) : []
+  const hit = (p) => !terms.length || terms.every((t) => `${p.name} ${p.groupName}`.toLowerCase().includes(t))
+  const visible = PAGES.filter((p) => !state.hidden.has(p.name))
+  // 搜索连隐藏页也能命中——"搜不到就是没有"是导航搜索的大忌，隐藏页以可恢复的形式出现
+  const hiddenHits = terms.length ? PAGES.filter((p) => state.hidden.has(p.name) && hit(p)) : []
+  const width = E_COLS * E_CELL_W + 16
+  eRows = visible.length ? Math.max(...visible.map((p) => state.cells.get(p.name).row)) + 1 : 1
+  document.getElementById('body-e').innerHTML = `
+  <div class="e-canvas" id="e-canvas" style="width:${width}px;height:${eRows * E_CELL_H + 16}px">
+    ${visible.map((p) => {
+      const cell = state.cells.get(p.name)
+      // 搜索不挪位置只变淡：摆位是用户的空间记忆，过滤掉反而毁记忆
+      return `<button class="e-tile ${hit(p) ? '' : 'is-dim'}" data-page="${p.name}" data-x="${cell.col * E_CELL_W}" data-y="${cell.row * E_CELL_H}" style="--tone:${toneOfPage(p)};transform:translate(${cell.col * E_CELL_W}px,${cell.row * E_CELL_H}px)">
+        <span class="e-hide" title="从画板隐藏（可恢复）">×</span>
+        <span class="tile-icon">${svg(p.icon, 18)}</span>
+        <span class="tile-name">${p.name}</span>
+      </button>`
+    }).join('')}
+    ${visible.some(hit) ? '' : '<div class="empty-tip" style="position:absolute;inset:0;display:grid;place-items:center">画板上没有匹配的图标</div>'}
+    <div class="e-drop-hint" id="e-hint" hidden></div>
+  </div>
+  ${hiddenHits.length ? `
+  <div class="e-hidden" style="width:${width}px">
+    <div class="e-hidden-bar">搜索命中 ${hiddenHits.length} 个已隐藏图标，点击恢复：</div>
+    <div class="e-hidden-list">${hiddenHits.map(hiddenChipHtml).join('')}</div>
+  </div>` : ''}
+  ${state.hidden.size ? `
+  <div class="e-hidden ${state.eHiddenOpen ? 'is-open' : ''}" style="width:${width}px">
+    <button class="e-hidden-bar" data-hidden-bar>已隐藏 ${state.hidden.size} 个图标（隐藏只作用于画板，目录式与搜索不受影响）<span style="flex:1"></span><span class="caret">${svg('caret', 13)}</span></button>
+    ${state.eHiddenOpen ? `<div class="e-hidden-list">${[...state.hidden].map((n) => PAGES.find((p) => p.name === n)).filter(Boolean).map(hiddenChipHtml).join('')}</div>` : ''}
+  </div>` : ''}`
+}
+// 画板拖拽：pointer 事件跟手 + 网格吸附 + 占用格交换（HTML5 DnD 只有幽灵影，跟手感差）
+let eDrag = null
+function snapCell(e) {
+  const rect = document.getElementById('e-canvas').getBoundingClientRect()
+  return {
+    col: clampCell(Math.floor((e.clientX - rect.left - 9) / E_CELL_W), E_COLS - 1),
+    row: clampCell(Math.floor((e.clientY - rect.top - 9) / E_CELL_H), eRows - 1),
+  }
+}
+const bodyE = document.getElementById('body-e')
+bodyE.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  if (e.target.closest('.e-hide')) return // ✕ 是点击目标，别当拖拽起点
+  const tile = e.target.closest('.e-tile')
+  if (!tile) return
+  e.preventDefault()
+  eDrag = { name: tile.dataset.page, el: tile, sx: e.clientX, sy: e.clientY, moved: false }
+  tile.setPointerCapture(e.pointerId)
+})
+bodyE.addEventListener('pointermove', (e) => {
+  if (!eDrag) return
+  const dx = e.clientX - eDrag.sx
+  const dy = e.clientY - eDrag.sy
+  if (!eDrag.moved) {
+    if (Math.hypot(dx, dy) < 5) return
+    eDrag.moved = true
+    eDrag.el.classList.add('is-drag')
+  }
+  const x = Number(eDrag.el.dataset.x) + dx
+  const y = Number(eDrag.el.dataset.y) + dy
+  eDrag.el.style.transform = `translate(${x}px,${y}px) scale(1.06)`
+  const cell = snapCell(e)
+  const hint = document.getElementById('e-hint')
+  hint.hidden = false
+  hint.style.transform = `translate(${cell.col * E_CELL_W}px,${cell.row * E_CELL_H}px)`
+})
+function endEDrag(e, commit) {
+  if (!eDrag) return
+  const { name, moved } = eDrag
+  eDrag = null
+  const hint = document.getElementById('e-hint')
+  if (hint) hint.hidden = true
+  if (!moved || !commit) {
+    renderE() // 单击或拖拽取消：重置样式（真实实现单击=打开页面）
+    return
+  }
+  const cell = snapCell(e)
+  let occupant = null
+  for (const [n, c] of state.cells) {
+    if (n !== name && c.col === cell.col && c.row === cell.row) {
+      occupant = n
+      break
+    }
+  }
+  if (occupant) state.cells.set(occupant, state.cells.get(name)) // 落进占用格：与对方交换
+  state.cells.set(name, cell)
+  renderE()
+}
+bodyE.addEventListener('pointerup', (e) => endEDrag(e, true))
+bodyE.addEventListener('pointercancel', (e) => endEDrag(e, false))
+// 隐藏/恢复：恢复时若原格已被占（隐藏期间别人拖了进去），就近落到第一个空格
+function cellTaken(cell, except) {
+  for (const [n, c] of state.cells) {
+    if (n !== except && !state.hidden.has(n) && c.col === cell.col && c.row === cell.row) return true
+  }
+  return false
+}
+function firstFreeCell(except) {
+  for (let row = 0; row <= eRows; row++) {
+    for (let col = 0; col < E_COLS; col++) {
+      if (!cellTaken({ col, row }, except)) return { col, row }
+    }
+  }
+  return { col: 0, row: eRows }
+}
+function restorePage(name) {
+  state.hidden.delete(name)
+  const cell = state.cells.get(name)
+  if (!cell || cellTaken(cell, name)) state.cells.set(name, firstFreeCell(name))
+  renderE()
+}
+bodyE.addEventListener('click', (e) => {
+  const hideBtn = e.target.closest('.e-hide')
+  if (hideBtn) {
+    state.hidden.add(hideBtn.closest('.e-tile').dataset.page)
+    renderE()
+    return
+  }
+  const restore = e.target.closest('[data-restore]')
+  if (restore) {
+    restorePage(restore.dataset.restore)
+    return
+  }
+  if (e.target.closest('[data-hidden-bar]')) {
+    state.eHiddenOpen = !state.eHiddenOpen
+    renderE()
+  }
+})
+document.getElementById('e-reset').addEventListener('click', () => {
+  defaultCanvasLayout()
+  state.hidden.clear() // 恢复默认 = 出厂状态：摆位与隐藏全部还原
+  renderE()
+})
+
+/* ==================== 方案 C 渲染 ==================== */
+function renderC() {
+  const body = document.getElementById('body-c')
+  const term = state.q.c.trim()
+  const railItems = [{ name: '全部页面', icon: 'grid', tone: '#2d6cdf', count: PAGES.length }, ...groups.map((g) => ({ name: g.name, icon: g.icon, tone: g.tone, count: g.pages.length }))]
+  let mainHtml
+  if (term) {
+    // 搜索态：与目录式一样，右侧切拍平结果
+    const gs = matchedGroups('c')
+    mainHtml = gs.map((g) => `
+      <div class="c-sec-head" style="--tone:${g.tone}"><span class="gicon">${svg(g.icon, 15)}</span><b>${g.name}</b><span class="cnt">${g.pages.length}</span></div>
+      <div class="c-rows">${g.pages.map((p) => rowHtml(p, g.tone)).join('')}</div>`).join('') || '<div class="empty-tip">没有匹配的页面</div>'
+  } else if (state.cSel === 'all') {
+    mainHtml = groups.map((g) => `
+      <div class="c-sec-head" style="--tone:${g.tone}"><span class="gicon">${svg(g.icon, 15)}</span><b>${g.name}</b><span class="cnt">${g.pages.length}</span></div>
+      ${state.cView[g.name] === 'tiles'
+        ? `<div class="c-tiles">${g.pages.map((p) => tileHtml(p, g.tone)).join('')}</div>`
+        : `<div class="c-rows">${g.pages.map((p) => rowHtml(p, g.tone)).join('')}</div>`}`).join('')
+  } else {
+    const g = groups.find((x) => x.name === state.cSel) || groups[0]
+    const view = state.cView[g.name]
+    mainHtml = `
+      <div class="c-main-head">
+        <span class="gicon" style="--tone:${g.tone};width:30px;height:30px;border-radius:9px">${svg(g.icon, 17)}</span>
+        <b>${g.name}</b><span class="cnt">${g.pages.length} 个页面</span>
+        <span class="flex1" style="flex:1"></span>
+        <span class="seg-group" data-view="${g.name}">
+          <button class="seg ${view === 'rows' ? 'is-on' : ''}" data-v="rows">列表</button>
+          <button class="seg ${view === 'tiles' ? 'is-on' : ''}" data-v="tiles">磁贴</button>
+        </span>
+      </div>
+      ${view === 'tiles'
+        ? `<div class="c-tiles">${g.pages.map((p) => tileHtml(p, g.tone)).join('')}</div>`
+        : `<div class="c-rows">${g.pages.map((p) => rowHtml(p, g.tone)).join('')}</div>`}`
+  }
+  body.innerHTML = `
+  <div class="c-wrap">
+    <nav class="c-rail">
+      ${railItems.map((it) => `
+      <button class="c-item ${state.cSel === it.name ? 'is-on' : ''}" style="--tone:${it.tone}" data-sel="${it.name}">
+        <span class="gicon">${svg(it.icon, 14)}</span>
+        <span class="glabel">${it.name}</span>
+        <span class="cnt">${it.count}</span>
+      </button>`).join('')}
+    </nav>
+    <div class="c-main">${mainHtml}</div>
+  </div>`
+}
+
+/* ==================== 事件绑定 ==================== */
+// 页签切换
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab')
+  if (!tab) return
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-on', t === tab))
+  document.querySelectorAll('.stage').forEach((s) => { s.hidden = s.id !== `stage-${tab.dataset.tab}` })
+})
+
+// 搜索框（各方案共用一套过滤口径；方案 E 特殊：只变淡不过滤）
+;['a', 'b', 'c', 'd', 'e'].forEach((key) => {
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== `q-${key}`) return
+    state.q[key] = e.target.value
+    if (key === 'a') renderA()
+    if (key === 'b') renderB()
+    if (key === 'c') renderC()
+    if (key === 'd') renderD()
+    if (key === 'e') renderE()
+  })
+})
+
+// A：组头折叠 + 列数切换
+document.getElementById('body-a').addEventListener('click', (e) => {
+  const head = e.target.closest('.sec-head')
+  if (head) {
+    const name = head.dataset.fold
+    state.folded.has(name) ? state.folded.delete(name) : state.folded.add(name)
+    head.parentElement.classList.toggle('is-folded')
+  }
+})
+document.getElementById('a-cols').addEventListener('click', (e) => {
+  const seg = e.target.closest('.seg')
+  if (!seg) return
+  document.querySelectorAll('#a-cols .seg').forEach((s) => s.classList.toggle('is-on', s === seg))
+  state.aCols = Number(seg.dataset.cols)
+  renderA()
+})
+
+// A：组头形态 / 面板标题对齐方式对比开关
+document.getElementById('a-head-pos').addEventListener('click', (e) => {
+  const seg = e.target.closest('.seg')
+  if (!seg) return
+  seg.parentElement.querySelectorAll('.seg').forEach((s) => s.classList.toggle('is-on', s === seg))
+  const body = document.getElementById('body-a')
+  body.classList.toggle('a-head-divide', seg.dataset.pos === 'divide')
+  body.classList.toggle('a-head-pill', seg.dataset.pos === 'pill')
+})
+document.getElementById('a-title-pos').addEventListener('click', (e) => {
+  const seg = e.target.closest('.seg')
+  if (!seg) return
+  seg.parentElement.querySelectorAll('.seg').forEach((s) => s.classList.toggle('is-on', s === seg))
+  document.querySelector('#stage-a .dlg').classList.toggle('dlg-title-center', seg.dataset.pos === 'center')
+})
+
+// C：左栏切换 + 列表/磁贴切换
+document.getElementById('body-c').addEventListener('click', (e) => {
+  const rail = e.target.closest('.c-item')
+  if (rail) {
+    state.cSel = rail.dataset.sel
+    renderC()
+    return
+  }
+  const seg = e.target.closest('[data-v]')
+  if (seg) {
+    state.cView[seg.parentElement.dataset.view] = seg.dataset.v
+    renderC()
+  }
+})
+
+// D：常用区拖拽排序 + 点星增删 + 折叠（与 use-favorites 的 moveFavorite 同一套插入语义）
+let dragFrom = -1
+const bodyD = document.getElementById('body-d')
+function movePin(from, to) {
+  if (to === from || to === from + 1) return
+  const [moved] = state.pins.splice(from, 1)
+  state.pins.splice(to > from ? to - 1 : to, 0, moved)
+}
+function clearPinMarks() {
+  document.querySelectorAll('#body-d .tile').forEach((t) => t.classList.remove('drop-before', 'drop-after', 'is-dragging'))
+}
+bodyD.addEventListener('dragstart', (e) => {
+  const tile = e.target.closest('.tile[data-pin]')
+  if (!tile) return
+  dragFrom = Number(tile.dataset.pin)
+  tile.classList.add('is-dragging')
+  e.dataTransfer.effectAllowed = 'move'
+  try { e.dataTransfer.setData('text/plain', String(dragFrom)) } catch { /* 忽略：仅旧浏览器需要 */ }
+})
+bodyD.addEventListener('dragover', (e) => {
+  const tile = e.target.closest('.tile[data-pin]')
+  if (!tile || dragFrom < 0) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'move'
+  clearPinMarks()
+  const rect = tile.getBoundingClientRect()
+  tile.classList.add(e.clientX < rect.left + rect.width / 2 ? 'drop-before' : 'drop-after')
+})
+bodyD.addEventListener('drop', (e) => {
+  const tile = e.target.closest('.tile[data-pin]')
+  if (!tile || dragFrom < 0) return
+  e.preventDefault()
+  const rect = tile.getBoundingClientRect()
+  const to = Number(tile.dataset.pin) + (e.clientX < rect.left + rect.width / 2 ? 0 : 1)
+  movePin(dragFrom, to)
+  dragFrom = -1
+  clearPinMarks()
+  renderD()
+})
+bodyD.addEventListener('dragend', () => {
+  dragFrom = -1
+  clearPinMarks()
+})
+bodyD.addEventListener('click', (e) => {
+  const star = e.target.closest('.star')
+  if (star) {
+    const tile = star.closest('.tile')
+    if (tile?.dataset.pin !== undefined) {
+      // 常用区点星 = 移出常用
+      state.pins.splice(Number(tile.dataset.pin), 1)
+      FAVS.delete(tile.querySelector('.tile-name').textContent)
+    } else if (tile) {
+      // 自动区点星 = 加入/移出常用
+      const name = tile.querySelector('.tile-name').textContent
+      const i = state.pins.indexOf(name)
+      if (i >= 0) {
+        state.pins.splice(i, 1)
+        FAVS.delete(name)
+      } else {
+        state.pins.push(name)
+        FAVS.add(name)
+      }
+    }
+    renderD()
+    return
+  }
+  const head = e.target.closest('.sec-head[data-fold]')
+  if (head) {
+    const name = head.dataset.fold
+    state.folded.has(name) ? state.folded.delete(name) : state.folded.add(name)
+    head.parentElement.classList.toggle('is-folded')
+  }
+})
+
+// 五块对话框壳先装上工具栏（搜索框/最近打开），再渲染各自的内容区
+;['a', 'b', 'c', 'd', 'e'].forEach((key) => {
+  document.querySelector(`[data-chrome="${key}"]`).innerHTML = chrome(key)
+})
+
+renderA()
+renderB()
+renderC()
+renderD()
+renderE()
+</script>
+</body>
+</html>
