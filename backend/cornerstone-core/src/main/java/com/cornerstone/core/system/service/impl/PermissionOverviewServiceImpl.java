@@ -8,7 +8,9 @@ import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
+import com.cornerstone.core.system.domain.SystemRoleFeatureEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.PermissionConfigButtonRefView;
@@ -20,7 +22,9 @@ import com.cornerstone.core.system.dto.PermissionRoleRefView;
 import com.cornerstone.core.system.dto.PermissionUsageView;
 import com.cornerstone.core.system.dto.UnregisteredPermissionView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
+import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
+import com.cornerstone.core.system.mapper.SystemRoleFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.PermissionOverviewService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +53,8 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
     private final RoleMapper roleMapper;
     private final SystemMenuMapper systemMenuMapper;
     private final SystemRoleMenuMapper systemRoleMenuMapper;
+    private final SystemRoleFeatureMapper systemRoleFeatureMapper;
+    private final SystemFeatureMapper systemFeatureMapper;
     private final ListConfigMapper listConfigMapper;
     private final ObjectMapper objectMapper;
 
@@ -62,12 +68,16 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
                                          RoleMapper roleMapper,
                                          SystemMenuMapper systemMenuMapper,
                                          SystemRoleMenuMapper systemRoleMenuMapper,
+                                         SystemRoleFeatureMapper systemRoleFeatureMapper,
+                                         SystemFeatureMapper systemFeatureMapper,
                                          ListConfigMapper listConfigMapper,
                                          ObjectMapper objectMapper) {
         this.handlerMapping = handlerMapping;
         this.roleMapper = roleMapper;
         this.systemMenuMapper = systemMenuMapper;
         this.systemRoleMenuMapper = systemRoleMenuMapper;
+        this.systemRoleFeatureMapper = systemRoleFeatureMapper;
+        this.systemFeatureMapper = systemFeatureMapper;
         this.listConfigMapper = listConfigMapper;
         this.objectMapper = objectMapper;
     }
@@ -123,23 +133,32 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
     public List<PermissionOptionView> permissionOptions() {
         Map<String, List<PermissionEndpointInfoView>> registry = scanRegistry();
 
-        // 启用且带权限码的菜单节点:权限码 → 中文名列表。按钮节点优先,其次页面节点
-        // (读取码挂在页面节点上,只查按钮会让下拉退化成裸权限码)
+        // 启用且带权限码的菜单节点:权限码 → 中文名列表（按钮节点已退役，现在只剩页面节点）
         Map<String, List<String>> menuNamesByCode = systemMenuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
                 .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
                 .isNotNull(SystemMenuEntity::getPermissionCode)
                 .ne(SystemMenuEntity::getPermissionCode, ""))
             .stream()
-            .sorted(Comparator.comparing((SystemMenuEntity menu) -> !"button".equals(menu.getMenuType()))
-                .thenComparing(SystemMenuEntity::getId))
+            .sorted(Comparator.comparing(SystemMenuEntity::getId))
             .collect(Collectors.groupingBy(SystemMenuEntity::getPermissionCode,
                 Collectors.mapping(SystemMenuEntity::getMenuName, Collectors.toList())));
+        // 按钮节点退役后，写操作码主要挂在页面功能上；用功能名兜底下拉文案，避免退化成裸权限码
+        Map<String, String> featureNameByCode = systemFeatureMapper.selectList(
+                new LambdaQueryWrapper<SystemFeatureEntity>())
+            .stream()
+            .filter(feature -> feature.getLegacyPermissionCode() != null
+                && !feature.getLegacyPermissionCode().isBlank()
+                && feature.getFeatureName() != null)
+            .collect(Collectors.toMap(SystemFeatureEntity::getLegacyPermissionCode,
+                SystemFeatureEntity::getFeatureName, (left, right) -> left));
 
-        // 以注解扫描注册表为权威源:每个注册权限码生成一个选项,label 优先按钮中文名,其次码本身
+        // 以注解扫描注册表为权威源:每个注册权限码生成一个选项,label 优先菜单名,其次功能名,最后码本身
         return registry.keySet().stream()
             .map(code -> {
                 List<String> menuNames = menuNamesByCode.getOrDefault(code, List.of());
-                String label = menuNames.isEmpty() ? code : menuNames.get(0);
+                String label = !menuNames.isEmpty()
+                    ? menuNames.get(0)
+                    : featureNameByCode.getOrDefault(code, code);
                 return new PermissionOptionView(code, label, menuNames);
             })
             .sorted(Comparator.comparing(PermissionOptionView::code))
@@ -152,8 +171,8 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
     }
 
     /**
-     * 角色对权限码的持有关系 = 角色 permission_codes CSV ∪ 角色勾选的携带该码的菜单节点。
-     * 两条来源分别标出:总览页要据此提示"撤销时两边都得撤"。
+     * 角色对权限码的持有关系 = 角色 permission_codes CSV ∪ 勾选携带该码的菜单节点 ∪ 携带该码的页面功能。
+     * 三条来源分别标出:总览页要据此提示"撤销时该撤哪一路"。
      */
     private Map<String, List<PermissionRoleRefView>> buildRoleOwnership(List<RoleEntity> roles,
                                                                         List<SystemMenuEntity> permissionMenus) {
@@ -168,22 +187,55 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
             }
         }
 
+        // 2026-12 起权限码的主要来源是页面功能（功能携带 legacy_permission_code），
+        // 角色持有的功能即持有该码；按钮节点退役后 fromMenuNode 只剩页面节点一条来源。
+        Map<Long, String> legacyCodeByFeatureId = systemFeatureMapper.selectList(
+                new LambdaQueryWrapper<SystemFeatureEntity>())
+            .stream()
+            .filter(feature -> feature.getLegacyPermissionCode() != null
+                && !feature.getLegacyPermissionCode().isBlank())
+            .collect(Collectors.toMap(SystemFeatureEntity::getId,
+                SystemFeatureEntity::getLegacyPermissionCode, (left, right) -> left));
+        Map<Long, Set<String>> featureCodesByRole = new HashMap<>();
+        if (!legacyCodeByFeatureId.isEmpty()) {
+            for (SystemRoleFeatureEntity grant : systemRoleFeatureMapper.selectList(null)) {
+                String code = legacyCodeByFeatureId.get(grant.getFeatureId());
+                if (code != null) {
+                    featureCodesByRole.computeIfAbsent(grant.getRoleId(), key -> new HashSet<>()).add(code);
+                }
+            }
+        }
+
         Map<String, List<PermissionRoleRefView>> result = new HashMap<>();
         for (RoleEntity role : roles) {
             Set<String> presetCodes = new HashSet<>(splitPermissionCodes(role.getPermissionCodes()));
             Set<String> menuCodes = nodeCodesByRole.getOrDefault(role.getId(), Set.of());
+            Set<String> featureCodes = featureCodesByRole.getOrDefault(role.getId(), Set.of());
             Set<String> heldCodes = new TreeSet<>(presetCodes);
             heldCodes.addAll(menuCodes);
+            heldCodes.addAll(featureCodes);
             for (String code : heldCodes) {
                 result.computeIfAbsent(code, key -> new ArrayList<>())
                     .add(new PermissionRoleRefView(role.getId(), role.getRoleCode(), role.getRoleName(),
-                        presetCodes.contains(code), menuCodes.contains(code)));
+                        presetCodes.contains(code), menuCodes.contains(code), featureCodes.contains(code)));
             }
         }
         return result;
     }
 
+    /**
+     * 列表按钮对权限码的使用：新配置按 {@code featureKey} 关联到功能的 legacy 码，
+     * 存量配置仍按 {@code permission} 直接认领。两者都归到同一个码上，撤销时才知道该动哪个按钮。
+     */
     private Map<String, List<PermissionConfigButtonRefView>> buildConfigButtonUsage() {
+        Map<String, String> codeByFeatureKey = systemFeatureMapper.selectList(
+                new LambdaQueryWrapper<SystemFeatureEntity>())
+            .stream()
+            .filter(feature -> feature.getFeatureKey() != null && !feature.getFeatureKey().isBlank()
+                && feature.getLegacyPermissionCode() != null
+                && !feature.getLegacyPermissionCode().isBlank())
+            .collect(Collectors.toMap(SystemFeatureEntity::getFeatureKey,
+                SystemFeatureEntity::getLegacyPermissionCode, (left, right) -> left));
         Map<String, List<PermissionConfigButtonRefView>> result = new HashMap<>();
         for (ListConfigEntity config : listConfigMapper.selectList(null)) {
             String actionsJson = config.getActionsJson();
@@ -194,7 +246,13 @@ public class PermissionOverviewServiceImpl implements PermissionOverviewService 
                 List<Map<String, Object>> actions = objectMapper.readValue(actionsJson, new TypeReference<>() {
                 });
                 for (Map<String, Object> action : actions) {
-                    if (!(action.get("permission") instanceof String code) || code.isBlank()) {
+                    String code = action.get("permission") instanceof String permission ? permission : null;
+                    if (code == null || code.isBlank()) {
+                        if (action.get("featureKey") instanceof String featureKey) {
+                            code = codeByFeatureKey.get(featureKey);
+                        }
+                    }
+                    if (code == null || code.isBlank()) {
                         continue;
                     }
                     result.computeIfAbsent(code, key -> new ArrayList<>()).add(new PermissionConfigButtonRefView(

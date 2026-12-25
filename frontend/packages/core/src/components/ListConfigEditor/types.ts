@@ -81,6 +81,9 @@ export interface ActionRow {
   label: string
   position: string
   buttonType?: string
+  /** 按钮显隐按页面功能授权：功能键属于本列表页面，空=跟随页面（公开） */
+  featureKey?: string
+  /** 旧权限码：仅存量配置过渡期保留，编辑区不再暴露，新配置请用 featureKey */
   permission?: string
   actionType?: string
   /**
@@ -735,6 +738,7 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         label: obj.label ? String(obj.label) : '',
         position: typeof obj.position === 'string' ? obj.position : 'toolbar',
         buttonType: readString(obj, 'buttonType'),
+        featureKey: readString(obj, 'featureKey'),
         permission: readString(obj, 'permission'),
         // 缺省即 custom：运行时不再按动作名推断，编辑区直接把缺省值显示成已选中，
         // 避免"看起来没选、实际按另一条规则跑"的歧义；已下线的旧枚举值(assign-roles 等)
@@ -790,8 +794,12 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         if (row.buttonType && row.buttonType.trim()) {
           item.buttonType = row.buttonType.trim()
         }
+        // 旧权限码只做原样保留，不再由编辑器新增；迁移脚本与列表配置维护页会把存量换成 featureKey
         if (row.permission && row.permission.trim()) {
           item.permission = row.permission.trim()
+        }
+        if (row.featureKey && row.featureKey.trim()) {
+          item.featureKey = row.featureKey.trim()
         }
         if (row.actionType && row.actionType.trim()) {
           item.actionType = row.actionType.trim()

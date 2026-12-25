@@ -12,7 +12,6 @@ public record EndpointChainActionView(
     @Schema(description = "按钮业务键") String actionKey,
     @Schema(description = "按钮中文名") String label,
     @Schema(description = "按钮说明") String description,
-    @Schema(description = "授权模式：STANDALONE / LINKED / UI_ONLY") String mode,
     @Schema(description = "是否高危动作") boolean sensitive
 ) {
 }

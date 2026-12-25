@@ -31,7 +31,6 @@ import com.cornerstone.core.system.mapper.SystemJobTemplateMapper;
 import com.cornerstone.core.system.mapper.SystemJobTemplateScopeMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
-import com.cornerstone.core.system.service.ActionCatalogService;
 import com.cornerstone.core.system.service.JobTemplateService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import java.util.ArrayList;
@@ -66,7 +65,6 @@ public class JobTemplateServiceImpl implements JobTemplateService {
     private final SystemRoleMenuMapper roleMenuMapper;
     private final SystemFeatureMapper featureMapper;
     private final RoleMapper roleMapper;
-    private final ActionCatalogService actionCatalogService;
     private final FeatureGrantService featureGrantService;
     private final RoleDataScopeService roleDataScopeService;
     private final List<RoleDataScopeDimension> dimensions;
@@ -79,7 +77,6 @@ public class JobTemplateServiceImpl implements JobTemplateService {
                                   SystemRoleMenuMapper roleMenuMapper,
                                   SystemFeatureMapper featureMapper,
                                   RoleMapper roleMapper,
-                                  ActionCatalogService actionCatalogService,
                                   FeatureGrantService featureGrantService,
                                   RoleDataScopeService roleDataScopeService,
                                   List<RoleDataScopeDimension> dimensions,
@@ -91,7 +88,6 @@ public class JobTemplateServiceImpl implements JobTemplateService {
         this.roleMenuMapper = roleMenuMapper;
         this.featureMapper = featureMapper;
         this.roleMapper = roleMapper;
-        this.actionCatalogService = actionCatalogService;
         this.featureGrantService = featureGrantService;
         this.roleDataScopeService = roleDataScopeService;
         this.dimensions = dimensions == null ? List.of() : dimensions;
@@ -233,7 +229,11 @@ public class JobTemplateServiceImpl implements JobTemplateService {
         Map<Long, SystemFeatureEntity> featureById = validateTemplateFeatures(
             templateFeatureIds, templateMenuIds);
 
-        Set<Long> managedMenuIds = actionCatalogService.managedMenuIds();
+        // 可管理目录 = 管理端页面节点（菜单已无按钮类型，2026-12）
+        Set<Long> managedMenuIds = menuById.values().stream()
+            .filter(menu -> PORTAL_ADMIN.equals(menu.getPortal()) && TYPE_MENU.equals(menu.getMenuType()))
+            .map(SystemMenuEntity::getId)
+            .collect(Collectors.toSet());
         Set<Long> existingMenuIds = new LinkedHashSet<>(getRoleMenuIds(roleId));
         Set<Long> desiredMenuIds = new LinkedHashSet<>();
         // 目录之外的既有权（如小程序端节点）界面看不到，套用模板时原样保留，避免静默收权
@@ -242,17 +242,9 @@ public class JobTemplateServiceImpl implements JobTemplateService {
                 desiredMenuIds.add(menuId);
             }
         }
-        Map<Long, Long> pageIdByGrant = actionCatalogService.pageMenuIdByGrantMenuId();
         for (Long menuId : templateMenuIds) {
+            // 模板项只存管理端页面节点；祖先目录按页面所在链路补齐，避免入口散在顶层
             desiredMenuIds.add(menuId);
-            SystemMenuEntity menu = menuById.get(menuId);
-            Long pageId = menu != null && TYPE_MENU.equals(menu.getMenuType()) && PORTAL_ADMIN.equals(menu.getPortal())
-                ? menuId
-                : pageIdByGrant.get(menuId);
-            if (pageId != null) {
-                desiredMenuIds.add(pageId);
-                addAncestors(pageId, menuById, desiredMenuIds);
-            }
             addAncestors(menuId, menuById, desiredMenuIds);
         }
         Set<Long> addedMenuIds = new LinkedHashSet<>(desiredMenuIds);

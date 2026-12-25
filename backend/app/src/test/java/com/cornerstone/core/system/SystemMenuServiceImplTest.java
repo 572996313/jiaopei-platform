@@ -14,7 +14,6 @@ import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
-import com.cornerstone.core.system.service.ActionCatalogService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import com.cornerstone.core.system.service.impl.SystemMenuServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,7 +48,7 @@ class SystemMenuServiceImplTest {
         RoleMapper roleMapper = mock(RoleMapper.class);
         AuthApplicationService authApplicationService = mock(AuthApplicationService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
-            menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
+            menuMapper, roleMenuMapper, roleMapper,
             mock(RoleDataScopeService.class), mock(FeatureGrantService.class), authApplicationServiceProvider(authApplicationService),
             new ObjectMapper());
 
@@ -84,35 +83,29 @@ class SystemMenuServiceImplTest {
         SystemRoleMenuMapper roleMenuMapper = mock(SystemRoleMenuMapper.class);
         RoleMapper roleMapper = mock(RoleMapper.class);
         AuthApplicationService authApplicationService = mock(AuthApplicationService.class);
-        ActionCatalogService actionCatalogService = mock(ActionCatalogService.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
-            menuMapper, roleMenuMapper, roleMapper, actionCatalogService,
+            menuMapper, roleMenuMapper, roleMapper,
             mock(RoleDataScopeService.class), mock(FeatureGrantService.class), authApplicationServiceProvider(authApplicationService),
             new ObjectMapper());
 
         RoleEntity role = new RoleEntity();
         role.setId(1L);
         when(roleMapper.selectById(1L)).thenReturn(role);
-        // 目录只托管业务页(2)与它的写节点(3);小程序节点 210 不在目录内
-        when(actionCatalogService.managedMenuIds()).thenReturn(Set.of(2L, 3L));
-        when(actionCatalogService.pageMenuIdByGrantMenuId()).thenReturn(Map.of(3L, 2L));
 
+        // 可授权目录 = 管理端页面(2);小程序节点 210 不在目录内
         SystemMenuEntity page = menu(2L, null, "business_page", 1);
         page.setPortal("admin");
-        SystemMenuEntity writeButton = menu(3L, 2L, "business_write", 2);
-        writeButton.setPortal("admin");
-        writeButton.setMenuType("button");
         SystemMenuEntity miniapp = menu(210L, null, "parent_home", 3);
         miniapp.setPortal("parent");
         when(menuMapper.selectList(any(LambdaQueryWrapper.class)))
-            .thenReturn(List.of(page, writeButton, miniapp));
+            .thenReturn(List.of(page, miniapp));
         when(roleMenuMapper.selectList(any(LambdaQueryWrapper.class)))
-            .thenReturn(List.of(roleMenu(1L, 210L), roleMenu(1L, 3L)));
+            .thenReturn(List.of(roleMenu(1L, 210L)));
 
         RoleAuthorizationView result = service.updateRoleAuthorization(
             1L, new RoleMenuUpdateRequest(List.of(2L)), 1L);
 
-        // 界面看不到的目录外授权(210)必须原样保留;目录内未勾的写节点(3)被撤销
+        // 界面看不到的目录外授权(210)必须原样保留
         assertEquals(Set.of(2L, 210L), Set.copyOf(result.menuIds()));
         ArgumentCaptor<SystemRoleMenuEntity> captor = ArgumentCaptor.forClass(SystemRoleMenuEntity.class);
         verify(roleMenuMapper, times(2)).insert(captor.capture());
@@ -129,7 +122,6 @@ class SystemMenuServiceImplTest {
             menuMapper,
             mock(SystemRoleMenuMapper.class),
             mock(RoleMapper.class),
-            mock(ActionCatalogService.class),
             mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper()
@@ -192,7 +184,6 @@ class SystemMenuServiceImplTest {
             menuMapper,
             mock(SystemRoleMenuMapper.class),
             mock(RoleMapper.class),
-            mock(ActionCatalogService.class),
             mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper());
@@ -210,7 +201,7 @@ class SystemMenuServiceImplTest {
         SystemRoleMenuMapper roleMenuMapper = mock(SystemRoleMenuMapper.class);
         RoleMapper roleMapper = mock(RoleMapper.class);
         SystemMenuServiceImpl service = new SystemMenuServiceImpl(
-            menuMapper, roleMenuMapper, roleMapper, mock(ActionCatalogService.class),
+            menuMapper, roleMenuMapper, roleMapper,
             mock(RoleDataScopeService.class), mock(FeatureGrantService.class),
             authApplicationServiceProvider(mock(AuthApplicationService.class)),
             new ObjectMapper());

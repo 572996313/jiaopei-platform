@@ -5,9 +5,9 @@
     :crud="roleCrud"
   />
 
-  <!-- 页面 + 按钮授权弹窗（客户视角，不出现权限码） -->
+  <!-- 页面 + 功能授权弹窗（客户视角，不出现权限码） -->
   <RoleAuthorizationDialog v-model="authorizationVisible" :role="authorizationRole" />
-  <!-- 数据范围单独维护：与页面/按钮授权分开，避免一个弹窗承载两套互不相干的配置 -->
+  <!-- 数据范围单独维护：与页面/功能授权分开，避免一个弹窗承载两套互不相干的配置 -->
   <RoleDataScopeDialog v-model="dataScopeVisible" :role="dataScopeRole" />
   <!-- 套用岗位模板：整组替换页面、功能与数据范围 -->
   <RoleTemplateApplyDialog v-model="templateApplyVisible" :role="templateApplyRole" />
@@ -32,7 +32,7 @@ import {
 
 const statusOptions = useStatusOptions()
 
-/** 页面 + 按钮授权弹窗 */
+/** 页面 + 功能授权弹窗 */
 const authorizationVisible = ref(false)
 const authorizationRole = ref<SystemRoleSummary | null>(null)
 /** 数据范围弹窗 */
@@ -96,7 +96,7 @@ const roleCrud: CrudPageOptions = {
   buildCreatePayload: (form) => ({
     roleCode: String(form.roleCode ?? '').trim(),
     roleName: String(form.roleName ?? '').trim(),
-    // 新角色的权限一律通过「授权页面与按钮」授予，不再写历史 CSV
+    // 新角色的权限一律通过「授权页面与功能」授予，不再写历史 CSV
     permissionCodes: [],
     status: form.status || 'active',
     remark: trimToUndefined(form.remark),

@@ -178,22 +178,35 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="权限码 permission" min-width="146">
+          <el-table-column label="功能键 featureKey" min-width="168">
             <template #default="{ row }">
-              <span class="action-permission-cell" :title="row.permission || '公开（不限制）'">
+              <span
+                class="action-permission-cell"
+                :title="
+                  row.featureKey
+                    ? `按页面功能授权：${row.featureKey}`
+                    : row.permission
+                      ? `存量旧权限码 ${row.permission}（建议改选功能键）`
+                      : '跟随页面（进入本页即可见）'
+                "
+              >
                 <el-select
-                  v-model="row.permission"
+                  v-model="row.featureKey"
                   size="small"
-                  allow-create
                   filterable
                   clearable
-                  placeholder="公开（不限制）"
+                  placeholder="跟随页面（公开）"
+                  :no-data-text="
+                    featureOptions.length
+                      ? '没有匹配的功能键'
+                      : '当前页面还没有功能：先去「页面功能」建功能并绑定接口'
+                  "
                 >
                   <el-option
-                    v-for="item in permissionOptions"
-                    :key="item.code"
-                    :label="`${item.label}（${item.code}）`"
-                    :value="item.code"
+                    v-for="item in featureOptions"
+                    :key="item.key"
+                    :label="`${item.name}（${item.key}）`"
+                    :value="item.key"
                   />
                 </el-select>
               </span>
@@ -725,7 +738,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CopyDocument, Delete, WarningFilled } from '@element-plus/icons-vue'
-import { permissionGroups } from '@cornerstone/core/constants/permissionLabels'
 import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
 import type { FormConfigOption } from '@cornerstone/core/api/system'
 import ActionRuleEditor from './ActionRuleEditor.vue'
@@ -753,11 +765,14 @@ const props = withDefaults(
     endpoint?: string
     /** 页面是否打开可多选 selectable；仅用于批量删除的配置提醒 */
     selectable?: boolean
+    /** 当前列表页面可选的页面功能（功能键 → 名称），用于按钮显隐授权 */
+    featureOptions?: { key: string; name: string }[]
   }>(),
   {
     formPayloadStateByKey: () => ({}),
     endpoint: '',
     selectable: undefined,
+    featureOptions: () => [],
   }
 )
 
@@ -835,8 +850,8 @@ const TYPE_HINTS: Record<string, string> = {
   custom: '自定义：由页面代码注册的处理器执行，action 必须与注册名一致。',
 }
 
-/** 全部权限码(按分组),供 permission 下拉选择 */
-const permissionOptions = permissionGroups().flatMap((group) => group.items)
+/** 当前页面可选的页面功能，供按钮显隐（featureKey）下拉选择 */
+const featureOptions = computed(() => props.featureOptions || [])
 
 const formOptions = ref<FormConfigOption[]>([])
 const optionLoading = ref(false)

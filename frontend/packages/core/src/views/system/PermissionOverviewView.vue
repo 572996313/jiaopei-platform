@@ -3,7 +3,7 @@
     <div class="table-toolbar">
       <el-button @click="helpVisible = true">帮助</el-button>
       <el-button :icon="Refresh" circle :loading="loading" @click="loadAll" />
-      <el-button @click="openActionCatalog">按钮目录</el-button>
+      <el-button @click="openActionCatalog">动作目录</el-button>
     </div>
 
     <el-alert
@@ -84,7 +84,7 @@
             <template #default="{ data }">
               <span
                 class="tree-row"
-                :class="{ 'is-plain': !data.code, 'is-button': data.nodeKind === 'button' }"
+                :class="{ 'is-plain': !data.code }"
               >
                 <span class="tree-name">
                   <span v-if="data.code" class="kind-dot" :class="kindOf(data.code).key" />
@@ -142,7 +142,7 @@
             <section class="permission-section">
               <h3 class="permission-section-head">
                 谁能用
-                <small>授权有两条路:角色「预设权限」勾选、角色「分配菜单」勾选节点</small>
+                <small>授权有三条路:角色「预设权限」、勾选菜单节点、授予页面功能</small>
               </h3>
               <div v-if="selected.roles.length" class="permission-roles">
                 <div v-for="role in selected.roles" :key="role.roleId" class="permission-role">
@@ -154,6 +154,9 @@
                     >
                     <el-tag v-if="role.fromMenuNode" size="small" type="success" effect="plain"
                       >菜单节点</el-tag
+                    >
+                    <el-tag v-if="role.fromFeature" size="small" type="warning" effect="plain"
+                      >页面功能</el-tag
                     >
                   </div>
                 </div>
@@ -171,7 +174,7 @@
             <section class="permission-section">
               <h3 class="permission-section-head">
                 挂在哪
-                <small>页面节点=进得来且读得到,按钮节点=一个写动作</small>
+                <small>菜单已无按钮节点，权限码只可能挂在页面节点上</small>
               </h3>
               <div v-if="selected.menuNodes.length" class="permission-nodes">
                 <div v-for="node in selected.menuNodes" :key="node.menuId" class="permission-node">
@@ -267,7 +270,7 @@
                 {{
                   selected.registered
                     ? '该筛选方式下没有接口。'
-                    : '后端没有任何接口使用该权限码,请检查菜单节点或按钮配置里的权限码拼写。'
+                    : '后端没有任何接口使用该权限码,请检查接口注解或页面功能的 legacy_permission_code。'
                 }}
               </p>
             </section>
@@ -276,8 +279,8 @@
       </div>
     </template>
 
-    <!-- 按钮授权目录：代码侧登记 + sys_menu 节点现状，正常缺口为 0 -->
-    <el-drawer v-model="catalogVisible" title="按钮授权目录" size="640px">
+    <!-- 页面动作目录：代码侧登记 + 页面节点现状，正常缺口为 0 -->
+    <el-drawer v-model="catalogVisible" title="页面动作目录" size="640px">
       <el-alert
         v-if="catalogError"
         :title="catalogError"
@@ -297,7 +300,7 @@
       >
         <div v-for="(gap, index) in actionCatalog.gaps" :key="index" class="permission-catalog-gap">
           {{ gap.message }}
-          <small>{{ gap.pageMenuCode }} / {{ gap.grantMenuCode || '-' }}</small>
+          <small>{{ gap.pageMenuCode }}</small>
         </div>
       </el-alert>
 
@@ -322,10 +325,6 @@
           >
             <span class="permission-catalog-label">{{ action.label }}</span>
             <el-tag v-if="action.sensitive" size="small" type="danger" effect="plain">敏感</el-tag>
-            <el-tag v-if="action.mode === 'linked'" size="small" effect="plain">同码联动</el-tag>
-            <el-tag v-if="action.mode === 'uiOnly'" size="small" type="info" effect="plain"
-              >跟随页面</el-tag
-            >
             <code class="permission-catalog-code">{{ action.permissionCode || '无需权限码' }}</code>
           </div>
         </article>
@@ -363,7 +362,7 @@ interface PermissionTreeNode {
   name: string
   code?: string
   count: number | null
-  nodeKind?: 'catalog' | 'menu' | 'button'
+  nodeKind?: 'catalog' | 'menu'
   children?: PermissionTreeNode[]
 }
 
@@ -408,7 +407,7 @@ const helpSections = [
   },
   {
     title: '只读页',
-    text: '数据实时聚合，页面只读；要改授权去「角色管理-授权页面与按钮」或「菜单管理」。',
+    text: '数据实时聚合，页面只读；要改授权去「角色管理-授权页面与功能」或「菜单管理」。',
   },
 ]
 const keyword = ref('')
@@ -418,7 +417,7 @@ const method = ref('ALL')
 const expanded = ref(false)
 const treeRef = ref<{ filter: (value: string) => void } | null>(null)
 
-/** 按钮授权目录（代码侧登记 + 节点现状），按需加载 */
+/** 页面动作目录（代码侧登记 + 页面节点现状），按需加载 */
 const catalogVisible = ref(false)
 const catalogLoading = ref(false)
 const catalogError = ref('')
@@ -540,7 +539,7 @@ function toTreeNodes(nodes: SystemMenuTreeNode[]): PermissionTreeNode[] {
     name: node.menuName,
     code: node.permissionCode || undefined,
     count: node.permissionCode ? (countByCode.value.get(node.permissionCode) ?? 0) : null,
-    nodeKind: node.menuType as 'catalog' | 'menu' | 'button',
+    nodeKind: node.menuType === 'catalog' ? 'catalog' : 'menu',
     children: node.children?.length ? toTreeNodes(node.children) : undefined,
   }))
 }
@@ -664,7 +663,7 @@ async function copyCode() {
   }
 }
 
-/** 按钮目录是独立接口（system:role:manage），按需加载，403 时只在抽屉里提示，不打断总览 */
+/** 动作目录是独立接口（system:role:manage），按需加载，403 时只在抽屉里提示，不打断总览 */
 async function openActionCatalog() {
   catalogVisible.value = true
   catalogLoading.value = true
@@ -672,7 +671,7 @@ async function openActionCatalog() {
   try {
     actionCatalog.value = await fetchActionCatalog()
   } catch (error) {
-    catalogError.value = toMessage(error, '按钮目录加载失败')
+    catalogError.value = toMessage(error, '动作目录加载失败')
   } finally {
     catalogLoading.value = false
   }
@@ -808,10 +807,6 @@ onMounted(() => {
 }
 
 .tree-row.is-plain {
-  color: var(--el-text-color-secondary);
-}
-
-.tree-row.is-button {
   color: var(--el-text-color-secondary);
 }
 

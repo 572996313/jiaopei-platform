@@ -4,7 +4,6 @@ import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.dto.ActionCatalogPageView;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
-import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
 import com.cornerstone.core.system.service.impl.ActionCatalogServiceImpl;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,7 @@ class ActionCatalogServiceImplTest {
         ));
 
         ActionCatalogServiceImpl service = new ActionCatalogServiceImpl(
-            menuMapper, mock(SystemRoleMenuMapper.class), mock(RoleMapper.class), List.of());
+            menuMapper, mock(RoleMapper.class), List.of());
         List<ActionCatalogPageView> pages = service.catalog(null).pages();
 
         assertEquals(
@@ -56,7 +55,7 @@ class ActionCatalogServiceImplTest {
         ));
 
         ActionCatalogServiceImpl service = new ActionCatalogServiceImpl(
-            menuMapper, mock(SystemRoleMenuMapper.class), mock(RoleMapper.class), List.of());
+            menuMapper, mock(RoleMapper.class), List.of());
         ActionCatalogPageView page = service.catalog(null).pages().get(0);
 
         assertEquals(16L, page.groupId());

@@ -137,10 +137,7 @@ export function menuTypeLabel(type?: string | null) {
   if (type === 'catalog') {
     return '目录'
   }
-  if (type === 'button') {
-    return '按钮'
-  }
-  return '菜单'
+  return '页面'
 }
 
 /**

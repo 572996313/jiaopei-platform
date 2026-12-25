@@ -236,7 +236,7 @@
 
 ## 4. `actions_json[].actionType`(按钮动作类型)
 
-在既有按钮配置(`action` / `label` / `position` / `buttonType` / `permission`)基础上,
+在既有按钮配置(`action` / `label` / `position` / `buttonType` / `featureKey`)基础上,
 新增枚举字段 `actionType`,决定点击按钮的**默认行为**:
 
 | 值 | 默认行为 |

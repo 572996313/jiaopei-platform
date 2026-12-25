@@ -21,7 +21,6 @@ import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.feature.FeatureGrantService;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.mapper.SystemRoleMenuMapper;
-import com.cornerstone.core.system.service.ActionCatalogService;
 import com.cornerstone.core.system.service.RoleDataScopeService;
 import com.cornerstone.core.system.service.SystemMenuService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -49,6 +48,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private static final String PORTAL_ADMIN = "admin";
     private static final String TYPE_CATALOG = "catalog";
     private static final String TYPE_MENU = "menu";
+    private static final String TYPE_BUTTON = "button";
 
     /** 前端组件参数(props_json)最大长度,与 sys_menu.props_json 列宽、请求 DTO 保持一致 */
     private static final int PROPS_JSON_MAX_LENGTH = 1000;
@@ -56,7 +56,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private final SystemMenuMapper menuMapper;
     private final SystemRoleMenuMapper roleMenuMapper;
     private final RoleMapper roleMapper;
-    private final ActionCatalogService actionCatalogService;
     private final RoleDataScopeService roleDataScopeService;
     /** 页面功能授权：与菜单节点授权同事务保存，登录快照按功能集合生成 */
     private final FeatureGrantService featureGrantService;
@@ -70,7 +69,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     private final ObjectMapper objectMapper;
 
     public SystemMenuServiceImpl(SystemMenuMapper menuMapper, SystemRoleMenuMapper roleMenuMapper,
-                                 RoleMapper roleMapper, ActionCatalogService actionCatalogService,
+                                 RoleMapper roleMapper,
                                  RoleDataScopeService roleDataScopeService,
                                  FeatureGrantService featureGrantService,
                                  ObjectProvider<AuthApplicationService> authApplicationService,
@@ -78,7 +77,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         this.menuMapper = menuMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.roleMapper = roleMapper;
-        this.actionCatalogService = actionCatalogService;
         this.roleDataScopeService = roleDataScopeService;
         this.featureGrantService = featureGrantService;
         this.authApplicationService = authApplicationService;
@@ -116,6 +114,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setMenuCode(normalize(request.menuCode()));
         entity.setMenuName(normalize(request.menuName()));
         entity.setMenuType(normalize(request.menuType()));
+        rejectButtonType(entity.getMenuType());
         entity.setPath(normalize(request.path()));
         entity.setComponent(normalize(request.component()));
         entity.setPropsJson(normalizePropsJson(request.propsJson()));
@@ -147,6 +146,7 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         entity.setParentId(request.parentId());
         entity.setMenuName(normalize(request.menuName()));
         entity.setMenuType(normalize(request.menuType()));
+        rejectButtonType(entity.getMenuType());
         entity.setPath(normalize(request.path()));
         entity.setComponent(normalize(request.component()));
         entity.setPropsJson(normalizePropsJson(request.propsJson()));
@@ -194,30 +194,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
     }
 
     @Override
-    public Set<String> getPermissionCodesByRoleIds(List<Long> roleIds) {
-        if (roleIds == null || roleIds.isEmpty()) {
-            return Set.of();
-        }
-        List<Long> menuIds = roleMenuMapper.selectList(new LambdaQueryWrapper<SystemRoleMenuEntity>()
-                .in(SystemRoleMenuEntity::getRoleId, roleIds))
-            .stream()
-            .map(SystemRoleMenuEntity::getMenuId)
-            .distinct()
-            .toList();
-        if (menuIds.isEmpty()) {
-            return Set.of();
-        }
-        return menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>()
-                .in(SystemMenuEntity::getId, menuIds)
-                .eq(SystemMenuEntity::getStatus, CommonStatus.ACTIVE)
-                .isNotNull(SystemMenuEntity::getPermissionCode))
-            .stream()
-            .map(SystemMenuEntity::getPermissionCode)
-            .filter(code -> code != null && !code.isBlank())
-            .collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    @Override
     @Transactional
     public List<Long> updateRoleMenus(Long roleId, RoleMenuUpdateRequest request) {
         assertCanModifyRole(requireRole(roleId));
@@ -262,13 +238,6 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         RoleEntity role = requireRole(roleId);
         assertCanModifyRole(role);
         Set<Long> requested = new LinkedHashSet<>(request.menuIds() == null ? List.of() : request.menuIds());
-        Set<Long> managed = actionCatalogService.managedMenuIds();
-
-        Set<Long> outsideCatalog = new LinkedHashSet<>(requested);
-        outsideCatalog.removeAll(managed);
-        if (!outsideCatalog.isEmpty()) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "授权项不在可授权目录内，请刷新页面后重试");
-        }
 
         Map<Long, SystemMenuEntity> menuById = menuMapper.selectList(new LambdaQueryWrapper<SystemMenuEntity>())
             .stream()
@@ -277,6 +246,16 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             .filter(menu -> PORTAL_ADMIN.equals(menu.getPortal()) && TYPE_MENU.equals(menu.getMenuType()))
             .map(SystemMenuEntity::getId)
             .collect(Collectors.toSet());
+
+        // 可授权目录 = 管理端页面节点。button 节点已退役（2026-12），角色授权只保存页面 + 页面功能，
+        // 不再接受按钮节点 id；历史遗留的按钮授权由启动清理任务移除。
+        Set<Long> managed = pageIds;
+
+        Set<Long> outsideCatalog = new LinkedHashSet<>(requested);
+        outsideCatalog.removeAll(managed);
+        if (!outsideCatalog.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "授权项不在可授权目录内，请刷新页面后重试");
+        }
 
         // 功能授权可选；null=旧版前端未提交，保持原功能授权不动。
         Set<Long> requestedFeatureIds = request.featureIds() == null
@@ -300,17 +279,11 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         }
         Set<Long> existingFeatureIds = new LinkedHashSet<>(featureGrantService.roleFeatureIds(roleId));
 
-        // 只有页面节点需要补祖先目录；按钮节点的 parent 不一定就是它的业务页面
-        // （如「档案维护」挂在教师页下，却同时给学员页的写操作授权）。
+        // 只有页面节点需要补祖先目录；button 退役后请求里只剩页面 id。
         Set<Long> touchedPageIds = new LinkedHashSet<>();
-        Map<Long, Long> pageIdByGrant = actionCatalogService.pageMenuIdByGrantMenuId();
         for (Long menuId : requested) {
             if (pageIds.contains(menuId)) {
                 touchedPageIds.add(menuId);
-            }
-            Long pageId = pageIdByGrant.get(menuId);
-            if (pageId != null) {
-                touchedPageIds.add(pageId);
             }
         }
 
@@ -473,6 +446,17 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         );
     }
 
+    /**
+     * 2026-12 起菜单不再维护 button 节点：按钮只在列表配置（actions_json）里定义，
+     * 授权粒度由页面功能承载。存量按钮已由启动清理任务删除，这里拦截新建或改回。
+     */
+    private void rejectButtonType(String menuType) {
+        if (TYPE_BUTTON.equals(menuType)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "菜单不再维护按钮节点：按钮请在列表配置里维护，权限请到页面功能里配置");
+        }
+    }
+
     private void validateParent(Long parentId, Long selfId) {
         if (parentId == null) {
             return;
@@ -480,7 +464,13 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         if (parentId.equals(selfId)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "上级菜单不能选择自己");
         }
-        requireMenu(parentId);
+        SystemMenuEntity parent = requireMenu(parentId);
+        // 菜单树只有「分组 → 页面」两层。按钮退役后，页面下再挂节点没有业务含义，
+        // 而侧边栏只渲染两层，挂上去的孩子会变成找不到的孤儿。
+        if (TYPE_MENU.equals(parent.getMenuType())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "页面节点下不能再挂子节点：菜单只支持「分组 → 页面」两层");
+        }
     }
 
     /**

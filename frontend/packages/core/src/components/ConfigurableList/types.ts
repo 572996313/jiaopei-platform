@@ -82,9 +82,9 @@ export interface ListActionConfig {
   position: ListActionPosition
   /** 按钮样式,toolbar 缺省 default,row 缺省 text */
   buttonType?: ListButtonType
-  /** 权限码,当前用户无该权限时按钮隐藏(不渲染) */
+  /** 旧权限码：仅存量配置过渡期兜底，新配置一律用 featureKey */
   permission?: string
-  /** 页面功能键；配置后优先按功能判权（业务驱动的按钮显隐），未配置才回退权限码 */
+  /** 按钮可见所需页面功能键，当前用户无该功能时按钮隐藏（不渲染）；留空=公开按钮 */
   featureKey?: string
 }
 

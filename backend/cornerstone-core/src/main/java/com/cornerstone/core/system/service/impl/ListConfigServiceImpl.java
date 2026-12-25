@@ -11,6 +11,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
@@ -20,6 +21,7 @@ import com.cornerstone.core.system.dto.ListConfigPageQuery;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
+import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.list.ListQueryMeta;
 import com.cornerstone.core.system.service.ListConfigService;
@@ -145,12 +147,15 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     private final ListConfigMapper listConfigMapper;
     private final SystemMenuMapper systemMenuMapper;
+    /** 按钮显隐按页面功能授权（featureKey），保存时校验功能确实属于该页面 */
+    private final SystemFeatureMapper systemFeatureMapper;
     private final ObjectMapper objectMapper;
 
     public ListConfigServiceImpl(ListConfigMapper listConfigMapper, SystemMenuMapper systemMenuMapper,
-                                 ObjectMapper objectMapper) {
+                                 SystemFeatureMapper systemFeatureMapper, ObjectMapper objectMapper) {
         this.listConfigMapper = listConfigMapper;
         this.systemMenuMapper = systemMenuMapper;
+        this.systemFeatureMapper = systemFeatureMapper;
         this.objectMapper = objectMapper;
     }
 
@@ -230,13 +235,13 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateGenericQuery(request.resourceCode(), request.endpoint(), queryTable,
             dataScopeResourceKey, queryMetaJson);
         validatePayload(request.columnsJson(), request.queryJson());
-        validateActions(request.actionsJson());
+        String menuCode = normalizeMenuCode(request.menuCode());
+        validateActions(request.actionsJson(), menuCode);
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
         validateCrud(request.crudJson());
         assertUniqueResourceCode(request.resourceCode());
-        String menuCode = normalizeMenuCode(request.menuCode());
         validateMenuCode(menuCode);
 
         ListConfigEntity entity = new ListConfigEntity();
@@ -281,12 +286,12 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateGenericQuery(entity.getResourceCode(), request.endpoint(), queryTable,
             dataScopeResourceKey, queryMetaJson);
         validatePayload(request.columnsJson(), request.queryJson());
-        validateActions(request.actionsJson());
+        String menuCode = normalizeMenuCode(request.menuCode());
+        validateActions(request.actionsJson(), menuCode);
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
         validateDialogShell(request.dialogJson());
         validateCrud(request.crudJson());
-        String menuCode = normalizeMenuCode(request.menuCode());
         // 菜单没变就不复查存在性:菜单被删后,其余字段仍应能保存(界面会提示该菜单已不存在)
         if (!java.util.Objects.equals(menuCode, entity.getMenuCode())) {
             validateMenuCode(menuCode);
@@ -731,10 +736,37 @@ public class ListConfigServiceImpl implements ListConfigService {
     }
 
     /**
+     * 按钮显隐按页面功能授权（2026-12 起）。功能键必须属于本配置关联的菜单页面且处于启用状态，
+     * 否则前端 {@code auth.hasFeature(featureKey)} 永远为 false，按钮会静默消失且没人知道原因。
+     */
+    private void validateFeatureKey(String featureKey, String menuCode, String where) {
+        if (menuCode == null || menuCode.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 使用了功能键 " + featureKey + "，请先给列表配置关联菜单页面");
+        }
+        SystemMenuEntity page = systemMenuMapper.selectOne(new LambdaQueryWrapper<SystemMenuEntity>()
+            .eq(SystemMenuEntity::getMenuCode, menuCode)
+            .eq(SystemMenuEntity::getMenuType, MENU_TYPE_PAGE));
+        if (page == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 关联的菜单页面不存在：" + menuCode);
+        }
+        Long matched = systemFeatureMapper.selectCount(new LambdaQueryWrapper<SystemFeatureEntity>()
+            .eq(SystemFeatureEntity::getFeatureKey, featureKey)
+            .eq(SystemFeatureEntity::getPageMenuId, page.getId())
+            .eq(SystemFeatureEntity::getStatus, CommonStatus.ACTIVE));
+        if (matched == null || matched == 0) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                where + " 的功能键 " + featureKey + " 不属于页面「" + page.getMenuName()
+                    + "」或已停用，请先到「页面功能」维护");
+        }
+    }
+
+    /**
      * 校验按钮配置 JSON 结构:action/label/position 必填、position 与 buttonType 取值合法。
      * actionsJson 为空(null/空白)表示未配置按钮,前端回退插槽模式,不校验。
      */
-    private void validateActions(String actionsJson) {
+    private void validateActions(String actionsJson, String menuCode) {
         if (actionsJson == null || actionsJson.isBlank()) {
             return;
         }
@@ -753,6 +785,10 @@ public class ListConfigServiceImpl implements ListConfigService {
             if (buttonType != null && !ACTION_BUTTON_TYPES.contains(buttonType)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 buttonType 不支持：" + buttonType + ",可选值 " + ACTION_BUTTON_TYPES);
+            }
+            String featureKey = optionalText(action, "featureKey");
+            if (featureKey != null) {
+                validateFeatureKey(featureKey, menuCode, where);
             }
             String actionType = optionalText(action, "actionType");
             if (actionType != null && !ACTION_TYPES.contains(actionType)) {

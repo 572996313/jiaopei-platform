@@ -2,14 +2,14 @@
   <section class="education-page">
     <div class="menu-mgmt-layout">
       <!--
-        左树只列目录与页面：按钮是维护量的大头，挂在页面下按需查看，
-        避免一进页面几百个节点全部铺开。右侧只渲染当前范围。
+        左树只列目录与页面。2026-12 起菜单不再有按钮节点：按钮在列表配置里维护，
+        授权粒度由页面功能承载，菜单树只剩“分组 → 页面”两层。
       -->
       <aside class="panel-card menu-mgmt-tree-panel">
         <div class="menu-mgmt-tree-head">
           <span class="panel-title">菜单结构</span>
           <el-tag v-if="!menuTreeLoading" size="small" type="info" effect="plain">
-            {{ menuStats.pages }} 页 / {{ menuStats.buttons }} 按钮
+            {{ menuStats.pages }} 个页面
           </el-tag>
         </div>
         <el-input
@@ -35,9 +35,7 @@
               <span class="menu-scope-row" :class="{ 'is-synthetic': data.synthetic }">
                 <span class="menu-scope-name">{{ data.name }}</span>
                 <span class="menu-scope-count">
-                  {{
-                    data.nodeType === 'menu' ? `${data.buttonCount} 按钮` : `${data.pageCount} 页`
-                  }}
+                  {{ data.nodeType === 'menu' ? '页面' : `${data.pageCount} 页` }}
                 </span>
               </span>
             </template>
@@ -161,7 +159,7 @@
           <el-form-item label="父节点">
             <el-tree-select
               v-model="menuForm.parentId"
-              :data="menuTree"
+              :data="parentTreeData"
               node-key="id"
               check-strictly
               default-expand-all
@@ -188,7 +186,7 @@
             />
           </el-form-item>
           <el-form-item label="名称" prop="menuName">
-            <el-input v-model="menuForm.menuName" placeholder="按钮节点请填写中文权限名" />
+            <el-input v-model="menuForm.menuName" placeholder="如 学员档案" />
           </el-form-item>
           <el-form-item label="权限码" prop="permissionCode">
             <el-select
@@ -198,11 +196,9 @@
               default-first-option
               clearable
               :placeholder="
-                menuForm.menuType === 'button'
-                  ? '按钮节点必填:本操作的写码,如 system:menu:manage'
-                  : menuForm.menuType === 'menu'
-                    ? '页面节点填进入本页所需的读取码;接口只需登录的页面留空'
-                    : '目录节点不挂权限码'
+                menuForm.menuType === 'menu'
+                  ? '过渡期可留旧码;新页面请留空，权限到「页面功能」里配'
+                  : '目录节点不挂权限码'
               "
             >
               <el-option
@@ -217,32 +213,22 @@
             <el-input-number v-model="menuForm.sortNo" :min="0" :max="9999" />
           </el-form-item>
           <el-form-item label="路径">
-            <el-input
-              v-model="menuForm.path"
-              :disabled="menuForm.menuType === 'button'"
-              placeholder="如 /system/users"
-            />
+            <el-input v-model="menuForm.path" placeholder="如 /system/users" />
           </el-form-item>
           <el-form-item label="前端组件">
-            <el-radio-group
-              v-model="componentMode"
-              :disabled="menuForm.menuType === 'button'"
-              @change="onComponentModeChange"
-            >
+            <el-radio-group v-model="componentMode" @change="onComponentModeChange">
               <el-radio-button value="custom">自定义组件</el-radio-button>
               <el-radio-button value="configurable">低代码配置</el-radio-button>
             </el-radio-group>
             <el-input
               v-if="componentMode === 'custom'"
               v-model="menuForm.component"
-              :disabled="menuForm.menuType === 'button'"
               placeholder="如 system/users（按原方式由代码静态路由承载）"
               style="width: 100%; margin-top: 8px"
             />
             <el-select
               v-else
               v-model="menuForm.component"
-              :disabled="menuForm.menuType === 'button'"
               filterable
               clearable
               placeholder="选择已登记的前端组件模板"
@@ -421,12 +407,12 @@ const menuTreeLoading = ref(false)
 const helpVisible = ref(false)
 const helpSections = [
   {
-    title: '权限码怎么分',
-    text: '权限码按节点性质分配：页面节点挂进入本页所需的读取码，按钮节点只挂写操作码，目录节点不挂码。',
+    title: '菜单只管入口',
+    text: '菜单树只有目录（分组）与页面两层：页面节点决定侧边栏入口，目录节点只做归类，都不承载“按钮”。',
   },
   {
-    title: '怎么授权',
-    text: '在角色管理的「分配菜单」里勾选页面即可读、勾选按钮即可写。',
+    title: '按钮与授权去哪配',
+    text: '按钮在「列表配置 → 操作」里维护（文案、位置、显隐）；能不能做由「页面功能」授权决定，角色授权只勾页面与功能。',
   },
 ]
 const menuSectionError = ref('')
@@ -441,8 +427,6 @@ interface MenuScopeNode {
   nodeType?: 'catalog' | 'menu'
   /** 后代页面数（不含自身），目录节点显示 */
   pageCount: number
-  /** 后代按钮数，页面节点显示 */
-  buttonCount: number
   synthetic?: boolean
   children?: MenuScopeNode[]
 }
@@ -466,8 +450,7 @@ const menuFormRef = ref<FormInstance | null>(null)
 
 const menuTypeOptions = [
   { value: 'catalog', label: '目录' },
-  { value: 'menu', label: '菜单' },
-  { value: 'button', label: '按钮' },
+  { value: 'menu', label: '菜单（页面）' },
 ]
 
 const menuIconOptions = MENU_ICON_OPTIONS
@@ -637,33 +620,15 @@ const menuRules: FormRules = {
   // 编码只在新建时填写，编辑态输入框禁用且必带回显值，统一规则即可通过
   menuCode: [{ required: true, whitespace: true, message: '请填写菜单编码', trigger: 'blur' }],
   menuName: [{ required: true, whitespace: true, message: '请填写菜单名称', trigger: 'blur' }],
-  // 跨字段联动：只有按钮节点必须绑定权限码，依赖 menuType 在下方 watch 里重校验
-  permissionCode: [
-    {
-      // 可清空的 el-select 清空后值是 undefined，先归一成字符串再判空
-      validator: (_rule, value: string | undefined, callback) => {
-        const text = typeof value === 'string' ? value : ''
-        if (menuForm.menuType === 'button' && !text.trim()) {
-          callback(new Error('按钮节点必须绑定权限码'))
-          return
-        }
-        callback()
-      },
-      trigger: 'change',
-    },
-  ],
 }
 
-/** 全站页面/按钮数量：左树头部徽标 */
+/** 全站页面数量：左树头部徽标 */
 const menuStats = computed(() => {
   let pages = 0
-  let buttons = 0
   const walk = (nodes: SystemMenuTreeNode[]) => {
     for (const node of nodes) {
       if (node.menuType === 'menu') {
         pages += 1
-      } else if (node.menuType === 'button') {
-        buttons += 1
       }
       if (node.children?.length) {
         walk(node.children)
@@ -671,19 +636,16 @@ const menuStats = computed(() => {
     }
   }
   walk(menuTree.value)
-  return { pages, buttons }
+  return { pages }
 })
 
-/** 统计一个节点下的页面与按钮数量（左树行尾的提示） */
+/** 统计一个节点下的页面数量（左树行尾的提示） */
 function countDescendants(node: SystemMenuTreeNode) {
   let pages = 0
-  let buttons = 0
   const walk = (nodes: SystemMenuTreeNode[]) => {
     for (const item of nodes) {
       if (item.menuType === 'menu') {
         pages += 1
-      } else if (item.menuType === 'button') {
-        buttons += 1
       }
       if (item.children?.length) {
         walk(item.children)
@@ -691,10 +653,10 @@ function countDescendants(node: SystemMenuTreeNode) {
     }
   }
   walk(node.children ?? [])
-  return { pages, buttons }
+  return { pages }
 }
 
-/** 左树数据：只保留目录与页面，按钮数量挂在页面行尾 */
+/** 左树数据：只保留目录与页面 */
 const menuScopeTree = computed<MenuScopeNode[]>(() => {
   const build = (nodes: SystemMenuTreeNode[]): MenuScopeNode[] =>
     nodes
@@ -707,7 +669,6 @@ const menuScopeTree = computed<MenuScopeNode[]>(() => {
           menuId: node.id,
           nodeType: node.menuType === 'menu' ? 'menu' : 'catalog',
           pageCount: counts.pages,
-          buttonCount: counts.buttons,
           children: node.children?.length ? build(node.children) : undefined,
         }
       })
@@ -717,11 +678,22 @@ const menuScopeTree = computed<MenuScopeNode[]>(() => {
       key: ALL_SCOPE_KEY,
       name: '全部菜单',
       pageCount: menuStats.value.pages,
-      buttonCount: menuStats.value.buttons,
       synthetic: true,
     },
     ...build(menuTree.value),
   ]
+})
+
+/** 父节点候选只剩目录：菜单树只有「分组 → 页面」两层，页面下不再允许挂节点 */
+const parentTreeData = computed<SystemMenuTreeNode[]>(() => {
+  const prune = (nodes: SystemMenuTreeNode[]): SystemMenuTreeNode[] =>
+    nodes
+      .filter((node) => node.menuType !== 'menu')
+      .map((node) => ({
+        ...node,
+        children: node.children?.length ? prune(node.children) : undefined,
+      }))
+  return prune(menuTree.value)
 })
 
 /** 菜单树异步加载，default-expand-all 只在挂载时生效，用响应式展开键才能在数据晚到时展开 */
@@ -770,7 +742,7 @@ function findMenuNodeById(nodes: SystemMenuTreeNode[], id: string): SystemMenuTr
 
 const selectedScopeNode = computed(() => findScopeNode(menuScopeTree.value, selectedScopeKey.value))
 
-/** 右侧数据：选“全部”给整棵树，选目录/页面只给该节点自身+后代（含按钮） */
+/** 右侧数据：选“全部”给整棵树，选目录/页面只给该节点自身与其后代 */
 const scopedMenus = computed<SystemMenuTreeNode[]>(() => {
   if (selectedScopeKey.value === ALL_SCOPE_KEY) {
     return menuTree.value
@@ -825,14 +797,11 @@ const selectedScopeHint = computed(() => {
   if (selectedScopeKey.value === ALL_SCOPE_KEY) {
     return '，按目录或页面缩小范围请点左侧节点'
   }
-  if (selectedScopeNode.value?.nodeType === 'menu') {
-    return '，含该页面下的按钮'
-  }
   return ''
 })
 
 const scopeEmptyText = computed(() =>
-  selectedScopeNode.value?.nodeType === 'menu' ? '该页面暂无按钮节点' : '该目录下暂无节点'
+  selectedScopeNode.value?.nodeType === 'menu' ? '该页面暂无内容' : '该目录下暂无节点'
 )
 
 function filterScopeNode(value: string, data: MenuScopeNode) {
@@ -865,12 +834,16 @@ watch(menuFilterText, (value) => menuScopeTreeRef.value?.filter(value))
 function openCreateMenuDialog() {
   menuDialogMode.value = 'create'
   selectedMenuNode.value = null
-  // 左树选中目录/页面时预填父节点：页面下新增的几乎都是按钮，类型一并给出默认值
+  // 左树选中目录时把新页面挂进该目录；选中页面时按“同级新建”处理——
+  // 菜单树只有「分组 → 页面」两层，页面下不再允许挂节点（按钮已移至列表配置）
   const parentScope = selectedScopeKey.value === ALL_SCOPE_KEY ? null : selectedScopeNode.value
-  menuForm.parentId = parentScope?.menuId ?? ''
+  menuForm.parentId =
+    parentScope?.nodeType === 'menu'
+      ? (findMenuNodeById(menuTree.value, parentScope.menuId ?? '')?.parentId ?? '')
+      : (parentScope?.menuId ?? '')
   menuForm.menuCode = ''
   menuForm.menuName = ''
-  menuForm.menuType = parentScope?.nodeType === 'menu' ? 'button' : 'menu'
+  menuForm.menuType = 'menu'
   menuForm.path = ''
   menuForm.component = ''
   menuForm.props = {}
@@ -1042,17 +1015,6 @@ onMounted(async () => {
   ])
 })
 
-watch(
-  () => menuForm.menuType,
-  () => {
-    // 弹窗未打开时（打开弹窗前给 menuType 赋默认值）不要触发校验
-    if (!menuDialogVisible.value) {
-      return
-    }
-    // 类型在目录/菜单/按钮之间切换时，权限码那一格的必填红框要立刻跟上
-    void menuFormRef.value?.validateField('permissionCode').catch(() => undefined)
-  }
-)
 </script>
 
 <style scoped>

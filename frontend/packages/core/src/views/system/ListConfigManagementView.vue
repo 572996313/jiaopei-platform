@@ -401,7 +401,7 @@
 
           <el-tab-pane label="操作" name="operations">
             <div class="editor-block-desc tab-pane-desc">
-              这个页面能做什么：左侧表格一行一个按钮，文案、动作名、位置、点击行为、样式与权限直接在表格里改；
+              这个页面能做什么：左侧表格一行一个按钮，文案、动作名、位置、点击行为、样式与功能键直接在表格里改；
               选中一行，右侧同屏配置这个按钮的专属项与规则，顶部预览按当前配置模拟工具栏与行内操作列。
             </div>
             <ActionEditor
@@ -409,6 +409,7 @@
               v-model:crud="formState.crud"
               :dialog="formState.dialog"
               :endpoint="listConfigForm.endpoint"
+              :feature-options="actionFeatureOptions"
               :form-payload-state-by-key="dialogFormPayloadState"
               :selectable="formState.page.selectable"
             />
@@ -634,9 +635,11 @@ import {
   fetchListConfigMenuCatalog,
   fetchListConfigOptions,
   fetchListConfigPage,
+  fetchFeaturePages,
   updateListConfig,
 } from '@cornerstone/core/api/system'
 import type {
+  FeaturePage,
   ListConfigOption,
   ListConfigSummary,
   SystemMenuTreeNode,
@@ -980,6 +983,18 @@ async function loadMenuCatalog() {
   }
 }
 
+/** 页面功能清单：操作页签里按钮的功能键 featureKey 从这里选 */
+const featurePages = ref<FeaturePage[]>([])
+
+async function loadFeaturePages() {
+  try {
+    featurePages.value = await fetchFeaturePages()
+  } catch {
+    // 功能清单拉取失败不阻塞配置维护：按钮功能键退化为手填
+    featurePages.value = []
+  }
+}
+
 /** 顶级编辑分区:表格列 / 查询条件 / 页面设置 / 操作 / JSON */
 type EditTab = 'columns' | 'query' | 'page' | 'genericQuery' | 'operations' | 'json'
 const activeEditTab = ref<EditTab>('columns')
@@ -1064,6 +1079,21 @@ const genericQueryEndpointHint = computed(
   () => `/system/lists/${genericQueryResourceCode.value}/page 或 /system/lists/${genericQueryResourceCode.value}/list`
 )
 
+/**
+ * 操作页签的功能键选项：只列当前页面启用中的功能。
+ * 按钮显隐按功能授权（auth.hasFeature），后端保存时也会校验功能必须属于该页面。
+ */
+const actionFeatureOptions = computed(() => {
+  const menuCode = listConfigForm.menuCode?.trim()
+  if (!menuCode) {
+    return []
+  }
+  const page = featurePages.value.find((item) => item.menuCode === menuCode)
+  return (page?.features || [])
+    .filter((feature) => feature.status === 'active' && feature.featureKey)
+    .map((feature) => ({ key: feature.featureKey, name: feature.featureName }))
+})
+
 const listConfigFormRef = ref<FormInstance | null>(null)
 
 /** 必填校验统一交给 el-form：标签红星 + 输入框红边 + 框下行内提示，不靠顶部一条总文案 */
@@ -1115,7 +1145,8 @@ const guideSteps = [
     title: '怎么加一个按钮(比如「新增」)?',
     lines: [
       '进「编辑」→「操作」→ 点顶部「添加按钮 ▾」，选「新增/编辑/删除/批量删除/启用停用/独立表单/下载/接口操作」生成对应按钮，也可选「自定义按钮」。',
-      '常用项直接在左侧表格里改：「按钮文案 label」「动作名 action」「位置」「点击行为 actionType」「样式」「权限码」。',
+      '常用项直接在左侧表格里改：「按钮文案 label」「动作名 action」「位置」「点击行为 actionType」「样式」「功能键 featureKey」。',
+      '功能键 featureKey 决定按钮对谁可见：从当前页面的页面功能里选，缺权限的人看不到也调不通；留空表示公开按钮。',
       '选中一行，右侧同屏配置：新增/编辑在「弹窗与表单」里选表单，在「提交接口」里填接口地址、请求方法；勾选语义与行规则也在右侧配。',
       '新增和编辑是两行独立按钮，可以各用一张表单、各走一个接口。',
       '行内留空时才回落到最下方「高级：页面默认值」里的默认配置。',
@@ -1247,9 +1278,9 @@ const fieldGuideGroups: FieldGuideGroup[] = [
       },
       { field: 'buttonType', meaning: '按钮样式', values: 'primary / default / text / danger' },
       {
-        field: 'permission',
-        meaning: '可见所需权限码(不填=所有人)',
-        values: '如 system:user:manage',
+        field: 'featureKey',
+        meaning: '按钮可见所需的页面功能键(不填=公开按钮)；须属于当前页面',
+        values: '从「页面功能」里本页启用的功能中选，如 user-create',
       },
       {
         field: 'actionType',
@@ -1899,7 +1930,12 @@ async function handleDeleteListConfig(row: ListConfigSummary) {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuCatalog(), loadListConfigPage()])
+  await Promise.allSettled([
+    ensureStatusDictLoaded(),
+    loadMenuCatalog(),
+    loadListConfigPage(),
+    loadFeaturePages(),
+  ])
 })
 </script>
 

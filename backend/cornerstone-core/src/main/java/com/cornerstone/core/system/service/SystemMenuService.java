@@ -7,7 +7,6 @@ import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleDataScopeSaveRequest;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import java.util.List;
-import java.util.Set;
 
 public interface SystemMenuService {
 
@@ -16,7 +15,7 @@ public interface SystemMenuService {
     List<MenuView> listMenus();
 
     /**
-     * 列表配置页的菜单目录：仅后台端(portal=admin)的目录与页面节点，不含按钮。
+     * 列表配置页的菜单目录：仅后台端(portal=admin)的目录与页面节点（菜单已无按钮类型）。
      * 与 {@link #tree()} 不同，它由列表配置权限读取，供「按菜单归类列表配置」使用。
      */
     List<MenuView> listConfigMenuOptions();
@@ -32,7 +31,7 @@ public interface SystemMenuService {
     List<Long> updateRoleMenus(Long roleId, RoleMenuUpdateRequest request);
 
     /**
-     * 角色授权界面读取：已勾选的页面/操作节点 + 历史预设权限码 + 当前机构的数据范围。
+     * 角色授权界面读取：已勾选的页面 + 已授予的页面功能 + 历史预设权限码 + 当前机构的数据范围。
      */
     RoleAuthorizationView getRoleAuthorization(Long roleId, Long institutionId);
 
@@ -44,22 +43,20 @@ public interface SystemMenuService {
     }
 
     /**
-     * 角色授权界面保存：只接受按钮授权目录内的页面与操作节点，自动补齐目录祖先，
-     * 并保留目录之外的既有权（如小程序端节点），避免界面看不到的授权被静默删除。
-     * 数据范围与菜单授权在同一事务内保存；仅当页面/按钮授权真的变化时才失效该角色的在线会话，
+     * 角色授权界面保存：只接受管理端页面节点（菜单已无按钮类型）与所属页面下的页面功能，
+     * 自动补齐目录祖先，并保留目录之外的既有权（如小程序端节点），避免界面看不到的授权被静默删除。
+     * 数据范围与页面/功能授权在同一事务内保存；仅当页面/功能授权真的变化时才失效该角色的在线会话，
      * 只调整数据范围不踢人（范围在查询侧按库实时收窄）。
      */
     RoleAuthorizationView updateRoleAuthorization(Long roleId, RoleMenuUpdateRequest request,
                                                  Long institutionId);
 
     /**
-     * 只保存数据范围（方案 + 各维度），不触碰页面/按钮授权。
+     * 只保存数据范围（方案 + 各维度），不触碰页面/功能授权。
      * 数据范围在查询侧按库实时收窄，因此不失效在线会话。
      */
     RoleAuthorizationView updateRoleDataScope(Long roleId, RoleDataScopeSaveRequest request,
                                               Long institutionId);
-
-    Set<String> getPermissionCodesByRoleIds(List<Long> roleIds);
 
     List<MenuView> currentUserMenus();
 }

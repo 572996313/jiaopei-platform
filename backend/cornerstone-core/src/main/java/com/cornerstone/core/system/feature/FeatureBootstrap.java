@@ -5,7 +5,6 @@ import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
-import com.cornerstone.core.system.action.ActionMode;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
@@ -126,7 +125,7 @@ public class FeatureBootstrap implements ApplicationRunner {
                 continue;
             }
             for (ActionDefinition definition : contributor.actions()) {
-                if (definition.mode() == null || definition.mode() == ActionMode.UI_ONLY) {
+                if (definition.uiOnly()) {
                     continue;
                 }
                 SystemMenuEntity page = menuByCode.get(definition.pageMenuCode());

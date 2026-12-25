@@ -2,16 +2,14 @@ package com.cornerstone.module.organization.config;
 
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
-import com.cornerstone.core.system.action.ActionMode;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * 组织模块（校区/学期/教室/时间段）的按钮授权项登记。
+ * 组织模块（校区/学期/教室/时间段）的动作登记。
  *
- * <p>这些页面的写操作共用 {@code organization:write} 与「组织档案维护」按钮节点（116），
- * 现阶段一律登记为 {@link ActionMode#LINKED}：客户能看到每个按钮，但勾一个会联动同码按钮。
- * 待权限码按页面拆分后，再逐条改为 {@link ActionMode#STANDALONE}。</p>
+ * <p>这些页面的写操作共用 {@code organization:write} 旧权限码；动作各自登记一条，
+ * 授权粒度由页面功能承载。2026-12 起不再指向按钮节点。</p>
  */
 @Component("organizationActionCatalogContributor")
 public class OrganizationActionCatalogContributor implements ActionCatalogContributor {
@@ -20,7 +18,6 @@ public class OrganizationActionCatalogContributor implements ActionCatalogContri
     private static final String PAGE_CLASSROOMS = "organization_classrooms";
     private static final String PAGE_TIME_SLOTS = "organization_time_slots";
     private static final String PAGE_TIME_SLOT_LIST = "organization_time_slot_list";
-    private static final String GRANT_WRITE = "organization_master_data_write";
     private static final String WRITE = "organization:write";
 
     @Override
@@ -61,13 +58,13 @@ public class OrganizationActionCatalogContributor implements ActionCatalogContri
 
     private ActionDefinition linked(String pageMenuCode, String actionKey, String label,
                                     String description, int sortNo) {
-        return new ActionDefinition(pageMenuCode, actionKey, GRANT_WRITE, WRITE,
-            label, description, ActionMode.LINKED, false, sortNo);
+        return new ActionDefinition(pageMenuCode, actionKey, WRITE,
+            label, description, false, false, sortNo);
     }
 
     private ActionDefinition sensitive(String pageMenuCode, String actionKey, String label,
                                        String description, int sortNo) {
-        return new ActionDefinition(pageMenuCode, actionKey, GRANT_WRITE, WRITE,
-            label, description, ActionMode.LINKED, true, sortNo);
+        return new ActionDefinition(pageMenuCode, actionKey, WRITE,
+            label, description, false, true, sortNo);
     }
 }

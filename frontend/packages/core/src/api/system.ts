@@ -231,7 +231,7 @@ export interface RoleMenuUpdatePayload {
   dataScopeScheme?: string
 }
 
-/** 数据范围的独立保存请求（与页面/按钮授权分开维护） */
+/** 数据范围的独立保存请求（与页面/功能授权分开维护） */
 export interface RoleDataScopeSavePayload {
   dataScopes: RoleDataScopeUpdatePayload[]
   /** 空串=清空（跟随端默认方案）；不传=不改动方案 */
@@ -304,25 +304,17 @@ export interface RoleDataScopeView {
   options: RoleDataScopeOption[]
 }
 
-/** 授权模式：standalone=可独立勾选；linked=同码联动（勾一个全开）；uiOnly=跟随页面，不可单独授权 */
-export type ActionAuthorizationMode = 'standalone' | 'linked' | 'uiOnly'
-
-/** 按钮授权目录中的一个操作项（代码侧登记 + sys_menu 节点现状，只读） */
+/** 页面动作目录中的一个操作项（代码侧登记，只读；菜单已无按钮节点） */
 export interface ActionCatalogAction {
   actionKey: string
   label: string
   description?: string | null
   permissionCode?: string | null
-  grantMenuId?: string | null
-  grantMenuCode?: string | null
-  mode: ActionAuthorizationMode
   sensitive?: boolean | null
   sortNo?: number | null
-  /** 是否已通过勾选按钮节点授予；未按角色查询时为空 */
-  grantedByNode?: boolean | null
   /** 权限来自角色历史预设权限码 CSV：普通视图锁定，需去高级视图清理 */
   grantedByCsv?: boolean | null
-  /** 配置缺口说明（节点缺失、类型不符或码不一致时非空） */
+  /** 配置缺口说明（所属页面不存在等） */
   gap?: string | null
 }
 
@@ -341,7 +333,6 @@ export interface ActionCatalogPage {
 export interface ActionCatalogGap {
   actionKey?: string | null
   pageMenuCode?: string | null
-  grantMenuCode?: string | null
   message: string
 }
 
@@ -918,26 +909,16 @@ export function updateSystemRoleMenus(roleId: string, payload: RoleMenuUpdatePay
   )
 }
 
-function normalizeActionCatalogAction(action: ActionCatalogAction): ActionCatalogAction {
-  return {
-    ...action,
-    grantMenuId:
-      action.grantMenuId === null || action.grantMenuId === undefined
-        ? null
-        : String(action.grantMenuId),
-  }
-}
-
 function normalizeActionCatalogPage(page: ActionCatalogPage): ActionCatalogPage {
   return {
     ...page,
     menuId: String(page.menuId),
     groupId: page.groupId === null || page.groupId === undefined ? null : String(page.groupId),
-    actions: (page.actions || []).map(normalizeActionCatalogAction),
+    actions: page.actions || [],
   }
 }
 
-/** 按钮授权目录：按页面分组的可授权操作；传 roleId 时附带该角色当前勾选状态 */
+/** 页面动作目录：按页面分组的操作项；传 roleId 时附带该角色旧权限码的持有状态 */
 export function fetchActionCatalog(roleId?: string) {
   return requestGet<ActionCatalog>('/system/action-catalog', roleId ? { roleId } : undefined).then(
     (catalog) => ({
@@ -1090,7 +1071,7 @@ export function deleteRoleDataScopeScheme(id: string) {
 }
 
 /**
- * 保存角色授权：只提交页面/按钮节点，后端同事务保存并自动补目录祖先。
+ * 保存角色授权：只提交页面节点（目录祖先由后端补齐），页面功能另走功能授权接口。
  * 注意：本接口不接收 permissionCodes，历史 CSV 不会被它改动。
  */
 export function updateRoleAuthorization(
@@ -1106,7 +1087,7 @@ export function updateRoleAuthorization(
 }
 
 /**
- * 保存角色数据范围：只提交方案与各维度节点，不触碰页面/按钮授权。
+ * 保存角色数据范围：只提交方案与各维度节点，不触碰页面/功能授权。
  * 数据范围在查询侧按库实时收窄，不会踢在线用户。
  */
 export function updateRoleDataScope(
@@ -1406,6 +1387,8 @@ export interface PermissionRoleRef {
   fromPreset: boolean
   /** 该角色通过勾选携带此码的菜单节点获得授权 */
   fromMenuNode: boolean
+  /** 该角色通过页面功能获得授权（功能携带同一旧权限码） */
+  fromFeature: boolean
 }
 
 export interface PermissionMenuNodeRef {
@@ -2001,7 +1984,6 @@ export interface EndpointChainAction {
   actionKey: string
   label: string
   description?: string | null
-  mode: string
   sensitive: boolean
 }
 

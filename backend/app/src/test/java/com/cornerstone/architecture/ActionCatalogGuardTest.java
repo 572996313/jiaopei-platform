@@ -3,7 +3,6 @@ package com.cornerstone.architecture;
 import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.system.action.ActionCatalogContributor;
 import com.cornerstone.core.system.action.ActionDefinition;
-import com.cornerstone.core.system.action.ActionMode;
 import com.cornerstone.core.system.action.CoreActionCatalogContributor;
 import com.cornerstone.module.education.config.EducationActionCatalogContributor;
 import com.cornerstone.module.organization.config.OrganizationActionCatalogContributor;
@@ -19,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -70,15 +70,13 @@ class ActionCatalogGuardTest {
     }
 
     @Test
-    void 可授权动作必须绑定节点与权限码() {
+    void 动作必须自洽() {
         for (ActionDefinition definition : definitions) {
-            if (definition.mode() == ActionMode.UI_ONLY) {
-                assertTrue(definition.grantMenuCode() == null && definition.permissionCode() == null,
-                    "纯前端动作不应绑定节点或权限码：" + definition.actionKey());
+            if (definition.uiOnly()) {
+                assertNull(definition.permissionCode(),
+                    "纯前端动作不应绑定权限码：" + definition.actionKey());
                 continue;
             }
-            assertNotNull(definition.mode(), "缺少授权模式：" + definition.actionKey());
-            assertNotNull(definition.grantMenuCode(), "缺少授权节点：" + definition.actionKey());
             assertNotNull(definition.permissionCode(), "缺少权限码：" + definition.actionKey());
             assertNotNull(definition.label(), "缺少中文按钮名：" + definition.actionKey());
         }
@@ -87,7 +85,7 @@ class ActionCatalogGuardTest {
     @Test
     void 可授权动作的权限码必须有后端接口在用() {
         for (ActionDefinition definition : definitions) {
-            if (definition.mode() == ActionMode.UI_ONLY) {
+            if (definition.uiOnly()) {
                 continue;
             }
             assertTrue(annotatedPermissionCodes.contains(definition.permissionCode()),

@@ -301,7 +301,6 @@ public class EndpointChainServiceImpl implements EndpointChainService {
                     definition.actionKey(),
                     definition.label(),
                     definition.description(),
-                    definition.mode().name(),
                     definition.sensitive()));
             }
         } catch (RuntimeException ex) {

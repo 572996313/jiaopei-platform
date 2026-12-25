@@ -40,8 +40,8 @@
       />
       <div class="education-context-text">
         每项 action/label/position 必填;position= toolbar(表格上方)或 row(行内);buttonType 可选
-        primary/default/text/danger; permission 为权限码,无权限自动隐藏;action
-        必须是对应列表页已注册的动作名,写错会导致按钮不渲染。actionType=form 时需配
+        primary/default/text/danger; featureKey 为页面功能键,无该功能自动隐藏(留空=公开);
+        action 必须是对应列表页已注册的动作名,写错会导致按钮不渲染。actionType=form 时需配
         formKey(在「表单配置」页维护),点击后打开对应的详情/审批/跨资源表单。
       </div>
     </el-form-item>

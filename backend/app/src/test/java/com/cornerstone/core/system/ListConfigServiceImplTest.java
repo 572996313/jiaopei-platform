@@ -13,6 +13,7 @@ import com.cornerstone.core.system.dto.ListConfigPageQuery;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
+import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import com.cornerstone.core.system.service.impl.ListConfigServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,7 +53,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsNonBooleanSelectable() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         ListConfigCreateRequest request = new ListConfigCreateRequest(
             "test-selectable",
@@ -79,7 +81,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsNonStringDialogFormKey() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         ListConfigCreateRequest request = new ListConfigCreateRequest(
             "test-dialog-key",
@@ -106,7 +109,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsUnknownActionType() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(actionRequest(
@@ -120,7 +124,8 @@ class ListConfigServiceImplTest {
         // reset-password / assign-roles 本来就没有内置实现，已从枚举里移除，
         // 业务动作统一用 custom；旧值若还能存进来，前端会落进 switch 的 default 变成哑按钮。
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         for (String retired : java.util.List.of("reset-password", "assign-roles")) {
             BusinessException exception = assertThrows(BusinessException.class,
@@ -135,7 +140,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsInvalidActionSubmitMethod() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(actionRequest(
@@ -148,7 +154,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsUnsafeActionSubmitApi() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(actionRequest(
@@ -161,7 +168,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsUnsupportedStatusMethod() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(crudRequest(
@@ -174,7 +182,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsUnsafeStatusPath() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(crudRequest(
@@ -186,7 +195,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsBlankStatusField() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(crudRequest(
@@ -217,7 +227,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsNonBooleanTree() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(pageRequest("{\"tree\":\"yes\"}")));
@@ -229,7 +240,8 @@ class ListConfigServiceImplTest {
     void createConfigRejectsTreeWithoutPagedFalse() {
         // 树表固定全量取数,配了 tree 却仍走分页会让前端解析不了嵌套 children
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(pageRequest("{\"tree\":true}")));
@@ -240,7 +252,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsInvalidSelectionMode() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(actionRequest(
@@ -253,7 +266,8 @@ class ListConfigServiceImplTest {
     @Test
     void createConfigRejectsBlankSeedFromSelection() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
-            mock(ListConfigMapper.class), mock(SystemMenuMapper.class), new ObjectMapper());
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
 
         BusinessException exception = assertThrows(BusinessException.class,
             () -> service.createConfig(actionRequest(
@@ -490,7 +504,8 @@ class ListConfigServiceImplTest {
 
     private ListConfigServiceImpl service(ListConfigMapper listConfigMapper,
                                           SystemMenuMapper systemMenuMapper) {
-        return new ListConfigServiceImpl(listConfigMapper, systemMenuMapper, new ObjectMapper());
+        return new ListConfigServiceImpl(listConfigMapper, systemMenuMapper,
+            mock(SystemFeatureMapper.class), new ObjectMapper());
     }
 
     private void stubEmptyPage(ListConfigMapper listConfigMapper) {
