@@ -246,131 +246,13 @@
       </article>
     </div>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="editingId ? '编辑表单配置' : '新增表单配置'"
-      width="1200px"
-      :close-on-click-modal="false"
-      class="form-config-dialog"
-    >
-      <el-alert
-        v-if="formError"
-        :title="formError"
-        type="error"
-        show-icon
-        :closable="false"
-        class="education-alert"
-      />
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        class="education-form"
-        scroll-to-error
-        @submit.prevent
-      >
-        <div class="form-config-grid">
-          <el-form-item label="表单键" prop="formKey">
-            <el-input
-              v-model="form.formKey"
-              :disabled="!!editingId"
-              maxlength="80"
-              placeholder="如 system-operlogs:detail，建后不可改"
-            />
-          </el-form-item>
-          <el-form-item label="表单名称" prop="formName">
-            <el-input v-model="form.formName" maxlength="80" placeholder="如 操作日志详情" />
-          </el-form-item>
-          <el-form-item label="分组">
-            <el-input v-model="form.groupName" maxlength="64" placeholder="如 系统 / 教务" />
-          </el-form-item>
-          <el-form-item label="资源编码">
-            <el-input v-model="form.resourceCode" maxlength="64" placeholder="跨资源表单可留空" />
-          </el-form-item>
-          <el-form-item label="表单模式">
-            <el-select v-model="form.mode" class="full-width" @change="onModeChange">
-              <el-option
-                v-for="item in MODE_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="容器">
-            <el-radio-group v-model="form.container">
-              <el-radio value="dialog">弹窗</el-radio>
-              <el-radio value="drawer">抽屉</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="form.status" class="full-width">
-              <el-option
-                v-for="item in statusOptions"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="排序号">
-            <el-input-number v-model="form.sortNo" :min="0" :max="9999" controls-position="right" />
-          </el-form-item>
-          <el-form-item label="提交功能键">
-            <el-select
-              v-model="form.submitFeatureKeys"
-              multiple
-              filterable
-              allow-create
-              default-first-option
-              class="full-width"
-              placeholder="留空=不限制；选中任一功能即可见"
-              :no-data-text="
-                submitFeatureOptions.length
-                  ? '没有匹配的功能键'
-                  : '未找到所属页面的功能，可直接输入功能键'
-              "
-            >
-              <el-option
-                v-for="item in submitFeatureOptions"
-                :key="item.key"
-                :label="`${item.name}（${item.key}）`"
-                :value="item.key"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="旧权限码">
-            <el-input
-              v-model="form.submitPermission"
-              maxlength="128"
-              placeholder="过渡兜底，改选功能键后可清空"
-            />
-          </el-form-item>
-          <el-form-item label="备注">
-            <el-input
-              v-model="form.remark"
-              maxlength="500"
-              placeholder="说明这张表单用在哪个页面/动作"
-            />
-          </el-form-item>
-        </div>
-
-        <el-form-item label="表单配置" prop="configJson">
-          <FormConfigDesigner
-            ref="designerRef"
-            :key="editorKey"
-            v-model="form.configJson"
-            :mode="form.mode"
-          />
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
-      </template>
-    </el-dialog>
+    <FormConfigEditDialog
+      v-if="editDialogVisible"
+      :mode="editDialogMode"
+      :source-row="editingRow"
+      @close="editDialogVisible = false"
+      @saved="load"
+    />
 
     <FormConfigPreview
       v-if="previewRow"
@@ -380,136 +262,27 @@
       :form-name="previewRow.formName"
     />
 
-    <el-dialog v-model="usageVisible" title="表单使用处" width="820px">
-      <div v-loading="usageLoading" class="usage-dialog">
-        <el-alert
-          v-if="usageForm"
-          :title="`表单「${usageForm.formName}」(${usageForm.formKey}) 共被 ${usageRows.length} 处列表动作引用`"
-          :type="usageRows.length ? 'warning' : 'success'"
-          show-icon
-          :closable="false"
-          class="education-alert"
-        />
-        <el-table v-if="usageRows.length" :data="usageRows" size="small" border>
-          <el-table-column label="列表资源" min-width="150">
-            <template #default="{ row }">
-              {{ row.resourceName || row.resourceCode || '-' }}
-              <div class="muted">{{ row.resourceCode }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="menuCode" label="菜单编码" min-width="130" show-overflow-tooltip />
-          <el-table-column label="按钮" min-width="150">
-            <template #default="{ row }">
-              {{ row.actionLabel || '-' }}
-              <div class="muted">{{ row.action }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="位置" width="80">
-            <template #default="{ row }">{{
-              row.position === 'toolbar' ? '工具栏' : '行内'
-            }}</template>
-          </el-table-column>
-          <el-table-column label="列表状态" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.listStatus === 'active' ? 'success' : 'info'" size="small">
-                {{ row.listStatus === 'active' ? '启用' : '停用' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-empty v-else description="没有列表动作引用这张表单，可以安全删除" :image-size="72" />
-        <p class="muted usage-note">
-          删除会被引用守卫拒绝。如果只是想让页面暂时不用它，请先「停用」；
-          确认无人使用后，再到「列表配置」里删除对应按钮，之后即可删除表单。
-        </p>
-      </div>
-      <template #footer>
-        <el-button @click="usageVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+    <FormConfigUsagesDialog v-if="usageRow" :source-row="usageRow" @close="usageRow = null" />
 
-    <el-dialog v-model="helpVisible" title="表单配置说明" width="760px">
-      <div class="form-config-help">
-        <p>
-          <b>表单键</b>全局唯一，格式为 <code>资源:用途</code>，建后不可改；列表动作在
-          <code>actions_json</code> 里用 <code>actionType=form</code> +
-          <code>formKey</code> 引用它。
-        </p>
-        <p>
-          <b>数据来源</b>：<code>dataSource.type</code> 可选
-          <code>none</code>（不取数）、<code>row</code>（直接用列表行）、 <code>api</code>（按
-          <code>api</code> + <code>path</code> 拉取，<code>map</code> 可把返回值映射成表单字段）。
-        </p>
-        <p>
-          <b>提交</b>：<code>submit.create / update / action</code> 分别对应新增、编辑、业务动作；
-          值为表达式映射，支持 <code>row.*</code>、<code>form.*</code>、<code>data.*</code>、
-          <code>params.*</code>、<code>context.*</code>、<code>const:常量</code>。
-        </p>
-        <p>
-          <b>列表弹窗</b>（mode=dialog）给列表页的新增/编辑弹窗提供字段与布局， 在「列表配置 →
-          弹窗显示」里用 <code>dialog_json.formKey</code> 引用； 它不配数据源和提交接口，
-          初始值与接口仍由列表页负责。弹窗表单可以在「提交字段」页签声明新增/编辑时保留哪些字段
-          （<code>submit.payload</code>），不接管时沿用列表配置的旧 <code>crud_json.payload</code>。
-        </p>
-        <p>
-          <b>只读详情</b>（mode=view）不需要 submit；字段用详情类型，
-          <code>pre</code> 适合请求参数、异常信息这类长文本。
-        </p>
-        <p>
-          <b>可视化编辑</b>：字段、数据源、初始值、提交分支都可以在页签里改；
-          <code>rules/showOn/options</code> 等高级键请切到 JSON 页签，或点字段行的「高级」。
-          可视化保存只改它认识的键，其余配置原样保留。
-        </p>
-        <p>
-          <b>预览</b
-          >只渲染界面，不会调用数据源或提交接口；可编辑表单的示例数据只用于查看布局与校验效果。
-        </p>
-        <p>
-          <b>启停与删除</b>：列表里可以直接启停；停用后引用它的页面动作打不开表单。
-          删除前会扫描所有列表配置的
-          <code>actions_json</code>，仍被引用时拒绝删除，「使用处」里能看到具体按钮。
-        </p>
-        <p class="muted">
-          接口路径只允许站内相对路径（以 <code>/</code> 开头），不允许外链、<code>..</code>
-          或反斜杠。 目标接口自身仍会校验登录、权限与租户范围，表单配置只决定界面怎么展示与调用。
-        </p>
-      </div>
-      <template #footer>
-        <el-button @click="helpVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+    <FormConfigHelpDialog v-model="helpVisible" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
-import FormConfigDesigner from '@cornerstone/core/components/FormConfigDesigner/FormConfigDesigner.vue'
 import FormConfigPreview from '@cornerstone/core/components/FormConfigDesigner/FormConfigPreview.vue'
-import { templateForMode } from '@cornerstone/core/components/FormConfigDesigner/types'
 import {
-  createFormConfig,
   deleteFormConfig,
-  fetchFeaturePages,
   fetchFormConfigMenuOptions,
   fetchFormConfigs,
-  fetchFormConfigUsages,
-  fetchListConfigOptions,
-  updateFormConfig,
   updateFormConfigStatus,
 } from '@cornerstone/core/api/system'
 import type {
-  FeaturePage,
-  FormConfigContainer,
-  FormConfigMode,
-  FormConfigPayload,
   FormConfigSummary,
-  FormConfigUsage,
-  ListConfigOption,
   SystemMenuTreeNode,
 } from '@cornerstone/core/api/system'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
@@ -523,14 +296,28 @@ import {
   useStatusOptions,
   useSystemPermissions,
 } from './shared'
-
-const MODE_OPTIONS: Array<{ value: FormConfigMode; label: string }> = [
-  { value: 'view', label: '只读详情' },
-  { value: 'create', label: '新增' },
-  { value: 'edit', label: '编辑' },
-  { value: 'action', label: '业务动作' },
-  { value: 'dialog', label: '列表弹窗' },
-]
+import {
+  buildDescendantCodesByMenu,
+  buildFormConfigMenuTree,
+  buildMenuLabelByCode,
+  collectExpandedMenuKeys,
+  countConfigsByMenuCode,
+  countMenuPages,
+  filterFormConfigMenuNode as filterMenuNode,
+  filterUnlinkedConfigs,
+  findMenuNode,
+  scopeRecordsByMenu,
+  type FormConfigMenuNode,
+} from '@cornerstone/core/views/system/formConfig/formConfigMenu'
+import FormConfigEditDialog from '@cornerstone/core/views/system/formConfig/FormConfigEditDialog.vue'
+import FormConfigUsagesDialog from '@cornerstone/core/views/system/formConfig/FormConfigUsagesDialog.vue'
+import FormConfigHelpDialog from '@cornerstone/core/views/system/formConfig/FormConfigHelpDialog.vue'
+import {
+  MODE_OPTIONS,
+  fieldCount,
+  modeLabel,
+  modeTagType,
+} from '@cornerstone/core/views/system/formConfig/formConfigModel'
 
 const permissions = useSystemPermissions()
 const statusOptions = useStatusOptions()
@@ -551,20 +338,6 @@ const filters = reactive({
 
 /* ---------------- 菜单归类左树 ---------------- */
 
-/**
- * 左树节点。key 用 menu:<menuCode> 与 @@all/@@unlinked 前缀；
- * 同一个菜单下可以挂多张表单，节点只需要一个键。
- */
-interface FormConfigMenuNode {
-  key: string
-  name: string
-  menuCode?: string
-  nodeType?: 'catalog' | 'menu'
-  configCount: number
-  synthetic?: boolean
-  children?: FormConfigMenuNode[]
-}
-
 const menuCatalog = ref<SystemMenuTreeNode[]>([])
 const menuCatalogLoading = ref(false)
 const menuCatalogFailed = ref(false)
@@ -575,165 +348,32 @@ const menuTreeRef = ref<{
   setCurrentKey?: (key: string) => void
 } | null>(null)
 
-/** 菜单编码 → 该菜单下的表单数（只统计挂了菜单的表单） */
-const configCountByMenuCode = computed(() => {
-  const counts = new Map<string, number>()
-  for (const row of records.value) {
-    const code = row.menuCode?.trim()
-    if (code) {
-      counts.set(code, (counts.get(code) ?? 0) + 1)
-    }
-  }
-  return counts
-})
-
-/** 菜单编码 → 菜单名，表格「所属菜单」列与左树共用 */
-const menuLabelByCode = computed(() => {
-  const labels = new Map<string, string>()
-  const walk = (nodes: SystemMenuTreeNode[]) => {
-    for (const node of nodes) {
-      labels.set(node.menuCode, node.menuName)
-      if (node.children?.length) {
-        walk(node.children)
-      }
-    }
-  }
-  walk(menuCatalog.value)
-  return labels
-})
-
-/** 后台页面节点总数：左树头部徽标 */
-const menuPageCount = computed(() => {
-  let count = 0
-  const walk = (nodes: SystemMenuTreeNode[]) => {
-    for (const node of nodes) {
-      if (node.menuType === 'menu') {
-        count += 1
-      }
-      if (node.children?.length) {
-        walk(node.children)
-      }
-    }
-  }
-  walk(menuCatalog.value)
-  return count
-})
-
-/**
- * 默认展开的节点键。菜单目录是异步加载的，default-expand-all 只在初始挂载时生效，
- * 数据晚到就只剩折叠状态；用响应式的 default-expanded-keys 才能在加载后自动展开。
- */
-const expandedMenuKeys = computed(() => {
-  const keys: string[] = []
-  const walk = (nodes: SystemMenuTreeNode[]) => {
-    for (const node of nodes) {
-      keys.push(`menu:${node.menuCode}`)
-      if (node.children?.length) {
-        walk(node.children)
-      }
-    }
-  }
-  walk(menuCatalog.value)
-  return keys
-})
-
-/** 未挂菜单（或挂到已删除菜单）的表单：单独成一类，保证任何表单都不会在树里消失 */
+const configCountByMenuCode = computed(() => countConfigsByMenuCode(records.value))
+const menuLabelByCode = computed(() => buildMenuLabelByCode(menuCatalog.value))
+const menuPageCount = computed(() => countMenuPages(menuCatalog.value))
+const expandedMenuKeys = computed(() => collectExpandedMenuKeys(menuCatalog.value))
 const unlinkedConfigs = computed(() =>
-  records.value.filter((row) => {
-    const code = row.menuCode?.trim()
-    return !code || !menuLabelByCode.value.has(code)
-  })
+  filterUnlinkedConfigs(records.value, menuLabelByCode.value)
 )
-
-/** 目录节点选择时展开到其下所有页面：返回 menuCode → 后代页面编码 */
-const descendantCodesByMenu = computed(() => {
-  const map = new Map<string, string[]>()
-  const walk = (node: SystemMenuTreeNode): string[] => {
-    const codes: string[] = []
-    if (node.menuType === 'menu') {
-      codes.push(node.menuCode)
-    }
-    for (const child of node.children ?? []) {
-      codes.push(...walk(child))
-    }
-    map.set(node.menuCode, codes)
-    return codes
-  }
-  for (const node of menuCatalog.value) {
-    walk(node)
-  }
-  return map
-})
-
-const menuTreeData = computed<FormConfigMenuNode[]>(() => {
-  const build = (nodes: SystemMenuTreeNode[]): FormConfigMenuNode[] =>
-    nodes.map((node) => {
-      const children = node.children?.length ? build(node.children) : undefined
-      const own =
-        node.menuType === 'menu' ? (configCountByMenuCode.value.get(node.menuCode) ?? 0) : 0
-      const childCount = children?.reduce((sum, child) => sum + child.configCount, 0) ?? 0
-      return {
-        key: `menu:${node.menuCode}`,
-        name: node.menuName,
-        menuCode: node.menuCode,
-        nodeType: node.menuType === 'menu' ? 'menu' : 'catalog',
-        configCount: own + childCount,
-        children,
-      }
-    })
-  return [
-    {
-      key: '@@all',
-      name: '全部表单',
-      configCount: records.value.length,
-      synthetic: true,
-    },
-    ...build(menuCatalog.value),
-    {
-      key: '@@unlinked',
-      name: '未关联资源的表单',
-      configCount: unlinkedConfigs.value.length,
-      synthetic: true,
-    },
-  ]
-})
-
-const selectedMenuNode = computed<FormConfigMenuNode | null>(() => {
-  const find = (nodes: FormConfigMenuNode[]): FormConfigMenuNode | null => {
-    for (const node of nodes) {
-      if (node.key === selectedMenuCode.value) {
-        return node
-      }
-      const hit = node.children ? find(node.children) : null
-      if (hit) {
-        return hit
-      }
-    }
-    return null
-  }
-  return find(menuTreeData.value)
-})
-
-/** 左树选中的节点下的表单；「全部」直接返回整张列表 */
-const scopedRecords = computed(() => {
-  const key = selectedMenuCode.value
-  if (key === '@@all') {
-    return records.value
-  }
-  if (key === '@@unlinked') {
-    return unlinkedConfigs.value
-  }
-  const menuCode = selectedMenuNode.value?.menuCode
-  const codes = menuCode ? descendantCodesByMenu.value.get(menuCode) : undefined
-  if (!codes?.length) {
-    return []
-  }
-  const matched = new Set(codes)
-  return records.value.filter((row) => {
-    const code = row.menuCode?.trim()
-    return code ? matched.has(code) : false
-  })
-})
+const descendantCodesByMenu = computed(() => buildDescendantCodesByMenu(menuCatalog.value))
+const menuTreeData = computed<FormConfigMenuNode[]>(() =>
+  buildFormConfigMenuTree(
+    menuCatalog.value,
+    records.value,
+    configCountByMenuCode.value,
+    unlinkedConfigs.value.length
+  )
+)
+const selectedMenuNode = computed(() => findMenuNode(menuTreeData.value, selectedMenuCode.value))
+const scopedRecords = computed(() =>
+  scopeRecordsByMenu(
+    records.value,
+    selectedMenuCode.value,
+    selectedMenuNode.value,
+    descendantCodesByMenu.value,
+    unlinkedConfigs.value
+  )
+)
 
 /** 当前选中行只在左树范围内查找，避免工具栏操作作用到树里已经看不到的行 */
 const currentRow = computed(
@@ -783,11 +423,6 @@ function menuNameOf(menuCode?: string | null) {
   return menuLabelByCode.value.get(menuCode.trim()) ?? ''
 }
 
-function filterMenuNode(value: string, data: FormConfigMenuNode) {
-  // 合成节点（全部/未关联）始终保留，避免筛选后看不到全局入口
-  return !value || Boolean(data.synthetic) || data.name.includes(value)
-}
-
 /** 切换归类时清空当前行，避免工具栏操作作用在树里已经看不到的行上 */
 function handleMenuNodeClick(data: FormConfigMenuNode) {
   selectedMenuCode.value = data.key
@@ -811,159 +446,19 @@ async function loadMenuCatalog() {
   }
 }
 
-const dialogVisible = ref(false)
-const saving = ref(false)
-const formError = ref('')
-const editingId = ref<string | null>(null)
-const editingVersion = ref(0)
-const formRef = ref<FormInstance | null>(null)
-const designerRef = ref<InstanceType<typeof FormConfigDesigner> | null>(null)
-/** 每次打开新增/编辑都换 key，让可视化编辑器按最新 configJson 重建草稿 */
-const editorKey = ref(0)
+/* ---------------- 弹窗与行操作 ---------------- */
+
+const editDialogVisible = ref(false)
+const editDialogMode = ref<'create' | 'edit' | 'copy'>('create')
+const editingRow = ref<FormConfigSummary | null>(null)
 const helpVisible = ref(false)
 const statusLoading = reactive<Record<string, boolean>>({})
 
 const previewVisible = ref(false)
 const previewRow = ref<FormConfigSummary | null>(null)
 
-const usageVisible = ref(false)
-const usageLoading = ref(false)
-const usageRows = ref<FormConfigUsage[]>([])
-const usageForm = ref<{ formKey: string; formName: string } | null>(null)
-
-interface FormState {
-  formKey: string
-  formName: string
-  groupName: string
-  resourceCode: string
-  mode: FormConfigMode
-  container: FormConfigContainer
-  configJson: string
-  submitPermission: string
-  submitFeatureKeys: string[]
-  status: string
-  sortNo: number
-  remark: string
-}
-
-const form = reactive<FormState>(emptyForm('edit'))
-
-/** 提交按钮功能键可选项：按表单所属资源反查页面，再取该页启用功能；找不到页面时给全量兜底 */
-const featurePages = ref<FeaturePage[]>([])
-const listConfigOptions = ref<ListConfigOption[]>([])
-
-async function loadSubmitFeatureOptions() {
-  try {
-    const [pages, options] = await Promise.all([fetchFeaturePages(), fetchListConfigOptions()])
-    featurePages.value = pages
-    listConfigOptions.value = options
-  } catch {
-    featurePages.value = []
-    listConfigOptions.value = []
-  }
-}
-
-const submitFeatureOptions = computed(() => {
-  const resourceCode = form.resourceCode.trim()
-  const menuCode = resourceCode
-    ? listConfigOptions.value.find((item) => item.resourceCode === resourceCode)?.menuCode
-    : null
-  const page = menuCode ? featurePages.value.find((item) => item.menuCode === menuCode) : null
-  const source = page
-    ? page.features.map((feature) => ({ ...feature, pageName: page.menuName }))
-    : featurePages.value.flatMap((item) =>
-        item.features.map((feature) => ({ ...feature, pageName: item.menuName }))
-      )
-  const seen = new Set<string>()
-  return source
-    .filter((feature) => feature.status === 'active' && feature.featureKey)
-    .filter((feature) => (seen.has(feature.featureKey) ? false : seen.add(feature.featureKey)))
-    .map((feature) => ({
-      key: feature.featureKey,
-      name: page ? feature.featureName : `${feature.pageName}·${feature.featureName}`,
-    }))
-})
-
-function splitFeatureKeys(raw?: string | null): string[] {
-  return (raw || '')
-    .split(',')
-    .map((key) => key.trim())
-    .filter(Boolean)
-}
-
-function emptyForm(mode: FormConfigMode): FormState {
-  return {
-    formKey: '',
-    formName: '',
-    groupName: '',
-    resourceCode: '',
-    mode,
-    container: 'dialog',
-    configJson: templateForMode(mode),
-    submitPermission: '',
-    submitFeatureKeys: [],
-    status: 'active',
-    sortNo: 0,
-    remark: '',
-  }
-}
-
-const rules: FormRules = {
-  formKey: [
-    { required: true, message: '表单键不能为空', trigger: 'blur' },
-    {
-      pattern: /^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*$/,
-      message: '格式为 资源:用途，仅小写字母、数字和中划线',
-      trigger: 'blur',
-    },
-  ],
-  formName: [{ required: true, message: '表单名称不能为空', trigger: 'blur' }],
-  configJson: [
-    { required: true, message: '表单配置不能为空', trigger: 'blur' },
-    {
-      validator: (_rule, value: string, callback) => {
-        try {
-          const parsed = JSON.parse(value)
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error('必须是 JSON 对象')
-          }
-          if (!Array.isArray(parsed.fields) || parsed.fields.length === 0) {
-            throw new Error('缺少非空的 fields 数组')
-          }
-          callback()
-        } catch (error) {
-          callback(new Error(error instanceof Error ? error.message : 'JSON 格式不正确'))
-        }
-      },
-      trigger: 'blur',
-    },
-  ],
-}
-
-const modeMap = new Map(MODE_OPTIONS.map((item) => [item.value, item.label]))
-
-function modeLabel(mode: string) {
-  return modeMap.get(mode as FormConfigMode) ?? mode
-}
-
-function modeTagType(mode: string): 'info' | 'warning' | 'primary' {
-  if (mode === 'view') {
-    return 'info'
-  }
-  if (mode === 'action') {
-    return 'warning'
-  }
-  return 'primary'
-}
-
-function fieldCount(row: FormConfigSummary) {
-  try {
-    const parsed = JSON.parse(row.configJson)
-    return Array.isArray(parsed?.fields) ? parsed.fields.length : 0
-  } catch {
-    return 0
-  }
-}
+/** 「使用处」弹窗作用的表单行；null 表示不挂载 */
+const usageRow = ref<FormConfigSummary | null>(null)
 
 async function load() {
   if (!canManage.value) {
@@ -1000,80 +495,29 @@ function resetFilters() {
 }
 
 function openCreate() {
-  Object.assign(form, emptyForm('edit'))
-  editingId.value = null
-  editingVersion.value = 0
-  formError.value = ''
-  editorKey.value += 1
-  dialogVisible.value = true
-}
-
-/** 切换模式时，若 JSON 还是未改动的示例，就同步换成新模式对应的模板 */
-function onModeChange(mode: FormConfigMode) {
-  const current = form.configJson.trim()
-  const isUntouched =
-    !current || MODE_OPTIONS.some((item) => templateForMode(item.value).trim() === current)
-  if (isUntouched) {
-    form.configJson = templateForMode(mode)
-  }
+  editDialogMode.value = 'create'
+  editingRow.value = null
+  editDialogVisible.value = true
 }
 
 function openEdit(row: FormConfigSummary) {
-  Object.assign(form, {
-    formKey: row.formKey,
-    formName: row.formName,
-    groupName: row.groupName ?? '',
-    resourceCode: row.resourceCode ?? '',
-    mode: row.mode,
-    container: row.container,
-    configJson: row.configJson,
-    submitPermission: row.submitPermission ?? '',
-    submitFeatureKeys: splitFeatureKeys(row.submitFeatureKeys),
-    status: row.status,
-    sortNo: row.sortNo ?? 0,
-    remark: row.remark ?? '',
-  })
-  editingId.value = row.id
-  editingVersion.value = row.version ?? 0
-  formError.value = ''
-  editorKey.value += 1
-  dialogVisible.value = true
+  editDialogMode.value = 'edit'
+  editingRow.value = row
+  editDialogVisible.value = true
 }
 
-/** 复制到新增弹窗：表单键给一个建议值，仍要求用户确认后再保存 */
+/** 复制到新增弹窗：弹窗内会给出建议键，仍要求用户确认后再保存 */
 function openCopy(row: FormConfigSummary) {
-  Object.assign(form, {
-    formKey: suggestCopyKey(row.formKey),
-    formName: `${row.formName}（副本）`,
-    groupName: row.groupName ?? '',
-    resourceCode: row.resourceCode ?? '',
-    mode: row.mode,
-    container: row.container,
-    configJson: row.configJson,
-    submitPermission: row.submitPermission ?? '',
-    submitFeatureKeys: splitFeatureKeys(row.submitFeatureKeys),
-    status: row.status,
-    sortNo: row.sortNo ?? 0,
-    remark: row.remark ?? '',
-  })
-  editingId.value = null
-  editingVersion.value = 0
-  formError.value = ''
-  editorKey.value += 1
-  dialogVisible.value = true
-}
-
-function suggestCopyKey(formKey: string): string {
-  const suffix = '-copy'
-  const base = formKey.slice(0, Math.max(0, 80 - suffix.length))
-  return `${base}${suffix}`
+  editDialogMode.value = 'copy'
+  editingRow.value = row
+  editDialogVisible.value = true
 }
 
 function handleRowCommand(command: string, row: FormConfigSummary) {
   if (command === 'copy') {
     openCopy(row)
   } else if (command === 'usages') {
-    void openUsages(row)
+    openUsages(row)
   }
 }
 
@@ -1112,18 +556,8 @@ function openPreview(row: FormConfigSummary) {
   previewVisible.value = true
 }
 
-async function openUsages(row: FormConfigSummary) {
-  usageForm.value = { formKey: row.formKey, formName: row.formName }
-  usageRows.value = []
-  usageVisible.value = true
-  usageLoading.value = true
-  try {
-    usageRows.value = await fetchFormConfigUsages(row.id)
-  } catch (error) {
-    ElMessage.error(toMessage(error, '使用处加载失败'))
-  } finally {
-    usageLoading.value = false
-  }
+function openUsages(row: FormConfigSummary) {
+  usageRow.value = row
 }
 
 /** 行内启停：停用前二次确认，成功后让表单定义缓存失效 */
@@ -1157,59 +591,6 @@ async function beforeStatusChange(row: FormConfigSummary): Promise<boolean> {
   }
 }
 
-async function save() {
-  formError.value = ''
-  // JSON 页签里尚未生效的文本先并回草稿，再做本地协议校验
-  const committed = designerRef.value?.commit() ?? true
-  if (!committed) {
-    formError.value = 'JSON 页签内容不是合法 JSON，请先修正'
-    return
-  }
-  const configError = designerRef.value?.validateDraft() ?? null
-  if (configError) {
-    formError.value = configError
-    return
-  }
-  if (!formRef.value) {
-    return
-  }
-  try {
-    await formRef.value.validate()
-  } catch {
-    return
-  }
-  const payload: FormConfigPayload = {
-    formKey: form.formKey.trim(),
-    formName: form.formName.trim(),
-    groupName: form.groupName.trim() || null,
-    resourceCode: form.resourceCode.trim() || null,
-    mode: form.mode,
-    container: form.container,
-    configJson: form.configJson,
-    submitPermission: form.submitPermission.trim() || null,
-    submitFeatureKeys: form.submitFeatureKeys.join(',') || null,
-    status: form.status,
-    sortNo: form.sortNo,
-    remark: form.remark.trim() || null,
-  }
-  saving.value = true
-  try {
-    if (editingId.value) {
-      await updateFormConfig(editingId.value, { ...payload, version: editingVersion.value })
-    } else {
-      await createFormConfig(payload)
-    }
-    formConfigStore.invalidate(payload.formKey)
-    ElMessage.success(editingId.value ? '表单配置已更新' : '表单配置已创建')
-    dialogVisible.value = false
-    await load()
-  } catch (error) {
-    formError.value = toMessage(error, '保存失败')
-  } finally {
-    saving.value = false
-  }
-}
-
 async function handleDelete(row: FormConfigSummary) {
   try {
     await ElMessageBox.confirm(
@@ -1237,7 +618,7 @@ async function handleDelete(row: FormConfigSummary) {
     ElMessage.error(message)
     // 有引用时直接打开使用处，告诉用户该先改哪条列表配置
     if (message.includes('引用')) {
-      void openUsages(row)
+      openUsages(row)
     }
   }
 }
@@ -1254,7 +635,6 @@ onMounted(async () => {
   }
   // 菜单目录与列表并行加载；目录失败时仍保留「全部/未关联」两个入口
   void loadMenuCatalog()
-  void loadSubmitFeatureOptions()
   await load()
 })
 </script>
@@ -1299,61 +679,7 @@ onMounted(async () => {
   font-size: 12px;
 }
 
-.form-config-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 18px;
-}
-
-.full-width {
-  width: 100%;
-}
-
-.json-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-
-.json-hint {
-  margin-left: auto;
-  max-width: 62%;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.json-editor :deep(textarea) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.form-config-help p {
-  margin: 0 0 10px;
-  line-height: 1.7;
-}
-
-.form-config-help code {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--subtle-bg);
-  font-size: 12px;
-}
-
-.usage-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 140px;
-}
-
-.usage-note {
-  margin: 0;
-  line-height: 1.6;
-}
+/* ---------------- 左树 + 右侧列表 ---------------- */
 
 .form-config-layout {
   display: grid;

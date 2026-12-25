@@ -147,3 +147,73 @@ export function nodeHint(node: DocumentLineageNode): string {
   const first = text.split(/[。；;]/)[0]
   return first || text
 }
+
+/* ------------------------------ 模块分组 ------------------------------ */
+
+export const MODULE_LABELS: Record<string, string> = {
+  core: '底座',
+  organization: '组织',
+  education: '教务',
+  other: '其他',
+}
+
+export const MODULE_ORDER = ['core', 'organization', 'education', 'other']
+
+export function moduleLabel(key: string): string {
+  return MODULE_LABELS[key] || key
+}
+
+/** 清单视图的节点过滤：关键词匹配（含表名/关联字段/说明）+ 只看待确认 + 只看有上下游 */
+export function filterLineageNodes(
+  documents: DocumentLineageNode[],
+  rawEdges: DocumentLineageEdge[],
+  displayEdges: DisplayEdge[],
+  options: { keyword: string; onlyPending: boolean; onlyRelated: boolean }
+): DocumentLineageNode[] {
+  const word = options.keyword.trim().toLowerCase()
+  const hasEdges = (node: DocumentLineageNode) =>
+    displayEdges.some((edge) => edge.from === node.code || edge.to === node.code)
+  return documents.filter((node) => {
+    if (options.onlyPending && !isPendingNode(node, rawEdges)) {
+      return false
+    }
+    if (options.onlyRelated && !hasEdges(node)) {
+      return false
+    }
+    if (!word) {
+      return true
+    }
+    return [
+      node.name,
+      node.code,
+      node.primaryTable,
+      node.description,
+      node.remark,
+      ...node.relatedTables,
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .toLowerCase()
+      .includes(word)
+  })
+}
+
+/** 清单视图页脚的关系条数：两端都在过滤结果里才算 */
+export function countListEdges(displayEdges: DisplayEdge[], codeSet: Set<string>): number {
+  return displayEdges.filter(
+    (edge) => codeSet.has(edge.from) && codeSet.has(edge.to)
+  ).length
+}
+
+/** 清单视图页脚的待确认数：未确认节点 + 两端都在过滤结果里的未确认关系 */
+export function countListPending(
+  documents: DocumentLineageNode[],
+  rawEdges: DocumentLineageEdge[],
+  codeSet: Set<string>
+): number {
+  const nodes = documents.filter((node) => !node.confirmed).length
+  const edges = rawEdges.filter(
+    (edge) => codeSet.has(edge.from) && codeSet.has(edge.to) && !edge.confirmed
+  ).length
+  return nodes + edges
+}

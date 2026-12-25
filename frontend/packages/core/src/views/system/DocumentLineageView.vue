@@ -96,295 +96,31 @@
           </div>
         </div>
 
-        <aside v-if="detailNode" class="lineage-detail-panel">
-          <div class="lineage-detail-head">
-            <div>
-              <div class="lineage-detail-kicker">
-                {{ detailNode.declared ? '业务单据' : '数据库表 · 仅表' }}
-              </div>
-              <h3>{{ detailNode.name }}</h3>
-            </div>
-            <el-button text circle :icon="Close" title="关闭" @click="activeCode = ''" />
-          </div>
-
-          <p class="lineage-detail-desc">
-            {{ detailNode.description || '没有填写业务说明。' }}
-          </p>
-
-          <div class="lineage-detail-tags">
-            <el-tag size="small" effect="plain">{{ categoryLabel(detailNode.category) }}</el-tag>
-            <el-tag size="small" type="info" effect="plain">
-              {{ moduleLabel(detailNode.moduleKey) }}
-            </el-tag>
-            <el-tag size="small" type="info" effect="plain" class="lineage-mono">
-              {{ detailNode.primaryTable }}
-            </el-tag>
-            <el-tag v-if="pendingCodes.has(detailNode.code)" size="small" type="warning" effect="plain">
-              待确认
-            </el-tag>
-          </div>
-
-          <el-alert
-            v-if="detailNode.remark"
-            :title="detailNode.remark"
-            type="warning"
-            :closable="false"
-            show-icon
-            class="lineage-detail-alert"
-          />
-          <el-alert
-            v-if="!detailNode.declared"
-            title="这张表还没有登记业务上下游关系；如果它属于某个单据，请在模块的 DocumentLineageContributor 里补充。"
-            type="info"
-            :closable="false"
-            show-icon
-            class="lineage-detail-alert"
-          />
-
-          <div class="lineage-detail-section">上游 · 从这些单据来</div>
-          <button
-            v-for="item in detailUpstream"
-            :key="item.key"
-            type="button"
-            class="lineage-rel-item"
-            @click="focusNode(item.node.code)"
-          >
-            <span class="lineage-rel-name">{{ item.node.name }}</span>
-            <span class="lineage-rel-verb">← {{ item.edge.relation }}</span>
-          </button>
-          <div v-if="!detailUpstream.length" class="lineage-rel-empty">没有已登记的上游单据</div>
-
-          <div class="lineage-detail-section">下游 · 会影响这些单据</div>
-          <button
-            v-for="item in detailDownstream"
-            :key="item.key"
-            type="button"
-            class="lineage-rel-item"
-            @click="focusNode(item.node.code)"
-          >
-            <span class="lineage-rel-name">{{ item.node.name }}</span>
-            <span class="lineage-rel-verb">{{ item.edge.relation }} →</span>
-          </button>
-          <div v-if="!detailDownstream.length" class="lineage-rel-empty">没有已登记的下游单据</div>
-
-          <template v-if="detailSelfEdges.length">
-            <div class="lineage-detail-section">自引用</div>
-            <div v-for="edge in detailSelfEdges" :key="edgeKey(edge)" class="lineage-self-note">
-              ↻ {{ edge.relation }}：{{ edge.description }}
-            </div>
-          </template>
-
-          <div class="lineage-detail-section">触发入口</div>
-          <div v-if="detailTriggers.length" class="lineage-trigger-list">
-            <span
-              v-for="trigger in detailTriggers"
-              :key="trigger.label"
-              class="lineage-trigger-chip"
-              :title="trigger.endpoint || undefined"
-            >
-              {{ trigger.label }}
-            </span>
-          </div>
-          <div v-else class="lineage-rel-empty">没有界面触发入口</div>
-
-          <el-button
-            v-if="detailNode.pagePath"
-            class="lineage-detail-go"
-            @click="goPage(detailNode.pagePath)"
-          >
-            去页面
-          </el-button>
-          <p class="lineage-detail-note">{{ detailNote }}</p>
-        </aside>
+        <LineageGraphDetailPanel
+          v-if="detailNode"
+          :node="detailNode"
+          :pending="pendingCodes.has(detailNode.code)"
+          :display-edges="detailEdges"
+          :raw-edges="rawEdges"
+          :node-by-code="nodeByCode"
+          @focus="focusNode"
+          @close="activeCode = ''"
+          @go-page="goPage"
+        />
       </div>
     </template>
 
-    <div v-else class="lineage-layout">
-      <aside class="panel-card lineage-list">
-        <div v-for="group in groups" :key="group.key" class="lineage-group">
-          <div class="lineage-group-head">
-            {{ group.label }}
-            <span>{{ group.nodes.length }}</span>
-          </div>
-          <button
-            v-for="node in group.nodes"
-            :key="node.code"
-            type="button"
-            class="lineage-node-item"
-            :class="{ 'is-active': listSelected?.code === node.code }"
-            @click="activeCode = node.code"
-          >
-            <span class="lineage-node-name">{{ node.name }}</span>
-            <code class="lineage-node-table">{{ node.primaryTable }}</code>
-            <el-tag v-if="!node.declared" size="small" type="info" effect="plain">仅表</el-tag>
-            <el-tag v-else-if="isPending(node)" size="small" type="warning" effect="plain">
-              待确认
-            </el-tag>
-          </button>
-        </div>
-        <div v-if="!groups.length" class="lineage-empty">
-          没有匹配的单据，换个关键词试试——直接搜表名也可以。
-        </div>
-      </aside>
-
-      <div class="lineage-detail">
-        <div v-if="!listSelected" class="panel-card lineage-empty-large">
-          当前模块没有登记业务单据。实现模块的
-          <code>DocumentLineageContributor</code> 后会自动出现。
-        </div>
-
-        <template v-else>
-          <article class="panel-card lineage-head">
-            <div class="lineage-title-row">
-              <strong class="lineage-title">{{ listSelected.name }}</strong>
-              <el-tag size="small" effect="plain">{{ moduleLabel(listSelected.moduleKey) }}</el-tag>
-              <el-tag v-if="!listSelected.declared" size="small" type="info" effect="plain">
-                仅表 · 未登记关系
-              </el-tag>
-              <el-tag v-if="!listSelected.confirmed" size="small" type="warning" effect="plain">
-                业务口径待确认
-              </el-tag>
-              <el-button
-                v-if="listSelected.pagePath"
-                link
-                type="primary"
-                size="small"
-                @click="goPage(listSelected.pagePath)"
-              >
-                去页面
-              </el-button>
-            </div>
-            <div class="lineage-code">{{ listSelected.code }}</div>
-            <div v-if="listSelected.description" class="lineage-description">
-              {{ listSelected.description }}
-            </div>
-            <div class="lineage-tables">
-              <span class="lineage-tables-label">数据表</span>
-              <el-tooltip
-                v-for="table in tablesOf(listSelected)"
-                :key="table"
-                content="在接口链路里反查这张表"
-                placement="top"
-              >
-                <el-tag size="small" class="lineage-table-tag" @click="goTable(table)">
-                  {{ table }}
-                </el-tag>
-              </el-tooltip>
-            </div>
-            <el-alert
-              v-if="listSelected.remark"
-              :title="listSelected.remark"
-              type="warning"
-              :closable="false"
-              show-icon
-              class="lineage-remark"
-            />
-            <el-alert
-              v-if="!listSelected.declared"
-              title="这张表还没有登记业务上下游关系；如果它属于某个单据，请在模块的 DocumentLineageContributor 里补充。"
-              type="info"
-              :closable="false"
-              show-icon
-              class="lineage-remark"
-            />
-          </article>
-
-          <div class="lineage-flow">
-            <article class="panel-card lineage-column">
-              <div class="lineage-column-title">
-                上游 · 从这些单据来
-                <span>{{ listUpstream.length }}</span>
-              </div>
-              <button
-                v-for="item in listUpstream"
-                :key="edgeKey(item.edge)"
-                type="button"
-                class="lineage-edge-card"
-                @click="activeCode = item.node.code"
-              >
-                <div class="lineage-edge-head">
-                  <strong>{{ item.node.name }}</strong>
-                  <el-tag size="small" effect="plain">{{ item.edge.relation }}</el-tag>
-                  <el-tag v-if="!item.edge.declared" size="small" type="info" effect="plain">
-                    外键
-                  </el-tag>
-                  <el-tag v-if="!item.edge.confirmed" size="small" type="warning" effect="plain">
-                    待确认
-                  </el-tag>
-                </div>
-                <div class="lineage-edge-meta">
-                  关联字段 <code>{{ item.edge.linkFields.join('、') }}</code>
-                </div>
-                <div v-if="item.edge.triggerLabel" class="lineage-edge-meta">
-                  触发 {{ item.edge.triggerLabel }}
-                </div>
-                <div v-if="item.edge.triggerEndpoint" class="lineage-edge-endpoint">
-                  {{ item.edge.triggerEndpoint }}
-                </div>
-                <div v-if="item.edge.description" class="lineage-edge-desc">
-                  {{ item.edge.description }}
-                </div>
-              </button>
-              <div v-if="!listUpstream.length" class="lineage-muted">没有已登记的上游单据</div>
-            </article>
-
-            <article class="panel-card lineage-column lineage-current">
-              <div class="lineage-column-title">当前单据</div>
-              <div class="lineage-current-card">
-                <strong>{{ listSelected.name }}</strong>
-                <code>{{ listSelected.primaryTable }}</code>
-                <span class="lineage-muted">
-                  上游 {{ listUpstream.length }} · 下游 {{ listDownstream.length }}
-                </span>
-              </div>
-              <div class="lineage-muted">
-                点左右两栏的单据可切换当前单据，顺着关系一跳一跳走；不会一次展开整张图。
-              </div>
-            </article>
-
-            <article class="panel-card lineage-column">
-              <div class="lineage-column-title">
-                下游 · 会影响这些单据
-                <span>{{ listDownstream.length }}</span>
-              </div>
-              <button
-                v-for="item in listDownstream"
-                :key="edgeKey(item.edge)"
-                type="button"
-                class="lineage-edge-card"
-                @click="activeCode = item.node.code"
-              >
-                <div class="lineage-edge-head">
-                  <strong>{{ item.node.name }}</strong>
-                  <el-tag size="small" effect="plain">{{ item.edge.relation }}</el-tag>
-                  <el-tag v-if="!item.edge.declared" size="small" type="info" effect="plain">
-                    外键
-                  </el-tag>
-                  <el-tag v-if="!item.edge.confirmed" size="small" type="warning" effect="plain">
-                    待确认
-                  </el-tag>
-                </div>
-                <div class="lineage-edge-meta">
-                  关联字段 <code>{{ item.edge.linkFields.join('、') }}</code>
-                </div>
-                <div v-if="item.edge.triggerLabel" class="lineage-edge-meta">
-                  触发 {{ item.edge.triggerLabel }}
-                </div>
-                <div v-if="item.edge.triggerEndpoint" class="lineage-edge-endpoint">
-                  {{ item.edge.triggerEndpoint }}
-                </div>
-                <div v-if="item.edge.description" class="lineage-edge-desc">
-                  {{ item.edge.description }}
-                </div>
-              </button>
-              <div v-if="!listDownstream.length" class="lineage-muted">没有已登记的下游单据</div>
-            </article>
-          </div>
-
-          <article class="panel-card lineage-note">{{ lineage?.note }}</article>
-        </template>
-      </div>
-    </div>
+    <LineageListPane
+      v-else
+      v-model:active-code="activeCode"
+      :documents="allDocuments"
+      :filtered-nodes="filteredNodes"
+      :display-edges="displayEdges"
+      :raw-edges="rawEdges"
+      :note="lineage?.note ?? ''"
+      @go-page="goPage"
+      @go-table="goTable"
+    />
 
     <PageHelpDialog v-model="helpVisible" title="业务链路怎么看" :sections="helpSections" />
   </section>
@@ -393,7 +129,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, Minus, Plus, Refresh } from '@element-plus/icons-vue'
+import { Minus, Plus, Refresh } from '@element-plus/icons-vue'
 import {
   fetchDocumentLineage,
   type DocumentLineage,
@@ -401,36 +137,27 @@ import {
 } from '@cornerstone/core/api/system'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import LineageGraph from '@cornerstone/core/views/system/lineage/LineageGraph.vue'
+import LineageGraphDetailPanel from '@cornerstone/core/views/system/lineage/LineageGraphDetailPanel.vue'
+import LineageListPane from '@cornerstone/core/views/system/lineage/LineageListPane.vue'
 import LineageScopePicker from '@cornerstone/core/views/system/lineage/LineageScopePicker.vue'
 import {
-  categoryLabel,
-  edgeKey,
+  countListEdges,
+  countListPending,
+  filterLineageNodes,
   isPendingNode,
   toDisplayEdges,
-  type DisplayEdge,
 } from '@cornerstone/core/views/system/lineage/lineageGraph'
 
-const MODULE_LABELS: Record<string, string> = {
-  core: '底座',
-  organization: '组织',
-  education: '教务',
-  other: '其他',
-}
-const MODULE_ORDER = ['core', 'organization', 'education', 'other']
+/**
+ * 业务单据链路页：关系图（业务/技术两档）与清单（三栏上下游）两种视图。
+ *
+ * <p>本文件负责数据加载、路由参数联动、范围选择与画布可见性计算；
+ * 图内详情面板在 LineageGraphDetailPanel.vue，清单视图在 LineageListPane.vue，
+ * 展示方向转换与过滤统计等纯逻辑在 lineageGraph.ts。</p>
+ */
 
 /** 技术视图最多补多少张未登记的表，避免把整库表铺成毛线球 */
 const TECH_NODE_LIMIT = 18
-
-interface EdgeHit {
-  edge: DisplayEdge
-  node: DocumentLineageNode
-}
-
-interface DetailRelation {
-  key: string
-  edge: DisplayEdge
-  node: DocumentLineageNode
-}
 
 const route = useRoute()
 const router = useRouter()
@@ -473,8 +200,6 @@ const helpSections = [
     text: '需要逐条核对时切到「清单」，按模块分组查看上游 / 当前 / 下游三栏。',
   },
 ]
-
-const moduleLabel = (key: string) => MODULE_LABELS[key] || key
 
 const nodeByCode = computed(() => {
   const map = new Map<string, DocumentLineageNode>()
@@ -688,66 +413,35 @@ const detailNode = computed<DocumentLineageNode | null>(() =>
   activeCode.value ? nodeByCode.value.get(activeCode.value) ?? null : null
 )
 
+/** 详情面板的关系集合：技术视图含外键，业务视图只有业务关系 */
 const detailEdges = computed(() =>
   techView.value ? displayEdges.value : businessDisplayEdges.value
 )
 
-const detailUpstream = computed<DetailRelation[]>(() => {
-  const code = activeCode.value
-  if (!code) {
-    return []
-  }
-  return detailEdges.value
-    .filter((edge) => edge.to === code)
-    .map((edge) => ({ key: edgeKey(edge), edge, node: nodeByCode.value.get(edge.from) }))
-    .filter((item): item is DetailRelation => Boolean(item.node))
-})
+/* ---------- 清单视图统计（工具栏徽标；清单本体在 LineageListPane） ---------- */
 
-const detailDownstream = computed<DetailRelation[]>(() => {
-  const code = activeCode.value
-  if (!code) {
-    return []
-  }
-  return detailEdges.value
-    .filter((edge) => edge.from === code)
-    .map((edge) => ({ key: edgeKey(edge), edge, node: nodeByCode.value.get(edge.to) }))
-    .filter((item): item is DetailRelation => Boolean(item.node))
-})
-
-const detailSelfEdges = computed(() =>
-  rawEdges.value.filter((edge) => edge.from === activeCode.value && edge.to === activeCode.value)
+const filteredNodes = computed<DocumentLineageNode[]>(() =>
+  filterLineageNodes(allDocuments.value, rawEdges.value, displayEdges.value, {
+    keyword: keyword.value,
+    onlyPending: onlyPending.value,
+    onlyRelated: onlyRelated.value,
+  })
 )
 
-const detailTriggers = computed(() => {
-  const triggers = new Map<string, string | null>()
-  for (const item of [...detailUpstream.value, ...detailDownstream.value]) {
-    if (item.edge.triggerLabel) {
-      triggers.set(item.edge.triggerLabel, item.edge.triggerEndpoint ?? null)
-    }
-  }
-  return [...triggers.entries()].map(([label, endpoint]) => ({ label, endpoint }))
-})
+const listEdgeCount = computed(() =>
+  countListEdges(
+    displayEdges.value,
+    new Set(filteredNodes.value.map((node) => node.code))
+  )
+)
 
-const detailNote = computed(() => {
-  if (!detailNode.value) {
-    return ''
-  }
-  const parts: string[] = []
-  const relations = [...detailUpstream.value, ...detailDownstream.value]
-  if (relations.some((item) => item.edge.reversed)) {
-    parts.push('「核销」按阅读方向画成 应收明细 → 收款流水；数据里的引用方向相反。')
-  }
-  if (detailSelfEdges.value.length) {
-    parts.push('「结转」字段已预留，当前没有任何服务读写，是否启用待业务确认。')
-  }
-  if (!detailNode.value.declared) {
-    parts.push('技术视图节点：只在排查时出现，业务视图默认隐藏。')
-  }
-  if (!parts.length) {
-    parts.push('图为业务关系，不代表某一次请求的实际数据流。')
-  }
-  return parts.join(' ')
-})
+const listPendingCount = computed(() =>
+  countListPending(
+    filteredNodes.value,
+    rawEdges.value,
+    new Set(filteredNodes.value.map((node) => node.code))
+  )
+)
 
 function focusNode(code: string) {
   const node = nodeByCode.value.get(code)
@@ -772,105 +466,6 @@ function showAll() {
   selectedCodes.value = new Set(businessNodes.value.map((node) => node.code))
   scopePreset.value = 'all'
 }
-
-/* ---------- 清单视图 ---------- */
-
-const filteredNodes = computed<DocumentLineageNode[]>(() => {
-  const word = keyword.value.trim().toLowerCase()
-  return allDocuments.value.filter((node) => {
-    if (onlyPending.value && !isPending(node)) {
-      return false
-    }
-    if (onlyRelated.value && !hasEdges(node)) {
-      return false
-    }
-    if (!word) {
-      return true
-    }
-    return [
-      node.name,
-      node.code,
-      node.primaryTable,
-      node.description,
-      node.remark,
-      ...node.relatedTables,
-    ]
-      .filter(Boolean)
-      .join('\n')
-      .toLowerCase()
-      .includes(word)
-  })
-})
-
-function hasEdges(node: DocumentLineageNode) {
-  return displayEdges.value.some((edge) => edge.from === node.code || edge.to === node.code)
-}
-
-const filteredCodeSet = computed(() => new Set(filteredNodes.value.map((node) => node.code)))
-
-const listEdgeCount = computed(
-  () =>
-    displayEdges.value.filter(
-      (edge) => filteredCodeSet.value.has(edge.from) && filteredCodeSet.value.has(edge.to)
-    ).length
-)
-
-const listPendingCount = computed(() => {
-  const nodes = filteredNodes.value.filter((node) => !node.confirmed).length
-  const edges = rawEdges.value.filter(
-    (edge) =>
-      filteredCodeSet.value.has(edge.from) &&
-      filteredCodeSet.value.has(edge.to) &&
-      !edge.confirmed
-  ).length
-  return nodes + edges
-})
-
-const groups = computed(() => {
-  const byModule = new Map<string, DocumentLineageNode[]>()
-  for (const node of filteredNodes.value) {
-    const list = byModule.get(node.moduleKey) ?? []
-    list.push(node)
-    byModule.set(node.moduleKey, list)
-  }
-  const keys = [...byModule.keys()].sort((left, right) => {
-    const leftIndex = MODULE_ORDER.indexOf(left)
-    const rightIndex = MODULE_ORDER.indexOf(right)
-    return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex)
-  })
-  return keys.map((key) => ({ key, label: moduleLabel(key), nodes: byModule.get(key) ?? [] }))
-})
-
-const listSelected = computed<DocumentLineageNode | null>(() => {
-  const nodes = filteredNodes.value
-  return nodes.find((node) => node.code === activeCode.value) ?? nodes[0] ?? null
-})
-
-const listUpstream = computed<EdgeHit[]>(() => {
-  const current = listSelected.value
-  if (!current) {
-    return []
-  }
-  return displayEdges.value
-    .filter((edge) => edge.to === current.code)
-    .map((edge) => ({ edge, node: nodeByCode.value.get(edge.from) }))
-    .filter((hit): hit is EdgeHit => Boolean(hit.node))
-    .sort((left, right) => left.node.name.localeCompare(right.node.name, 'zh-CN'))
-})
-
-const listDownstream = computed<EdgeHit[]>(() => {
-  const current = listSelected.value
-  if (!current) {
-    return []
-  }
-  return displayEdges.value
-    .filter((edge) => edge.from === current.code)
-    .map((edge) => ({ edge, node: nodeByCode.value.get(edge.to) }))
-    .filter((hit): hit is EdgeHit => Boolean(hit.node))
-    .sort((left, right) => left.node.name.localeCompare(right.node.name, 'zh-CN'))
-})
-
-const tablesOf = (node: DocumentLineageNode) => [node.primaryTable, ...node.relatedTables]
 
 function goPage(path: string) {
   void router.push(path)
@@ -1045,430 +640,9 @@ onMounted(() => {
   border: 0;
 }
 
-.lineage-detail-panel {
-  flex: 0 0 330px;
-  padding: 14px 16px 20px;
-  overflow: auto;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-}
-
-.lineage-detail-head {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.lineage-detail-kicker {
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.lineage-detail-head h3 {
-  margin: 4px 0 0;
-  font-size: 17px;
-  line-height: 1.3;
-}
-
-.lineage-detail-desc {
-  margin: 10px 0 12px;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--el-text-color-regular);
-}
-
-.lineage-detail-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.lineage-mono {
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-}
-
-.lineage-detail-alert {
-  margin-bottom: 10px;
-}
-
-.lineage-detail-section {
-  margin: 16px 0 7px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--el-text-color-secondary);
-  letter-spacing: 0.04em;
-}
-
-.lineage-rel-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 9px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-  background: var(--el-fill-color-lighter);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-}
-
-.lineage-rel-item:hover {
-  border-color: var(--el-color-primary);
-}
-
-.lineage-rel-name {
-  font-weight: 600;
-}
-
-.lineage-rel-verb {
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-}
-
-.lineage-rel-empty {
-  padding: 3px 0 7px;
-  font-size: 11.5px;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-self-note {
-  padding: 8px 10px;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9);
-  border: 1px solid var(--el-color-warning-light-7);
-  border-radius: 8px;
-}
-
-.lineage-trigger-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.lineage-trigger-chip {
-  padding: 3px 7px;
-  font-size: 10.5px;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-lighter);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 5px;
-}
-
-.lineage-detail-go {
-  width: 100%;
-  margin-top: 16px;
-}
-
-.lineage-detail-note {
-  margin-top: 12px;
-  font-size: 10.5px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-}
-
-/* ---------- 清单视图（保留原有三栏） ---------- */
-
-.lineage-layout {
-  display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
-  /* 视口填充：basis 必须写 0，写 auto 会按内容长高、左右两块就永远不滚 */
-  flex: 1 1 0;
-  min-height: 320px;
-}
-
-.lineage-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: auto;
-  padding: 10px;
-  gap: 4px;
-}
-
-.lineage-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 6px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-group-head span {
-  font-weight: 400;
-}
-
-.lineage-node-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'name tag'
-    'table tag';
-  gap: 2px 8px;
-  width: 100%;
-  padding: 7px 8px;
-  text-align: left;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.lineage-node-item:hover {
-  background: var(--el-fill-color-light);
-}
-
-.lineage-node-item.is-active {
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-}
-
-.lineage-node-name {
-  grid-area: name;
-  font-size: 13px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lineage-node-table {
-  grid-area: table;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lineage-node-item :deep(.el-tag) {
-  grid-area: tag;
-  align-self: center;
-}
-
-.lineage-empty,
-.lineage-empty-large {
-  padding: 24px 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
-}
-
-.lineage-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.lineage-head {
-  flex-shrink: 0;
-  padding: 12px 14px;
-}
-
-.lineage-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.lineage-title {
-  font-size: 16px;
-}
-
-.lineage-code {
-  margin-top: 4px;
-  font-family: monospace;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-description {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
-}
-
-.lineage-tables {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.lineage-tables-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-table-tag {
-  cursor: pointer;
-  font-family: monospace;
-}
-
-.lineage-remark {
-  margin-top: 10px;
-}
-
-.lineage-flow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
-  gap: 10px;
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-.lineage-column {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
-}
-
-.lineage-column-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-column-title span {
-  font-weight: 400;
-}
-
-.lineage-current {
-  justify-content: flex-start;
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-}
-
-.lineage-current-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-color-primary-light-7);
-  border-radius: 8px;
-}
-
-.lineage-current-card code {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-edge-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-  text-align: left;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.lineage-edge-card:hover {
-  border-color: var(--el-color-primary-light-5);
-}
-
-.lineage-edge-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.lineage-edge-meta {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.5;
-}
-
-.lineage-edge-meta code {
-  color: var(--el-text-color-regular);
-}
-
-.lineage-edge-endpoint {
-  font-family: monospace;
-  font-size: 11px;
-  color: var(--el-color-primary);
-  word-break: break-all;
-}
-
-.lineage-edge-desc {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
-}
-
-.lineage-muted {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-}
-
-.lineage-note {
-  flex-shrink: 0;
-  padding: 10px 14px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-}
-
 @media (max-width: 1280px) {
-  .lineage-detail-panel {
-    flex-basis: 300px;
-  }
-
   .lineage-search {
     width: 200px;
-  }
-}
-
-@media (max-width: 1200px) {
-  .lineage-layout {
-    grid-template-columns: 280px minmax(0, 1fr);
-  }
-
-  .lineage-flow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 980px) {
-  .lineage-detail-panel {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 10;
-    width: min(340px, 86vw);
-    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
   }
 }
 </style>
