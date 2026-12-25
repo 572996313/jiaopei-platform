@@ -837,19 +837,16 @@ function dictQueryValue(field: QueryFieldConfig): string {
 const hasActionsConfig = computed(() => config.value?.actions !== undefined)
 
 /**
- * 按功能键/权限码过滤后的按钮配置;都未配置视为公开。
- * featureKey 是正式口径(auth.hasFeature);permission 只兜底迁移期还没换过来的存量配置,二期移除。
+ * 按功能键过滤后的按钮配置;未配置视为公开。
+ * featureKey 是唯一口径(auth.hasFeature),没配功能键的按钮对所有人可见。
  */
 const actionConfigs = computed<ListActionConfig[]>(() => {
   const configured = config.value?.actions ?? []
   return configured.filter((action) => {
-    if (action.featureKey) {
-      return auth.hasFeature(action.featureKey)
-    }
-    if (!action.permission) {
+    if (!action.featureKey) {
       return true
     }
-    return auth.hasPermission(action.permission)
+    return auth.hasFeature(action.featureKey)
   })
 })
 

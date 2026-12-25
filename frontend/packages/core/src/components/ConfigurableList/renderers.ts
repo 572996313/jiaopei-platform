@@ -4,7 +4,6 @@ import { Document, InfoFilled } from '@element-plus/icons-vue'
 import FileImage from '@cornerstone/core/components/FileImage.vue'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
-import { permissionLabel } from '@cornerstone/core/constants/permissionLabels'
 import { getListRenderer } from '@cornerstone/core/extension/module-extensions'
 import { formatFileSize, isImageFile } from '@cornerstone/core/utils/file'
 import type { ListColumnConfig, QueryOption } from './types'
@@ -109,14 +108,6 @@ const customRenderers: Record<string, CustomRenderer> = {
       ),
     ])
   },
-  permissionTags: (row) =>
-    renderTagList(
-      (Array.isArray(row.permissionCodes) ? row.permissionCodes : []).map((code: string) => ({
-        key: code,
-        label: permissionLabel(code),
-        tooltip: code,
-      }))
-    ),
   passwordStatus: (row) => {
     const needChange = Boolean(row.forceChangePassword || row.passwordResetRequired)
     return renderTag(needChange ? 'warning' : 'success', needChange ? '需强制改密' : '正常')

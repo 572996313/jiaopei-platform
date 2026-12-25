@@ -1,12 +1,11 @@
 import type { Component, VNode } from 'vue'
 import type { ListColumnConfig } from '@cornerstone/core/components/ConfigurableList/types'
 import type { RenderContext } from '@cornerstone/core/components/ConfigurableList/renderers'
-import type { PermissionLabelItem } from '@cornerstone/core/constants/permissionLabels'
 
 /**
  * 底座 ↔ 业务模块的扩展点注册表。
  *
- * 提供九类扩展点：列表单元格渲染器（业务列的回显）、权限码中文名（业务域「查看/维护」标签与分组）、
+ * 提供八类扩展点：列表单元格渲染器（业务列的回显）、
  * 侧边栏导航项（业务模块自己的页面入口）、品牌文案（壳工程登记本项目产物名）、
  * 机构切换广播（清业务筛选范围）、页面插槽（业务往别的模块页面里注入内容块）、
  * 注册凭证行操作（业务把端能力按钮注入凭证页操作列，如小程序码）、
@@ -56,26 +55,6 @@ export function listRendererChoices(): Array<{ value: string; label: string }> {
     value: item.name,
     label: item.label,
   }))
-}
-
-const permissionLabelContributions: PermissionLabelItem[] = []
-
-/**
- * 业务模块登记自己域名的权限码中文名与分组（如 organization:write → 组织维护）。
- * 这张表是权限码中文名的权威源（一个码可挂多个页面节点，节点名只说明挂在哪），
- * /system/permission-options 动态返回的码清单里，本表没登记过的码才用后端给的节点名。
- */
-export function registerPermissionLabels(items: PermissionLabelItem[]) {
-  for (const item of items) {
-    if (!permissionLabelContributions.some((existing) => existing.code === item.code)) {
-      permissionLabelContributions.push(item)
-    }
-  }
-}
-
-/** 底座读取业务贡献的权限码标签（按登记顺序追加在内置表之后） */
-export function contributedPermissionLabels(): PermissionLabelItem[] {
-  return permissionLabelContributions
 }
 
 /** 侧边栏顶层导航项：底座只按 groupOrder/登记顺序渲染，不认识具体业务路由 */

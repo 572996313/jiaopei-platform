@@ -93,13 +93,6 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="旧权限码">
-          <el-input
-            v-model="form.submitPermission"
-            maxlength="128"
-            placeholder="过渡兜底，改选功能键后可清空"
-          />
-        </el-form-item>
         <el-form-item label="备注">
           <el-input
             v-model="form.remark"
@@ -260,7 +253,6 @@ if (props.mode === 'create') {
     mode: row.mode,
     container: row.container,
     configJson: row.configJson,
-    submitPermission: row.submitPermission ?? '',
     submitFeatureKeys: splitFeatureKeys(row.submitFeatureKeys),
     status: row.status,
     sortNo: row.sortNo ?? 0,
@@ -308,7 +300,6 @@ async function save() {
     mode: form.mode,
     container: form.container,
     configJson: form.configJson,
-    submitPermission: form.submitPermission.trim() || null,
     submitFeatureKeys: form.submitFeatureKeys.join(',') || null,
     status: form.status,
     sortNo: form.sortNo,

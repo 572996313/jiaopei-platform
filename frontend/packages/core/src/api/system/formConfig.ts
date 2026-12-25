@@ -19,7 +19,6 @@ export interface FormConfigSummary {
   mode: FormConfigMode
   container: FormConfigContainer
   configJson: string
-  submitPermission?: string | null
   /** 提交按钮所需页面功能键（逗号分隔，任一命中即可见） */
   submitFeatureKeys?: string | null
   status: string
@@ -37,7 +36,6 @@ export interface FormConfigDefinition {
   mode: FormConfigMode
   container: FormConfigContainer
   configJson: string
-  submitPermission?: string | null
   /** 提交按钮所需页面功能键（逗号分隔，任一命中即可见） */
   submitFeatureKeys?: string | null
 }
@@ -50,7 +48,6 @@ export interface FormConfigPayload {
   mode: FormConfigMode
   container: FormConfigContainer
   configJson: string
-  submitPermission?: string | null
   submitFeatureKeys?: string | null
   status: string
   sortNo?: number

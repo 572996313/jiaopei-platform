@@ -14,6 +14,7 @@ export interface NavigationNode {
   menuName: string
   menuType: string
   path?: string | null
+  /** 历史权限码（sys_menu.permission_code，菜单表字段本轮仍在，仅展示不参与判权） */
   permissionCode?: string | null
   icon?: string | null
   sortNo?: number | null

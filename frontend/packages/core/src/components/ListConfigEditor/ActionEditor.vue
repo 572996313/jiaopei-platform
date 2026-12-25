@@ -185,9 +185,7 @@
                 :title="
                   row.featureKey
                     ? `按页面功能授权：${row.featureKey}`
-                    : row.permission
-                      ? `存量旧权限码 ${row.permission}（建议改选功能键）`
-                      : '跟随页面（进入本页即可见）'
+                    : '跟随页面（进入本页即可见）'
                 "
               >
                 <el-select

@@ -70,7 +70,6 @@ export interface AuthSessionResponse {
   username: string
   displayName: string
   roles: string[]
-  permissions: string[]
   tokenType: string
   accessToken: string
   forceChangePassword?: boolean | null

@@ -131,14 +131,6 @@
               <span v-else class="permission-muted">未授权</span>
             </template>
           </el-table-column>
-          <el-table-column label="过渡期旧权限码" min-width="180">
-            <template #default="{ row }">
-              <code v-if="row.legacyPermissionCode" class="cell-code">
-                {{ row.legacyPermissionCode }}
-              </code>
-              <span v-else class="permission-muted">—</span>
-            </template>
-          </el-table-column>
           <el-table-column label="操作" width="72" align="center">
             <template #default="{ row }">
               <el-button link type="primary" @click.stop="openFeature(row)">查看</el-button>
@@ -183,14 +175,6 @@
           <el-table-column prop="moduleLabel" label="所属模块" min-width="130">
             <template #default="{ row }">
               {{ row.moduleLabel || '—' }}
-            </template>
-          </el-table-column>
-          <el-table-column label="过渡期旧权限码" min-width="180">
-            <template #default="{ row }">
-              <code v-if="row.legacyPermissionCode" class="cell-code">
-                {{ row.legacyPermissionCode }}
-              </code>
-              <span v-else class="permission-muted">—</span>
             </template>
           </el-table-column>
         </el-table>
@@ -241,9 +225,6 @@
               页面编码 <code>{{ activeFeature.menuCode }}</code>
             </span>
             <span v-if="activeFeature.pageVisible === false">对侧边栏隐藏</span>
-            <span v-if="activeFeature.legacyPermissionCode">
-              过渡期旧权限码 <code>{{ activeFeature.legacyPermissionCode }}</code>
-            </span>
           </div>
         </header>
 
@@ -336,10 +317,6 @@ const helpSections = [
     text: '写接口必须绑定到某个页面功能才会放行；这里列出的写接口当前没有绑定，非管理员访问会 403，需要补功能并绑定。',
   },
   {
-    title: '过渡期旧权限码',
-    text: '旧权限码只作迁移参考，新功能不再填写；角色授权、按钮显隐都以页面功能和功能键为准。',
-  },
-  {
     title: '只读页',
     text: '数据实时聚合，页面只读；要调整授权去「角色管理 - 授权页面与功能」，要改功能去「页面功能」。',
   },
@@ -395,7 +372,6 @@ function matchesKeyword(item: FeatureOverviewItem, text: string): boolean {
     item.menuName || '',
     item.menuCode || '',
     item.groupName || '',
-    item.legacyPermissionCode || '',
     ...item.apis.flatMap((api) => [
       api.path || '',
       api.summary || '',

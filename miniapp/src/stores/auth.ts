@@ -104,7 +104,7 @@ export const useAuthStore = defineStore('auth', {
       await wechatBind(code)
     },
 
-    /** 企业端账号密码登录:复用管理后台账号,登录后立即拉一次 /auth/me 拿到角色、权限与端 */
+    /** 企业端账号密码登录:复用管理后台账号,登录后立即拉一次 /auth/me 拿到角色与端 */
     async loginByPassword(username: string, password: string) {
       const auth = await accountLogin(username.trim(), password)
       if (auth.forceChangePassword) {

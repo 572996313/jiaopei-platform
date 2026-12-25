@@ -5,7 +5,6 @@ import {
   registerBannerActions,
   registerInvitationActions,
   registerListRenderer,
-  registerPermissionLabels,
 } from '@cornerstone/core/extension/module-extensions'
 import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
 // 副作用 import：登记教务工作台的九个命名取数器（统计卡/清单/提醒/节奏/资源摘要）
@@ -121,25 +120,6 @@ export const educationRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/module-education/views/fee/FeeItemManagementView.vue'),
   },
 ]
-
-/**
- * 本模块权限码的中文名与分组：只在权限选项接口不可用时作离线兜底，
- * 并给角色弹窗的权限网格提供分组名。权威中文名仍是 sys_menu 按钮节点。
- */
-registerPermissionLabels([
-  { code: 'education:schedule:write', label: '排课维护', group: '教务管理' },
-  { code: 'education:attendance:write', label: '课次点名', group: '教务管理' },
-  { code: 'education:attendance:manage', label: '考勤管理', group: '教务管理' },
-  { code: 'education:class:write', label: '班级与学员维护', group: '教务管理' },
-  { code: 'education:profile:write', label: '师生档案维护', group: '教务管理' },
-  { code: 'education:catalog:write', label: '课程档案维护', group: '教务管理' },
-  { code: 'education:fee:write', label: '收费台账与收款', group: '收费与财务' },
-  { code: 'education:fee:config:write', label: '收费项目与价目', group: '收费与财务' },
-  { code: 'announcement:write', label: '公告维护', group: '公告中心' },
-  { code: 'message:item:write', label: '事项维护', group: '消息与事项' },
-  { code: 'message:self:write', label: '个人订阅维护', group: '消息与事项' },
-  { code: 'miniapp:access', label: '小程序端访问', group: '小程序端' },
-])
 
 /**
  * 本模块的侧边栏入口：**不需要在这里登记**（理由同组织模块）。

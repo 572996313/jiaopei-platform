@@ -6,7 +6,6 @@ export interface LoginResponse {
   username: string
   displayName: string | null
   roles: string[]
-  permissions: string[]
   tokenType: string
   accessToken: string
   forceChangePassword: boolean
@@ -54,7 +53,6 @@ export interface CurrentUserResponse {
   /** 头像文件ID；null=未设置，按 fileId 走文件内容接口下载 */
   avatarFileId?: string | null
   roles: string[]
-  permissions: string[]
   passwordResetRequired: boolean
   forceChangePassword: boolean
   /** 所属端:admin=企业端,student/parent=学生/家长端 */

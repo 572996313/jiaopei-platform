@@ -97,7 +97,7 @@
                     :content="row.permissionCode"
                     placement="top"
                   >
-                    <span>{{ permissionLabel(row.permissionCode || '') }}</span>
+                    <span>{{ row.permissionCode }}</span>
                   </el-tooltip>
                   <span v-else>-</span>
                 </template>
@@ -155,7 +155,6 @@ import { Refresh } from '@element-plus/icons-vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { deleteSystemMenu, fetchSystemMenusTree } from '@cornerstone/core/api/system'
 import type { SystemMenuTreeNode } from '@cornerstone/core/api/system'
-import { permissionLabel } from '@cornerstone/core/constants/permissionLabels'
 import {
   ensureStatusDictLoaded,
   menuTypeLabel,

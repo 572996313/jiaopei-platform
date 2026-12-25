@@ -17,7 +17,6 @@ export interface LoginResponse {
   username: string
   displayName: string
   roles: string[]
-  permissions: string[]
   tokenType: string
   accessToken: string
   forceChangePassword?: boolean | null
@@ -32,7 +31,6 @@ export interface CurrentUserResponse {
   /** 头像文件ID；null=未设置，前端按 fileId 走文件内容接口取图 */
   avatarFileId?: string | null
   roles: string[]
-  permissions: string[]
   passwordResetRequired?: boolean | null
   forceChangePassword?: boolean | null
   portal?: string | null
@@ -48,7 +46,7 @@ export interface CurrentUserResponse {
   passwordUpdatedAt?: string | null
   /** 角色名称，与 roles 一一对应；角色已删时回落角色码 */
   roleNames?: string[]
-  /** 已授权的页面功能键；新按钮可用它做显隐，旧按钮继续用 permissions */
+  /** 已授权的页面功能键；按钮显隐用它（auth.hasFeature / v-feature） */
   featureKeys?: string[]
 }
 

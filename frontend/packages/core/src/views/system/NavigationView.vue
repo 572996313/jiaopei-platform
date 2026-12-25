@@ -151,7 +151,10 @@
                           :label="catalog.menuName"
                         />
                       </el-select>
-                      <span class="nav-readonly" :title="page.permissionCode || '仅登录'">
+                      <span
+                        class="nav-readonly"
+                        :title="page.permissionCode ? `历史权限码：${page.permissionCode}` : '仅登录'"
+                      >
                         {{ page.path || '—' }}
                       </span>
                       <span class="nav-ops">

@@ -80,6 +80,7 @@ export interface EndpointChainEndpoint {
   path: string
   summary?: string | null
   description?: string | null
+  /** 接口声明的页面功能键（@FeatureApi，多个逗号分隔）；为空表示未声明 */
   permissionCode?: string | null
   moduleKey: string
   controllerClass: string
@@ -111,6 +112,7 @@ export interface DocumentLineageNode {
   primaryTable: string
   relatedTables: string[]
   pagePath?: string | null
+  /** 单据所在页面的历史权限码（sys_menu.permission_code，菜单字段本轮仍在） */
   permissionCode?: string | null
   description?: string | null
   confirmed: boolean

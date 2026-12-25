@@ -56,7 +56,7 @@
             }}</span>
             <span class="chain-path">{{ endpoint.path }}</span>
             <span class="chain-summary">{{ endpoint.summary || '（未写说明）' }}</span>
-            <span v-if="endpoint.permissionCode" class="chain-perm">{{
+            <span v-if="endpoint.permissionCode" class="chain-perm" :title="'功能键'">{{
               endpoint.permissionCode
             }}</span>
           </button>
@@ -77,9 +77,9 @@
               <strong class="chain-title">{{ selected.summary || selected.path }}</strong>
               <el-tag size="small" effect="plain">{{ moduleLabel(selected.moduleKey) }}</el-tag>
               <el-tag v-if="selected.permissionCode" size="small" type="warning" effect="plain">
-                {{ selected.permissionCode }}
+                功能键 {{ selected.permissionCode }}
               </el-tag>
-              <el-tag v-else size="small" type="info" effect="plain">无权限码</el-tag>
+              <el-tag v-else size="small" type="info" effect="plain">未声明功能键</el-tag>
             </div>
             <div class="chain-endpoint-line">
               <span class="chain-method" :data-method="selected.method">{{
@@ -232,7 +232,7 @@ const primaryMethod = (method: string) => method.split(',')[0] || 'ANY'
 const endpointKey = (endpoint: EndpointChainEndpoint) =>
   `${endpoint.method} ${endpoint.path} ${endpoint.controllerMethod}`
 
-/** 搜索覆盖实施人员可能知道的所有入口：按钮名、权限码、路径、服务、表名 */
+/** 搜索覆盖实施人员可能知道的所有入口：按钮名、功能键、路径、服务、表名 */
 const filteredEndpoints = computed<EndpointChainEndpoint[]>(() => {
   const endpoints = chain.value?.endpoints ?? []
   const word = keyword.value.trim().toLowerCase()
@@ -452,6 +452,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: help;
 }
 
 .chain-empty,

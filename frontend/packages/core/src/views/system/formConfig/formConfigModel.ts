@@ -31,7 +31,6 @@ export interface FormState {
   mode: FormConfigMode
   container: FormConfigContainer
   configJson: string
-  submitPermission: string
   submitFeatureKeys: string[]
   status: string
   sortNo: number
@@ -54,7 +53,6 @@ export function emptyForm(mode: FormConfigMode): FormState {
     mode,
     container: 'dialog',
     configJson: templateForMode(mode),
-    submitPermission: '',
     submitFeatureKeys: [],
     status: 'active',
     sortNo: 0,

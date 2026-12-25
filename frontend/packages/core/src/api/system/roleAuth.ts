@@ -105,11 +105,8 @@ export interface ActionCatalogAction {
   actionKey: string
   label: string
   description?: string | null
-  permissionCode?: string | null
   sensitive?: boolean | null
   sortNo?: number | null
-  /** 权限来自角色历史预设权限码 CSV：普通视图锁定，需去高级视图清理 */
-  grantedByCsv?: boolean | null
   /** 配置缺口说明（所属页面不存在等） */
   gap?: string | null
 }
@@ -119,7 +116,6 @@ export interface ActionCatalogPage {
   menuCode: string
   menuName: string
   path?: string | null
-  readPermissionCode?: string | null
   /** 所属顶层分组（与侧边栏第一层一致）；顶层散页取自身 menuId */
   groupId?: string | null
   groupName?: string | null
@@ -140,8 +136,7 @@ export interface ActionCatalog {
 export interface RoleAuthorization {
   roleId: string
   menuIds: string[]
-  presetPermissionCodes: string[]
-  /** 角色已授权的页面功能ID（第二阶段前的旧码派生仍以上 permissions 为准） */
+  /** 角色已授权的页面功能ID */
   featureIds: string[]
   dataScopes: RoleDataScopeView[]
   /** 角色显式挂载的方案编码；null=跟随端默认方案 */
@@ -175,7 +170,7 @@ function normalizeActionCatalogPage(page: ActionCatalogPage): ActionCatalogPage 
   }
 }
 
-/** 页面动作目录：按页面分组的操作项；传 roleId 时附带该角色旧权限码的持有状态 */
+/** 页面动作目录：按页面分组的操作项；传 roleId 时附带该角色的功能持有状态 */
 export function fetchActionCatalog(roleId?: string) {
   return requestGet<ActionCatalog>('/system/action-catalog', roleId ? { roleId } : undefined).then(
     (catalog) => ({
@@ -207,7 +202,6 @@ function normalizeRoleAuthorization(result: RoleAuthorization): RoleAuthorizatio
     roleId: String(result.roleId),
     menuIds: (result.menuIds || []).map((item) => String(item)),
     featureIds: (result.featureIds || []).map((item) => String(item)),
-    presetPermissionCodes: result.presetPermissionCodes || [],
     dataScopes: (result.dataScopes || []).map(normalizeRoleDataScope),
   }
 }
@@ -271,7 +265,6 @@ export function deleteRoleDataScopeScheme(id: string) {
 
 /**
  * 保存角色授权：只提交页面节点（目录祖先由后端补齐），页面功能另走功能授权接口。
- * 注意：本接口不接收 permissionCodes，历史 CSV 不会被它改动。
  */
 export function updateRoleAuthorization(
   roleId: string,

@@ -211,12 +211,12 @@ pnpm dev:h5            # H5 调试
 
 ### 模型
 
-1. `sys_feature`（页面功能）：`page_menu_id` 挂页面菜单，`feature_key` 全局唯一业务键，`feature_name` 业务看得懂的名字；`legacy_permission_code` 只用于承接存量权限码，新功能留空。
+1. `sys_feature`（页面功能）：`page_menu_id` 挂页面菜单，`feature_key` 全局唯一业务键，`feature_name` 业务看得懂的名字。过渡列 `legacy_permission_code` 已随权限码退役删除（V218/V188），功能只认键。
    **菜单只保留目录（catalog）与页面（menu）两级**：`button` 类型已于 2026-12-25 下线（`SystemMenuServiceImpl` 拒绝新建/改出按钮；存量由启动任务 `LegacyMenuButtonCleanup`（`@Order(300)`）在功能播种后删除）。按钮只在列表配置里定义，授权粒度归页面功能。
 2. `sys_feature_api`（功能→接口）：`handler_key = 控制器全限定类名#方法名(参数类型全名,...)`，精确到方法；一个功能可绑多个接口，一个接口也可被多个功能绑定。`resource_code` 区分普通接口（空串）与通用列表资源绑定：绑定列表资源时同时写入 `/page` 与 `/list` 两个通用 handler 行并带同一 `resource_code`，不同资源互不放行。
 3. `sys_role_feature`（角色→功能）：角色授权的唯一事实源。页面入口仍由 `sys_role_menu` 的页面节点决定。
 4. 维护页 `/system/features`（菜单 `system_features`）：平台管理员维护，业务驱动；左侧页面、右侧功能，编辑功能时从接口目录勾选要放行的接口（支持按模块/控制器整组勾、搜索、方法过滤）。
-5. **跨页面能力统一挂隐藏页「系统能力」**（`system_capabilities`，`visible=0`、不配 path/component，不进侧边栏与路由）：`miniapp:access`→功能键 `miniapp-access`（小程序端访问）、`system:file:upload`→`file-upload`（文件上传）。由 `CapabilityFeatureBootstrap`（`@Order(110)`，排在 `FeatureBootstrap` 之后、列表按钮迁移之前）按 `legacy_permission_code` 幂等迁移，只改归属页面/键/名，保留原功能 ID，不动角色授权与接口绑定；它们不属于任何业务页面，别再塞回业务页。角色授权弹窗仍会把它列在独立的「系统能力」分组里。
+5. **跨页面能力统一挂隐藏页「系统能力」**（`system_capabilities`，`visible=0`、不配 path/component，不进侧边栏与路由）：功能键 `miniapp-access`（小程序端访问）、`file-upload`（文件上传），不属于任何业务页面，别再塞回业务页。`FeatureBootstrap` 播种时按稳定键直接建档，`CapabilityFeatureBootstrap`（`@Order(110)`）只做缺行补种/换页兜底；全新库的角色默认授权在播种内完成（`file-upload` 授全部角色、`miniapp-access` 授持有非管理端菜单的角色），之后新建的角色在授权弹窗「系统能力」分组按需勾选。
 
 ### 授权与拦截口径
 
@@ -226,31 +226,32 @@ pnpm dev:h5            # H5 调试
    - **通用列表接口按资源绑定判定，未绑定直接拒绝（含 GET）**：`@ListResourceEndpoint` 标记的 `/api/system/lists/{resourceCode}/page|/list` 必须命中 `(handlerKey, resourceCode)` 的功能绑定；不能落到「未绑定 GET 登录即可」。
    - **未绑定的写接口直接拒绝**（提示中文“接口未绑定页面功能”）。发布前维护页/接口目录的「未绑定写接口」计数必须为 0。
    - `PLATFORM_ADMIN` 角色跳过动态判定。
-3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐（`v-permission` 指令已删除）；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。表单提交按钮用 `sys_form_config.submit_feature_keys`（逗号分隔，**任一命中即可见**）；留空才回退存量 `submit_permission`，表单一律优先配功能键。存量配置里的 `action.permission` 与 `submit_permission` 仅作过渡期兜底，随第③④步一起移除。前端隐藏不是安全边界，接口仍由后端拦。
+3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐（`v-permission` 指令已删除）；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。表单提交按钮用 `sys_form_config.submit_feature_keys`（逗号分隔，**任一命中即可见**）。旧码兜底已随权限码退役删除：按钮没有 `permission` 分支、提交按钮没有 `submit_permission` 回退——没配功能键就是公开/全员可见，安全边界在后端拦截。
 4. **功能停用/删除/改绑后必须刷新缓存并踢掉持有角色的会话**（`SystemFeatureServiceImpl` 已统一处理），否则旧令牌还能按旧快照访问。
 5. 新增接口时：先确认所属页面已存在功能；若属于新业务能力，先在维护页建功能并绑定接口；不要为了省事把接口留空绑定——未绑定写接口会在运行期 403。
 
-### 过渡期兼容（当前状态）
+### 权限码退役收尾（2026-12-25 完成）
 
-1. `AuthenticatedUser` 同时携带旧 `permissions` 与新 `featureIds`/`featureKeys`；旧会话（无 `featureIds`，≤12h 自然消化）绑定接口的**读放行、写一律 403 提示重新登录**，未绑定 GET 放行——旧的 `@RequiresPermission` 回退分支已随注解删除。
-2. `legacy_permission_code` 把功能映射回旧权限码，供 `FeatureBootstrap` 对尚未声明功能键的存量接口兜底绑定、以及角色 CSV 孤儿码承接（旧注解已删，不再有注解回退）。
-3. 角色 `permission_codes` CSV 只保留“没有任何功能认领”的孤儿码（如 `miniapp:access`）；已由功能承载的码不再从 CSV 授权，避免撤销功能后旧码仍然生效。菜单按钮节点带的码不再参与换发令牌。
-4. 存量列表按钮的 `permission` 由 `ListActionFeatureKeyBootstrap`（`@Order(120)`，排在 `FeatureBootstrap` 之后）按“同义动作键别名 → 同名动作键 → 批量/导入/导出沿用单条动作 → 同页同旧码唯一功能”一次性改写成 `featureKey`；对不上的保留 `permission`，等人工在列表配置里重选。别名表收敛历史命名差异（如 `system-config-batch-delete`→`config-delete`、`role-data-scope`→`role-assign-menus`、`fee-ledger-payment`→`fee-payment-create`），并删除已废弃的 `role-advanced-csv` 按钮行；迁移只做数据搬运，不改历史脚本。`FormSubmitFeatureBackfill`（`@Order(130)`）按资源→列表配置→页面，为已有 `submit_permission` 的表单回填 `submit_feature_keys`，对不上的保留旧码。
-5. 迁移脚本必须双轨同体：底座 `cornerstone/migration/V177`、`V178` 与教培 `app/.../db/migration/V197`、`V198`。`sensitive` 是 MySQL 8 关键字，列名用 `sensitive_flag`，实体属性也不能叫 `sensitive`（MyBatis-Plus 会生成未转义别名 `AS sensitive`）。
-6. 存量数据由 `FeatureBootstrap` 一次性播种（仅当 `sys_feature` 为空）：动作目录→功能、菜单权限码→兜底功能、孤儿码→功能、旧注解接口按相同权限码粗绑定、角色菜单/CSV→角色功能。播种后以维护页为准。**顺序不能动**：删除按钮节点的 `LegacyMenuButtonCleanup` 必须晚于播种，且功能表为空时主动放弃，否则全新库会先删掉按钮、再播种不到写权限。
+权限码体系已整体退役（第③④步落地，迁移 `V218` / 底座 `V188`）：
+
+1. **已删除**：角色 `permission_codes` CSV 列、`sys_feature.legacy_permission_code` 列与索引、`AuthenticatedUser.permissions` 会话字段（登录/用户信息响应不再返回）、`PermissionService`/`AuthContext.hasPermission`、前端 `permissionLabels` 登记表与 `hasPermission`、`ConfigurableList`/`FormSurface` 的旧码兜底分支、列表按钮迁移/表单回填/按钮清理三个一次性启动任务中的前两个（迁移 `V218` 已固化其产出）。
+2. **冻结保留**（列在、数据清空、编辑链只读）：`sys_menu.permission_code`、`sys_form_config.submit_permission` 及其前后端展示链——只为老库平滑升级，不再有任何判权读者，别在新代码里引用。
+3. **全新库播种口径**（`FeatureBootstrap`，仅当 `sys_feature` 为空）：动作目录→功能；`@FeatureApi` 声明了但动作没覆盖的键按同名菜单节点补种（页面节点挂本页、按钮节点挂父页面）；跨页面能力按稳定键播种；角色授权按「勾页面授该页全部功能 + 能力默认授权 + 平台管理员全量」。`LegacyMenuButtonCleanup`（`@Order(300)`）在播种后删除按钮节点——顺序不能动，按钮节点的 `menu_code` 是兜底播种找页面的依据。
+4. 迁移脚本双轨同体指 **DDL 一字不差**（底座 `V188` ↔ 教培 `V218`）；教培/组织模块的数据段只写教培轨——底座产物（随 jar 发布的 `cornerstone/**` 脚本）禁带教培名词，词表守护测试会拦。`sensitive` 是 MySQL 8 关键字，列名用 `sensitive_flag`，实体属性也不能叫 `sensitive`（MyBatis-Plus 会生成未转义别名 `AS sensitive`）。
+5. **部署口径**：`AuthenticatedUser` 是 Redis 会话快照，本次删除了 `permissions` 字段——上线后旧会话反序列化失败，需 `FLUSHDB` 全员重新登录（令牌 TTL 12h，当天自然消化也可接受）。
 
 ### 自查
 
 - 维护页「未绑定写接口」为 0；接口目录里每个写接口都能看到所属功能。
 - 用非平台管理员账号验证：撤掉某功能后，该功能绑定的写接口返回 403，页面仍能进入（若页面仍授权）。
 - 权限总览页（`/system/permission-overview`，`PermissionOverviewView.vue`）为**功能视角**：取 `GET /api/system/permission-overview/features`，按「页面 → 功能 → 绑定接口/持有角色」展示，并单列未绑定任何功能的写接口（应为 0）；旧的 `/permission-overview` 权限码聚合接口与 `/permission-options` 已随旧注解一并删除。
-- 菜单管理界面已冻结权限码编辑：不再提供权限码输入框，保存其他字段时后端对请求未传（null）保留旧值，避免静默清空历史码。
+- 菜单管理界面已冻结权限码编辑：不再提供权限码输入框；`sys_menu.permission_code` 数据已随 V218 清空，该字段仅作历史展示，不再参与任何判权。
 
-### 第二阶段（待办）：移除权限码
+### 第二阶段（已完成）：移除权限码
 
-目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`（✅ 2026-12-25，`v-permission` 指令与 `hasPermission` 前端开关已删除，小程序按钮显隐一并取消）；②删除 `@RequiresPermission` 与 `PermissionGuardAspect`，新注解 `@FeatureApi` 成为接口绑定的唯一声明源（✅ 2026-12-25，`FeatureEndpointCatalog`/`FeatureBootstrap` 按注解幂等补绑，旧会话收口为「读放行、写 403」）；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code`、`FeatureBootstrap` 兼容逻辑与前端旧码兜底分支（`ConfigurableList`/`FormSurface` 的 `permission` 回退、`permissionLabels` 登记表、`AuthSnapshot.permissions`）。完成前，新增功能一律走功能键，不得再新增权限码。
+目标是不再在代码里写权限码。四步全部完成：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`（✅ 2026-12-25，`v-permission` 指令与 `hasPermission` 前端开关已删除，小程序按钮显隐一并取消）；②删除 `@RequiresPermission` 与 `PermissionGuardAspect`，新注解 `@FeatureApi` 成为接口绑定的唯一声明源（✅ 2026-12-25，`FeatureEndpointCatalog`/`FeatureBootstrap` 按注解幂等补绑，旧会话收口为「读放行、写 403」）；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑（✅ 2026-12-25，`V218`/`V188` 删列清数据，菜单编辑链冻结）；④清理 `legacy_permission_code`、`FeatureBootstrap` 兼容逻辑与前端旧码兜底分支（✅ 2026-12-25，`AuthSnapshot.permissions` 删除、`ConfigurableList`/`FormSurface` 回退分支删除、`permissionLabels` 登记表删除）。**此后任何新功能一律走功能键，不得再引入权限码。**
 
-**进度（2026-12-25）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 已切 `featureKey`（编辑器只暴露功能键下拉，`permission` 仅存量兜底；遗留别名与 `role-advanced-csv` 已由启动任务清理）；跨页面能力迁到隐藏的「系统能力」页；权限总览页改为功能视角；表单提交按钮支持 `submit_feature_keys`（任一命中）并回填存量；菜单权限码编辑已冻结。**①②已完成**：前端（含小程序）显隐全部切 `hasFeature`/`v-feature`、小程序不再做按钮级权限；后端约 259 处 `@RequiresPermission` 全部替换为 `@FeatureApi`（类级为主、混合控制器方法级），注解与切面删除，`/permission-options` 与旧权限码总览下线。剩余：角色 `permission_codes` CSV、`sys_feature.legacy_permission_code` 列、`ConfigurableList`/`FormSurface` 旧码兜底、`permissionLabels` 登记表、`AuthSnapshot.permissions` 字段（③④）。
+**进度（2026-12-25，全部完成）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 只认 `featureKey`；跨页面能力挂隐藏的「系统能力」页；权限总览页为功能视角；表单提交按钮用 `submit_feature_keys`（任一命中）；前端（含小程序）显隐全部切 `hasFeature`/`v-feature`；后端约 259 处 `@RequiresPermission` 全部替换为 `@FeatureApi`；角色 CSV、`legacy_permission_code`、会话 `permissions`、前端旧码兜底与 `permissionLabels` 全部删除（`V218`/`V188` 收尾）。残留的 `sys_menu.permission_code`/`sys_form_config.submit_permission` 列已冻结（数据清空，见「权限码退役收尾」）。
 
 ### 通用单表列表查询（2026-12 落地，查询语义进列表配置）
 
@@ -603,7 +604,7 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
     **一个 `sys_menu` 目录 = 侧边栏一组（V92 定稿）**：业务导航不放散页——当初为免滚轮逐页拆分，每拆一页就往顶层铺一个叶子节点，顶层 13 项里 8 项是散页、图标导航一次铺 12 个入口，客户反馈"菜单一堆、不知道点哪个"。现在的形态是恒定两层（组 → 页面），组名取目录节点 `menuName`、组内顺序取子节点 `sortNo`、组图标取目录节点 `icon`（顶层散页自己成组时取它自己的 `icon`），后台改名/改序/换图标即生效；完整导航在"单项目录自成一组"时不重复渲染组标题（`isGroupTitleRedundant`，与窄栏浮层同一条判断）。**组顺序按"多久用一次"排**（排课与上课 → 学员与班级 → 教学资源 → 组织与场地 → 消息通知），不按对象分类排——操作员要找的是下一步动作，不是同一张表的兄弟页。拆出新页面时先问"它是哪条链的哪一步"，进对应目录（15 排课与上课 / 139 学员与班级 / 130 教学资源 / 158 组织与场地），**不要**再往顶层加散页；目录里没有的位置就新建目录节点，并**同批授权给所有在职角色**（V92 那三条 `sys_role_menu` 就是这件事，含"勾了子页却没勾父目录"的兜底）——漏授权的表现是那几张页面的入口整块消失且不报错，见 `docs/前端交付说明.md` 3.4。**「导航编排」页把这条授权做成自动的**（新建分组即同事务授满），「菜单管理」手工建目录仍然不授，别把两处当成一回事。**系统设置的二级目录在 V127 拆成 机构与权限 / 配置中心 / 平台诊断 / 系统运维**：开发排查用的「平台诊断」（表结构字典、接口链路、业务链路）默认只授平台管理员，机构运营角色不再可见；配置类页面留在「配置中心」。
     **客户自助改导航走「导航编排」页（2026-09-29）**：`GET|PUT /api/system/navigation` + `POST /api/system/navigation/catalogs`，实现 `core/system/service/impl/SystemNavigationServiceImpl`，页面 `core/views/system/NavigationView.vue`，菜单节点 140、权限串 `system:nav:manage`（读写共用一个码、挂页面节点，见「权限码与菜单节点的分配规则」第 4 条；教培 V93 / core V111 双轨）。**只有五列可写**：名称、图标、顺序、所属分组、侧边栏可见。路由、权限码、类型、编码**一律不在这里**——那属「菜单管理」（平台管理员），改错了就是 403 或空白页，而现场操作员无从判断。校验只拦"改完找不到这一页"那一类：底座「系统设置」整棵子树在本页只读（用户管理/角色管理/组织架构/部门管理后端还没比机构范围，放开挪动等于绕过「安全与数据一致性约定」第 8 条那条硬约束）、侧边栏只到两层（顶层目录不许再套进目录、已在目录里的目录不许当父级、页面不能挂进底座段）、**顶层入口不许同名**（两颗一样的图标等于白改，新建与保存两处都拦）。三条实现口径别改回去：① 目录行**不给"可见"开关**，因为 `buildTree` 会把父节点未授权的子节点提升到根，藏一个目录等于把它下面的页面炸成一排散页图标；② 新建分组是**立即写库**（页面要拿到真实 id 才能往里挪东西），同事务授满所有在职角色并把条数回显出来；保存才是批量写，且整批校验通过才落库（半批生效会和页面上的草稿对不上、且不报错）；③ 结构改动**不踢会话**——导航树每次进系统现拉，保存后只刷新操作者自己的侧边栏，别人下次进入才看到；`SystemMenuEntity` 的 `parentId`/`icon` 配了 `FieldStrategy.ALWAYS`，否则"提升为顶层分组"（写 NULL）会被 `updateById` 静默忽略。
     **页面路由支持菜单驱动（2026-12-08 起，V163/V164，core V152/V153）**：「前端组件」有**两种维护方式**，不强制全用低代码：**自定义组件**保持原方式，`component` 原样存组件路径，页面仍由代码静态路由承载；**低代码配置**下 `component` 存**前端组件注册键**，新增 `props_json` 存组件参数。低代码页由兜底路由 `:pathMatch(.*)*`（`core/src/views/MenuDrivenPage.vue`）按当前用户已授权菜单树的 `path` 精确匹配节点，再按注册键到 `core/src/router/page-components.ts` 注册表取组件，并只透传注册表声明过的 props。**静态路由按路径打分优先**，两种方式可共存：未迁的页面继续用自定义 + 静态路由，迁完删掉静态路由即可。新增「通用配置化列表页」= 列表配置建资源 + 菜单管理建节点、切「低代码配置」并选「通用配置化列表页」/填列表配置，**不用改路由文件**；新增一类模板时才在注册表加一项（key 建后不改）。菜单路径在同 portal 的 `menu_type='menu'` 内唯一，后端会校验。**新增业务页不要为图省事把需要宿主 props 的内部页面塞进注册表**——注册表即运营可改绑的白名单，改错直接白屏。
-    **入口显隐一律走菜单节点，不许再写 `alwaysVisible`**：单页入口在 `NavItemDefinition.menuCode` 里填自己的 `sys_menu` 页面节点 code，`AppLayout` 按"当前用户已授权菜单树里有没有这个节点"决定显隐，侧边栏名与页签名同时取节点 `menuName`（后台改名即生效，见 V61 的五个业务页 + 排课三页）。`alwaysVisible: true` 现在只剩壳的工作台在用（工作台是落地页，没有对应权限）。写 `alwaysVisible` 的业务入口等于绕过授权：没授权的人照样看得见入口。**V113 起业务页面节点不再挂读取码**（`permission_code` 留空），入口显隐只认"当前用户已授权菜单树里有没有这个节点"，读取接口登录即可，不再有"看得见却读不了"的中间态；写权限按页面功能授权（勾页面默认授全部启用功能，单个功能可撤），按钮节点已于 2026-12 下线。注意预设权限与菜单两条路取并集，撤销要两边都撤。
+    **入口显隐一律走菜单节点，不许再写 `alwaysVisible`**：单页入口在 `NavItemDefinition.menuCode` 里填自己的 `sys_menu` 页面节点 code，`AppLayout` 按"当前用户已授权菜单树里有没有这个节点"决定显隐，侧边栏名与页签名同时取节点 `menuName`（后台改名即生效，见 V61 的五个业务页 + 排课三页）。`alwaysVisible: true` 现在只剩壳的工作台在用（工作台是落地页，没有对应权限）。写 `alwaysVisible` 的业务入口等于绕过授权：没授权的人照样看得见入口。**V113 起业务页面节点不再挂读取码**（`permission_code` 留空），入口显隐只认"当前用户已授权菜单树里有没有这个节点"，读取接口登录即可，不再有"看得见却读不了"的中间态；写权限按页面功能授权（勾页面默认授全部启用功能，单个功能可撤），按钮节点已于 2026-12 下线，角色预设权限 CSV 已随权限码退役删除——授权只认菜单页面节点 + 页面功能两条，撤销在「授权页面与功能」弹窗里一次完成。
   - **品牌文案（2026-09-26 起文字类走系统参数）**：系统名称、定位副标题、登录页介绍与表单标题读 `brand.*`（`packages/core/src/composables/use-branding.ts` 拉 `GET /api/system/branding`，登录页与后台横幅共用同一份请求结果，模块级单例、不落 localStorage——它是服务端数据，缓存本机只会让"改完看不到生效"），运维在「系统管理 → 系统参数」改名即生效、不用重新构建。**未配置就是未配置**：显示 `未配置(brand.name)`，**不回落构建期默认名**（用户 2026-09-26 明确不要悬停 tooltip 那类额外指引，占位文案里带参数键名即可）。`registerBranding` 扩展点现在只留**登录页能力卡 `loginFeatures`**（对象数组，系统参数页的单值输入框塞不下，core 默认空数组即整块不渲染），`BrandDefinition` 已随之收窄。登录页表单下方那句提示语走 `auth.login.page_tip`（空串即不渲染，与 `brand.*` 的"未配置要提示"是两套口径，别改成一个）；账号密码预填只在 `import.meta.env.DEV` 下生效，且**底座不写死任何项目的口令**：值取壳工程自己 `.env.development` 里的 `VITE_DEV_LOGIN_USERNAME` / `VITE_DEV_LOGIN_PASSWORD`（该文件已 gitignore，本仓库那份写着 dev admin），没配就是空框，生产构建更不含。**浏览器标签 `<title>` 同口径**：`loadBranding()` 拿到结果后把 `document.title` 设成 `brand.name`（未配置/拉不到时同样是 `未配置(brand.name)`），不回落 `frontend/index.html` 里的静态值——那行只是请求回来前的首帧占位，改完参数标签也会跟着变。**只有全站页名拼接（`当前页 - 系统名`）没做**。**其余没做成参数的两处**：小程序的导航栏标题与 App 名（`pages.json` 的 `globalStyle.navigationBarTitleText`、`manifest.json` 的 `name`，是构建期清单、运行期改不了；小程序登录页与首页问候语已走 `brand.name`，见「小程序（工作目录 `miniapp/`）」）——仍是构建期硬编码，要跟着变得各开注入通道。
   - **列表渲染器**：`renderer` 只用于通用列类型表达不了的单元格（多字段合成、需要组件/运行时上下文）。值→中文用 `type: 'map'` + `valueMap`，枚举用字典列 `dict`，空值文案用列级配置，**不要为这些新增渲染器**。core 内置表放底座概念（机构/权限/密码态）与系统内置业务的复合列（凭证/文件/操作日志/字典）；业务模块自己的渲染器**自己取名称数据**（读模块 store/接口），由模块入口 `registerListRenderer` 登记、`sys_list_config` 种子里的名字保持一致。`renderer` 先查 core 内置表，查不到再回退模块注册表；模块未装配时该列退回普通渲染（显示原始值），列表配置编辑器也不会给出这个候选（`rendererChoices()` 只合并已登记项）。
   - **权限码标签**：core 的 `constants/permissionLabels.ts` 只列底座码（`system:*` / `tenant:*`），业务模块在自己入口 `registerPermissionLabels` 贡献本域的**写码**（如 organization 的 `organization:write` → 组织资料维护）。这张表现在只服务存量权限码的中文回显（角色 CSV、菜单历史码——注解已删，`@FeatureApi` 时代新按钮不再按码显隐），随第③④步一并清理。**新增存量权限码必须同步补一条登记**，否则界面显示裸码。读取处一律**现算**，不要在模块加载时取快照——注册晚于快照就会漏。

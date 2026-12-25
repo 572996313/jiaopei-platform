@@ -11,6 +11,7 @@ export interface SystemMenuTreeNode {
   component?: string | null
   /** 前端组件参数 JSON（键由前端组件注册表定义，如 {"resourceCode":"system-operlogs"}） */
   propsJson?: string | null
+  /** 历史权限码（sys_menu.permission_code，菜单表字段本轮仍在，仅展示不参与判权） */
   permissionCode?: string | null
   icon?: string | null
   sortNo?: number | null
@@ -28,6 +29,7 @@ export interface SystemMenuCreatePayload {
   path?: string
   component?: string
   propsJson?: string
+  /** 历史权限码；本轮保留透传能力，菜单编辑界面已冻结不再提供输入框 */
   permissionCode?: string
   icon?: string
   sortNo?: number
@@ -43,6 +45,7 @@ export interface SystemMenuUpdatePayload {
   path?: string
   component?: string
   propsJson?: string
+  /** 历史权限码；本轮保留透传能力，菜单编辑界面已冻结不再提供输入框 */
   permissionCode?: string
   icon?: string
   sortNo?: number

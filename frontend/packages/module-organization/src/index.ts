@@ -5,7 +5,6 @@ import {
   onInstitutionReset,
   registerBannerChips,
   registerListRenderer,
-  registerPermissionLabels,
   registerWorkbenchContextParam,
 } from '@cornerstone/core/extension/module-extensions'
 import { registerResourcePageDefinition } from '@cornerstone/core/extension/resource-pages'
@@ -42,14 +41,6 @@ export const organizationRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/module-organization/views/TimeSlotListView.vue'),
   },
 ]
-
-/**
- * 本模块权限码的中文名与分组：只在权限选项接口不可用时作离线兜底，
- * 并给角色弹窗的权限网格提供分组名。权威中文名仍是 sys_menu 按钮节点。
- */
-registerPermissionLabels([
-  { code: 'organization:write', label: '组织维护', group: '组织档案' },
-])
 
 /**
  * 教室列表的单元格渲染器：行里只有校区 id，名称从全站范围 store 取；

@@ -5,7 +5,6 @@ export interface SystemRoleSummary {
   id: string
   roleCode: string
   roleName: string
-  permissionCodes: string[]
   status?: string | null
   remark?: string | null
 }
@@ -13,14 +12,12 @@ export interface SystemRoleSummary {
 export interface SystemRoleCreatePayload {
   roleCode: string
   roleName: string
-  permissionCodes: string[]
   status?: string
   remark?: string
 }
 
 export interface SystemRoleUpdatePayload {
   roleName: string
-  permissionCodes: string[]
   status: string
   remark?: string
 }
