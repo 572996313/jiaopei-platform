@@ -121,13 +121,21 @@
                   <span v-else class="education-context-text">未挂菜单</span>
                 </template>
               </el-table-column>
-              <el-table-column
-                prop="endpoint"
-                label="分页接口"
-                min-width="190"
-                show-overflow-tooltip
-                sortable="custom"
-              />
+              <el-table-column prop="endpoint" label="分页接口" min-width="220" sortable="custom">
+                <template #default="{ row }">
+                  <div class="endpoint-cell">
+                    <span class="endpoint-text">{{ row.endpoint }}</span>
+                    <el-tag
+                      v-if="row.queryTable"
+                      size="small"
+                      type="success"
+                      effect="plain"
+                      :title="`通用查询表:${row.queryTable}`"
+                      >通用 · {{ row.queryTable }}</el-tag
+                    >
+                  </div>
+                </template>
+              </el-table-column>
               <el-table-column label="关联数据源" min-width="220">
                 <template #default="{ row }">
                   <template v-if="referencedLoaders(row).length">
@@ -347,6 +355,48 @@
               mode="page"
               :columns="formState.columns"
             />
+          </el-tab-pane>
+
+          <el-tab-pane label="通用查询" name="genericQuery">
+            <div class="editor-block-desc tab-pane-desc">
+              简单单表列表可改走统一查询接口：填了查询表后，分页接口路径必须改为
+              {{ genericQueryEndpointHint }}；三项都留空表示不走通用查询。
+            </div>
+            <div class="generic-query-editor">
+              <el-form-item label="查询表名（query_table）">
+                <el-input
+                  v-model="listConfigForm.queryTable"
+                  maxlength="64"
+                  placeholder="选填，后端实体表名，如 jp_campus"
+                />
+                <div class="generic-query-hint">
+                  必须是后端已注册 Mapper 的实体 @TableName 物理表名（小写字母、数字、下划线）；
+                  填错时保存不会报错，打开列表页才提示“未配置通用查询表”。
+                </div>
+              </el-form-item>
+              <el-form-item label="数据范围资源键（data_scope_resource_key）">
+                <el-input
+                  v-model="listConfigForm.dataScopeResourceKey"
+                  maxlength="64"
+                  placeholder="选填，如 jp_campus；须先填查询表名"
+                />
+                <div class="generic-query-hint">
+                  填写后按该资源键做数据范围收窄；为空表示不做数据范围。
+                </div>
+              </el-form-item>
+              <el-form-item label="查询元数据 JSON（query_meta_json）">
+                <el-input
+                  v-model="listConfigForm.queryMetaJson"
+                  type="textarea"
+                  :rows="6"
+                  placeholder='选填，如 {"fixedFilters":[{"type":"ORG_SCOPE"}],"defaultSorts":[{"field":"sortNo","order":"asc"}]}'
+                />
+                <div class="generic-query-hint">
+                  支持 legacyEndpoint（旧接口路径）、fixedFilters（ORG_SCOPE / PARAM_EQ）、
+                  defaultSorts（最多 5 列）、preGuard（前置校验 hook key），留空即不配置。
+                </div>
+              </el-form-item>
+            </div>
           </el-tab-pane>
 
           <el-tab-pane label="操作" name="operations">
@@ -931,7 +981,7 @@ async function loadMenuCatalog() {
 }
 
 /** 顶级编辑分区:表格列 / 查询条件 / 页面设置 / 操作 / JSON */
-type EditTab = 'columns' | 'query' | 'page' | 'operations' | 'json'
+type EditTab = 'columns' | 'query' | 'page' | 'genericQuery' | 'operations' | 'json'
 const activeEditTab = ref<EditTab>('columns')
 /** 可视化状态(表单模式的工作副本;JSON 模式是权威数据) */
 const formState = ref<ListConfigFormState>(createBlankFormState())
@@ -996,10 +1046,23 @@ const listConfigForm = reactive({
   resourceName: '',
   menuCode: '',
   endpoint: '',
+  queryTable: '',
+  dataScopeResourceKey: '',
+  queryMetaJson: '',
   pageSize: 20,
   status: 'active',
   remark: '',
 })
+
+/** 「通用查询」页签提示里的资源编码前缀：编辑态取已保存的资源编码，新增态取表单输入 */
+const genericQueryResourceCode = computed(() =>
+  listConfigDialogMode.value === 'create'
+    ? listConfigForm.resourceCode.trim() || '{资源编码}'
+    : selectedListConfig.value?.resourceCode || listConfigForm.resourceCode.trim() || '{资源编码}'
+)
+const genericQueryEndpointHint = computed(
+  () => `/system/lists/${genericQueryResourceCode.value}/page 或 /system/lists/${genericQueryResourceCode.value}/list`
+)
 
 const listConfigFormRef = ref<FormInstance | null>(null)
 
@@ -1582,6 +1645,9 @@ function openCreateListConfigDialog(presetMenuCode?: string) {
   listConfigForm.resourceName = ''
   listConfigForm.menuCode = presetMenuCode ?? selectedPageMenuCode.value ?? ''
   listConfigForm.endpoint = ''
+  listConfigForm.queryTable = ''
+  listConfigForm.dataScopeResourceKey = ''
+  listConfigForm.queryMetaJson = ''
   listConfigForm.pageSize = 20
   listConfigForm.status = 'active'
   listConfigForm.remark = ''
@@ -1603,6 +1669,9 @@ function openEditListConfigDialog(row: ListConfigSummary) {
   listConfigForm.resourceName = row.resourceName
   listConfigForm.menuCode = row.menuCode ?? ''
   listConfigForm.endpoint = row.endpoint
+  listConfigForm.queryTable = row.queryTable ?? ''
+  listConfigForm.dataScopeResourceKey = row.dataScopeResourceKey ?? ''
+  listConfigForm.queryMetaJson = row.queryMetaJson ?? ''
   listConfigForm.pageSize = row.pageSize ?? 20
   listConfigForm.status = row.status || 'active'
   listConfigForm.remark = row.remark || ''
@@ -1643,6 +1712,9 @@ async function copyFromExisting() {
     const source = await fetchListConfigDetail(selected.id)
     listConfigForm.resourceName = source.resourceName
     listConfigForm.endpoint = source.endpoint
+    listConfigForm.queryTable = source.queryTable ?? ''
+    listConfigForm.dataScopeResourceKey = source.dataScopeResourceKey ?? ''
+    listConfigForm.queryMetaJson = source.queryMetaJson ?? ''
     listConfigForm.pageSize = source.pageSize ?? 20
     listConfigForm.status = source.status || 'active'
     listConfigForm.remark = source.remark || ''
@@ -1654,7 +1726,11 @@ async function copyFromExisting() {
       source.dialogJson ?? null,
       source.crudJson ?? null
     )
-    ElMessage.success(`已复制「${source.resourceName}」的配置,改完记得重新起资源编码`)
+    ElMessage.success(
+      source.queryTable
+        ? `已复制「${source.resourceName}」的配置,通用查询也一并复制;改完记得重新起资源编码并同步通用查询接口路径`
+        : `已复制「${source.resourceName}」的配置,改完记得重新起资源编码`
+    )
   } catch (error) {
     ElMessage.error(toMessage(error, '复制配置失败'))
   }
@@ -1683,7 +1759,57 @@ function onEditTabChange(tab: string | number) {
 
 /* ---------------- 提交 ---------------- */
 
+/**
+ * 通用查询三项的保存前校验,口径对齐后端 ListConfigServiceImpl.validateGenericQuery:
+ * 标识符规则 ^[a-z][a-z0-9_]{0,63}$;填了查询表后接口路径必须走 /system/lists/{资源编码}/;
+ * 数据范围资源键依赖查询表;查询元数据必须是 JSON 对象。返回空串表示通过。
+ */
+function validateGenericQueryConfig(): string {
+  const resourceCode =
+    listConfigDialogMode.value === 'create'
+      ? listConfigForm.resourceCode.trim()
+      : selectedListConfig.value?.resourceCode || listConfigForm.resourceCode.trim()
+  const table = listConfigForm.queryTable.trim()
+  const dataScopeResourceKey = listConfigForm.dataScopeResourceKey.trim()
+  const queryMetaJson = listConfigForm.queryMetaJson.trim()
+  const identifier = /^[a-z][a-z0-9_]{0,63}$/
+  if (table && !identifier.test(table)) {
+    return '查询表名仅支持小写字母、数字和下划线,且以字母开头,最长 64 个字符'
+  }
+  if (dataScopeResourceKey && !identifier.test(dataScopeResourceKey)) {
+    return '数据范围资源键仅支持小写字母、数字和下划线,且以字母开头,最长 64 个字符'
+  }
+  if (table) {
+    const prefix = `/system/lists/${resourceCode}/`
+    if (!listConfigForm.endpoint.trim().startsWith(prefix)) {
+      return `填写了查询表「${table}」后,分页接口路径必须是 ${prefix}page 或 ${prefix}list`
+    }
+  }
+  if (dataScopeResourceKey && !table) {
+    return '填写了数据范围资源键时必须同时填写查询表名'
+  }
+  if (queryMetaJson) {
+    try {
+      const parsed: unknown = JSON.parse(queryMetaJson)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return '查询元数据必须是 JSON 对象'
+      }
+    } catch {
+      return '查询元数据不是合法 JSON,请检查格式'
+    }
+  }
+  return ''
+}
+
 async function submitListConfig() {
+  // 通用查询三项在「通用查询」页签里,失败时切过去把原因显示在弹窗顶部
+  const genericQueryError = validateGenericQueryConfig()
+  if (genericQueryError) {
+    listConfigFormError.value = genericQueryError
+    activeEditTab.value = 'genericQuery'
+    return
+  }
+
   // 校验失败时 el-form 已经在字段上标红并给出提示，这里不再补一条顶部总文案
   const valid = await listConfigFormRef.value?.validate().catch(() => false)
   if (valid === false) {
@@ -1716,6 +1842,11 @@ async function submitListConfig() {
       resourceName: listConfigForm.resourceName.trim(),
       menuCode: trimToUndefined(listConfigForm.menuCode) ?? null,
       endpoint: listConfigForm.endpoint.trim(),
+      // 通用查询三项始终传字符串:后端 update 约定 null=保持原值、空串=清空,
+      // 这里不能用 trimToUndefined(空值会变成 JSON 里缺键,用户清空就不生效)
+      queryTable: listConfigForm.queryTable.trim(),
+      dataScopeResourceKey: listConfigForm.dataScopeResourceKey.trim(),
+      queryMetaJson: listConfigForm.queryMetaJson.trim(),
       pageSize: listConfigForm.pageSize,
       columnsJson: payload.columnsJson,
       queryJson: payload.queryJson,
@@ -1775,6 +1906,39 @@ onMounted(async () => {
 <style scoped>
 .source-ref-tag {
   margin: 0 4px 4px 0;
+}
+
+.endpoint-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.endpoint-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 「通用查询」页签 */
+.generic-query-editor {
+  display: grid;
+  gap: 4px;
+  max-width: 720px;
+}
+
+.generic-query-editor .el-form-item {
+  margin-bottom: 18px;
+}
+
+.generic-query-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-faint);
 }
 
 /* 新增弹窗顶部「从现有配置复制」 */

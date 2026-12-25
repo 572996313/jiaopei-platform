@@ -1251,6 +1251,12 @@ export interface ListConfigSummary {
   /** 关联菜单编码(对应 sys_menu.menu_code);为空表示未挂到任何菜单 */
   menuCode?: string | null
   endpoint: string
+  /** 通用查询物理表名;为空表示不走通用查询 */
+  queryTable?: string | null
+  /** 数据范围资源键;为空表示不做数据范围收窄 */
+  dataScopeResourceKey?: string | null
+  /** 通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径) */
+  queryMetaJson?: string | null
   pageSize: number
   columnsJson: string
   queryJson: string
@@ -1271,6 +1277,15 @@ export interface ListConfigSavePayload {
   /** 关联菜单编码;传 null 表示不归类到任何菜单 */
   menuCode?: string | null
   endpoint: string
+  /**
+   * 通用查询物理表名。注意与 menuCode 的 null 语义不同:
+   * 不传(undefined)表示保持原值,空串 '' 才表示清空。三个通用查询字段同此口径。
+   */
+  queryTable?: string
+  /** 数据范围资源键;空串表示清空 */
+  dataScopeResourceKey?: string
+  /** 通用查询元数据 JSON;空串表示清空 */
+  queryMetaJson?: string
   pageSize: number
   columnsJson: string
   queryJson: string
