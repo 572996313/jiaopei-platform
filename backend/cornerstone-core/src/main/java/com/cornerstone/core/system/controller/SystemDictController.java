@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.DictCategoryView;
@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/dicts")
 @Tag(name = "系统管理")
+@FeatureApi({"dict-item-create", "dict-item-delete", "dict-item-edit", "dict-type-create", "dict-type-delete", "dict-type-edit"})
 public class SystemDictController {
 
     private final SystemDictService systemDictService;
@@ -45,14 +46,12 @@ public class SystemDictController {
 
     @Operation(summary = "获取字典类型列表")
     @GetMapping("/types")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictTypeView>> types() {
         return ApiResponse.success("字典类型列表已加载", systemDictService.listTypes());
     }
 
     @Operation(summary = "搜索字典类型", description = "同时匹配类型编码/名称/备注与条目编码/名称/值,用于管理页跨类型定位;可按分类/状态过滤,category=__uncategorized__ 表示未分类;支持服务端排序(sortField/sortOrder 或 sorts)")
     @GetMapping("/types/search")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictTypeView>> searchTypes(
         @RequestParam(required = false) String keyword,
         @RequestParam(required = false) String category,
@@ -64,7 +63,6 @@ public class SystemDictController {
 
     @Operation(summary = "获取字典分类选项", description = "返回已使用的分类,includeUncategorized=true 时追加「未分类」筛选项(值 __uncategorized__)")
     @GetMapping("/types/categories")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictCategoryView>> categories(
         @RequestParam(defaultValue = "false") boolean includeUncategorized) {
         List<DictCategoryView> views = new ArrayList<>();
@@ -79,7 +77,6 @@ public class SystemDictController {
 
     @Operation(summary = "按类型ID获取字典条目", description = "供配置化字典页面使用;typeId 为空时返回空数组,keyword 匹配条目编码/名称/值;支持服务端排序(sortField/sortOrder 或 sorts)")
     @GetMapping("/items")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictItemView>> itemsByType(
         @RequestParam(required = false) Long typeId,
         @RequestParam(required = false) String keyword,
@@ -91,7 +88,6 @@ public class SystemDictController {
 
     @Operation(summary = "获取字典类型下的条目")
     @GetMapping("/types/{typeCode}/items")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictItemView>> items(@PathVariable String typeCode) {
         return ApiResponse.success("字典条目列表已加载", systemDictService.listItems(typeCode));
     }
@@ -99,7 +95,6 @@ public class SystemDictController {
     @Operation(summary = "字典引用位置", description = "扫描列表配置的列/筛选/旧表单、通用表单字段与选项数据源，"
         + "回答该字典类型被哪些页面配置引用；用于字典管理页的「查看引用」与删除守卫")
     @GetMapping("/types/{typeCode}/usages")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<List<DictUsageView>> usages(@PathVariable String typeCode) {
         return ApiResponse.success("字典引用位置已加载", dictUsageService.listUsages(typeCode));
     }
@@ -118,21 +113,18 @@ public class SystemDictController {
 
     @Operation(summary = "创建字典类型")
     @PostMapping("/types")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<DictTypeView> createType(@Valid @RequestBody DictTypeCreateRequest request) {
         return ApiResponse.success("字典类型已创建", systemDictService.createType(request));
     }
 
     @Operation(summary = "更新字典类型")
     @PutMapping("/types/{id}")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<DictTypeView> updateType(@PathVariable Long id, @Valid @RequestBody DictTypeUpdateRequest request) {
         return ApiResponse.success("字典类型已更新", systemDictService.updateType(id, request));
     }
 
     @Operation(summary = "删除字典类型")
     @DeleteMapping("/types/{id}")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<Void> deleteType(@PathVariable Long id) {
         systemDictService.deleteType(id);
         return ApiResponse.success("字典类型已删除", null);
@@ -140,21 +132,18 @@ public class SystemDictController {
 
     @Operation(summary = "创建字典条目")
     @PostMapping("/items")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<DictItemView> createItem(@Valid @RequestBody DictItemCreateRequest request) {
         return ApiResponse.success("字典条目已创建", systemDictService.createItem(request));
     }
 
     @Operation(summary = "更新字典条目")
     @PutMapping("/items/{id}")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<DictItemView> updateItem(@PathVariable Long id, @Valid @RequestBody DictItemUpdateRequest request) {
         return ApiResponse.success("字典条目已更新", systemDictService.updateItem(id, request));
     }
 
     @Operation(summary = "删除字典条目")
     @DeleteMapping("/items/{id}")
-    @RequiresPermission("system:dict:manage")
     public ApiResponse<Void> deleteItem(@PathVariable Long id) {
         systemDictService.deleteItem(id);
         return ApiResponse.success("字典条目已删除", null);

@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.schedule.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarRequest;
 import com.cornerstone.module.education.schedule.dto.SchoolCalendarView;
@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/school-calendar")
 @Tag(name = "教务管理")
+@FeatureApi({"lesson-cancel", "lesson-complete", "lesson-makeup", "lesson-reschedule", "schedule-auto-fill", "schedule-calendar-edit", "schedule-lesson-create", "schedule-lesson-delete", "schedule-lesson-edit", "schedule-plan-create", "schedule-plan-delete", "schedule-plan-edit", "schedule-rule-create", "schedule-rule-delete", "schedule-rule-edit"})
 public class SchoolCalendarController {
 
     private final SchoolCalendarService schoolCalendarService;
@@ -44,21 +45,18 @@ public class SchoolCalendarController {
 
     @Operation(summary = "新增停排日", description = "登记法定假或校区检修等当天不可排课的日子,campusId 留空或 0 表示全校区")
     @PostMapping
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<SchoolCalendarView> create(@Valid @RequestBody SchoolCalendarRequest request) {
         return ApiResponse.success("停排日已新增", schoolCalendarService.createDay(request));
     }
 
     @Operation(summary = "更新停排日", description = "整体覆盖日期、名称与范围;不影响已生成课次")
     @PutMapping("/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<SchoolCalendarView> update(@PathVariable Long id, @Valid @RequestBody SchoolCalendarRequest request) {
         return ApiResponse.success("停排日已更新", schoolCalendarService.updateDay(id, request));
     }
 
     @Operation(summary = "删除停排日")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         schoolCalendarService.deleteDay(id);
         return ApiResponse.success("停排日已删除", null);

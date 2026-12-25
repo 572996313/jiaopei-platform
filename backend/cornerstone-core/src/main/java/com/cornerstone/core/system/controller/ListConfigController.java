@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/list-configs")
 @Tag(name = "列表页配置", description = "可配置列表页的展示列与查询条件配置")
+@FeatureApi({"list-config-copy", "list-config-create", "list-config-delete", "list-config-edit"})
 public class ListConfigController {
 
     private final ListConfigService listConfigService;
@@ -42,7 +43,6 @@ public class ListConfigController {
     }
 
     @GetMapping("/menu-options")
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "获取列表配置可归类的菜单结构",
         description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;同时返回各菜单已配置条数,"
             + "供左树徽标使用——不再要求客户端拉全量配置自行统计")
@@ -72,7 +72,6 @@ public class ListConfigController {
     }
 
     @GetMapping("/page")
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "列表配置分页列表",
         description = "支持关键字(资源编码/名称/备注)、左树菜单范围(目录节点含其下所有页面)、"
             + "未挂菜单与状态筛选;表头排序字段见各列说明")
@@ -81,28 +80,24 @@ public class ListConfigController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "获取列表配置详情", description = "含 JSON 配置;供管理页编辑与复制使用,停用的配置也可读")
     public ApiResponse<ListConfigView> detail(@PathVariable Long id) {
         return ApiResponse.success("列表配置已加载", listConfigService.getConfig(id));
     }
 
     @PostMapping
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "创建列表配置")
     public ApiResponse<ListConfigView> create(@Valid @RequestBody ListConfigCreateRequest request) {
         return ApiResponse.success("列表配置已创建", listConfigService.createConfig(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "更新列表配置")
     public ApiResponse<ListConfigView> update(@PathVariable Long id, @Valid @RequestBody ListConfigUpdateRequest request) {
         return ApiResponse.success("列表配置已更新", listConfigService.updateConfig(id, request));
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:list-config:manage")
     @Operation(summary = "删除列表配置")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         listConfigService.deleteConfig(id);

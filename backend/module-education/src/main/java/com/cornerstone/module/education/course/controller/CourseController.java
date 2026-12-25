@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.course.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/courses")
 @Tag(name = "教务管理")
+@FeatureApi({"class-type-create", "class-type-delete", "class-type-edit", "course-category-create", "course-category-delete", "course-category-edit", "course-create", "course-delete", "course-edit"})
 public class CourseController {
 
     private final CourseService courseService;
@@ -54,14 +55,12 @@ public class CourseController {
 
     @Operation(summary = "创建课程")
     @PostMapping
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<CourseEntity> create(@Valid @RequestBody CourseCreateRequest request) {
         return ApiResponse.success("课程已创建", courseService.createCourse(request));
     }
 
     @Operation(summary = "更新课程")
     @PutMapping("/{id}")
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<CourseEntity> update(@PathVariable Long id,
                                             @Valid @RequestBody CourseUpdateRequest request) {
         return ApiResponse.success("课程已更新", courseService.updateCourse(id, request));
@@ -69,7 +68,6 @@ public class CourseController {
 
     @Operation(summary = "删除课程")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         courseService.deleteCourse(id);
         return ApiResponse.success("课程已删除", null);
@@ -77,7 +75,6 @@ public class CourseController {
 
     @Operation(summary = "批量删除课程", description = "逐条复用单删守卫，任一失败整批回滚")
     @PostMapping("/batch-delete")
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
         courseService.deleteBatch(request.ids());
         return ApiResponse.success("已删除 " + request.ids().size() + " 条课程", null);

@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.miniapp.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.module.education.miniapp.service.MiniappQrcodeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/wechat/announcements")
 @Tag(name = "小程序公告")
+@FeatureApi({"announcement-create", "announcement-delete", "announcement-edit", "announcement-publish", "announcement-recall", "announcement-template-create", "announcement-template-delete", "announcement-template-edit"})
 public class MiniappAnnouncementController {
 
     private final MiniappQrcodeService miniappQrcodeService;
@@ -35,7 +36,6 @@ public class MiniappAnnouncementController {
     @Operation(summary = "生成公告小程序码",
         description = "按公告ID生成直达小程序公告详情页的小程序码(PNG),scene 携带 a=公告ID;"
             + "只有本机构已发布的公告可生成,同一公告结果固定,服务端缓存30天")
-    @RequiresPermission("announcement:write")
     @GetMapping(value = "/{id}/wxacode", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> wxacode(@PathVariable Long id) {
         byte[] png = miniappQrcodeService.createAnnouncementWxacode(id);

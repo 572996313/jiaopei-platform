@@ -1,6 +1,6 @@
 package com.cornerstone.core.tenant.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
@@ -52,7 +52,7 @@ public class InstitutionController {
         description = "平台管理员返回全量；其他账号只返回自己所在节点及其子树。"
             + "keyword 按组织名称模糊匹配，命中节点会连同其祖先一并返回")
     @GetMapping("/tree")
-    @RequiresPermission("tenant:read")
+    @FeatureApi({"system_department", "system_organization"})
     public ApiResponse<List<InstitutionTreeNodeView>> tree(
         @RequestParam(required = false) String keyword) {
         return ApiResponse.success("组织架构已加载", institutionService.listInstitutionTree(keyword));
@@ -60,14 +60,14 @@ public class InstitutionController {
 
     @Operation(summary = "创建机构")
     @PostMapping
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<InstitutionEntity> create(@Valid @RequestBody InstitutionCreateRequest request) {
         return ApiResponse.success("机构已创建", institutionService.createInstitution(request));
     }
 
     @Operation(summary = "编辑组织节点", description = "改资料、换上级（移动子树）、调排序；仅平台管理员可用")
     @PutMapping("/{id}")
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<InstitutionEntity> update(@PathVariable Long id,
                                                  @Valid @RequestBody InstitutionUpdateRequest request) {
         return ApiResponse.success("组织节点已保存", institutionService.updateInstitution(id, request));
@@ -75,7 +75,7 @@ public class InstitutionController {
 
     @Operation(summary = "删除组织节点", description = "存在下级组织、部门、用户或业务数据引用时拒绝；仅平台管理员可用")
     @DeleteMapping("/{id}")
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<Void> delete(@PathVariable Long id) {
         institutionService.deleteInstitution(id);
         return ApiResponse.success("组织已删除", null);

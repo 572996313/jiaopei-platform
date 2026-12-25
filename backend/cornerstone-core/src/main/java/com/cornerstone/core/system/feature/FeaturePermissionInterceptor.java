@@ -1,6 +1,5 @@
 package com.cornerstone.core.system.feature;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
@@ -10,8 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -25,14 +24,14 @@ import org.springframework.web.servlet.HandlerMapping;
  *   <li>平台管理员直通；</li>
  *   <li>接口绑定了启用功能：角色功能集合与绑定功能有交集即放行，否则拒绝；</li>
  *   <li>接口未绑定：GET/HEAD 仅需登录；写接口拒绝，提示去「页面功能」纳管；</li>
- *   <li>旧令牌没有 featureIds（升级前签发）时回退到 @RequiresPermission 旧链路，
- *       避免升级瞬间所有在线用户失权。</li>
+ *   <li>旧令牌没有 featureIds（升级前签发）：读接口放行（避免 12h 令牌窗口期内打开的页面全挂），
+ *       写接口一律要求重新登录。</li>
  * </ol>
  */
 @Component
 public class FeaturePermissionInterceptor implements HandlerInterceptor {
 
-    /** 标记本请求已由功能链路处理，@RequiresPermission 切面据此跳过旧码校验。 */
+    /** 标记本请求已由功能链路处理，旧权限码切面（已移除）曾据此跳过校验；保留常量避免外部引用漂移。 */
     public static final String HANDLED_ATTRIBUTE = "cornerstone.feature.permission.handled";
     private static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
@@ -92,9 +91,8 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
         }
         if (!boundFeatureIds.isEmpty()) {
             if (user.featureIds() == null) {
-                // 升级前签发的旧会话：只有接口还带旧权限注解时才回退旧链路；
-                // 纯功能接口（没有旧码可判）不能让旧会话白拿，否则旧令牌在有效期内可越权访问新接口。
-                if (hasLegacyPermission(handlerMethod)) {
+                // 升级前签发的旧会话：读放行（不破坏已打开页面的浏览），写一律要求重新登录。
+                if (!isWriteRequest(request)) {
                     return true;
                 }
                 throw new BusinessException(ResultCode.FORBIDDEN,
@@ -109,8 +107,8 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
         }
 
         if (user.featureIds() == null) {
-            // 旧会话对未绑定接口同样只回退旧注解：未纳管的写接口没有旧码可判时不能放行
-            if (!isWriteRequest(request) || hasLegacyPermission(handlerMethod)) {
+            // 旧会话对未绑定接口：读放行，写拒绝——未纳管的写接口没有功能可判，不能放行
+            if (!isWriteRequest(request)) {
                 return true;
             }
             throw new BusinessException(ResultCode.FORBIDDEN,
@@ -120,8 +118,7 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
             throw new BusinessException(ResultCode.FORBIDDEN,
                 "该操作尚未纳入页面功能管理，请联系管理员在「页面功能」中配置接口绑定");
         }
-        // 未绑定写接口一律拒绝；读接口只要求登录。若读接口仍带旧注解，则继续交给切面校验旧码，
-        // 保证引导器尚未覆盖到的只读接口在过渡期不会失效。
+        // 未绑定写接口一律拒绝；读接口只要求登录。
         return true;
     }
 
@@ -162,13 +159,5 @@ public class FeaturePermissionInterceptor implements HandlerInterceptor {
             return null;
         }
         return rest.substring(0, slash);
-    }
-
-    /** 调试与测试用：处理器是否仍带旧权限注解。 */
-    static boolean hasLegacyPermission(HandlerMethod handlerMethod) {
-        return AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getMethod(), RequiresPermission.class)
-            != null
-            || AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getBeanType(), RequiresPermission.class)
-            != null;
     }
 }

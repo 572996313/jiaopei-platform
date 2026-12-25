@@ -10,11 +10,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
@@ -48,7 +46,6 @@ import org.springframework.test.web.servlet.MockMvc;
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class SchedulePlanControllerWebTest {
@@ -58,10 +55,6 @@ class SchedulePlanControllerWebTest {
 
     @MockBean
     private SchedulePlanService schedulePlanService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void previewRequiresAuthentication() throws Exception {
         mockMvc.perform(post("/api/education/schedule-plans/preview")
@@ -73,7 +66,6 @@ class SchedulePlanControllerWebTest {
 
     @Test
     void previewReturnsItems() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(schedulePlanService.preview(any())).willReturn(new SchedulePlanPreviewResponse(
             List.of(new SchedulePlanPreviewResponse.Item(1, LocalDate.of(2026, 6, 1), 1, 500L,
                 "上1", null, null, false, List.of(), false, true)),
@@ -90,7 +82,6 @@ class SchedulePlanControllerWebTest {
 
     @Test
     void commitReturnsCreatedCount() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(schedulePlanService.commit(any())).willReturn(new SchedulePlanCommitResponse(900L, 8, 1,
             List.of("2026-06-01 时段500：该计划已生成过课次，跳过")));
 
@@ -105,7 +96,6 @@ class SchedulePlanControllerWebTest {
 
     @Test
     void commitConflictRendersBadRequestMessage() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(schedulePlanService.commit(any())).willThrow(new BusinessException(ResultCode.BAD_REQUEST,
             "勾选课次存在冲突，本次提交未生效：2026-06-08：该教室在此日此节次已被占用"));
 
@@ -120,7 +110,6 @@ class SchedulePlanControllerWebTest {
 
     @Test
     void cancelLessonsReturnsCount() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(schedulePlanService.cancelPlanLessons(anyLong())).willReturn(3);
 
         mockMvc.perform(delete("/api/education/schedule-plans/900/lessons")
@@ -133,7 +122,6 @@ class SchedulePlanControllerWebTest {
 
     @Test
     void updateReturnsView() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(schedulePlanService.updatePlan(anyLong(), any())).willReturn(new SchedulePlanView(
             900L, 1L, 10L, 20L, 100L, 300L, List.of(400L),
             List.of(new com.cornerstone.module.education.schedule.dto.ScheduleSlotCell(2, 500L)),

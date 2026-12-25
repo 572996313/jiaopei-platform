@@ -1,6 +1,6 @@
 package com.cornerstone.core.auth.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.dto.AuthProviderAdminView;
 import com.cornerstone.core.auth.dto.AuthProviderSaveRequest;
 import com.cornerstone.core.auth.service.AuthProviderAdminService;
@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/auth-providers")
 @Tag(name = "第三方登录配置", description = "第三方登录渠道的端点、密钥与状态维护")
+@FeatureApi({"auth-provider-create", "auth-provider-delete", "auth-provider-edit"})
 public class AuthProviderAdminController {
 
     private final AuthProviderAdminService authProviderAdminService;
@@ -38,14 +39,12 @@ public class AuthProviderAdminController {
     }
 
     @GetMapping
-    @RequiresPermission("system:auth-provider:manage")
     @Operation(summary = "获取第三方登录渠道列表", description = "密钥只回传是否已配置，不回传密文")
     public ApiResponse<List<AuthProviderAdminView>> list() {
         return ApiResponse.success("第三方登录渠道已加载", authProviderAdminService.listProviders());
     }
 
     @GetMapping("/types")
-    @RequiresPermission("system:auth-provider:manage")
     @Operation(summary = "获取可新增的渠道类型", description = "只返回当前已装配协议实现的类型")
     public ApiResponse<List<String>> types() {
         return ApiResponse.success("渠道类型已加载",
@@ -53,14 +52,12 @@ public class AuthProviderAdminController {
     }
 
     @PostMapping
-    @RequiresPermission("system:auth-provider:manage")
     @Operation(summary = "新增第三方登录渠道", description = "标准 OAuth2 渠道填好端点与密钥即可接入，无需改代码")
     public ApiResponse<AuthProviderAdminView> create(@Valid @RequestBody AuthProviderSaveRequest request) {
         return ApiResponse.success("渠道已创建", authProviderAdminService.create(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:auth-provider:manage")
     @Operation(summary = "更新第三方登录渠道", description = "渠道编码与类型不可修改；密钥留空表示保持原值")
     public ApiResponse<AuthProviderAdminView> update(@PathVariable Long id,
                                                      @Valid @RequestBody AuthProviderSaveRequest request) {
@@ -68,7 +65,6 @@ public class AuthProviderAdminController {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:auth-provider:manage")
     @Operation(summary = "删除第三方登录渠道", description = "仍有账号绑定时拒绝删除，请改为停用")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         authProviderAdminService.delete(id);

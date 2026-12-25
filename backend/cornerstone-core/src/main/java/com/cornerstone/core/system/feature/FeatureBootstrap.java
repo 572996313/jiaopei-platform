@@ -35,16 +35,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 一次性引导：把存量「权限码/菜单节点/按钮授权」迁移成页面功能。
+ * 页面功能引导：把存量「权限码/菜单节点/按钮授权」迁移成页面功能，并按接口声明维护绑定。
  *
- * <p>只在 {@code sys_feature} 为空时执行，整个过程一个事务，失败不留半套数据。
- * 迁移后：</p>
- * <ul>
- *   <li>代码登记的动作（ActionCatalogContributor）变成功能，保留旧权限码用于派生前端按钮权限；</li>
- *   <li>接口按 @RequiresPermission 的权限码粗绑到功能；后续可在「页面功能」里拆细；</li>
- *   <li>角色原有 CSV 权限码 + 已授权菜单节点权限码 → sys_role_feature；</li>
- *   <li>未登记到菜单的权限码（如 miniapp:access）也生成功能，保证小程序端不丢权。</li>
- * </ul>
+ * <p>{@code sys_feature} 为空时一次性播种（一个事务，失败不留半套数据）：
+ * 代码登记的动作（ActionCatalogContributor）变成功能并保留旧权限码用于派生前端按钮权限；
+ * 角色原有 CSV 权限码 + 已授权菜单节点权限码 → sys_role_feature；
+ * 未登记到菜单的权限码（如 miniapp:access）也生成功能，保证小程序端不丢权。</p>
+ *
+ * <p>存量库每次启动按 {@code @FeatureApi} 声明的功能键幂等补绑 {@code sys_feature_api}
+ * （尚未标注的接口过渡期退回旧权限码匹配）；管理员在维护页解绑（软删）的绑定不会复活。</p>
  */
 @Slf4j
 @Component
@@ -95,7 +94,12 @@ public class FeatureBootstrap implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         Long existing = featureMapper.selectCount(new LambdaQueryWrapper<SystemFeatureEntity>());
         if (existing != null && existing > 0) {
+            // 存量库：播种只跑一次，但按 @FeatureApi 声明幂等补绑接口（管理员解绑过的不再复活）
+            Integer patched = transactionTemplate.execute(status -> bindDeclaredEndpoints());
             permissionCache.refresh();
+            if (patched != null && patched > 0) {
+                log.info("页面功能绑定补齐：新增 {} 条接口绑定", patched);
+            }
             return;
         }
         BootstrapResult result = transactionTemplate.execute(status -> bootstrap());
@@ -177,8 +181,8 @@ public class FeatureBootstrap implements ApplicationRunner {
             orphanCodes.addAll(splitCodes(role.getPermissionCodes()));
         }
         for (FeatureEndpointDescriptor descriptor : endpointCatalog.list()) {
-            if (descriptor.legacyPermissionCode() != null) {
-                orphanCodes.add(descriptor.legacyPermissionCode());
+            for (String code : descriptor.legacyPermissionCodes()) {
+                orphanCodes.add(code);
             }
         }
         orphanCodes.removeAll(knownCodes);
@@ -205,7 +209,9 @@ public class FeatureBootstrap implements ApplicationRunner {
         }
 
         Map<String, List<Long>> featureIdsByCode = new HashMap<>();
+        Map<String, Long> featureIdByKey = new HashMap<>();
         for (SystemFeatureEntity feature : features) {
+            featureIdByKey.putIfAbsent(feature.getFeatureKey(), feature.getId());
             String code = feature.getLegacyPermissionCode();
             if (code != null && !code.isBlank()) {
                 featureIdsByCode.computeIfAbsent(code, key -> new ArrayList<>()).add(feature.getId());
@@ -216,8 +222,8 @@ public class FeatureBootstrap implements ApplicationRunner {
             .map(SystemFeatureEntity::getId)
             .findFirst().orElse(null);
 
-        // 5) 存量接口：按权限码粗绑到对应功能；维护页接口绑到内置功能。
-        int apiCount = bindExistingEndpoints(featureIdsByCode, featureManageId);
+        // 5) 存量接口：按声明绑定到功能（@FeatureApi 优先，旧权限码兜底）；维护页接口绑到内置功能。
+        int apiCount = bindExistingEndpoints(featureIdsByCode, featureIdByKey, featureManageId);
 
         // 6) 角色授权迁移：CSV 码 + 已授权菜单节点码 → 功能授权；平台管理员全量授权。
         Set<Long> allFeatureIds = features.stream()
@@ -261,7 +267,8 @@ public class FeatureBootstrap implements ApplicationRunner {
         return new BootstrapResult(features.size(), apiCount, roleGrantCount);
     }
 
-    private int bindExistingEndpoints(Map<String, List<Long>> featureIdsByCode, Long featureManageId) {
+    private int bindExistingEndpoints(Map<String, List<Long>> featureIdsByCode,
+                                      Map<String, Long> featureIdByKey, Long featureManageId) {
         int count = 0;
         Set<String> inserted = new HashSet<>();
         for (FeatureEndpointDescriptor descriptor : endpointCatalog.list()) {
@@ -270,10 +277,23 @@ public class FeatureBootstrap implements ApplicationRunner {
                 if (featureManageId != null) {
                     targetIds.add(featureManageId);
                 }
-            } else if (descriptor.legacyPermissionCode() != null) {
-                targetIds.addAll(featureIdsByCode.getOrDefault(descriptor.legacyPermissionCode(), List.of()));
-            }
-            for (Long featureId : targetIds) {
+            } else {
+                // 新声明（@FeatureApi）优先按键绑定；尚未迁移的接口退回旧权限码匹配
+                for (String key : descriptor.featureKeys()) {
+                    Long featureId = featureIdByKey.get(key);
+                    if (featureId == null) {
+                        log.warn("接口声明的功能键不存在，跳过绑定：{} -> {}（请在「页面功能」中确认键名）",
+                            descriptor.handlerKey(), key);
+                        continue;
+                    }
+                    targetIds.add(featureId);
+                }
+                if (targetIds.isEmpty()) {
+                    for (String code : descriptor.legacyPermissionCodes()) {
+                        targetIds.addAll(featureIdsByCode.getOrDefault(code, List.of()));
+                    }
+                }
+            }            for (Long featureId : targetIds) {
                 if (!inserted.add(featureId + "|" + descriptor.handlerKey())) {
                     continue;
                 }
@@ -283,6 +303,73 @@ public class FeatureBootstrap implements ApplicationRunner {
                 api.setResourceCode("");
                 api.setDeleted(Boolean.FALSE);
                 featureApiMapper.insert(api);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 存量库启动时的幂等补绑：按接口声明的功能键（@FeatureApi，过渡期含旧权限码注解）
+     * 补齐 {@code sys_feature_api}。键一律查 {@code sys_feature} 已有行解析——播种块在表非空时
+     * 短路，且历史撞键可能加过 "-2" 后缀，内存推导不可靠。软删（deleted=1）视为管理员主动
+     * 解绑，不复活。返回本次新增的绑定行数。
+     */
+    private int bindDeclaredEndpoints() {
+        List<SystemFeatureEntity> features = featureMapper.selectList(
+            new LambdaQueryWrapper<SystemFeatureEntity>());
+        Map<String, Long> featureIdByKey = new HashMap<>();
+        Map<String, List<Long>> featureIdsByLegacyCode = new HashMap<>();
+        for (SystemFeatureEntity feature : features) {
+            featureIdByKey.putIfAbsent(feature.getFeatureKey(), feature.getId());
+            String code = feature.getLegacyPermissionCode();
+            if (code != null && !code.isBlank()) {
+                featureIdsByLegacyCode.computeIfAbsent(code, key -> new ArrayList<>()).add(feature.getId());
+            }
+        }
+        // 含软删的全部历史行：出现过即视为"曾经绑定过"，补绑时跳过
+        Set<String> everBound = featureApiMapper.selectList(new LambdaQueryWrapper<SystemFeatureApiEntity>())
+            .stream()
+            .map(api -> api.getFeatureId() + "|" + api.getHandlerKey()
+                + "|" + (api.getResourceCode() == null ? "" : api.getResourceCode().trim()))
+            .collect(Collectors.toCollection(HashSet::new));
+        Long featureManageId = featureIdByKey.get(FEATURE_MANAGE_KEY);
+        int count = 0;
+        for (FeatureEndpointDescriptor descriptor : endpointCatalog.list()) {
+            List<Long> targetIds = new ArrayList<>();
+            if (FEATURE_CONTROLLER.equals(descriptor.controllerClass())) {
+                if (featureManageId != null) {
+                    targetIds.add(featureManageId);
+                }
+            } else {
+                for (String key : descriptor.featureKeys()) {
+                    Long featureId = featureIdByKey.get(key);
+                    if (featureId == null) {
+                        log.warn("接口声明的功能键不存在，跳过绑定：{} -> {}（请在「页面功能」中确认键名）",
+                            descriptor.handlerKey(), key);
+                        continue;
+                    }
+                    targetIds.add(featureId);
+                }
+                // 尚未标注 @FeatureApi 的接口过渡期仍按旧权限码补绑
+                if (targetIds.isEmpty()) {
+                    for (String code : descriptor.legacyPermissionCodes()) {
+                        targetIds.addAll(featureIdsByLegacyCode.getOrDefault(code, List.of()));
+                    }
+                }
+            }
+            for (Long featureId : targetIds) {
+                String identity = featureId + "|" + descriptor.handlerKey() + "|";
+                if (everBound.contains(identity)) {
+                    continue;
+                }
+                SystemFeatureApiEntity api = new SystemFeatureApiEntity();
+                api.setFeatureId(featureId);
+                api.setHandlerKey(descriptor.handlerKey());
+                api.setResourceCode("");
+                api.setDeleted(Boolean.FALSE);
+                featureApiMapper.insert(api);
+                everBound.add(identity);
                 count++;
             }
         }

@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.fee.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.fee.dto.FeeLedgerCreateRequest;
@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/fee-ledgers")
 @Tag(name = "收费管理")
+@FeatureApi({"fee-attendance-override", "fee-attendance-revert", "fee-attendance-sync", "fee-ledger-create", "fee-ledger-delete", "fee-ledger-edit", "fee-ledger-generate", "fee-ledger-recalculate", "fee-ledger-resolve-prices", "fee-monthly-override", "fee-monthly-revert", "fee-payment-create", "fee-payment-delete", "fee-payment-edit"})
 public class FeeLedgerController {
 
     private static final String XLSX_MEDIA_TYPE =
@@ -60,14 +61,12 @@ public class FeeLedgerController {
 
     @Operation(summary = "新建收费台账", description = "收费项目行留空时按当前启用项目自动建行并按价目表取价")
     @PostMapping
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeLedgerDetailView> create(@Valid @RequestBody FeeLedgerCreateRequest request) {
         return ApiResponse.success("收费台账已创建", feeLedgerService.createLedger(request));
     }
 
     @Operation(summary = "修改收费台账", description = "班级/学期/学员建账后不可改；收费项目按整表覆盖")
     @PutMapping("/{id}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeLedgerDetailView> update(@PathVariable Long id,
                                                    @Valid @RequestBody FeeLedgerUpdateRequest request) {
         return ApiResponse.success("收费台账已更新", feeLedgerService.updateLedger(id, request));
@@ -75,7 +74,6 @@ public class FeeLedgerController {
 
     @Operation(summary = "删除收费台账", description = "已有收款流水时拒绝删除，避免财务凭证失去归属")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         feeLedgerService.deleteLedger(id);
         return ApiResponse.success("收费台账已删除", null);
@@ -83,7 +81,6 @@ public class FeeLedgerController {
 
     @Operation(summary = "按班级名册批量建账", description = "为名册内每个在读学员建一份台账，已有台账的跳过")
     @PostMapping("/generate")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeLedgerGenerateResult> generate(
         @Valid @RequestBody FeeLedgerGenerateRequest request) {
         return ApiResponse.success("批量建账完成", feeLedgerService.generate(request));
@@ -91,7 +88,6 @@ public class FeeLedgerController {
 
     @Operation(summary = "重新取价并重算", description = "按当前价目表覆盖明细行的标准与来源；已手工覆盖的逐月发生额不动")
     @PostMapping("/{id}/resolve-prices")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeLedgerDetailView> resolvePrices(@PathVariable Long id) {
         return ApiResponse.success("已按价目表重新取价", feeLedgerService.resolvePrices(id));
     }

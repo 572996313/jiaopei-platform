@@ -1,6 +1,6 @@
 package com.cornerstone.core.auth.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
@@ -27,6 +27,7 @@ import org.springdoc.core.annotations.ParameterObject;
 @RestController
 @RequestMapping("/api/system/users")
 @Tag(name = "系统管理")
+@FeatureApi({"user-assign-roles", "user-create", "user-deregister", "user-edit", "user-import", "user-reset-password", "user-toggle-status"})
 public class SystemUserController {
 
     private final SystemUserService systemUserService;
@@ -37,7 +38,6 @@ public class SystemUserController {
 
     @Operation(summary = "获取用户列表")
     @GetMapping
-    @RequiresPermission("system:user:manage")
     public ApiResponse<List<UserView>> list() {
         return ApiResponse.success("用户列表已加载", systemUserService.listUsers());
     }
@@ -45,35 +45,30 @@ public class SystemUserController {
     @Operation(summary = "用户分页列表",
             description = "支持关键字(账号/显示名称/手机号)、状态、机构、部门(含下级)与注册来源筛选")
     @GetMapping("/page")
-    @RequiresPermission("system:user:manage")
     public ApiResponse<PageResult<UserView>> page(@Valid @ParameterObject UserPageQuery query) {
         return ApiResponse.success("用户分页列表已加载", systemUserService.pageUsers(query));
     }
 
     @Operation(summary = "创建用户")
     @PostMapping
-    @RequiresPermission("system:user:manage")
     public ApiResponse<UserView> create(@Valid @RequestBody UserCreateRequest request) {
         return ApiResponse.success("用户已创建", systemUserService.createUser(request));
     }
 
     @Operation(summary = "更新用户")
     @PutMapping("/{id}")
-    @RequiresPermission("system:user:manage")
     public ApiResponse<UserView> update(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest request) {
         return ApiResponse.success("用户已更新", systemUserService.updateUser(id, request));
     }
 
     @Operation(summary = "重置用户密码")
     @PostMapping("/{id}/reset-password")
-    @RequiresPermission("system:user:manage")
     public ApiResponse<ResetPasswordResponse> resetPassword(@PathVariable Long id) {
         return ApiResponse.success("密码已重置", systemUserService.resetPassword(id));
     }
 
     @Operation(summary = "更新用户角色")
     @PostMapping("/{id}/roles")
-    @RequiresPermission("system:user:manage")
     public ApiResponse<UserView> updateRoles(@PathVariable Long id, @Valid @RequestBody UserRoleUpdateRequest request) {
         return ApiResponse.success("用户角色已更新", systemUserService.updateRoles(id, request));
     }
@@ -81,7 +76,6 @@ public class SystemUserController {
     @Operation(summary = "注销用户账号",
             description = "物理删除账号及其角色关联、注册凭证,并让业务档案解绑归属;账号必须先停用,不能注销自己或最后一个平台管理员")
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:user:manage")
     public ApiResponse<Void> deregister(@PathVariable Long id) {
         systemUserService.deregisterUser(id);
         return ApiResponse.success("账号已注销", null);

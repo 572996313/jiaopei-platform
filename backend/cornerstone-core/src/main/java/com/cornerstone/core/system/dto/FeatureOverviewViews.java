@@ -75,7 +75,7 @@ public final class FeatureOverviewViews {
         @Schema(description = "请求路径") String path,
         @Schema(description = "接口说明") String summary,
         @Schema(description = "所属模块") String moduleLabel,
-        @Schema(description = "过渡期旧权限码；没有注解时为空") String legacyPermissionCode
+        @Schema(description = "接口声明但库中不存在的功能键；无声明时为空") String declaredFeatureKeys
     ) {
     }
 }

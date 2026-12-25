@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.teachingclass.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.ExternalIdParser;
@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/classes")
 @Tag(name = "教务管理")
+@FeatureApi({"class-create", "class-delete", "class-edit", "class-primary-teacher-set", "class-teacher-create", "class-teacher-delete", "class-teacher-edit", "roster-create", "roster-remove"})
 public class TeachingClassController {
 
     private final TeachingClassService teachingClassService;
@@ -104,14 +105,12 @@ public class TeachingClassController {
 
     @Operation(summary = "创建班级")
     @PostMapping
-    @RequiresPermission("education:class:write")
     public ApiResponse<TeachingClassEntity> create(@Valid @RequestBody TeachingClassCreateRequest request) {
         return ApiResponse.success("班级已创建", teachingClassService.createClass(request));
     }
 
     @Operation(summary = "更新班级")
     @PutMapping("/{id}")
-    @RequiresPermission("education:class:write")
     public ApiResponse<TeachingClassEntity> update(@PathVariable Long id,
                                                    @Valid @RequestBody TeachingClassCreateRequest request) {
         return ApiResponse.success("班级已更新", teachingClassService.updateClass(id, request));
@@ -119,7 +118,6 @@ public class TeachingClassController {
 
     @Operation(summary = "删除班级")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:class:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         teachingClassService.deleteClass(id);
         return ApiResponse.success("班级已删除", null);

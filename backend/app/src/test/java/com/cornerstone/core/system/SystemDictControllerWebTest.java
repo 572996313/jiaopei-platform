@@ -1,10 +1,8 @@
 package com.cornerstone.core.system;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
@@ -45,7 +43,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class SystemDictControllerWebTest {
@@ -58,10 +55,6 @@ class SystemDictControllerWebTest {
 
     @MockBean
     private DictUsageService dictUsageService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void optionsRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/system/dicts/options").param("typeCodes", "room_type"))
@@ -88,7 +81,6 @@ class SystemDictControllerWebTest {
 
     @Test
     void searchTypesRequiresDictManagePermission() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
         DictTypeView view = new DictTypeView(
             2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of(item));
@@ -108,7 +100,6 @@ class SystemDictControllerWebTest {
 
     @Test
     void searchTypesPassesFiltersAndReturnsMatchedItems() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         DictTypeView view = new DictTypeView(
             2L, "fee_payment_method", "收款方式", "收费与财务", "active", null, 5L, List.of());
         given(systemDictService.searchTypes(eq("收款"), eq("收费与财务"), eq("active"), any(ConditionQuery.class)))
@@ -125,7 +116,6 @@ class SystemDictControllerWebTest {
 
     @Test
     void itemsByTypeReturnsFilteredItems() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         DictItemView item = new DictItemView(77L, 2L, "wechat", "微信", "wechat", 20, "active", null);
         given(systemDictService.listItemsByTypeId(eq(2L), eq("微信"), eq("active"), any(ConditionQuery.class)))
             .willReturn(List.of(item));
@@ -141,7 +131,6 @@ class SystemDictControllerWebTest {
 
     @Test
     void categoriesAppendUncategorizedSentinel() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         given(systemDictService.listCategories()).willReturn(List.of("系统通用"));
 
         mockMvc.perform(get("/api/system/dicts/types/categories")
@@ -155,7 +144,6 @@ class SystemDictControllerWebTest {
 
     @Test
     void usagesReturnReferenceLocations() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(true);
         given(dictUsageService.listUsages("common_status")).willReturn(List.of(
             new DictUsageView("list-column", "列表列", 2L, "system-roles", "角色管理",
                 "system_roles", "active", "状态（status）")));
@@ -166,16 +154,5 @@ class SystemDictControllerWebTest {
             .andExpect(jsonPath("$.data[0].sourceTypeName").value("列表列"))
             .andExpect(jsonPath("$.data[0].sourceName").value("角色管理"))
             .andExpect(jsonPath("$.data[0].location").value("状态（status）"));
-    }
-
-    @Test
-    void deleteTypeRequiresDictManagePermission() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:dict:manage"))).willReturn(false);
-
-        // PermissionDeniedException 走 BusinessException 处理器：HTTP 400 + 响应体 code=FORBIDDEN
-        mockMvc.perform(delete("/api/system/dicts/types/2")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 }

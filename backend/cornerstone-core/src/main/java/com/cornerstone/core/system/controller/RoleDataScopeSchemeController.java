@@ -1,7 +1,7 @@
 package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.dto.RoleDataScopeDimensionView;
 import com.cornerstone.core.system.dto.RoleDataScopeSchemeSaveRequest;
 import com.cornerstone.core.system.dto.RoleDataScopeSchemeView;
@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/role-data-scope-schemes")
 @Tag(name = "系统管理")
+@FeatureApi({"role-assign-menus", "role-create", "role-edit", "role-toggle-status"})
 public class RoleDataScopeSchemeController {
 
     private final RoleDataScopeSchemeService schemeService;
@@ -38,21 +39,18 @@ public class RoleDataScopeSchemeController {
 
     @Operation(summary = "获取数据范围方案列表")
     @GetMapping
-    @RequiresPermission("system:role:manage")
     public ApiResponse<List<RoleDataScopeSchemeView>> list() {
         return ApiResponse.success("数据范围方案已加载", schemeService.list());
     }
 
     @Operation(summary = "获取已注册的数据范围维度")
     @GetMapping("/dimensions")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<List<RoleDataScopeDimensionView>> dimensions() {
         return ApiResponse.success("数据范围维度已加载", schemeService.dimensions());
     }
 
     @Operation(summary = "创建数据范围方案")
     @PostMapping
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleDataScopeSchemeView> create(
         @Valid @RequestBody RoleDataScopeSchemeSaveRequest request) {
         return ApiResponse.success("数据范围方案已创建", schemeService.create(request));
@@ -60,7 +58,6 @@ public class RoleDataScopeSchemeController {
 
     @Operation(summary = "更新数据范围方案")
     @PutMapping("/{id}")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleDataScopeSchemeView> update(
         @PathVariable Long id,
         @Valid @RequestBody RoleDataScopeSchemeSaveRequest request) {
@@ -69,7 +66,6 @@ public class RoleDataScopeSchemeController {
 
     @Operation(summary = "删除数据范围方案")
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         schemeService.delete(id);
         return ApiResponse.success("数据范围方案已删除", null);

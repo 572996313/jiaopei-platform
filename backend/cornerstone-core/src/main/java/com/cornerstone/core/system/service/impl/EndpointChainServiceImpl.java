@@ -2,8 +2,8 @@ package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.system.action.ActionDefinition;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.dto.EndpointChainActionView;
 import com.cornerstone.core.system.dto.EndpointChainEndpointView;
 import com.cornerstone.core.system.dto.EndpointChainServiceView;
@@ -312,11 +312,13 @@ public class EndpointChainServiceImpl implements EndpointChainService {
     }
 
     private static String permissionCodeOf(HandlerMethod handler) {
-        RequiresPermission annotation = handler.getMethodAnnotation(RequiresPermission.class);
-        if (annotation == null) {
-            annotation = handler.getBeanType().getAnnotation(RequiresPermission.class);
+        // 展示口径：接口声明的页面功能键（@FeatureApi）；无声明则不显示
+        FeatureApi featureApi = handler.getMethodAnnotation(FeatureApi.class);
+        if (featureApi == null) {
+            featureApi = handler.getBeanType().getAnnotation(FeatureApi.class);
         }
-        return annotation == null ? null : annotation.value();
+        return featureApi == null || featureApi.value().length == 0
+            ? null : String.join(",", featureApi.value());
     }
 
     private static String operationSummary(HandlerMethod handler) {

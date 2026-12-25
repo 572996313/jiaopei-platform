@@ -1,7 +1,7 @@
 package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/organizations/campuses")
 @Tag(name = "组织管理")
+@FeatureApi({"campus-create", "campus-delete", "campus-edit", "classroom-create", "classroom-delete", "classroom-edit", "term-create", "term-delete", "term-edit", "time-slot-clean-references", "time-slot-create", "time-slot-delete", "time-slot-edit", "time-slot-generate", "time-slot-save", "time-slot-template-create", "time-slot-template-delete"})
 public class CampusController {
 
     private final CampusService campusService;
@@ -47,14 +48,12 @@ public class CampusController {
 
     @Operation(summary = "创建校区")
     @PostMapping
-    @RequiresPermission("organization:write")
     public ApiResponse<CampusEntity> create(@Valid @RequestBody CampusCreateRequest request) {
         return ApiResponse.success("校区已创建", campusService.createCampus(request));
     }
 
     @Operation(summary = "更新校区")
     @PutMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<CampusEntity> update(@PathVariable Long id,
                                             @Valid @RequestBody CampusUpdateRequest request) {
         return ApiResponse.success("校区已更新", campusService.updateCampus(id, request));
@@ -62,7 +61,6 @@ public class CampusController {
 
     @Operation(summary = "删除校区")
     @DeleteMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         campusService.deleteCampus(id);
         return ApiResponse.success("校区已删除", null);
@@ -70,7 +68,6 @@ public class CampusController {
 
     @Operation(summary = "批量删除校区", description = "逐条复用单删守卫，任一失败整批回滚")
     @PostMapping("/batch-delete")
-    @RequiresPermission("organization:write")
     public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
         campusService.deleteBatch(request.ids());
         return ApiResponse.success("已删除 " + request.ids().size() + " 个校区", null);

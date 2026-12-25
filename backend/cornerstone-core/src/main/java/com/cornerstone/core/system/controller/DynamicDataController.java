@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.system.dto.DynamicDataBatchDeleteRequest;
@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/dynamic/{tableCode}")
 @Tag(name = "通用单表数据", description = "按登记的 tableCode 对单表做分页、增删改与启停")
+@FeatureApi("crm_customer_follow")
 public class DynamicDataController {
 
     private final DynamicDataService dynamicDataService;
@@ -56,7 +57,6 @@ public class DynamicDataController {
     }
 
     @PostMapping
-    @RequiresPermission("system:dynamic-data:write")
     @Operation(summary = "新增动态表记录",
         description = "字段按表结构校验类型与必填；id、审计列、启停时间、删除列由接口维护")
     public ApiResponse<Map<String, Object>> create(@PathVariable String tableCode,
@@ -65,7 +65,6 @@ public class DynamicDataController {
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:dynamic-data:write")
     @Operation(summary = "编辑动态表记录", description = "只写 payload 中出现的业务字段")
     public ApiResponse<Map<String, Object>> update(@PathVariable String tableCode,
                                                    @PathVariable Long id,
@@ -74,7 +73,6 @@ public class DynamicDataController {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:dynamic-data:write")
     @Operation(summary = "删除动态表记录", description = "逻辑删除，同时记录删除时间与删除人")
     public ApiResponse<Void> delete(@PathVariable String tableCode, @PathVariable Long id) {
         dynamicDataService.delete(tableCode, id);
@@ -82,7 +80,6 @@ public class DynamicDataController {
     }
 
     @PostMapping("/batch-delete")
-    @RequiresPermission("system:dynamic-data:write")
     @Operation(summary = "批量删除动态表记录", description = "单次最多 500 条，逻辑删除")
     public ApiResponse<Integer> batchDelete(@PathVariable String tableCode,
                                             @Valid @RequestBody DynamicDataBatchDeleteRequest request) {
@@ -90,7 +87,6 @@ public class DynamicDataController {
     }
 
     @PutMapping("/{id}/status")
-    @RequiresPermission("system:dynamic-data:write")
     @Operation(summary = "启用或停用动态表记录",
         description = "同步记录启用/停用时间与人；另一对时间保留最近一次，不清空")
     public ApiResponse<Map<String, Object>> updateStatus(@PathVariable String tableCode,

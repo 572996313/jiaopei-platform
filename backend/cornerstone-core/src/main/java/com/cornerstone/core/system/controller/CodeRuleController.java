@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.system.dto.CodeRuleUpdateRequest;
@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/code-rules")
 @Validated
 @Tag(name = "编号规则", description = "实体编号的格式维护与快捷取号")
+@FeatureApi("code-rule-edit")
 public class CodeRuleController {
 
     private final CodeRuleService codeRuleService;
@@ -43,14 +44,12 @@ public class CodeRuleController {
     }
 
     @GetMapping
-    @RequiresPermission("system:code-rule:manage")
     @Operation(summary = "获取编号规则清单", description = "列出代码登记的全部编码资源及其规则,启用的资源带下一个号预览;支持服务端排序(sortField/sortOrder 或 sorts)")
     public ApiResponse<List<CodeRuleView>> list(ConditionQuery query) {
         return ApiResponse.success("编号规则已加载", codeRuleService.listRules(query));
     }
 
     @PutMapping("/{resourceCode}")
-    @RequiresPermission("system:code-rule:manage")
     @Operation(summary = "保存编号规则", description = "按资源码新增或修改规则;资源码必须是代码里登记过的资源")
     public ApiResponse<CodeRuleView> update(@PathVariable String resourceCode,
                                             @Valid @RequestBody CodeRuleUpdateRequest request) {

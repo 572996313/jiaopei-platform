@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.fee.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.fee.domain.entity.FeePriceEntity;
@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/fee-prices")
 @Tag(name = "收费管理")
+@FeatureApi({"fee-item-create", "fee-item-delete", "fee-item-edit", "fee-price-create", "fee-price-delete", "fee-price-edit"})
 public class FeePriceController {
 
     private final FeePriceService feePriceService;
@@ -48,14 +49,12 @@ public class FeePriceController {
 
     @Operation(summary = "创建收费价目", description = "按学员 > 班级 > 校区 > 学期 > 全局的特异度取价；同一组维度不能重复")
     @PostMapping
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<FeePriceEntity> create(@Valid @RequestBody FeePriceCreateRequest request) {
         return ApiResponse.success("收费价目已创建", feePriceService.createPrice(request));
     }
 
     @Operation(summary = "更新收费价目")
     @PutMapping("/{id}")
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<FeePriceEntity> update(@PathVariable Long id,
                                               @Valid @RequestBody FeePriceUpdateRequest request) {
         return ApiResponse.success("收费价目已更新", feePriceService.updatePrice(id, request));
@@ -63,7 +62,6 @@ public class FeePriceController {
 
     @Operation(summary = "删除收费价目")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         feePriceService.deletePrice(id);
         return ApiResponse.success("收费价目已删除", null);

@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.fee.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.fee.dto.FeeMonthlyOverrideRequest;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/fee-monthly")
 @Tag(name = "收费管理")
+@FeatureApi({"fee-attendance-override", "fee-attendance-revert", "fee-attendance-sync", "fee-ledger-create", "fee-ledger-delete", "fee-ledger-edit", "fee-ledger-generate", "fee-ledger-recalculate", "fee-ledger-resolve-prices", "fee-monthly-override", "fee-monthly-revert", "fee-payment-create", "fee-payment-delete", "fee-payment-edit"})
 public class FeeMonthlyController {
 
     private final FeeMonthlyService feeMonthlyService;
@@ -47,7 +48,6 @@ public class FeeMonthlyController {
     @Operation(summary = "手工覆盖当月发生额",
         description = "发生额留空表示只改月份系数、生效值跟随引擎重算（不产生覆盖）；发生额非空才置 manualOverride=1，重算不再改这一行")
     @PutMapping("/{ledgerItemId}/{billingMonth}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeMonthlyView> override(
         @PathVariable Long ledgerItemId,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate billingMonth,
@@ -59,7 +59,6 @@ public class FeeMonthlyController {
     @Operation(summary = "撤销当月发生额覆盖",
         description = "只撤销生效发生额的手工覆盖，月份系数保留；发生额回到引擎自动值，随后重算整份台账")
     @DeleteMapping("/{ledgerItemId}/{billingMonth}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeMonthlyView> revert(
         @PathVariable Long ledgerItemId,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate billingMonth) {
@@ -69,7 +68,6 @@ public class FeeMonthlyController {
 
     @Operation(summary = "按当前出勤与标准重算", description = "传台账只重算一份；否则同时传学期与班级批量重算。已手工覆盖的发生额不动")
     @PostMapping("/recalculate")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<Integer> recalculate(@RequestBody FeeRecalculateRequest request) {
         return ApiResponse.success("重算完成", feeLedgerService.recalculate(request));
     }

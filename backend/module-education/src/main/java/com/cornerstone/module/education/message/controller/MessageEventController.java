@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.message.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.message.dto.MessageAssigneeView;
@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/messages")
 @Tag(name = "消息与事项")
+@FeatureApi("message_item_write")
 public class MessageEventController {
 
     private final MessageEventService eventService;
@@ -83,14 +84,12 @@ public class MessageEventController {
 
     @Operation(summary = "新建人工事项", description = "任务/反馈/问题；归属机构取登录态，可指派、设截止时间")
     @PostMapping
-    @RequiresPermission("message:item:write")
     public ApiResponse<MessageEventView> createManual(@Valid @RequestBody MessageManualCreateRequest request) {
         return ApiResponse.success("事项已创建", eventService.createManual(request));
     }
 
     @Operation(summary = "编辑人工事项/流转状态", description = "系统巡检事件由条件自动消解，不允许手工改状态")
     @PutMapping("/{id}")
-    @RequiresPermission("message:item:write")
     public ApiResponse<MessageEventView> updateManual(@PathVariable Long id,
                                                       @Valid @RequestBody MessageManualUpdateRequest request) {
         return ApiResponse.success("事项已更新", eventService.updateManual(id, request));
@@ -98,7 +97,6 @@ public class MessageEventController {
 
     @Operation(summary = "提醒某人查看事件", description = "给每个被提醒人生成一条指派提醒事件；不改变原事件状态")
     @PostMapping("/{id}/notify")
-    @RequiresPermission("message:item:write")
     public ApiResponse<Integer> notify(@PathVariable Long id,
                                        @Valid @RequestBody MessageNotifyRequest request) {
         return ApiResponse.success("提醒已发送", eventService.notifyUsers(id, request));

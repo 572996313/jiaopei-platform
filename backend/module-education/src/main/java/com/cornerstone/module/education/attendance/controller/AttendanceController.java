@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.attendance.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
@@ -71,14 +71,14 @@ public class AttendanceController {
 
     @Operation(summary = "创建考勤")
     @PostMapping
-    @RequiresPermission("education:attendance:manage")
+    @FeatureApi("attendance-manage")
     public ApiResponse<AttendanceEntity> create(@Valid @RequestBody AttendanceCreateRequest request) {
         return ApiResponse.success("考勤已创建", attendanceService.createAttendance(request));
     }
 
     @Operation(summary = "保存课次点名", description = "持考勤管理码可保存任意课次的点名;只有课次点名码时仅限本人授课的课次")
     @PostMapping("/lesson-batch")
-    @RequiresPermission("education:attendance:write")
+    @FeatureApi({"attendance-overview-mark", "attendance-save"})
     public ApiResponse<AttendanceLessonPageView> saveLessonAttendance(@Valid @RequestBody AttendanceLessonBatchSaveRequest request) {
         return ApiResponse.success("课次点名已保存", attendanceService.saveLessonAttendance(request));
     }

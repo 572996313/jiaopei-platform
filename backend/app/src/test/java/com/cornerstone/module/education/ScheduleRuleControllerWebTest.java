@@ -12,11 +12,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
@@ -49,7 +47,6 @@ import org.springframework.test.web.servlet.MockMvc;
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class ScheduleRuleControllerWebTest {
@@ -59,10 +56,6 @@ class ScheduleRuleControllerWebTest {
 
     @MockBean
     private ScheduleRuleService scheduleRuleService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void pageRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/education/schedule-rules/page"))
@@ -72,7 +65,6 @@ class ScheduleRuleControllerWebTest {
 
     @Test
     void pageReturnsRecords() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleRuleService.pageRules(any())).willReturn(new PageResult<>(List.of(view()), 1, 1, 10));
 
         mockMvc.perform(get("/api/education/schedule-rules/page")
@@ -86,7 +78,6 @@ class ScheduleRuleControllerWebTest {
 
     @Test
     void createReturnsView() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleRuleService.createRule(any())).willReturn(view());
 
         mockMvc.perform(post("/api/education/schedule-rules")
@@ -100,8 +91,6 @@ class ScheduleRuleControllerWebTest {
 
     @Test
     void createWithoutCellFailsValidation() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
-
         mockMvc.perform(post("/api/education/schedule-rules")
                 .header("Authorization", "Bearer stub-access-token")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -116,7 +105,6 @@ class ScheduleRuleControllerWebTest {
 
     @Test
     void duplicatedCellRendersBadRequestMessage() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleRuleService.createRule(any())).willThrow(new BusinessException(ResultCode.BAD_REQUEST,
             "该对象周二已存在启用中的必排规则：期末复习不排课"));
 
@@ -130,8 +118,6 @@ class ScheduleRuleControllerWebTest {
 
     @Test
     void deleteInvokesService() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
-
         mockMvc.perform(delete("/api/education/schedule-rules/900")
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());

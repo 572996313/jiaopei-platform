@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.course.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.course.dto.CourseCategoryCreateRequest;
@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/course-categories")
 @Tag(name = "教务管理")
+@FeatureApi({"class-type-create", "class-type-delete", "class-type-edit", "course-category-create", "course-category-delete", "course-category-edit", "course-create", "course-delete", "course-edit"})
 public class CourseCategoryController {
 
     private final CourseCategoryService courseCategoryService;
@@ -42,14 +43,12 @@ public class CourseCategoryController {
 
     @Operation(summary = "创建课程分类")
     @PostMapping
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<CourseCategoryEntity> create(@Valid @RequestBody CourseCategoryCreateRequest request) {
         return ApiResponse.success("课程分类已创建", courseCategoryService.createCategory(request));
     }
 
     @Operation(summary = "更新课程分类")
     @PutMapping("/{id}")
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<CourseCategoryEntity> update(@PathVariable Long id,
                                                     @Valid @RequestBody CourseCategoryUpdateRequest request) {
         return ApiResponse.success("课程分类已更新", courseCategoryService.updateCategory(id, request));
@@ -57,7 +56,6 @@ public class CourseCategoryController {
 
     @Operation(summary = "删除课程分类")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:catalog:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         courseCategoryService.deleteCategory(id);
         return ApiResponse.success("课程分类已删除", null);

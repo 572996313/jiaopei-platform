@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.student.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/students")
 @Tag(name = "教务管理")
+@FeatureApi({"student-create", "student-delete", "student-edit", "student-parent-write", "teacher-account-link", "teacher-create", "teacher-delete", "teacher-edit", "teacher-export", "teacher-import"})
 public class StudentController {
 
     private final StudentService studentService;
@@ -67,14 +68,12 @@ public class StudentController {
 
     @Operation(summary = "创建学员")
     @PostMapping
-    @RequiresPermission("education:profile:write")
     public ApiResponse<StudentEntity> create(@Valid @RequestBody StudentCreateRequest request) {
         return ApiResponse.success("学员已创建", studentService.createStudent(request));
     }
 
     @Operation(summary = "更新学员")
     @PutMapping("/{id}")
-    @RequiresPermission("education:profile:write")
     public ApiResponse<StudentEntity> update(@PathVariable Long id,
                                              @Valid @RequestBody StudentUpdateRequest request) {
         return ApiResponse.success("学员已更新", studentService.updateStudent(id, request));
@@ -82,7 +81,6 @@ public class StudentController {
 
     @Operation(summary = "删除学员")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:profile:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         studentService.deleteStudent(id);
         return ApiResponse.success("学员已删除", null);
@@ -90,7 +88,6 @@ public class StudentController {
 
     @Operation(summary = "批量删除学员", description = "逐条复用单删守卫，任一失败整批回滚")
     @PostMapping("/batch-delete")
-    @RequiresPermission("education:profile:write")
     public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
         studentService.deleteBatch(request.ids());
         return ApiResponse.success("已删除 " + request.ids().size() + " 名学员", null);

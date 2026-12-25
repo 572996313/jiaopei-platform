@@ -1,7 +1,7 @@
 package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/organizations/time-slot-templates")
 @Tag(name = "组织管理")
+@FeatureApi({"campus-create", "campus-delete", "campus-edit", "classroom-create", "classroom-delete", "classroom-edit", "term-create", "term-delete", "term-edit", "time-slot-clean-references", "time-slot-create", "time-slot-delete", "time-slot-edit", "time-slot-generate", "time-slot-save", "time-slot-template-create", "time-slot-template-delete"})
 public class TimeSlotTemplateController {
 
     private final TimeSlotTemplateService timeSlotTemplateService;
@@ -51,7 +52,6 @@ public class TimeSlotTemplateController {
 
     @Operation(summary = "创建时段模板")
     @PostMapping
-    @RequiresPermission("organization:write")
     public ApiResponse<TimeSlotTemplateView> create(@Valid @RequestBody TimeSlotTemplateCreateRequest request) {
         return ApiResponse.success("时段模板已创建",
             timeSlotTemplateService.createTemplate(AuthContext.requireUser().orgId(), request));
@@ -59,7 +59,6 @@ public class TimeSlotTemplateController {
 
     @Operation(summary = "更新时段模板", description = "字段可选,仅更新传入项")
     @PutMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<TimeSlotTemplateView> update(@PathVariable Long id,
                                                     @Valid @RequestBody TimeSlotTemplateUpdateRequest request) {
         return ApiResponse.success("时段模板已更新",
@@ -69,7 +68,6 @@ public class TimeSlotTemplateController {
     @Operation(summary = "删除时段模板",
         description = "级联处理模板下的节次:未被排课引用的物理删除,被引用的改为停用并断开来源")
     @DeleteMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         timeSlotTemplateService.deleteTemplate(AuthContext.requireUser().orgId(), id);
         return ApiResponse.success("时段模板已删除", null);
@@ -77,7 +75,6 @@ public class TimeSlotTemplateController {
 
     @Operation(summary = "套用时段模板", description = "把网格编辑器确认的节次批量展开保存:按(星期,编码)匹配复用已有时间段,新增则插入,移除且未被排课引用则删除,被引用则停用;slots 传空数组即清空该模板下的全部节次")
     @PostMapping("/{id}/apply")
-    @RequiresPermission("organization:write")
     public ApiResponse<TimeSlotApplyResponse> apply(@PathVariable Long id,
                                                     @Valid @RequestBody TimeSlotApplyRequest request) {
         return ApiResponse.success("时段模板已套用",

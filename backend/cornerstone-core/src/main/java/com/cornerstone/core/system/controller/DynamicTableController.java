@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.DataScopeConfigSaveRequest;
 import com.cornerstone.core.system.dto.DataScopeConfigView;
@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/dynamic-tables")
 @Tag(name = "动态表登记", description = "把管理员先建好的物理表登记为通用单表接口可访问的资源")
+@FeatureApi("system_dynamic_tables")
 public class DynamicTableController {
 
     private final DynamicTableService dynamicTableService;
@@ -40,35 +41,30 @@ public class DynamicTableController {
     }
 
     @GetMapping
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取动态表登记列表", description = "附带字段数量；物理表结构异常时返回 schemaError")
     public ApiResponse<List<DynamicTableView>> list() {
         return ApiResponse.success("动态表登记已加载", dynamicTableService.list());
     }
 
     @GetMapping("/available")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取可登记的物理表", description = "列出当前库的基础表，并标记是否已登记")
     public ApiResponse<List<DynamicTableAvailableView>> available() {
         return ApiResponse.success("可登记物理表已加载", dynamicTableService.availableTables());
     }
 
     @GetMapping("/{id}/columns")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取登记的字段结构", description = "按 INFORMATION_SCHEMA 实时读取，不落库")
     public ApiResponse<List<DynamicColumnView>> columns(@PathVariable Long id) {
         return ApiResponse.success("字段结构已加载", dynamicTableService.columns(id));
     }
 
     @PostMapping
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "登记动态表", description = "校验物理表存在、必备列齐全后登记")
     public ApiResponse<DynamicTableView> create(@Valid @RequestBody DynamicTableCreateRequest request) {
         return ApiResponse.success("动态表已登记", dynamicTableService.create(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "更新动态表登记", description = "只允许改显示名称与备注；表编码和物理表名创建后不可修改")
     public ApiResponse<DynamicTableView> update(@PathVariable Long id,
                                                 @Valid @RequestBody DynamicTableUpdateRequest request) {
@@ -76,7 +72,6 @@ public class DynamicTableController {
     }
 
     @PutMapping("/{id}/status")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "启用或停用动态表", description = "停用后通用数据接口不再接受该 tableCode")
     public ApiResponse<DynamicTableView> updateStatus(@PathVariable Long id,
                                                       @Valid @RequestBody DynamicTableStatusRequest request) {
@@ -84,7 +79,6 @@ public class DynamicTableController {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "删除动态表登记", description = "只删登记，不删除物理表和数据")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         dynamicTableService.delete(id);
@@ -92,14 +86,12 @@ public class DynamicTableController {
     }
 
     @GetMapping("/{id}/data-scope")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取动态表数据范围配置", description = "返回可配置维度、数字列与当前维度绑定")
     public ApiResponse<DataScopeConfigView> dataScope(@PathVariable Long id) {
         return ApiResponse.success("数据范围配置已加载", dataScopeConfigService.get(id));
     }
 
     @PutMapping("/{id}/data-scope")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "保存动态表数据范围配置", description = "整体替换维度绑定，保存后通用单表接口立即按新配置过滤")
     public ApiResponse<DataScopeConfigView> saveDataScope(@PathVariable Long id,
                                                           @RequestBody DataScopeConfigSaveRequest request) {
@@ -108,7 +100,6 @@ public class DynamicTableController {
     }
 
     @DeleteMapping("/{id}/data-scope")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "清除动态表数据范围配置", description = "清除后该动态表恢复不做行级数据范围过滤")
     public ApiResponse<Void> clearDataScope(@PathVariable Long id) {
         dataScopeConfigService.clear(id);

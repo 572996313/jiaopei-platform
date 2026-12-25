@@ -1,7 +1,7 @@
 package com.cornerstone.module.education.schedule.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.schedule.dto.ScheduleConflictCheckRequest;
@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/schedules")
 @Tag(name = "教务管理")
+@FeatureApi({"lesson-cancel", "lesson-complete", "lesson-makeup", "lesson-reschedule", "schedule-auto-fill", "schedule-calendar-edit", "schedule-lesson-create", "schedule-lesson-delete", "schedule-lesson-edit", "schedule-plan-create", "schedule-plan-delete", "schedule-plan-edit", "schedule-rule-create", "schedule-rule-delete", "schedule-rule-edit"})
 public class ScheduleLessonController {
 
     private final ScheduleLessonService scheduleLessonService;
@@ -76,21 +77,18 @@ public class ScheduleLessonController {
 
     @Operation(summary = "创建排课")
     @PostMapping("/lessons")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<ScheduleLessonView> create(@Valid @RequestBody ScheduleLessonRequest request) {
         return ApiResponse.success("排课已创建", scheduleLessonService.createLesson(request));
     }
 
     @Operation(summary = "更新排课")
     @PutMapping("/lessons/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<ScheduleLessonView> update(@PathVariable Long id, @Valid @RequestBody ScheduleLessonRequest request) {
         return ApiResponse.success("排课已更新", scheduleLessonService.updateLesson(id, request));
     }
 
     @Operation(summary = "删除排课")
     @DeleteMapping("/lessons/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         scheduleLessonService.deleteLesson(id);
         return ApiResponse.success("排课已删除", null);
@@ -129,7 +127,6 @@ public class ScheduleLessonController {
 
     @Operation(summary = "排课冲突检查")
     @PostMapping("/conflicts/check")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<ScheduleConflictCheckResponse> check(@Valid @RequestBody ScheduleConflictCheckRequest request) {
         return ApiResponse.success("排课冲突检查完成", scheduleLessonService.checkConflicts(request));
     }

@@ -86,7 +86,7 @@ public class AuthController {
         return ApiResponse.success("密码修改成功", null);
     }
 
-    // 头像两条只改调用者自己的账号：类级路径在 /api/auth 下，按 ArchUnit 口径免挂 @RequiresPermission，
+    // 头像两条只改调用者自己的账号：类级路径在 /api/auth 下，按 ArchUnit 口径免挂 @FeatureApi（功能拦截同样排除该前缀），
     // 登录态由 UserAvatarService 里的 AuthContext.requireUser() 兜住。
 
     @Operation(summary = "上传本人头像",

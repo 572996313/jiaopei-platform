@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.student.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.ExternalIdParser;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping({"/api/education/student-parents", "/api/education/student_parent"})
 @Tag(name = "教务管理")
+@FeatureApi({"student-create", "student-delete", "student-edit", "student-parent-write", "teacher-account-link", "teacher-create", "teacher-delete", "teacher-edit", "teacher-export", "teacher-import"})
 public class StudentParentController {
 
     private final StudentParentService studentParentService;
@@ -53,14 +54,12 @@ public class StudentParentController {
 
     @Operation(summary = "创建家长联系人")
     @PostMapping
-    @RequiresPermission("education:profile:write")
     public ApiResponse<StudentParentEntity> create(@Valid @RequestBody StudentParentCreateRequest request) {
         return ApiResponse.success("家长联系人已创建", studentParentService.createStudentParent(request));
     }
 
     @Operation(summary = "更新家长联系人")
     @PutMapping("/{id}")
-    @RequiresPermission("education:profile:write")
     public ApiResponse<StudentParentEntity> update(@PathVariable Long id,
                                                    @Valid @RequestBody StudentParentCreateRequest request) {
         return ApiResponse.success("家长联系人已更新", studentParentService.updateStudentParent(id, request));
@@ -68,7 +67,6 @@ public class StudentParentController {
 
     @Operation(summary = "删除家长联系人")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:profile:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         studentParentService.deleteStudentParent(id);
         return ApiResponse.success("家长联系人已删除", null);

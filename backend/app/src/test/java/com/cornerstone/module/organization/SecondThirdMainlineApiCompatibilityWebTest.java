@@ -13,11 +13,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
@@ -123,7 +121,6 @@ import org.springframework.test.web.servlet.MockMvc;
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class SecondThirdMainlineApiCompatibilityWebTest {
@@ -169,13 +166,8 @@ class SecondThirdMainlineApiCompatibilityWebTest {
 
     @MockBean
     private StudentParentService studentParentService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @BeforeEach
     void allowStubUser() {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(classroomService.listClassrooms(any(), any(), any())).willReturn(List.of());
         given(termService.listTerms(any(), any())).willReturn(List.of());
         given(timeSlotService.listTimeSlots(any(), any(), any(), any())).willReturn(List.of());

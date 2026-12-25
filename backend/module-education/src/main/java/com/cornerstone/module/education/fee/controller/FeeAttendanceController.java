@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.fee.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.fee.dto.FeeAttendanceOverrideRequest;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/fee-attendance")
 @Tag(name = "收费管理")
+@FeatureApi({"fee-attendance-override", "fee-attendance-revert", "fee-attendance-sync", "fee-ledger-create", "fee-ledger-delete", "fee-ledger-edit", "fee-ledger-generate", "fee-ledger-recalculate", "fee-ledger-resolve-prices", "fee-monthly-override", "fee-monthly-revert", "fee-payment-create", "fee-payment-delete", "fee-payment-edit"})
 public class FeeAttendanceController {
 
     private final FeeAttendanceService feeAttendanceService;
@@ -44,7 +45,6 @@ public class FeeAttendanceController {
 
     @Operation(summary = "手工覆盖出勤天数", description = "覆盖后该月不再随考勤同步变化；按天项目的发生额会立即重算")
     @PutMapping("/{ledgerId}/{billingMonth}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeAttendanceView> override(
         @PathVariable Long ledgerId,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate billingMonth,
@@ -56,7 +56,6 @@ public class FeeAttendanceController {
     @Operation(summary = "撤销出勤天数覆盖",
         description = "出勤天数回到最近一次考勤汇总值（autoDays），按天项目的发生额会立即重算")
     @DeleteMapping("/{ledgerId}/{billingMonth}")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeAttendanceView> revert(
         @PathVariable Long ledgerId,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate billingMonth) {
@@ -67,7 +66,6 @@ public class FeeAttendanceController {
     @Operation(summary = "从考勤点名汇总出勤天数",
         description = "只算 present + late；COUNT(DISTINCT 日期)。传台账只同步一份，否则同时传学期与班级批量同步")
     @PostMapping("/sync")
-    @RequiresPermission("education:fee:write")
     public ApiResponse<FeeAttendanceSyncResult> sync(@RequestBody FeeAttendanceSyncRequest request) {
         return ApiResponse.success("出勤已从考勤汇总", feeAttendanceService.sync(request));
     }

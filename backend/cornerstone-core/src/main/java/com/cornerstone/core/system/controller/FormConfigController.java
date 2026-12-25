@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.FormConfigCreateRequest;
 import com.cornerstone.core.system.dto.FormConfigDefinitionView;
@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/form-configs")
 @Tag(name = "通用表单配置", description = "详情、审批、跨资源编辑等多张表单的独立配置")
+@FeatureApi({"form-config-create", "form-config-delete", "form-config-edit"})
 public class FormConfigController {
 
     private final FormConfigService formConfigService;
@@ -61,7 +62,6 @@ public class FormConfigController {
     }
 
     @GetMapping("/menu-options")
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "获取表单配置可归类的菜单结构",
         description = "仅后台端(portal=admin)的目录与页面节点,不含按钮;供表单配置页按菜单归类使用。"
             + "与列表配置的 menu-options 分开挂权限,只有表单配置权限的角色也能加载左树")
@@ -70,7 +70,6 @@ public class FormConfigController {
     }
 
     @GetMapping
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "获取表单配置列表")
     public ApiResponse<List<FormConfigView>> list(
         @RequestParam(name = "keyword", required = false) String keyword,
@@ -82,14 +81,12 @@ public class FormConfigController {
     }
 
     @PostMapping
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "创建表单配置")
     public ApiResponse<FormConfigView> create(@Valid @RequestBody FormConfigCreateRequest request) {
         return ApiResponse.success("表单配置已创建", formConfigService.createFormConfig(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "更新表单配置")
     public ApiResponse<FormConfigView> update(@PathVariable Long id,
                                               @Valid @RequestBody FormConfigUpdateRequest request) {
@@ -97,7 +94,6 @@ public class FormConfigController {
     }
 
     @PutMapping("/{id}/status")
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "启用或停用表单配置", description = "只切换状态，不重写表单配置内容")
     public ApiResponse<FormConfigView> updateStatus(@PathVariable Long id,
                                                     @Valid @RequestBody FormConfigStatusRequest request) {
@@ -105,14 +101,12 @@ public class FormConfigController {
     }
 
     @GetMapping("/{id}/usages")
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "查询表单使用处", description = "返回引用该表单的列表配置按钮；为空表示可安全删除")
     public ApiResponse<List<FormConfigUsageView>> usages(@PathVariable Long id) {
         return ApiResponse.success("表单使用处已加载", formConfigService.findUsages(id));
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:form-config:manage")
     @Operation(summary = "删除表单配置", description = "仍被列表动作引用时拒绝删除")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         formConfigService.deleteFormConfig(id);

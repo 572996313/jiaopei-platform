@@ -419,7 +419,7 @@ class PermissionInsightServiceImplTest {
 
     private static FeatureEndpointDescriptor descriptor(String method, String path, boolean write) {
         return new FeatureEndpointDescriptor("k#" + path, method, path, "说明", "控制器", "c.C",
-            "模块", write, null);
+            "模块", write, List.of(), List.of());
     }
 
     private void authenticate(String roleCode, Set<String> featureKeys) {

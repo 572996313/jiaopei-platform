@@ -1,10 +1,8 @@
 package com.cornerstone.core.file;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
@@ -51,7 +49,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class FileControllerWebTest {
@@ -61,10 +58,6 @@ class FileControllerWebTest {
 
     @MockBean
     private FileService fileService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void uploadRequiresAuthentication() throws Exception {
         mockMvc.perform(multipart("/api/system/files")
@@ -73,19 +66,7 @@ class FileControllerWebTest {
     }
 
     @Test
-    void uploadRequiresUploadPermission() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:upload"))).willReturn(false);
-
-        mockMvc.perform(multipart("/api/system/files")
-                .file(new MockMultipartFile("file", "a.png", "image/png", new byte[]{1}))
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-    }
-
-    @Test
     void uploadReturnsFileId() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:upload"))).willReturn(true);
         given(fileService.upload(any(), eq("student_photo"), eq(555L)))
             .willReturn(new FileView(9001L, "照片.png", "png", "image/png", 128L,
                 "student_photo", 555L, LocalDateTime.now()));
@@ -146,18 +127,7 @@ class FileControllerWebTest {
     }
 
     @Test
-    void pageRequiresManagePermission() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:manage"))).willReturn(false);
-
-        mockMvc.perform(get("/api/system/files/page")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-    }
-
-    @Test
     void pageReturnsRecords() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:manage"))).willReturn(true);
         given(fileService.pageFiles(any())).willReturn(new PageResult<>(
             List.of(new FileListView(9L, "a.pdf", "pdf", "application/pdf", 10L,
                 null, null, 1L, 1L, LocalDateTime.now())), 1, 1, 10));
@@ -170,20 +140,8 @@ class FileControllerWebTest {
     }
 
     @Test
-    void deleteRequiresManagePermission() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:manage"))).willReturn(false);
-
-        mockMvc.perform(delete("/api/system/files/9")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-    }
-
-    @Test
     void deleteReturnsMessage() throws Exception {
         // 本方法返回的已经是 ApiResponse，守住"统一响应 advice 不会二次包装"这条
-        given(permissionService.hasPermission(any(), eq("system:file:manage"))).willReturn(true);
-
         mockMvc.perform(delete("/api/system/files/9")
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk())
@@ -194,7 +152,6 @@ class FileControllerWebTest {
 
     @Test
     void cleanupReturnsRemovedCount() throws Exception {
-        given(permissionService.hasPermission(any(), eq("system:file:manage"))).willReturn(true);
         given(fileService.cleanupOrphans()).willReturn(3);
 
         mockMvc.perform(post("/api/system/files/cleanup-orphans")

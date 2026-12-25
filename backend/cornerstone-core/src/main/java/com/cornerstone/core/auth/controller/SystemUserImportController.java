@@ -1,6 +1,6 @@
 package com.cornerstone.core.auth.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.dto.UserAccountImportResult;
 import com.cornerstone.core.auth.service.UserAccountImportService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/system/user-import")
 @Tag(name = "用户账号批量导入")
+@FeatureApi({"user-assign-roles", "user-create", "user-deregister", "user-edit", "user-import", "user-reset-password", "user-toggle-status"})
 public class SystemUserImportController {
 
     private static final String XLSX_MEDIA_TYPE =
@@ -38,7 +39,6 @@ public class SystemUserImportController {
 
     @Operation(summary = "下载账号导入模板",
         description = "返回 xlsx 模板：第一个工作表是要填的数据页，第二个工作表是填写说明；状态列带下拉校验")
-    @RequiresPermission("system:user:manage")
     @GetMapping("/template")
     public ResponseEntity<byte[]> template() {
         byte[] workbook = userAccountImportService.buildTemplate();
@@ -53,7 +53,6 @@ public class SystemUserImportController {
         description = "解析 xlsx 并逐行校验（必填项、初始口令是否满足密码策略、手机号格式、角色编码是否存在、"
             + "登录账号是否已被占用），返回逐行结果与错误原因，不写入任何数据。"
             + "归属机构不接参数，一律取当前登录账号所在机构")
-    @RequiresPermission("system:user:manage")
     @PostMapping("/preview")
     public UserAccountImportResult preview(
         @Parameter(description = "填写完成的导入文件，仅支持 xlsx，内容须在第一个工作表")
@@ -64,7 +63,6 @@ public class SystemUserImportController {
     @Operation(summary = "确认导入账号",
         description = "再次解析校验，任一行不通过则整批拒绝；通过后在当前登录账号所属机构下新建账号并绑定角色，"
             + "新账号带首次登录强制改密标记")
-    @RequiresPermission("system:user:manage")
     @PostMapping("/commit")
     public UserAccountImportResult commit(
         @Parameter(description = "填写完成的导入文件，仅支持 xlsx，内容须在第一个工作表")

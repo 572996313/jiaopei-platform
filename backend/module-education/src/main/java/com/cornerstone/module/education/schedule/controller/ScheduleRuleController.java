@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.schedule.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.schedule.dto.ScheduleRulePageQuery;
@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/schedule-rules")
 @Tag(name = "教务管理")
+@FeatureApi({"lesson-cancel", "lesson-complete", "lesson-makeup", "lesson-reschedule", "schedule-auto-fill", "schedule-calendar-edit", "schedule-lesson-create", "schedule-lesson-delete", "schedule-lesson-edit", "schedule-plan-create", "schedule-plan-delete", "schedule-plan-edit", "schedule-rule-create", "schedule-rule-delete", "schedule-rule-edit"})
 public class ScheduleRuleController {
 
     private final ScheduleRuleService scheduleRuleService;
@@ -45,21 +46,18 @@ public class ScheduleRuleController {
 
     @Operation(summary = "新增排课规则", description = "为班级、教师或教室登记星期×节次的禁排/必排约束")
     @PostMapping
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<ScheduleRuleView> create(@Valid @RequestBody ScheduleRuleRequest request) {
         return ApiResponse.success("排课规则已新增", scheduleRuleService.createRule(request));
     }
 
     @Operation(summary = "更新排课规则", description = "整体覆盖规则定义(含启停),不回改已生成课次")
     @PutMapping("/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<ScheduleRuleView> update(@PathVariable Long id, @Valid @RequestBody ScheduleRuleRequest request) {
         return ApiResponse.success("排课规则已更新", scheduleRuleService.updateRule(id, request));
     }
 
     @Operation(summary = "删除排课规则")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         scheduleRuleService.deleteRule(id);
         return ApiResponse.success("排课规则已删除", null);

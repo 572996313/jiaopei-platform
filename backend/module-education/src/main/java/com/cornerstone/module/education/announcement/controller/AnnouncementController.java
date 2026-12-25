@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.announcement.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.module.education.announcement.dto.AnnouncementPageQuery;
@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/announcements")
 @Tag(name = "教务管理")
+@FeatureApi({"announcement-create", "announcement-delete", "announcement-edit", "announcement-publish", "announcement-recall", "announcement-template-create", "announcement-template-delete", "announcement-template-edit"})
 public class AnnouncementController {
 
     private final AnnouncementService announcementService;
@@ -57,7 +58,6 @@ public class AnnouncementController {
 
     @Operation(summary = "试算公告触达人数", description = "按接收对象与校区/班级范围解析接收人，不落库；发布前给操作员确认。属起草流程，按写码收口")
     @PostMapping("/recipient-preview")
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementRecipientPreview> previewRecipients(
         @Valid @RequestBody AnnouncementUpsertRequest request) {
         return ApiResponse.success("触达人数已试算", announcementService.previewRecipients(request));
@@ -65,14 +65,12 @@ public class AnnouncementController {
 
     @Operation(summary = "新建公告草稿", description = "归属机构取发布人登录态；草稿阶段接收对象可以为空")
     @PostMapping
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementView> createDraft(@Valid @RequestBody AnnouncementUpsertRequest request) {
         return ApiResponse.success("草稿已保存", announcementService.createDraft(request));
     }
 
     @Operation(summary = "修改公告草稿", description = "只有草稿可改，已发布的公告正文冻结")
     @PutMapping("/{id}")
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementView> updateDraft(@PathVariable Long id,
                                                      @Valid @RequestBody AnnouncementUpsertRequest request) {
         return ApiResponse.success("草稿已更新", announcementService.updateDraft(id, request));
@@ -80,14 +78,12 @@ public class AnnouncementController {
 
     @Operation(summary = "发布公告", description = "解析接收人并展开成接收人行，同时冻结阅读进度的分母；解析为 0 人时拒绝发布")
     @PostMapping("/{id}/publish")
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementView> publish(@PathVariable Long id) {
         return ApiResponse.success("公告已发布", announcementService.publish(id));
     }
 
     @Operation(summary = "撤回公告", description = "接收端立即不可见，接收人行与分母保留作留痕")
     @PostMapping("/{id}/recall")
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementView> recall(@PathVariable Long id,
                                                 @Valid @RequestBody AnnouncementRecallRequest request) {
         return ApiResponse.success("公告已撤回", announcementService.recall(id, request.reason()));
@@ -95,7 +91,6 @@ public class AnnouncementController {
 
     @Operation(summary = "删除公告草稿", description = "只删草稿；已发布的公告只能撤回")
     @DeleteMapping("/{id}")
-    @RequiresPermission("announcement:write")
     public ApiResponse<Void> deleteDraft(@PathVariable Long id) {
         announcementService.deleteDraft(id);
         return ApiResponse.success("草稿已删除", null);

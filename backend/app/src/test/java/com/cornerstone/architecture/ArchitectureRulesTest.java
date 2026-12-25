@@ -1,7 +1,7 @@
 package com.cornerstone.architecture;
 
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.feature.FeatureManaged;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -9,7 +9,10 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -88,7 +91,7 @@ class ArchitectureRulesTest {
         };
 
     /**
-     * 页面功能目录纳管的控制器不声明旧权限码：写接口准入由
+     * 页面功能目录纳管的控制器不声明功能键：写接口准入由
      * FeaturePermissionInterceptor 按功能绑定判定，未绑定写接口一律拒绝。
      */
     private static final DescribedPredicate<JavaClass> NOT_FEATURE_MANAGED =
@@ -96,6 +99,18 @@ class ArchitectureRulesTest {
             @Override
             public boolean test(JavaClass javaClass) {
                 return !javaClass.isAnnotatedWith(FeatureManaged.class);
+            }
+        };
+
+    /** 方法自身或其宿主类声明了 @FeatureApi 功能键（类级注解覆盖整个控制器）。 */
+    private static final DescribedPredicate<JavaMethod> DECLARES_FEATURE_API =
+        new DescribedPredicate<>("自身或宿主类声明 @FeatureApi") {
+            @Override
+            public boolean test(JavaMethod method) {
+                if (method.isAnnotatedWith(FeatureApi.class)) {
+                    return true;
+                }
+                return method.getOwner().isAnnotatedWith(FeatureApi.class);
             }
         };
 
@@ -117,14 +132,30 @@ class ArchitectureRulesTest {
 
     @Test
     void writeEndpointsMustRequirePermission() {
+        // @FeatureApi 允许写在类上覆盖整个控制器，所以判「方法自身或宿主类带注解」
         methods().that(WRITE_MAPPING_METHODS)
             .and().areDeclaredInClassesThat(JavaClass.Predicates
                 .resideInAnyPackage("com.cornerstone..").and(NOT_AUTH_CONTROLLER)
                 .and(NOT_FEATURE_MANAGED))
-            .should().beAnnotatedWith(RequiresPermission.class)
-            .because("AGENTS.md 安全约定：写接口必须声明 @RequiresPermission（auth 自助接口包与 @FeatureManaged 目录除外）")
+            .should(DECLARE_FEATURE_API)
+            .because("AGENTS.md 安全约定：写接口必须声明 @FeatureApi 功能键（方法或类级，auth 自助接口包与"
+                + " @FeatureManaged 目录除外），未绑定功能的写接口在运行期一律拒绝")
             .check(productionClasses);
     }
+
+    /** ArchCondition：写接口方法自身或其宿主类必须声明 @FeatureApi 功能键。 */
+    private static final ArchCondition<JavaMethod> DECLARE_FEATURE_API =
+        new ArchCondition<>("声明 @FeatureApi 功能键（方法或类级）") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                boolean declared = method.isAnnotatedWith(FeatureApi.class)
+                    || method.getOwner().isAnnotatedWith(FeatureApi.class);
+                if (!declared) {
+                    events.add(SimpleConditionEvent.violated(method,
+                        "写接口未声明 @FeatureApi：" + method.getFullName()));
+                }
+            }
+        };
 
     @Test
     void servicesMustNotDependOnControllers() {

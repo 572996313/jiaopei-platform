@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.announcement.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateUpsertRequest;
 import com.cornerstone.module.education.announcement.dto.AnnouncementTemplateView;
@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/announcement-templates")
 @Tag(name = "教务管理")
+@FeatureApi({"announcement-create", "announcement-delete", "announcement-edit", "announcement-publish", "announcement-recall", "announcement-template-create", "announcement-template-delete", "announcement-template-edit"})
 public class AnnouncementTemplateController {
 
     private final AnnouncementService announcementService;
@@ -45,7 +46,6 @@ public class AnnouncementTemplateController {
 
     @Operation(summary = "新建公告模板", description = "归属机构取建模板的人的登录态；范围字段按公告同一套规则校验")
     @PostMapping
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementTemplateView> create(
         @Valid @RequestBody AnnouncementTemplateUpsertRequest request) {
         return ApiResponse.success("模板已保存", announcementService.createTemplate(request));
@@ -53,7 +53,6 @@ public class AnnouncementTemplateController {
 
     @Operation(summary = "修改公告模板", description = "只能改本机构模板；模板内容可直接改，不影响已发布的公告")
     @PutMapping("/{id}")
-    @RequiresPermission("announcement:write")
     public ApiResponse<AnnouncementTemplateView> update(@PathVariable Long id,
                                                        @Valid @RequestBody AnnouncementTemplateUpsertRequest request) {
         return ApiResponse.success("模板已更新", announcementService.updateTemplate(id, request));
@@ -61,7 +60,6 @@ public class AnnouncementTemplateController {
 
     @Operation(summary = "删除公告模板", description = "模板与公告没有外键关系，删除模板不会动已发出去的公告")
     @DeleteMapping("/{id}")
-    @RequiresPermission("announcement:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         announcementService.deleteTemplate(id);
         return ApiResponse.success("模板已删除", null);

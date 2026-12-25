@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.message.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.module.education.message.dto.MessageRecommendationView;
 import com.cornerstone.module.education.message.dto.MessageSubscriptionUpdateRequest;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/message-subscriptions")
 @Tag(name = "消息与事项")
+@FeatureApi("message_self_write")
 public class MessageSubscriptionController {
 
     private final MessageSubscriptionService subscriptionService;
@@ -43,7 +44,6 @@ public class MessageSubscriptionController {
 
     @Operation(summary = "保存我的订阅规则", description = "整表替换；传空数组等于取消全部订阅，回到全部可见事件")
     @PutMapping
-    @RequiresPermission("message:self:write")
     public ApiResponse<Void> saveMine(@Valid @RequestBody MessageSubscriptionUpdateRequest request) {
         subscriptionService.saveMine(request);
         return ApiResponse.success("订阅规则已保存", null);

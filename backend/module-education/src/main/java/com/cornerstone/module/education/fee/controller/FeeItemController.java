@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.fee.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/fee-items")
 @Tag(name = "收费管理")
+@FeatureApi({"fee-item-create", "fee-item-delete", "fee-item-edit", "fee-price-create", "fee-price-delete", "fee-price-edit"})
 public class FeeItemController {
 
     private final FeeItemService feeItemService;
@@ -48,14 +49,12 @@ public class FeeItemController {
 
     @Operation(summary = "创建收费项目", description = "编码留空时按编号规则生成；计费方式决定逐月发生额怎么算")
     @PostMapping
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<FeeItemEntity> create(@Valid @RequestBody FeeItemCreateRequest request) {
         return ApiResponse.success("收费项目已创建", feeItemService.createItem(request));
     }
 
     @Operation(summary = "更新收费项目")
     @PutMapping("/{id}")
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<FeeItemEntity> update(@PathVariable Long id,
                                              @Valid @RequestBody FeeItemUpdateRequest request) {
         return ApiResponse.success("收费项目已更新", feeItemService.updateItem(id, request));
@@ -63,7 +62,6 @@ public class FeeItemController {
 
     @Operation(summary = "删除收费项目", description = "已被价目或台账引用时拒绝删除，不再收费请改为停用")
     @DeleteMapping("/{id}")
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         feeItemService.deleteItem(id);
         return ApiResponse.success("收费项目已删除", null);
@@ -71,7 +69,6 @@ public class FeeItemController {
 
     @Operation(summary = "批量删除收费项目", description = "逐条复用单删守卫，任一失败整批回滚")
     @PostMapping("/batch-delete")
-    @RequiresPermission("education:fee:config:write")
     public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
         feeItemService.deleteBatch(request.ids());
         return ApiResponse.success("已删除 " + request.ids().size() + " 个收费项目", null);

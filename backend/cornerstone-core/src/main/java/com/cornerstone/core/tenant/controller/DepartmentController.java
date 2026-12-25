@@ -1,6 +1,6 @@
 package com.cornerstone.core.tenant.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
@@ -34,7 +34,7 @@ public class DepartmentController {
 
     @Operation(summary = "获取部门树", description = "institutionId 为空取当前登录机构；平台管理员可指定任意机构")
     @GetMapping("/tree")
-    @RequiresPermission("tenant:read")
+    @FeatureApi({"system_department", "system_organization"})
     public ApiResponse<List<DepartmentTreeNodeView>> tree(
         @RequestParam(required = false) Long institutionId) {
         return ApiResponse.success("部门树已加载", departmentService.listDepartmentTree(institutionId));
@@ -42,14 +42,14 @@ public class DepartmentController {
 
     @Operation(summary = "新建部门")
     @PostMapping
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<DepartmentEntity> create(@Valid @RequestBody DepartmentCreateRequest request) {
         return ApiResponse.success("部门已创建", departmentService.createDepartment(request));
     }
 
     @Operation(summary = "编辑部门", description = "改资料、换上级（移动子树）、调排序")
     @PutMapping("/{id}")
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<DepartmentEntity> update(@PathVariable Long id,
                                                 @Valid @RequestBody DepartmentUpdateRequest request) {
         return ApiResponse.success("部门已保存", departmentService.updateDepartment(id, request));
@@ -57,7 +57,7 @@ public class DepartmentController {
 
     @Operation(summary = "删除部门", description = "存在下级部门或部门下还有用户时拒绝")
     @DeleteMapping("/{id}")
-    @RequiresPermission("tenant:write")
+    @FeatureApi({"system_department_manage", "system_organization_manage"})
     public ApiResponse<Void> delete(@PathVariable Long id) {
         departmentService.deleteDepartment(id);
         return ApiResponse.success("部门已删除", null);

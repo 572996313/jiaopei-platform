@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
@@ -36,42 +36,42 @@ public class SystemConfigController {
     }
 
     @GetMapping
-    @RequiresPermission("system:config:read")
+    @FeatureApi("system_config")
     @Operation(summary = "获取系统参数列表")
     public List<SystemConfigView> listConfigs() {
         return systemConfigService.listConfigs();
     }
 
     @GetMapping("/page")
-    @RequiresPermission("system:config:read")
+    @FeatureApi("system_config")
     @Operation(summary = "系统参数分页列表", description = "支持关键字(配置键/显示名称/配置说明)、分组、状态筛选")
     public PageResult<SystemConfigView> pageConfigs(@Valid @ParameterObject SystemConfigPageQuery query) {
         return systemConfigService.pageConfigs(query);
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission("system:config:read")
+    @FeatureApi("system_config")
     @Operation(summary = "获取系统参数详情")
     public SystemConfigView getConfig(@PathVariable Long id) {
         return systemConfigService.getConfig(id);
     }
 
     @PostMapping
-    @RequiresPermission("system:config:write")
+    @FeatureApi({"config-create", "config-delete", "config-edit"})
     @Operation(summary = "创建系统参数")
     public SystemConfigView createConfig(@Valid @RequestBody SystemConfigCreateRequest request) {
         return systemConfigService.createConfig(request);
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:config:write")
+    @FeatureApi({"config-create", "config-delete", "config-edit"})
     @Operation(summary = "更新系统参数")
     public SystemConfigView updateConfig(@PathVariable Long id, @Valid @RequestBody SystemConfigUpdateRequest request) {
         return systemConfigService.updateConfig(id, request);
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:config:write")
+    @FeatureApi({"config-create", "config-delete", "config-edit"})
     @Operation(summary = "删除系统参数")
     public ApiResponse<Void> deleteConfig(@PathVariable Long id) {
         // 必须返回标准信封:void 会产生 200 空 body,前端 unwrap 校验 success 字段时
@@ -81,7 +81,7 @@ public class SystemConfigController {
     }
 
     @PostMapping("/batch-delete")
-    @RequiresPermission("system:config:write")
+    @FeatureApi({"config-create", "config-delete", "config-edit"})
     @Operation(summary = "批量删除系统参数", description = "任一参数为系统内置则整批拒绝，全部成功或全部不删")
     public ApiResponse<Void> batchDelete(@Valid @RequestBody BatchDeleteRequest request) {
         systemConfigService.deleteBatch(request.ids());

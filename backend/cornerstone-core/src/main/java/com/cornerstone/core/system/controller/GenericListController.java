@@ -4,6 +4,7 @@ import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.system.dto.GenericListConditionQuery;
 import com.cornerstone.core.system.dto.GenericListPageQuery;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import com.cornerstone.core.system.list.GenericListService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/lists")
 @Tag(name = "通用列表查询", description = "按列表资源配置查询单表数据，分页与全量拆成两个端点")
+@FeatureApi({"campus-create", "campus-delete", "campus-edit", "class-type-create", "class-type-delete", "class-type-edit", "classroom-create", "classroom-delete", "classroom-edit", "fee-item-create", "fee-item-delete", "fee-item-edit", "fee-price-create", "fee-price-delete", "fee-price-edit", "term-create", "term-delete", "term-edit"})
 public class GenericListController {
 
     private final GenericListService genericListService;

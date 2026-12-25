@@ -1,6 +1,5 @@
 package com.cornerstone.core.system.feature;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.ArrayList;
@@ -104,10 +103,19 @@ public class FeatureEndpointCatalog {
         if (controllerName == null || controllerName.isBlank()) {
             controllerName = controllerClass.getSimpleName().replace("Controller", "");
         }
-        RequiresPermission required = AnnotatedElementUtils.findMergedAnnotation(
-            handlerMethod.getMethod(), RequiresPermission.class);
-        if (required == null) {
-            required = AnnotatedElementUtils.findMergedAnnotation(controllerClass, RequiresPermission.class);
+        // 过渡期旧权限码已随 @RequiresPermission 注解移除；接口归属一律看 @FeatureApi
+        List<String> featureKeys = new ArrayList<>();
+        FeatureApi featureApi = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), FeatureApi.class);
+        if (featureApi == null) {
+            featureApi = AnnotatedElementUtils.findMergedAnnotation(controllerClass, FeatureApi.class);
+        }
+        if (featureApi != null) {
+            for (String key : featureApi.value()) {
+                if (key != null && !key.isBlank()) {
+                    featureKeys.add(key.trim());
+                }
+            }
         }
         return new FeatureEndpointDescriptor(
             handlerKey(handlerMethod),
@@ -118,7 +126,8 @@ public class FeatureEndpointCatalog {
             controllerClass.getName(),
             moduleLabel(controllerClass.getName()),
             write,
-            required == null ? null : required.value()
+            List.copyOf(featureKeys),
+            List.of()
         );
     }
 

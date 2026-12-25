@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.WorkbenchCreateRequest;
 import com.cornerstone.core.system.dto.WorkbenchMineView;
@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/workbenches")
 @Tag(name = "工作台配置", description = "可配置工作台的定义、卡片、角色绑定与用户布局")
+@FeatureApi("system_workbenches_manage")
 public class WorkbenchController {
 
     private final WorkbenchService workbenchService;
@@ -47,7 +48,6 @@ public class WorkbenchController {
     }
 
     @GetMapping
-    @RequiresPermission("system:workbench:manage")
     @Operation(summary = "获取全部工作台配置",
         description = "管理侧列表，含卡片与角色绑定；需工作台配置权限")
     public ApiResponse<List<WorkbenchView>> list() {
@@ -55,21 +55,18 @@ public class WorkbenchController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission("system:workbench:manage")
     @Operation(summary = "获取工作台配置详情", description = "含卡片列表与角色绑定，供管理页编辑")
     public ApiResponse<WorkbenchView> detail(@PathVariable Long id) {
         return ApiResponse.success("工作台配置已加载", workbenchService.getWorkbench(id));
     }
 
     @PostMapping
-    @RequiresPermission("system:workbench:manage")
     @Operation(summary = "创建工作台")
     public ApiResponse<WorkbenchView> create(@Valid @RequestBody WorkbenchCreateRequest request) {
         return ApiResponse.success("工作台已创建", workbenchService.createWorkbench(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:workbench:manage")
     @Operation(summary = "更新工作台", description = "卡片与角色绑定为整体替换；设为默认时清掉其它工作台的默认标记")
     public ApiResponse<WorkbenchView> update(@PathVariable Long id,
                                              @Valid @RequestBody WorkbenchUpdateRequest request) {
@@ -77,7 +74,6 @@ public class WorkbenchController {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:workbench:manage")
     @Operation(summary = "删除工作台", description = "默认工作台不允许删除；删除时清掉其卡片与角色绑定")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         workbenchService.deleteWorkbench(id);

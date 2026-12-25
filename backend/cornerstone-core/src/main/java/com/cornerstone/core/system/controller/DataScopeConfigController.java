@@ -1,10 +1,10 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.DataScopeConfigSaveRequest;
 import com.cornerstone.core.system.dto.DataScopeConfigView;
 import com.cornerstone.core.system.dto.DataScopeResourceSummaryView;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.service.DataScopeConfigService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/data-scope-resources")
 @Tag(name = "数据范围配置", description = "页面维护业务表资源与动态表的行级数据范围维度绑定")
+@FeatureApi("system_dynamic_tables")
 public class DataScopeConfigController {
 
     private final DataScopeConfigService dataScopeConfigService;
@@ -29,14 +30,12 @@ public class DataScopeConfigController {
     }
 
     @GetMapping
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取数据范围资源列表", description = "汇总业务表资源与已登记动态表，并给出当前生效绑定")
     public ApiResponse<List<DataScopeResourceSummaryView>> list() {
         return ApiResponse.success("数据范围资源已加载", dataScopeConfigService.listResources());
     }
 
     @GetMapping("/{resourceKey}")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "获取数据范围资源配置", description = "返回可选维度、数字列与当前维度绑定")
     public ApiResponse<DataScopeConfigView> get(@PathVariable String resourceKey) {
         return ApiResponse.success("数据范围配置已加载",
@@ -44,7 +43,6 @@ public class DataScopeConfigController {
     }
 
     @PutMapping("/{resourceKey}")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "保存数据范围资源配置", description = "整体替换维度绑定，保存后立即生效")
     public ApiResponse<DataScopeConfigView> save(@PathVariable String resourceKey,
                                                  @RequestBody DataScopeConfigSaveRequest request) {
@@ -53,7 +51,6 @@ public class DataScopeConfigController {
     }
 
     @DeleteMapping("/{resourceKey}")
-    @RequiresPermission("system:dynamic-table:manage")
     @Operation(summary = "清除数据范围资源配置", description = "仅动态表支持，清除后恢复不做行级过滤")
     public ApiResponse<Void> clear(@PathVariable String resourceKey) {
         dataScopeConfigService.clearByKey(resourceKey);

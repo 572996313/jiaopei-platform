@@ -5,10 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
-import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -21,8 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
 
 /**
- * 过渡期旧会话口径：旧令牌只有在接口仍带旧权限注解时才回退切面，
- * 纯功能接口/未纳管写接口不能因为“没有功能ID”直接放行。
+ * 旧令牌口径：升级前签发的会话（无 featureIds）读接口放行、写接口一律要求重新登录。
  */
 class FeaturePermissionInterceptorTest {
 
@@ -56,28 +54,21 @@ class FeaturePermissionInterceptorTest {
     }
 
     @Test
-    void oldSessionCanFallBackOnlyWhenLegacyAnnotationExists() {
+    void oldSessionCanReadButNeverWrite() {
         authenticate(null);
 
-        assertThat(preHandle("boundLegacyWithCode", "POST")).isTrue();
-        assertThatThrownBy(() -> preHandle("boundLegacyWithoutCode", "POST"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("重新登录");
+        // 绑定/未绑定接口的读都放行：12h 令牌窗口期内已打开的页面继续可浏览
+        assertThat(preHandle("boundPlain", "GET")).isTrue();
+        assertThat(preHandle("unboundPlain", "GET")).isTrue();
+
+        // 写一律要求重新登录：绑定接口不能让旧令牌按旧快照继续操作
         assertThatThrownBy(() -> preHandle("boundPlain", "POST"))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("重新登录");
-    }
-
-    @Test
-    void oldSessionCannotUseUnboundWriteWithoutLegacyCode() {
-        authenticate(null);
-
+        // 未纳管的写接口更不能放行
         assertThatThrownBy(() -> preHandle("unboundPlain", "POST"))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("重新登录");
-        assertThat(preHandle("unboundLegacyWithCode", "POST")).isTrue();
-        // 读接口仍然只要求登录，旧会话不受影响
-        assertThat(preHandle("unboundPlain", "GET")).isTrue();
     }
 
     @Test
@@ -116,12 +107,11 @@ class FeaturePermissionInterceptorTest {
             .hasMessageContaining("列表资源尚未绑定");
 
         authenticate(null);
+        // 旧会话对通用列表接口：绑定资源读放行（口径同普通读接口），未绑定资源仍然失败关闭
+        assertThat(preHandleAt("listResource", "GET",
+            "/api/system/lists/organization-campuses/list")).isTrue();
         assertThatThrownBy(() -> preHandleAt("listResource", "GET",
             "/api/system/lists/organization-classrooms/list"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("重新登录");
-        assertThatThrownBy(() -> preHandleAt("listResource", "GET",
-            "/api/system/lists/organization-campuses/list"))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("重新登录");
     }
@@ -154,21 +144,11 @@ class FeaturePermissionInterceptorTest {
     @SuppressWarnings("unused")
     static class TestController {
 
-        @RequiresPermission("test:legacy")
-        public void boundLegacyWithCode() {
-        }
-
-        public void boundLegacyWithoutCode() {
-        }
-
+        @FeatureApi("test-feature")
         public void boundPlain() {
         }
 
         public void unboundPlain() {
-        }
-
-        @RequiresPermission("test:legacy")
-        public void unboundLegacyWithCode() {
         }
 
         @ListResourceEndpoint

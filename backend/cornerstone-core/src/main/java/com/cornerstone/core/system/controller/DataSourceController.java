@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.DataSourceCreateRequest;
 import com.cornerstone.core.system.dto.DataSourceDefinitionView;
@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/data-sources")
 @Tag(name = "数据源配置", description = "页面下拉选项的可配置数据源")
+@FeatureApi({"data-source-create", "data-source-delete", "data-source-edit"})
 public class DataSourceController {
 
     private final DataSourceService dataSourceService;
@@ -46,21 +47,18 @@ public class DataSourceController {
     }
 
     @GetMapping
-    @RequiresPermission("system:data-source:manage")
     @Operation(summary = "获取全部数据源配置")
     public ApiResponse<List<DataSourceView>> list() {
         return ApiResponse.success("数据源配置已加载", dataSourceService.listDataSources());
     }
 
     @PostMapping
-    @RequiresPermission("system:data-source:manage")
     @Operation(summary = "创建数据源")
     public ApiResponse<DataSourceView> create(@Valid @RequestBody DataSourceCreateRequest request) {
         return ApiResponse.success("数据源已创建", dataSourceService.createDataSource(request));
     }
 
     @PutMapping("/{id}")
-    @RequiresPermission("system:data-source:manage")
     @Operation(summary = "更新数据源")
     public ApiResponse<DataSourceView> update(@PathVariable Long id,
                                               @Valid @RequestBody DataSourceUpdateRequest request) {
@@ -68,7 +66,6 @@ public class DataSourceController {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresPermission("system:data-source:manage")
     @Operation(summary = "删除数据源")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         dataSourceService.deleteDataSource(id);

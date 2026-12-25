@@ -1,10 +1,8 @@
 package com.cornerstone.core.tenant;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
 import com.cornerstone.core.common.web.TraceIdFilter;
@@ -37,7 +35,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class InstitutionControllerWebTest {
@@ -47,10 +44,6 @@ class InstitutionControllerWebTest {
 
     @MockBean
     private InstitutionService institutionService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void listRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/organizations/institutions"))

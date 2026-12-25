@@ -1,6 +1,6 @@
 package com.cornerstone.core.auth.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.dto.RoleCreateRequest;
 import com.cornerstone.core.auth.dto.RolePageQuery;
 import com.cornerstone.core.auth.dto.RoleUpdateRequest;
@@ -31,6 +31,7 @@ import org.springdoc.core.annotations.ParameterObject;
 @RestController
 @RequestMapping("/api/system/roles")
 @Tag(name = "系统管理")
+@FeatureApi({"role-assign-menus", "role-create", "role-edit", "role-toggle-status"})
 public class SystemRoleController {
 
     private final SystemRoleService systemRoleService;
@@ -46,28 +47,24 @@ public class SystemRoleController {
 
     @Operation(summary = "获取角色列表")
     @GetMapping
-    @RequiresPermission("system:role:manage")
     public ApiResponse<List<RoleView>> list() {
         return ApiResponse.success("角色列表已加载", systemRoleService.listRoles());
     }
 
     @Operation(summary = "角色分页列表", description = "支持关键字(角色编码/角色名称)、状态筛选")
     @GetMapping("/page")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<PageResult<RoleView>> page(@Valid @ParameterObject RolePageQuery query) {
         return ApiResponse.success("角色分页列表已加载", systemRoleService.pageRoles(query));
     }
 
     @Operation(summary = "创建角色")
     @PostMapping
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleView> create(@Valid @RequestBody RoleCreateRequest request) {
         return ApiResponse.success("角色已创建", systemRoleService.createRole(request));
     }
 
     @Operation(summary = "更新角色")
     @PutMapping("/{id}")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleView> update(@PathVariable Long id, @Valid @RequestBody RoleUpdateRequest request) {
         return ApiResponse.success("角色已更新", systemRoleService.updateRole(id, request));
     }
@@ -75,7 +72,6 @@ public class SystemRoleController {
     @Operation(summary = "获取角色授权", description = "返回角色已勾选的页面/操作节点、历史预设权限码与当前机构的数据范围；"
         + "schemeCode 非空时按该数据范围方案预览维度")
     @GetMapping("/{roleId}/authorizations")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> authorizations(
         @PathVariable Long roleId,
         @RequestParam(required = false) Long institutionId,
@@ -88,7 +84,6 @@ public class SystemRoleController {
         description = "只接受按钮授权目录内的页面与操作节点；自动补目录祖先。只改页面/按钮授权，不动数据范围；"
             + "页面/按钮授权变化时该角色在线会话立即失效")
     @PutMapping("/{roleId}/authorizations")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> updateAuthorizations(
         @PathVariable Long roleId,
         @RequestParam(required = false) Long institutionId,
@@ -100,7 +95,6 @@ public class SystemRoleController {
     @Operation(summary = "保存角色数据范围",
         description = "只更新数据范围方案与各维度节点，不改页面/按钮授权；范围在查询侧按库实时收窄，不踢会话")
     @PutMapping("/{roleId}/data-scopes")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<RoleAuthorizationView> updateDataScopes(
         @PathVariable Long roleId,
         @RequestParam(required = false) Long institutionId,
@@ -112,7 +106,6 @@ public class SystemRoleController {
     @Operation(summary = "套用岗位模板",
         description = "按模板整组替换角色的页面、功能与数据范围档位；页面/功能变化时该角色在线会话立即失效")
     @PostMapping("/{roleId}/apply-template")
-    @RequiresPermission("system:role:manage")
     public ApiResponse<Void> applyTemplate(
         @PathVariable Long roleId,
         @RequestParam(required = false) Long institutionId,

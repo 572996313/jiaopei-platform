@@ -145,7 +145,7 @@ curl -s -o /dev/null -w "%{http_code}" http://localhost:9080/api/health        #
 - **生产构建不在服务器上做**：服务器是突发性能型（CPU 积分制），部署时 `mvn`/`pnpm`/`docker build` 会耗尽积分并触发限速/关机。服务器只用 `./docker/deploy.sh --from-ci <版本>` 挂载预构建产物重建容器；详见 `docs/生产部署说明.md`「构建与启动」。
 - Gitee 环境下用等价本地脚本：`bash scripts/ci-check.sh`（后端测试 -> eslint -> 类型检查+构建 -> 小程序类型检查），提交前应跑通。只跑某一步可传参：`backend` / `frontend-lint` / `frontend-build` / `miniapp`。脚本会自动找 JDK 21（依次尝试 `JAVA_HOME`、`JDK21_HOME`、常见安装路径），找不到直接报错退出，不会拿 JDK 8 硬跑。
 - 手工构建部署产物：`bash scripts/build-artifacts.sh`（生成 `docker/artifacts/{app.jar,dist}`，`--tar` 可打包），用于 GitHub Actions 之外的兜底；不要在突发性能型服务器上跑。
-- 后端有 **ArchUnit 架构守护测试**（`backend/app/src/test/.../architecture/ArchitectureRulesTest.java`）：接口必须有 `@Operation`、写接口必须有 `@RequiresPermission`（**免检口径是"类级 `@RequestMapping` 以 `/api/auth` 开头"**，按路径而不是按包判定，所以业务模块挂 `/api/auth/**` 的公开登录接口同样豁免；改这个前缀要同步安全配置的 `public-paths`）、Service 不得依赖 Controller、`@TableName` 实体必须在 `..domain..` 包、底座包（auth/system/common/config/tenant/audit）不得依赖 organization/education 业务包、生产类必须落在已声明的顶层包（防"新增包忘了加进扫描清单"）。同目录的 `ModuleSwitchGuardTest` 守护模块开关与配置装配前提，`CornerstoneBaselineGuardTest` 守护 core 自带基线，`ExternalIdVocabularyGuardTest` 守护底座不带行业词汇。测试只在 `app/` 模块运行，能看到全部模块的类。违反即 `mvn test` 失败，取代人工 grep 自查。
+- 后端有 **ArchUnit 架构守护测试**（`backend/app/src/test/.../architecture/ArchitectureRulesTest.java`）：接口必须有 `@Operation`、写接口必须声明 `@FeatureApi` 功能键（方法或类级；**免检口径是"类级 `@RequestMapping` 以 `/api/auth` 开头"**，按路径而不是按包判定，所以业务模块挂 `/api/auth/**` 的公开登录接口同样豁免；改这个前缀要同步安全配置的 `public-paths`；`@FeatureManaged` 目录纳管的控制器豁免）、Service 不得依赖 Controller、`@TableName` 实体必须在 `..domain..` 包、底座包（auth/system/common/config/tenant/audit）不得依赖 organization/education 业务包、生产类必须落在已声明的顶层包（防"新增包忘了加进扫描清单"）。同目录的 `ModuleSwitchGuardTest` 守护模块开关与配置装配前提，`CornerstoneBaselineGuardTest` 守护 core 自带基线，`ExternalIdVocabularyGuardTest` 守护底座不带行业词汇。测试只在 `app/` 模块运行，能看到全部模块的类。违反即 `mvn test` 失败，取代人工 grep 自查。
 
 ### 前端（工作目录 `frontend/`）
 
@@ -185,7 +185,7 @@ pnpm dev:h5            # H5 调试
 - **业务模块改账号显示名只能走 `AuthApplicationService.updateDisplayName(userId, displayName)`**：小程序绑定档案后要回写 `sys_user_account.display_name`（学生取自己档案姓名，家长是「孩子A、孩子B家长」），不要直连 `UserAccountMapper` 写底座表的列。列宽上限是该接口上的常量 `MAX_DISPLAY_NAME_LENGTH`（128），拼接方在业务侧按它截断（放不下就补「等」、单孩姓名超长就截名字保住后缀），接口只拒绝不静默裁。显示名不在 JWT 也不在 Redis 会话里，`/api/auth/me` 每次现读库，所以改名**不需要**失效会话——但已打开的页面拿的是本机缓存，小程序「我的」页靠 `onShow` 重拉。
 - **过滤器认证失败时“吞异常继续放行”是有意设计**：该过滤器对所有请求生效（含公开路径），直接 `sendError` 会误拦“带过期 token 访问公开接口”。真正鉴权交给下游 `SecurityConfig.authorizeHttpRequests` + `cornerstone.security.public-paths`，不要在 catch 里加 `sendError`/`return`。
 - JWT 密钥 `cornerstone.auth.jwt.secret`，生产必须用 `AUTH_JWT_SECRET` 环境变量覆盖（≥32 字节）。
-- 权限判定：写/敏感接口用 `@RequiresPermission("xxx:write|manage")` + `PermissionGuardAspect`；取当前用户用 `AuthContext.requireUser()`。新增受保护接口路由必须加 `@RequiresPermission`，权限串与 `docs/后端交付说明.md` 命名一致。**业务模块的读取接口不再挂码（V113 起）**：`education:*`/`organization:*`/`announcement:*` 的 GET 登录即可，机构/校区范围由服务层 `OrgScopeGuard`/`DepartmentScopeGuard`/`InstitutionScopeGuard`/`CampusScopeGuard` 兜住；页面可见性只由 `sys_role_menu` 决定，页面节点不挂读取码。**权限码前缀按归属分**：底座机构（=租户）接口用 `tenant:*`，业务模块用自己域名的写码；底座接口挂业务前缀的码等于逼第二个项目授予一个它没有的模块（阶段五-0c 已把机构接口从 `organization:*` 改到 `tenant:*`，角色种子随之裁成底座码 + 业务码各自一段，见 V41/V42）。`tenant:*`、`system:*` 仍按码硬拦，见「权限码与菜单节点的分配规则」。
+- 权限判定：写接口声明 `@FeatureApi("feature-key")`（方法或类级，可多键、任一命中放行），由 `FeaturePermissionInterceptor` 按功能绑定判定（模型与口径见「页面功能 → 接口授权」）；取当前用户用 `AuthContext.requireUser()`。新增受保护接口必须声明 `@FeatureApi`，键与 `sys_feature.feature_key` 一致（启动绑定任务按声明幂等补绑，解析不到键会告警）。**业务模块的读取接口不再挂码（V113 起）**：`education:*`/`organization:*`/`announcement:*` 的 GET 登录即可，机构/校区范围由服务层 `OrgScopeGuard`/`DepartmentScopeGuard`/`InstitutionScopeGuard`/`CampusScopeGuard` 兜住；页面可见性只由 `sys_role_menu` 决定，页面节点不挂读取码。**权限码前缀按归属分**：底座机构（=租户）接口用 `tenant:*`，业务模块用自己域名的写码；底座接口挂业务前缀的码等于逼第二个项目授予一个它没有的模块（阶段五-0c 已把机构接口从 `organization:*` 改到 `tenant:*`，角色种子随之裁成底座码 + 业务码各自一段，见 V41/V42）。`tenant:*`、`system:*` 仍按码硬拦，见「权限码与菜单节点的分配规则」。
 - **登录失败排障**：`GlobalExceptionHandler` 把所有 `AuthenticationException` 统一渲染成同一句 `UNAUTHORIZED "Authentication is required"`，密码错和 token 失效响应体相同。排查 401 先用已知正确密码单独打 `/api/auth/login` 排除密码问题，再看过滤器/Redis。本地 admin 口令见 `V7__create_auth_user_role_tables.sql`（`{noop}` 前缀 = 明文比对）。
 - **Redis 序列化**：`RedisConfig` 的 ObjectMapper **必须** `activateDefaultTyping(..., EVERYTHING)`（`NON_FINAL` 不给 record 里的 `Set<String>` 写 `@class`，反序列化会报 missing type id）；该 mapper 必须在方法内 new，**不要**做成全局 `@Bean ObjectMapper`，否则顶掉 Spring MVC 默认 mapper 导致 `OffsetDateTime` 序列化报错。序列化格式变更后旧数据无法反序列化，需 `redis-cli FLUSHDB`（所有人重新登录）。
 - **Redis 命令只用老版本也有的**：本地跑的是 Redis 3.2（Windows 版），现场也可能低于 6.2。一次性消费（state/票据）用 Lua `EVAL` 里的 `GET`+`DEL`（`ThirdPartyLoginService#take`），**不要**用 `opsForValue().getAndDelete()`——它发的是 `GETDEL`，6.2 才支持，老服直接 `ERR unknown command 'GETDEL'` 报 500。同理别引入 `SINTERCARD`/`GETEX`/`COPY` 等 6.x 新命令。
@@ -226,14 +226,14 @@ pnpm dev:h5            # H5 调试
    - **通用列表接口按资源绑定判定，未绑定直接拒绝（含 GET）**：`@ListResourceEndpoint` 标记的 `/api/system/lists/{resourceCode}/page|/list` 必须命中 `(handlerKey, resourceCode)` 的功能绑定；不能落到「未绑定 GET 登录即可」。
    - **未绑定的写接口直接拒绝**（提示中文“接口未绑定页面功能”）。发布前维护页/接口目录的「未绑定写接口」计数必须为 0。
    - `PLATFORM_ADMIN` 角色跳过动态判定。
-3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。表单提交按钮用 `sys_form_config.submit_feature_keys`（逗号分隔，**任一命中即可见**）；留空才回退旧 `submit_permission`，表单一律优先配功能键。`v-permission`、`action.permission` 与 `submit_permission` 仅作过渡期兜底，二期随权限码一起移除。前端隐藏不是安全边界，接口仍由后端拦。
+3. **前后端一致**：前端用 `v-feature="'feature-key'"` 或 `auth.hasFeature(key)` 控制按钮显隐（`v-permission` 指令已删除）；列表操作配置（`sys_list_config.actions_json`）**一律用 `featureKey`**，留空=公开按钮，后端保存时校验功能必须属于该页面且启用。表单提交按钮用 `sys_form_config.submit_feature_keys`（逗号分隔，**任一命中即可见**）；留空才回退存量 `submit_permission`，表单一律优先配功能键。存量配置里的 `action.permission` 与 `submit_permission` 仅作过渡期兜底，随第③④步一起移除。前端隐藏不是安全边界，接口仍由后端拦。
 4. **功能停用/删除/改绑后必须刷新缓存并踢掉持有角色的会话**（`SystemFeatureServiceImpl` 已统一处理），否则旧令牌还能按旧快照访问。
 5. 新增接口时：先确认所属页面已存在功能；若属于新业务能力，先在维护页建功能并绑定接口；不要为了省事把接口留空绑定——未绑定写接口会在运行期 403。
 
 ### 过渡期兼容（当前状态）
 
-1. `AuthenticatedUser` 同时携带旧 `permissions` 与新 `featureIds`/`featureKeys`；旧会话（无 `featureIds`）退回按 `@RequiresPermission` 判定，新会话按功能判定。
-2. `legacy_permission_code` 把功能映射回旧权限码，供尚未改造的 `v-permission`、列表按钮和旧注解继续工作。
+1. `AuthenticatedUser` 同时携带旧 `permissions` 与新 `featureIds`/`featureKeys`；旧会话（无 `featureIds`，≤12h 自然消化）绑定接口的**读放行、写一律 403 提示重新登录**，未绑定 GET 放行——旧的 `@RequiresPermission` 回退分支已随注解删除。
+2. `legacy_permission_code` 把功能映射回旧权限码，供 `FeatureBootstrap` 对尚未声明功能键的存量接口兜底绑定、以及角色 CSV 孤儿码承接（旧注解已删，不再有注解回退）。
 3. 角色 `permission_codes` CSV 只保留“没有任何功能认领”的孤儿码（如 `miniapp:access`）；已由功能承载的码不再从 CSV 授权，避免撤销功能后旧码仍然生效。菜单按钮节点带的码不再参与换发令牌。
 4. 存量列表按钮的 `permission` 由 `ListActionFeatureKeyBootstrap`（`@Order(120)`，排在 `FeatureBootstrap` 之后）按“同义动作键别名 → 同名动作键 → 批量/导入/导出沿用单条动作 → 同页同旧码唯一功能”一次性改写成 `featureKey`；对不上的保留 `permission`，等人工在列表配置里重选。别名表收敛历史命名差异（如 `system-config-batch-delete`→`config-delete`、`role-data-scope`→`role-assign-menus`、`fee-ledger-payment`→`fee-payment-create`），并删除已废弃的 `role-advanced-csv` 按钮行；迁移只做数据搬运，不改历史脚本。`FormSubmitFeatureBackfill`（`@Order(130)`）按资源→列表配置→页面，为已有 `submit_permission` 的表单回填 `submit_feature_keys`，对不上的保留旧码。
 5. 迁移脚本必须双轨同体：底座 `cornerstone/migration/V177`、`V178` 与教培 `app/.../db/migration/V197`、`V198`。`sensitive` 是 MySQL 8 关键字，列名用 `sensitive_flag`，实体属性也不能叫 `sensitive`（MyBatis-Plus 会生成未转义别名 `AS sensitive`）。
@@ -243,14 +243,14 @@ pnpm dev:h5            # H5 调试
 
 - 维护页「未绑定写接口」为 0；接口目录里每个写接口都能看到所属功能。
 - 用非平台管理员账号验证：撤掉某功能后，该功能绑定的写接口返回 403，页面仍能进入（若页面仍授权）。
-- 权限总览页（`/system/permission-overview`，`PermissionOverviewView.vue`）已改为**功能视角**：取 `GET /api/system/permission-overview/features`，按「页面 → 功能 → 绑定接口/持有角色」展示，并单列未绑定任何功能的写接口（应为 0）；旧的 `/permission-overview` 权限码聚合接口保留但界面不再使用。
+- 权限总览页（`/system/permission-overview`，`PermissionOverviewView.vue`）为**功能视角**：取 `GET /api/system/permission-overview/features`，按「页面 → 功能 → 绑定接口/持有角色」展示，并单列未绑定任何功能的写接口（应为 0）；旧的 `/permission-overview` 权限码聚合接口与 `/permission-options` 已随旧注解一并删除。
 - 菜单管理界面已冻结权限码编辑：不再提供权限码输入框，保存其他字段时后端对请求未传（null）保留旧值，避免静默清空历史码。
 
 ### 第二阶段（待办）：移除权限码
 
-目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`；②删除 `@RequiresPermission` 与 `PermissionGuardAspect` 的权限码分支；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code` 与 `FeatureBootstrap` 兼容逻辑。完成前，新增功能一律走功能键，不得再新增权限码。
+目标是不再在代码里写权限码。步骤：①所有前端按钮/列表操作从 `v-permission`/权限码切到 `featureKey`（✅ 2026-12-25，`v-permission` 指令与 `hasPermission` 前端开关已删除，小程序按钮显隐一并取消）；②删除 `@RequiresPermission` 与 `PermissionGuardAspect`，新注解 `@FeatureApi` 成为接口绑定的唯一声明源（✅ 2026-12-25，`FeatureEndpointCatalog`/`FeatureBootstrap` 按注解幂等补绑，旧会话收口为「读放行、写 403」）；③删除角色 `permission_codes` CSV 与菜单节点权限码编辑；④清理 `legacy_permission_code`、`FeatureBootstrap` 兼容逻辑与前端旧码兜底分支（`ConfigurableList`/`FormSurface` 的 `permission` 回退、`permissionLabels` 登记表、`AuthSnapshot.permissions`）。完成前，新增功能一律走功能键，不得再新增权限码。
 
-**进度（2026-12-25）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 已切 `featureKey`（编辑器只暴露功能键下拉，`permission` 仅存量兜底；遗留别名与 `role-advanced-csv` 已由启动任务清理）；跨页面能力迁到隐藏的「系统能力」页；权限总览页改为功能视角；表单提交按钮支持 `submit_feature_keys`（任一命中）并回填存量；菜单权限码编辑已冻结。尚未完成：`v-permission` 与 `hasPermission` 前端开关、约 259 处 `@RequiresPermission`、角色 CSV 与 `legacy_permission_code`。下一步优先把前端 `hasPermission` 全部换成 `hasFeature`（映射靠 `sys_feature.legacy_permission_code`），再删注解与兼容分支。
+**进度（2026-12-25）**：菜单按钮节点已下线、角色授权只剩「页面 + 功能」；列表配置 `actions_json` 已切 `featureKey`（编辑器只暴露功能键下拉，`permission` 仅存量兜底；遗留别名与 `role-advanced-csv` 已由启动任务清理）；跨页面能力迁到隐藏的「系统能力」页；权限总览页改为功能视角；表单提交按钮支持 `submit_feature_keys`（任一命中）并回填存量；菜单权限码编辑已冻结。**①②已完成**：前端（含小程序）显隐全部切 `hasFeature`/`v-feature`、小程序不再做按钮级权限；后端约 259 处 `@RequiresPermission` 全部替换为 `@FeatureApi`（类级为主、混合控制器方法级），注解与切面删除，`/permission-options` 与旧权限码总览下线。剩余：角色 `permission_codes` CSV、`sys_feature.legacy_permission_code` 列、`ConfigurableList`/`FormSurface` 旧码兜底、`permissionLabels` 登记表、`AuthSnapshot.permissions` 字段（③④）。
 
 ### 通用单表列表查询（2026-12 落地，查询语义进列表配置）
 
@@ -336,7 +336,7 @@ pnpm dev:h5            # H5 调试
 - **快照解析唯一入口**：`DataScopeSnapshotResolver`（core），登录签发与洞察共用。两条出口的差异必须记住：登录走 `resolveLoginSnapshot`——**`RELATED` 保持档位本身不展开**（展开由 `authenticateToken` 每请求现算，换班/加任课才能即时生效）；洞察走 `resolveDetailed`——逐维度给出参与角色、每角色单独结果、合并结果与展开后的最终赋值。`perRole` 的值可为 null（未配置角色），**不能用 `Map.copyOf` 装它**（禁 null 值，会 NPE），要用 `Collections.unmodifiableMap`。
 - **守卫登记 SPI**：`PageGuardCatalogContributor`（core）按页面声明受哪些维度收窄（`dimensionKeys`）与中文说明；教培侧 `EducationPageGuardCatalogContributor` 覆盖 17 个教培页面，组织侧 `OrganizationPageGuardCatalogContributor` 覆盖 4 个。**改任何页面的守卫逻辑必须同步改登记**，口径漂移会让档案与解释器说谎；已知无守卫的页面（课程 / 班型 / 消息类型 / 阅读台账）要显式登记空维度并在说明里写明「缺口」，不许装作已登记。档案里「未登记」的页面会标黄提示补登记。
 - **行数估算 SPI**：`PageRowCounter`（core）按页面返回「预计可见 N 名学员/个班级/…」，估算失败只吞异常不影响解释主体。教培侧的学员/班级/教师计数器**必须复用守卫同款条件**（学员经 `EducationCampusScopeSupport.staticCondition`，与真实 EXISTS 完全同口径），保证「解释器说能看到 N 行」与真实查询一致。
-- **访问门槛**：平台管理员，或持有「授权页面与功能」（`role-assign-menus`）功能的账号（service 层校验，中文 403）——能管角色的人才能看权限洞察。两个接口都是只读 GET，无写接口，不涉及 `@RequiresPermission`。菜单种子：core V181 / app V206（菜单 222，`system_permission_insight`，挂在「机构与权限」目录）。
+- **访问门槛**：平台管理员，或持有「授权页面与功能」（`role-assign-menus`）功能的账号（service 层校验，中文 403）——能管角色的人才能看权限洞察。两个接口都是只读 GET，无写接口。菜单种子：core V181 / app V206（菜单 222，`system_permission_insight`，挂在「机构与权限」目录）。
 
 ## 统一响应与全局异常
 
@@ -606,7 +606,7 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
     **入口显隐一律走菜单节点，不许再写 `alwaysVisible`**：单页入口在 `NavItemDefinition.menuCode` 里填自己的 `sys_menu` 页面节点 code，`AppLayout` 按"当前用户已授权菜单树里有没有这个节点"决定显隐，侧边栏名与页签名同时取节点 `menuName`（后台改名即生效，见 V61 的五个业务页 + 排课三页）。`alwaysVisible: true` 现在只剩壳的工作台在用（工作台是落地页，没有对应权限）。写 `alwaysVisible` 的业务入口等于绕过授权：没授权的人照样看得见入口。**V113 起业务页面节点不再挂读取码**（`permission_code` 留空），入口显隐只认"当前用户已授权菜单树里有没有这个节点"，读取接口登录即可，不再有"看得见却读不了"的中间态；写权限按页面功能授权（勾页面默认授全部启用功能，单个功能可撤），按钮节点已于 2026-12 下线。注意预设权限与菜单两条路取并集，撤销要两边都撤。
   - **品牌文案（2026-09-26 起文字类走系统参数）**：系统名称、定位副标题、登录页介绍与表单标题读 `brand.*`（`packages/core/src/composables/use-branding.ts` 拉 `GET /api/system/branding`，登录页与后台横幅共用同一份请求结果，模块级单例、不落 localStorage——它是服务端数据，缓存本机只会让"改完看不到生效"），运维在「系统管理 → 系统参数」改名即生效、不用重新构建。**未配置就是未配置**：显示 `未配置(brand.name)`，**不回落构建期默认名**（用户 2026-09-26 明确不要悬停 tooltip 那类额外指引，占位文案里带参数键名即可）。`registerBranding` 扩展点现在只留**登录页能力卡 `loginFeatures`**（对象数组，系统参数页的单值输入框塞不下，core 默认空数组即整块不渲染），`BrandDefinition` 已随之收窄。登录页表单下方那句提示语走 `auth.login.page_tip`（空串即不渲染，与 `brand.*` 的"未配置要提示"是两套口径，别改成一个）；账号密码预填只在 `import.meta.env.DEV` 下生效，且**底座不写死任何项目的口令**：值取壳工程自己 `.env.development` 里的 `VITE_DEV_LOGIN_USERNAME` / `VITE_DEV_LOGIN_PASSWORD`（该文件已 gitignore，本仓库那份写着 dev admin），没配就是空框，生产构建更不含。**浏览器标签 `<title>` 同口径**：`loadBranding()` 拿到结果后把 `document.title` 设成 `brand.name`（未配置/拉不到时同样是 `未配置(brand.name)`），不回落 `frontend/index.html` 里的静态值——那行只是请求回来前的首帧占位，改完参数标签也会跟着变。**只有全站页名拼接（`当前页 - 系统名`）没做**。**其余没做成参数的两处**：小程序的导航栏标题与 App 名（`pages.json` 的 `globalStyle.navigationBarTitleText`、`manifest.json` 的 `name`，是构建期清单、运行期改不了；小程序登录页与首页问候语已走 `brand.name`，见「小程序（工作目录 `miniapp/`）」）——仍是构建期硬编码，要跟着变得各开注入通道。
   - **列表渲染器**：`renderer` 只用于通用列类型表达不了的单元格（多字段合成、需要组件/运行时上下文）。值→中文用 `type: 'map'` + `valueMap`，枚举用字典列 `dict`，空值文案用列级配置，**不要为这些新增渲染器**。core 内置表放底座概念（机构/权限/密码态）与系统内置业务的复合列（凭证/文件/操作日志/字典）；业务模块自己的渲染器**自己取名称数据**（读模块 store/接口），由模块入口 `registerListRenderer` 登记、`sys_list_config` 种子里的名字保持一致。`renderer` 先查 core 内置表，查不到再回退模块注册表；模块未装配时该列退回普通渲染（显示原始值），列表配置编辑器也不会给出这个候选（`rendererChoices()` 只合并已登记项）。
-  - **权限码标签**：core 的 `constants/permissionLabels.ts` 只列底座码（`system:*` / `tenant:*`，与 core 各 Controller 的 `@RequiresPermission` 对齐），业务模块在自己入口 `registerPermissionLabels` 贡献本域的**写码**（如 organization 的 `organization:write` → 组织资料维护）。V113 起业务读码已清零，**不再登记读码标签**。**这张登记表是权限码中文名的权威源**，不是节点名：同一个写码可以服务多个页面节点（如 `education:profile:write` 同时服务教师/学员页），节点名说的是"挂在哪"、不是"码叫什么"，所以展示时先查表、查不到才用后端给的节点名、最后回退裸码。**新增权限码必须同步补一条登记**，否则界面显示 `education:profile:write(education:profile:write)` 这种裸码。读取处一律**现算**，不要在模块加载时取快照——注册晚于快照就会漏。
+  - **权限码标签**：core 的 `constants/permissionLabels.ts` 只列底座码（`system:*` / `tenant:*`），业务模块在自己入口 `registerPermissionLabels` 贡献本域的**写码**（如 organization 的 `organization:write` → 组织资料维护）。这张表现在只服务存量权限码的中文回显（角色 CSV、菜单历史码——注解已删，`@FeatureApi` 时代新按钮不再按码显隐），随第③④步一并清理。**新增存量权限码必须同步补一条登记**，否则界面显示裸码。读取处一律**现算**，不要在模块加载时取快照——注册晚于快照就会漏。
   - **数据源候选**：`OPTIONS_LOADER_OPTIONS` 列 `organizations`/`institutions`/`roles`/`status`；业务编码（如 `campuses`）在数据源配置页维护，编辑器下拉用 `allow-create` 直接输入。新增编码不改 core 代码，运行期命中不了宿主注入就自动走 `sys_data_source` 定义。`organizations`（教培 V153 / core V142）是组织下拉的推荐编码，接口 `GET /api/organizations/institutions/options` 只回 `id/orgCode/orgName`；`institutions` 指向完整机构列表，属历史编码，保留兼容。
   - 页面插槽用于"业务页签注入到别的模块页面"。**本仓库当前没有使用方**：唯一一处（校区页里的课程/课程分类/班型三张卡片，内容来自 education 包）在 V85 已经独立成 `/courses` 页并删掉 `registerPageSlot('campus-detail')`——课程本来就是**机构级**档案，跟校区没有从属关系，挂在校区页只是当初没别的页面可放。扩展点本身留在 core（底座对外能力，下游 achievement 可能用），要再用时按下面的老约定写：宿主 `refreshAll` 末尾 `notifyPageRefresh(pageKey)`，插槽子组件订阅并自己拉数；**`onPageRefresh` 返回注销函数，必须在 `onUnmounted` 里调用**，否则订阅者随打开次数累积。**判据：注入卡片会让宿主页纵向翻倍（校区页当时六张卡竖排、实测 3606px），"跨模块注入"不是省预算的办法，拆页才是。**
   - `registerPageSlot` 幂等、按 `order` 排序；插槽子组件依赖全局 `core/src/styles/index.css` 里的 Element Plus 布局类（不在 scoped 样式内），组件不要再自带 reset。
@@ -625,7 +625,7 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
 - 状态：Pinia，登录态持久化在 `localStorage` key `cornerstone.auth.session`（`utils/auth-session.ts`），`http.ts` 从该处取 `Authorization`；未登录时不带该头，没有构建期固定头的兜底（旧的 `VITE_API_AUTHORIZATION` 已删除）。
 - 路由 `router/index.ts`：`/login`、`/change-password` 公开；其余挂在 `AppLayout` 下；系统管理多 tab 复用 `SystemManagementView.vue`，靠 `meta.systemTab` 区分。
 - 路径别名 `@` → `frontend/src`（vite + tsconfig 均配置）。
-- 页面写操作按钮要按权限码显隐（与后端 `@RequiresPermission` 同一套码）；列表页优先使用 `ConfigurableCrudPage`/`ConfigurableList`（自带请求序列号守卫，切机构不竞态）。零宿主逻辑的列表页路由直接指向 `views/ConfigurableListPage.vue` 并用静态 props 传 `resourceCode`，不要再写薄 `.vue`；常规 REST 接口、payload 字段裁剪/trim/空串转 null、行级显隐/禁用/跳过优先用 `crud_json` 与 `actions_json` 的 `visibleWhen`/`disabledWhen`/`skipWhen` 表达（系统参数已零宿主），只有配置装不下的能力（`fixedParams` 安全范围、跨字段校验、多表/工作区弹窗、复杂业务动作、`optionsLoader` 业务上下文）才在 `views/resourcePageDefinitions.ts` 登记，路由仍指向同一个模板。
+- 页面写操作按钮要按页面功能键显隐（`v-feature="'feature-key'"` 或 `auth.hasFeature(key)`，与后端 `@FeatureApi` 声明同源；一页多动作用「任一命中」）；列表页优先使用 `ConfigurableCrudPage`/`ConfigurableList`（自带请求序列号守卫，切机构不竞态）。零宿主逻辑的列表页路由直接指向 `views/ConfigurableListPage.vue` 并用静态 props 传 `resourceCode`，不要再写薄 `.vue`；常规 REST 接口、payload 字段裁剪/trim/空串转 null、行级显隐/禁用/跳过优先用 `crud_json` 与 `actions_json` 的 `visibleWhen`/`disabledWhen`/`skipWhen` 表达（系统参数已零宿主），只有配置装不下的能力（`fixedParams` 安全范围、跨字段校验、多表/工作区弹窗、复杂业务动作、`optionsLoader` 业务上下文）才在 `views/resourcePageDefinitions.ts` 登记，路由仍指向同一个模板。
 - **下拉框不许拉全量数组**：档案类下拉（学员/教师/班级…）条数随业务涨到几千，`el-select` 即便折叠也会把每个 `el-option` 渲染进 DOM，整页会卡数秒（实测 3583 个学员选项让 `/students` 停 10 秒）。正确形态是**服务端按需搜索**：后端加 `GET /xxx/options`，只回"下拉与回显需要的字段"（学员的是 `id/studentNo/studentName`，**不要把监护人电话一类敏感字段带进下拉载荷**）、`keyword` 模糊匹配、`.last("LIMIT 30")` 封顶（参照 `ScheduleAutoBatchServiceImpl.BATCH_LIST_LIMIT`、`/api/system/dicts/options` 的写法）；前端把 `filterable remote` 收进一个组件（`module-education` 的 `views/components/StudentSelect.vue`、`ClassSelect.vue` / `ClassMultiSelect.vue`），打开时先给一屏、输入时 300ms 防抖。**档案数组不要留在页面/范围 store 里**：`useEducationScope` 只装校区与学期，班级曾经被每一页 `loadScope()` 拉成整机构全量（279 条），现已彻底移除。
 - **按需下拉的"表格行只有 id"要有批量回查接口**：排课/考勤/完成度的行 DTO 只带 `classId`，名称不能靠"当前这屏搜索结果"命中。约定是给 options 接口加一个 `ids` 参数（`GET /education/classes/options?ids=1,2,3`、`GET /education/students/options?ids=1,2,3`，逗号分隔 → Spring 自动绑 `List<Long>`，**上限 200、传了 ids 就忽略 `keyword`**），视图在 `rows` 加载后调一次 `ensureClassLabels(institutionId, ids)` / `ensureStudentLabels(institutionId, ids)` 把名称补进缓存。**不要为了显示名字去改分页/报表 DTO 加 `className` 冗余列**——那要动一堆 mapper、测试与响应结构，而名称只在几个界面出现。
 - **按需下拉的"已选项"名称必须有本地缓存兜底**：选中项不在当前这批搜索结果里时（换了关键字、弹窗从筛选栏预填、行内动作带进来的 id），`el-select` 收起后会显示成裸 ID。约定是把"见过的 id → 显示名"存进模块级 `Map`（`composables/studentLabels.ts` 的 `rememberStudentOptions`/`studentLabelOf`），组件在拉到选项时写入、宿主在拿到表格行时补写，查不到就回显 `学员 #id`（同「字典回显兜底」口径：脏数据要可见，不硬猜）。**不要把名称当 prop 一层层传**——缓存是唯一事实源，组件自己读，否则每个调用点都要记得传、漏一处就露 ID。显示形态统一带学号（`姓名（学号）`），同名学员才分得开。
@@ -812,13 +812,12 @@ C 与 D 的边界判据是**"这几个块有没有非看不可的关联"**：改
 ```java
 @Operation(summary = "新建教师", description = "按登录机构落库，姓名与手机号必填")
 @PostMapping
-@RequiresPermission("education:profile:write")
 public ApiResponse<TeacherEntity> create(@Valid @RequestBody TeacherUpsertRequest request) { ... }
 ```
 
-- 业务读取接口按 V113 不挂码、也不写 `@RequiresPermission`，但 `@Operation` 仍必须写；演示注解时用写接口举例。
+- 业务读取接口按 V113 登录即可、不挂功能键，但 `@Operation` 仍必须写；写接口的功能键在控制器类级或方法级声明 `@FeatureApi("teacher-create")`（见「页面功能 → 接口授权」），本节不重复示例。
 
-- `summary` 简洁中文短语，展示在 Swagger 列表与「权限码总览」页（`PermissionOverviewController` 靠 `@RequiresPermission` + `@Operation.summary` 生成“受控接口”说明；缺 `@Operation` 总览页“说明”列为空）。`description` 可选，补充入参/筛选细节；两者都用中文。
+- `summary` 简洁中文短语，展示在 Swagger 列表与「权限总览」页（总览按 `@FeatureApi` 绑定的接口目录展示，`@Operation.summary` 就是接口的中文说明；缺 `@Operation` 总览页“说明”列为空）。`description` 可选，补充入参/筛选细节；两者都用中文。
 - 公开接口（如 `HealthController`）同样建议补，保持文档完整。
 - 覆盖度自查（注意类级 `@RequestMapping` 会被计入 mapping 数，应相差 1）：
 

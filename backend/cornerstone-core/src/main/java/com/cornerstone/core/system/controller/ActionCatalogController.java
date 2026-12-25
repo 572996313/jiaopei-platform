@@ -1,6 +1,6 @@
 package com.cornerstone.core.system.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.system.dto.ActionCatalogView;
 import com.cornerstone.core.system.service.ActionCatalogService;
@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/action-catalog")
 @Tag(name = "系统管理")
+@FeatureApi({"role-assign-menus", "role-create", "role-edit", "role-toggle-status"})
 public class ActionCatalogController {
 
     private final ActionCatalogService actionCatalogService;
@@ -25,7 +26,6 @@ public class ActionCatalogController {
     @Operation(summary = "获取页面动作目录",
         description = "按页面分组返回代码登记的按钮/操作项；传 roleId 时附带该角色旧权限码的持有状态")
     @GetMapping
-    @RequiresPermission("system:role:manage")
     public ApiResponse<ActionCatalogView> catalog(@RequestParam(required = false) Long roleId) {
         return ApiResponse.success("页面动作目录已加载", actionCatalogService.catalog(roleId));
     }

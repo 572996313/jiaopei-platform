@@ -10,11 +10,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
@@ -47,7 +45,6 @@ import org.springframework.test.web.servlet.MockMvc;
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class ScheduleCompletenessControllerWebTest {
@@ -57,10 +54,6 @@ class ScheduleCompletenessControllerWebTest {
 
     @MockBean
     private ScheduleCompletenessService scheduleCompletenessService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void reportRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/education/schedule-completeness"))
@@ -70,7 +63,6 @@ class ScheduleCompletenessControllerWebTest {
 
     @Test
     void reportBindsDateParamsAndReturnsMatrix() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleCompletenessService.report(anyLong(), any())).willReturn(response());
 
         mockMvc.perform(get("/api/education/schedule-completeness")
@@ -87,7 +79,6 @@ class ScheduleCompletenessControllerWebTest {
 
     @Test
     void queryCarriesParsedDates() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleCompletenessService.report(anyLong(), any())).willReturn(response());
 
         mockMvc.perform(get("/api/education/schedule-completeness")
@@ -103,7 +94,6 @@ class ScheduleCompletenessControllerWebTest {
 
     @Test
     void tooWideRangeRendersBadRequestMessage() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(scheduleCompletenessService.report(anyLong(), any())).willThrow(
             new BusinessException(ResultCode.BAD_REQUEST, "统计区间不能超过 26 周"));
 

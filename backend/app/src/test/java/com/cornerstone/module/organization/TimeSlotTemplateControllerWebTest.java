@@ -1,10 +1,8 @@
 package com.cornerstone.module.organization;
 
-import com.cornerstone.core.auth.aspect.PermissionGuardAspect;
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.auth.service.PermissionService;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
 import com.cornerstone.core.common.web.TraceIdFilter;
@@ -45,7 +43,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     TraceIdFilter.class,
     ApiResponseAdvice.class,
     GlobalExceptionHandler.class,
-    PermissionGuardAspect.class,
     WebMvcSecurityTestConfig.class
 })
 class TimeSlotTemplateControllerWebTest {
@@ -55,10 +52,6 @@ class TimeSlotTemplateControllerWebTest {
 
     @MockBean
     private TimeSlotTemplateService timeSlotTemplateService;
-
-    @MockBean
-    private PermissionService permissionService;
-
     @Test
     void listRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/organizations/time-slot-templates"))
@@ -68,7 +61,6 @@ class TimeSlotTemplateControllerWebTest {
 
     @Test
     void listUsesAuthenticatedUserInstitution() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(timeSlotTemplateService.listTemplates(any(), any(), any())).willReturn(List.of(
             new TimeSlotTemplateView(10L, 1L, null, "标准工作日课表", null, "active", null,
                 LocalDateTime.now(), LocalDateTime.now())));
@@ -85,7 +77,6 @@ class TimeSlotTemplateControllerWebTest {
 
     @Test
     void applyAcceptsGridPayload() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(timeSlotTemplateService.applyTemplate(any(), any(), any())).willReturn(
             new TimeSlotApplyResponse(5, 0, 0, 0, List.of()));
 
@@ -108,7 +99,6 @@ class TimeSlotTemplateControllerWebTest {
 
     @Test
     void applyAcceptsEmptySlotsAsClearAll() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
         given(timeSlotTemplateService.applyTemplate(any(), any(), any())).willReturn(
             new TimeSlotApplyResponse(0, 0, 2, 1, List.of()));
 
@@ -126,8 +116,6 @@ class TimeSlotTemplateControllerWebTest {
 
     @Test
     void applyRejectsMissingSlots() throws Exception {
-        given(permissionService.hasPermission(any(), anyString())).willReturn(true);
-
         mockMvc.perform(post("/api/organizations/time-slot-templates/10/apply")
                 .header("Authorization", "Bearer stub-access-token")
                 .contentType(MediaType.APPLICATION_JSON)

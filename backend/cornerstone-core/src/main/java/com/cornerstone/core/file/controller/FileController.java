@@ -1,6 +1,6 @@
 package com.cornerstone.core.file.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.file.dto.FileContent;
@@ -48,7 +48,7 @@ public class FileController {
     }
 
     @PostMapping
-    @RequiresPermission("system:file:upload")
+    @FeatureApi("file-upload")
     @Operation(summary = "上传文件", description = "multipart 提交；归属机构取当前登录态，不接受调用方指定")
     public FileView upload(
             @Parameter(description = "文件") @RequestParam(value = "file", required = false) MultipartFile file,
@@ -86,14 +86,14 @@ public class FileController {
     }
 
     @GetMapping("/page")
-    @RequiresPermission("system:file:manage")
+    @FeatureApi("system_file")
     @Operation(summary = "文件分页列表", description = "支持文件名、业务类型、上传时间筛选")
     public PageResult<FileListView> page(@Valid @ParameterObject FilePageQuery query) {
         return fileService.pageFiles(query);
     }
 
     @DeleteMapping("/{fileId}")
-    @RequiresPermission("system:file:manage")
+    @FeatureApi("system_file")
     @Operation(summary = "删除文件", description = "已被业务数据引用的文件不允许直接删除")
     public ApiResponse<Void> delete(@Parameter(description = "文件ID") @PathVariable Long fileId) {
         fileService.deleteFile(fileId);
@@ -101,7 +101,7 @@ public class FileController {
     }
 
     @PostMapping("/cleanup-orphans")
-    @RequiresPermission("system:file:manage")
+    @FeatureApi("system_file")
     @Operation(summary = "清理孤儿文件", description = "删除超过保留时长且未绑定业务的文件，返回清理条数")
     public Integer cleanupOrphans() {
         return fileService.cleanupOrphans();

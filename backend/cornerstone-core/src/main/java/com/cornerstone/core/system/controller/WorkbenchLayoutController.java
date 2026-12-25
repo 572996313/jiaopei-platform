@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 用户自助保存工作台布局。
  *
- * <p>挂在 /api/auth 命名空间下：只改调用者本人的偏好，按 AGENTS 口径免挂 @RequiresPermission
- * （与头像自助保存同一类）；仍需登录，且服务层会校验该工作台是否属于当前用户角色。</p>
+ * <p>挂在 /api/auth 命名空间下：只改调用者本人的偏好，按 AGENTS 口径免挂 @FeatureApi
+ * （该前缀免检也免功能拦截，与头像自助保存同一类）；仍需登录，且服务层会校验该工作台是否属于当前用户角色。</p>
  */
 @RestController
 @RequestMapping("/api/auth/workbench")

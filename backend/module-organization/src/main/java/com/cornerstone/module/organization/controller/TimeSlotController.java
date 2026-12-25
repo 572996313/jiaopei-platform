@@ -1,7 +1,7 @@
 package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.auth.annotation.DataScope;
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/organizations/time-slots")
 @Tag(name = "组织管理")
+@FeatureApi({"campus-create", "campus-delete", "campus-edit", "classroom-create", "classroom-delete", "classroom-edit", "term-create", "term-delete", "term-edit", "time-slot-clean-references", "time-slot-create", "time-slot-delete", "time-slot-edit", "time-slot-generate", "time-slot-save", "time-slot-template-create", "time-slot-template-delete"})
 public class TimeSlotController {
 
     private final TimeSlotService timeSlotService;
@@ -71,7 +72,6 @@ public class TimeSlotController {
 
     @Operation(summary = "创建时间段")
     @PostMapping
-    @RequiresPermission("organization:write")
     public ApiResponse<TimeSlotEntity> create(@Valid @RequestBody TimeSlotCreateRequest request) {
         return ApiResponse.success("时间段已创建",
             timeSlotService.createTimeSlot(AuthContext.requireUser().orgId(), request));
@@ -79,7 +79,6 @@ public class TimeSlotController {
 
     @Operation(summary = "更新时间段")
     @PutMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<TimeSlotEntity> update(@PathVariable Long id,
                                               @Valid @RequestBody TimeSlotUpdateRequest request) {
         return ApiResponse.success("时间段已更新",
@@ -90,7 +89,6 @@ public class TimeSlotController {
         description = "未被排课引用时物理删除;被引用时拒绝并在提示里给出引用数与其中已删除课次的数量,"
             + "只剩已删除课次引用时可到「查看引用」清理后再删,否则请改为停用")
     @DeleteMapping("/{id}")
-    @RequiresPermission("organization:write")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         timeSlotService.deleteTimeSlot(AuthContext.requireUser().orgId(), id);
         return ApiResponse.success("时间段已删除", null);

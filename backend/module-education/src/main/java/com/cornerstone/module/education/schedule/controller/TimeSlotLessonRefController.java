@@ -1,6 +1,6 @@
 package com.cornerstone.module.education.schedule.controller;
 
-import com.cornerstone.core.auth.annotation.RequiresPermission;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.module.education.schedule.dto.TimeSlotLessonCleanupResponse;
@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/education/time-slot-lessons")
 @Tag(name = "教务管理")
+@FeatureApi({"lesson-cancel", "lesson-complete", "lesson-makeup", "lesson-reschedule", "schedule-auto-fill", "schedule-calendar-edit", "schedule-lesson-create", "schedule-lesson-delete", "schedule-lesson-edit", "schedule-plan-create", "schedule-plan-delete", "schedule-plan-edit", "schedule-rule-create", "schedule-rule-delete", "schedule-rule-edit"})
 public class TimeSlotLessonRefController {
 
     private final TimeSlotLessonRefService timeSlotLessonRefService;
@@ -42,7 +43,6 @@ public class TimeSlotLessonRefController {
     @Operation(summary = "清理引用某节次的已删除课次",
         description = "只物理删除 deleted=1 的课次及其教师关系与考勤行,未删除的课次一律不碰;清理到没有引用后该节次才能删除")
     @DeleteMapping("/tombstones")
-    @RequiresPermission("education:schedule:write")
     public ApiResponse<TimeSlotLessonCleanupResponse> purgeTombstones(@RequestParam Long timeSlotId) {
         return ApiResponse.success("已删除课次已清理",
             timeSlotLessonRefService.purgeTombstoneLessons(AuthContext.requireUser().orgId(), timeSlotId));
