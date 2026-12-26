@@ -219,17 +219,6 @@
       </article>
     </div>
 
-    <ListConfigEditDialog
-      v-if="listConfigDialogVisible"
-      :mode="listConfigDialogMode"
-      :source-row="editingRow"
-      :preset-menu-code="createPresetMenuCode"
-      :menu-select-tree-data="menuSelectTreeData"
-      :feature-pages="featurePages"
-      @close="listConfigDialogVisible = false"
-      @saved="handleDialogSaved"
-    />
-
     <ListConfigGuideDialog v-model="guideDialogVisible" />
   </section>
 </template>
@@ -238,6 +227,7 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { useTableSort } from '@cornerstone/core/composables/use-table-sort'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
@@ -245,15 +235,12 @@ import {
   deleteListConfig,
   fetchListConfigMenuCatalog,
   fetchListConfigPage,
-  fetchFeaturePages,
 } from '@cornerstone/core/api/system'
-import type { FeaturePage, ListConfigSummary, SystemMenuTreeNode } from '@cornerstone/core/api/system'
+import type { ListConfigSummary, SystemMenuTreeNode } from '@cornerstone/core/api/system'
 import { referencedLoaders } from '@cornerstone/core/views/system/listConfig/listConfigJson'
-import ListConfigEditDialog from '@cornerstone/core/views/system/listConfig/ListConfigEditDialog.vue'
 import ListConfigGuideDialog from '@cornerstone/core/views/system/listConfig/ListConfigGuideDialog.vue'
 import {
   buildMenuLabelByCode,
-  buildMenuSelectTreeData,
   buildMenuTree,
   collectExpandedMenuKeys,
   countMenuPages,
@@ -276,15 +263,11 @@ const listConfigStore = useListConfigStore()
 const dataSourceStore = useDataSourceStore()
 const permissions = useSystemPermissions()
 const statusLabelMap = useStatusLabelMap()
+const router = useRouter()
 
 const listConfigSectionError = ref('')
 const listConfigLoading = ref(false)
 const listConfigRecords = ref<ListConfigSummary[]>([])
-const listConfigDialogVisible = ref(false)
-const listConfigDialogMode = ref<'create' | 'edit'>('create')
-const editingRow = ref<ListConfigSummary | null>(null)
-/** 新增时预选的所属菜单：显式传入优先，否则沿用左树当前选中的页面节点 */
-const createPresetMenuCode = ref('')
 // V20 种子的三条内置配置(id 1-3)支撑系统设置三个列表页,后端禁删,前端同步禁用删除按钮
 const seedListConfigIds = new Set(['1', '2', '3'])
 
@@ -346,9 +329,7 @@ const menuTreeData = computed<ListConfigMenuNode[]>(() =>
   )
 )
 
-/** 编辑弹窗「所属菜单」下拉：只有页面节点可选，目录置灰但仍可展开定位 */
-const menuSelectTreeData = computed(() => buildMenuSelectTreeData(menuCatalog.value))
-
+/** 编辑页「所属菜单」下拉：只有页面节点可选，目录置灰但仍可展开定位 */
 const selectedMenuNode = computed(() => findMenuNode(menuTreeData.value, selectedMenuCode.value))
 
 /** 「为该菜单新增配置」只在选中单个页面节点时出现（目录/全部/未挂菜单没有唯一归属） */
@@ -451,18 +432,6 @@ async function loadMenuCatalog() {
   }
 }
 
-/** 页面功能清单：操作页签里按钮的功能键 featureKey 从这里选（传给编辑弹窗） */
-const featurePages = ref<FeaturePage[]>([])
-
-async function loadFeaturePages() {
-  try {
-    featurePages.value = await fetchFeaturePages()
-  } catch {
-    // 功能清单拉取失败不阻塞配置维护：按钮功能键退化为手填
-    featurePages.value = []
-  }
-}
-
 /* ---------------- 数据加载 ---------------- */
 
 /** 数据源编码 → 接口路径/字典类型提示(来自已配置的数据源定义) */
@@ -537,28 +506,35 @@ async function refreshConfigData() {
   await loadListConfigPage()
 }
 
-/* ---------------- 弹窗打开 / 保存 / 删除 ---------------- */
+/* ---------------- 打开编辑页 / 保存刷新 / 删除 ---------------- */
 
 /**
+ * 新增/编辑改走路由页签（ListConfigEditView），不再弹全屏弹窗：
+ * 编辑按 id 分路径、每条配置一个页签；新增只有一条路径，预选菜单走 query。
  * @param presetMenuCode 从左侧页面节点进来时带上该菜单；工具栏进来则沿用当前选中的页面节点
  */
 function openCreateDialog(presetMenuCode?: string) {
-  listConfigDialogMode.value = 'create'
-  editingRow.value = null
-  createPresetMenuCode.value = presetMenuCode ?? selectedPageMenuCode.value ?? ''
-  listConfigDialogVisible.value = true
+  const menuCode = presetMenuCode ?? selectedPageMenuCode.value ?? ''
+  void router.push({
+    name: 'system-list-config-create',
+    query: menuCode ? { menuCode } : {},
+  })
 }
 
 function openEditDialog(row: ListConfigSummary) {
-  listConfigDialogMode.value = 'edit'
-  editingRow.value = row
-  listConfigDialogVisible.value = true
+  void router.push({ name: 'system-list-config-edit', params: { id: row.id } })
 }
 
-/** 弹窗保存成功后刷新右表与左树徽标 */
-async function handleDialogSaved() {
-  await refreshConfigData()
-}
+/**
+ * 本页被 keep-alive 缓存、不会重新挂载：编辑页签保存或本页删除后靠 store 版本号刷新
+ * 右表与左树徽标（原先是弹窗 @saved 事件，改路由后拿不到了）。
+ */
+watch(
+  () => listConfigStore.revision,
+  () => {
+    void refreshConfigData()
+  }
+)
 
 async function handleDelete(row: ListConfigSummary) {
   try {
@@ -575,7 +551,7 @@ async function handleDelete(row: ListConfigSummary) {
     await deleteListConfig(row.id)
     ElMessage.success('列表配置已删除')
     listConfigStore.invalidate()
-    await refreshConfigData()
+    listConfigStore.bumpRevision()
   } catch (error) {
     ElMessage.error(toMessage(error, '删除列表配置失败'))
   }
@@ -584,12 +560,7 @@ async function handleDelete(row: ListConfigSummary) {
 const guideDialogVisible = ref(false)
 
 onMounted(async () => {
-  await Promise.allSettled([
-    ensureStatusDictLoaded(),
-    loadMenuCatalog(),
-    loadListConfigPage(),
-    loadFeaturePages(),
-  ])
+  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuCatalog(), loadListConfigPage()])
 })
 </script>
 

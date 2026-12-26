@@ -27,9 +27,6 @@ const HISTORY_STORAGE_KEY = 'cornerstone-visited-pages'
 /** 右键菜单的关闭范围（相对被右键的那个页签） */
 export type TabCloseMode = 'single' | 'others' | 'left' | 'right'
 
-/** 同时打开的页签上限，超出后淘汰最早打开且不是当前页的那个 */
-export const MAX_OPEN_TABS = 10
-
 /**
  * 「最近查看」条数上限。再多就不是"最近"了，翻找的成本比省下的点击更高，
  * 而且这份列表的用处很具体：找回被页签上限淘汰掉、或自己关掉的那几页。
@@ -37,13 +34,19 @@ export const MAX_OPEN_TABS = 10
 export const MAX_VISITED_PAGES = 20
 
 /**
- * keep-alive 缓存条目上限。这里不用 include 按组件名收口（页签记的是路径，
- * 拿不到懒加载组件的 name），而是靠 LRU 兜底：关掉/刷新的页签会留下一个已失活的
- * 缓存实例，被后续访问挤出。留 2 个余量，保证当前页不会被挤出。
+ * keep-alive 缓存条目上限的余量。页签不设数量上限（用户想开多少开多少），
+ * 缓存上限跟着打开的页签数走：打开的页签都要能命中缓存、切回来草稿还在；
+ * 余量留给刚关掉/刷新的失活实例，超出后由 LRU 挤出。
+ * 不用 include 按组件名收口（页签记的是路径，拿不到懒加载组件的 name）。
  */
-export const MAX_CACHED_PAGES = MAX_OPEN_TABS + 2
+const CACHED_PAGE_BUFFER = 2
 
-function readStoredPages(key: string, limit: number): VisitedPage[] {
+/** keep-alive 缓存上限：打开的页签数 + 少量余量（页签本身不再淘汰） */
+export function cachedPageLimit(openTabs: number): number {
+  return Math.max(1, openTabs) + CACHED_PAGE_BUFFER
+}
+
+function readStoredPages(key: string, limit?: number): VisitedPage[] {
   if (typeof window === 'undefined') {
     return []
   }
@@ -61,7 +64,7 @@ function readStoredPages(key: string, limit: number): VisitedPage[] {
           typeof item.fullPath === 'string' &&
           typeof item.label === 'string'
       )
-      .slice(0, limit)
+      .slice(0, limit ?? undefined)
   } catch {
     return []
   }
@@ -77,9 +80,17 @@ function writePages(key: string, pages: VisitedPage[]) {
   )
 }
 
+/**
+ * 关闭页签前的守卫，按路径登记（如未保存的编辑页签）。不放进 state：
+ * 守卫是函数、不属于可序列化的浏览现场。组件挂载时登记、真正卸载时按引用注销，
+ * 页签被关掉后实例还留在 keep-alive 缓存里，同路径重开时新实例会覆盖旧守卫。
+ */
+type CloseGuard = () => boolean | Promise<boolean>
+const closeGuards = new Map<string, CloseGuard>()
+
 /** 恢复时按路径去重，seq 从 0 起算（刷新缓存本来就随页面重载清空） */
 const restoredTabs: PageTab[] = []
-for (const item of readStoredPages(TABS_STORAGE_KEY, MAX_OPEN_TABS)) {
+for (const item of readStoredPages(TABS_STORAGE_KEY)) {
   if (!restoredTabs.some((tab) => tab.path === item.path)) {
     restoredTabs.push({ ...item, seq: 0 })
   }
@@ -172,7 +183,7 @@ export const useTabsStore = defineStore('tabs', {
       }
     },
 
-    /** 路由落定后登记页签：已存在就更新地址与标题，不存在则新开 */
+    /** 路由落定后登记页签：已存在就更新地址与标题，不存在则新开（不设数量上限、不淘汰） */
     open(tab: VisitedPage) {
       const existing = this.tabs.find((item) => item.path === tab.path)
       if (existing) {
@@ -184,17 +195,44 @@ export const useTabsStore = defineStore('tabs', {
         const seq = (this.seqSeed[tab.path] ?? -1) + 1
         this.seqSeed[tab.path] = seq
         this.tabs.push({ ...tab, seq })
-        if (this.tabs.length > MAX_OPEN_TABS) {
-          // 上限淘汰只挑普通页签：固定页签永远留在栏内
-          const victim = this.tabs.find(
-            (item) => item.path !== tab.path && !this.pinedPaths.includes(item.path)
-          )
-          if (victim) {
-            this.tabs.splice(this.tabs.indexOf(victim), 1)
-          }
-        }
       }
       this.activePath = tab.path
+    },
+
+    /**
+     * 页面按数据改写页签标题（如列表配置编辑页签带上资源名）。
+     * 标题由页面自己负责的路由（meta.ownTitle）在菜单树变化时不会被 titleOfPath 覆盖。
+     */
+    setLabel(path: string, label: string) {
+      const tab = this.tabs.find((item) => item.path === path)
+      if (tab && label && tab.label !== label) {
+        tab.label = label
+      }
+    },
+
+    /** 登记/注销关闭前守卫：关闭或刷新该页签前先问它，返回 false 就中止 */
+    registerCloseGuard(path: string, guard: CloseGuard) {
+      closeGuards.set(path, guard)
+    },
+
+    unregisterCloseGuard(path: string, guard: CloseGuard) {
+      // 只注销自己登记的那一个：同路径旧实例的卸载不能把新实例的守卫带走
+      if (closeGuards.get(path) === guard) {
+        closeGuards.delete(path)
+      }
+    },
+
+    /** 问某页签的关闭前守卫；没登记过视为放行 */
+    async confirmClose(path: string): Promise<boolean> {
+      const guard = closeGuards.get(path)
+      if (!guard) {
+        return true
+      }
+      try {
+        return await guard()
+      } catch {
+        return false
+      }
     },
 
     /** 当前页在 keep-alive 里的缓存 key；页签还没登记时按 seq 0 算，保证首屏不闪 */
@@ -221,15 +259,13 @@ export const useTabsStore = defineStore('tabs', {
     },
 
     /**
-     * 关闭页签：页签上的 × 与右键菜单的"关闭其他/左侧/右侧"都走这里。
-     * 返回需要跳转的地址——只有当前页被关掉时才给（按索引就近取幸存页签，
-     * 关掉一整侧时通常会落到被右键的那个页签），否则返回 null。
-     * 不提供"关闭全部"：底座不知道首页在哪，关空了内容区就没东西了。
+     * 按关闭范围算出真正会被关掉的页签路径（固定页签不会被任何关闭方式带走）。
+     * 关闭前守卫要逐条问这些页签，所以先算出来、再由 closeGroup 真正执行。
      */
-    closeGroup(mode: TabCloseMode, path: string): string | null {
+    closingPaths(mode: TabCloseMode, path: string): string[] {
       const index = this.tabs.findIndex((item) => item.path === path)
       if (index < 0) {
-        return null
+        return []
       }
       let closing: string[]
       switch (mode) {
@@ -246,15 +282,41 @@ export const useTabsStore = defineStore('tabs', {
           closing = this.tabs.slice(index + 1).map((item) => item.path)
           break
       }
-      // 固定页签不能被任何关闭方式带走（含右键"关闭其他/左右侧"）
-      const closed = new Set(closing.filter((item) => !this.pinedPaths.includes(item)))
+      return closing.filter((item) => !this.pinedPaths.includes(item))
+    },
+
+    /**
+     * 当前页会被这次关闭带走时，关完之后应该落到的幸存页签地址（与 closeGroup 的选法一致）。
+     * 调用方先导航过去、导航成功后再删页签，守卫拦下来时页签与当前页都不动。
+     */
+    fallbackAfterClose(mode: TabCloseMode, path: string): string | null {
+      const closed = new Set(this.closingPaths(mode, path))
       const survivors = this.tabs.filter((item) => !closed.has(item.path))
+      if (!survivors.length) {
+        return null
+      }
       const activeIndex = this.tabs.findIndex((item) => item.path === this.activePath)
-      this.tabs = survivors
+      const next = survivors[Math.min(activeIndex, survivors.length - 1)]
+      return next ? next.fullPath : null
+    },
+
+    /**
+     * 关闭页签：页签上的 × 与右键菜单的"关闭其他/左侧/右侧"都走这里。
+     * 返回需要跳转的地址——只有当前页被关掉时才给（按索引就近取幸存页签，
+     * 关掉一整侧时通常会落到被右键的那个页签），否则返回 null。
+     * 不提供"关闭全部"：底座不知道首页在哪，关空了内容区就没东西了。
+     */
+    closeGroup(mode: TabCloseMode, path: string): string | null {
+      const closed = new Set(this.closingPaths(mode, path))
+      if (!closed.size) {
+        return null
+      }
+      const activeIndex = this.tabs.findIndex((item) => item.path === this.activePath)
+      this.tabs = this.tabs.filter((item) => !closed.has(item.path))
       if (!closed.has(this.activePath)) {
         return null
       }
-      const next = survivors[Math.min(activeIndex, survivors.length - 1)]
+      const next = this.tabs[Math.min(activeIndex, this.tabs.length - 1)]
       if (!next) {
         this.activePath = ''
         return null
@@ -317,6 +379,7 @@ export const useTabsStore = defineStore('tabs', {
       this.history = []
       this.activePath = ''
       this.seqSeed = {}
+      closeGuards.clear()
       // pinedPaths 属于构建期登记、不属于上一个账号的浏览现场，保留到下个账号登录后照样固定
       writePages(HISTORY_STORAGE_KEY, this.history)
     },

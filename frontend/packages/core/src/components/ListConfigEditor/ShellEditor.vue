@@ -1,39 +1,39 @@
 <template>
   <div class="editor-blocks">
     <!-- 页面壳 pageJson -->
-    <div v-if="showPage" class="block-card">
-      <div class="block-card-head">
+    <div v-if="showPage" :class="pageOnly ? 'page-settings-block' : 'block-card'">
+      <div v-if="!pageOnly" class="block-card-head">
         <span class="block-card-title">页面设置</span>
         <span class="block-card-sub"
           >分页、多选、查询协议、默认排序与页面文案(页面标题取菜单名,不在此配置)</span
         >
       </div>
-      <div class="form-grid">
-        <div class="settings-section-title full-span">数据加载</div>
-        <el-form-item label="分页模式 paged" class="full-span toggle-item">
+      <div class="page-settings-grid">
+        <div class="settings-section-title">数据加载</div>
+        <el-form-item label="分页模式 paged" class="toggle-item">
           <el-switch v-model="page.paged" :disabled="page.tree" />
           <span class="field-hint"
             >开启=分页接口(PageResult);关闭=全量数组接口,不带分页参数、不显示分页器,
             表头排序仍走后端(sortField/sortOrder 随请求下发)。树表模式固定关闭分页。</span
           >
         </el-form-item>
-        <el-form-item label="树表模式 tree" class="full-span toggle-item">
+        <el-form-item label="树表模式 tree" class="toggle-item">
           <el-switch v-model="page.tree" />
           <span class="field-hint"
             >开启后接口直接返回嵌套 children 的数组,前端按层级渲染;分页固定关闭、表头排序不可用。勾选仍可用,但 Shift 连选/整格点击不生效。</span
           >
         </el-form-item>
         <template v-if="page.tree">
-          <el-form-item label="子节点字段 childrenField" class="full-span">
+          <el-form-item label="子节点字段 childrenField">
             <el-input v-model="page.childrenField" placeholder="缺省 children" />
             <span class="field-hint">接口里嵌套子节点的字段名,缺省 children;不是这个字段名时必须配。</span>
           </el-form-item>
-          <el-form-item label="默认展开 defaultExpandAll" class="full-span toggle-item">
+          <el-form-item label="默认展开 defaultExpandAll" class="toggle-item">
             <el-switch v-model="page.defaultExpandAll" />
             <span class="field-hint">关闭后树默认收起,操作员按需展开。</span>
           </el-form-item>
         </template>
-        <el-form-item label="查询协议 queryConditions" class="full-span toggle-item">
+        <el-form-item label="查询协议 queryConditions" class="toggle-item">
           <el-switch v-model="page.queryConditions" />
           <span class="field-hint"
             >开启后本次取数的所有筛选项(含等值)统一走 conditions JSON,时间区间拆成 gte/lte
@@ -42,8 +42,8 @@
           >
         </el-form-item>
 
-        <div class="settings-section-title full-span">表格行为</div>
-        <el-form-item label="可多选 selectable" class="full-span toggle-item">
+        <div class="settings-section-title">表格行为</div>
+        <el-form-item label="可多选 selectable" class="toggle-item">
           <el-switch v-model="page.selectable" />
           <span class="field-hint"
             >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行 (编辑需恰好 1
@@ -52,14 +52,14 @@
             的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
           >
         </el-form-item>
-        <el-form-item label="行主键 rowKey" class="full-span">
+        <el-form-item label="行主键 rowKey">
           <el-input v-model="page.rowKey" placeholder="缺省 id；如文件是 fileId" />
           <span class="field-hint"
             >勾选、行内动作、批量删除、弹窗编辑都按这个字段取行标识。主键不叫 id
             的资源必须配，否则会按下标/错误字段认行。</span
           >
         </el-form-item>
-        <el-form-item label="行展示字段 displayField" class="full-span">
+        <el-form-item label="行展示字段 displayField">
           <el-input
             v-model="page.displayField"
             placeholder="缺省按 name/displayName/username/… 猜；如文件是 fileName"
@@ -68,20 +68,10 @@
             >删除/启停确认框里的「{name}」取这个字段；资源主展示字段不在默认猜测名单里时配。</span
           >
         </el-form-item>
-        <el-form-item label="可勾选条件 selectableWhen" class="full-span">
+        <el-form-item label="可勾选条件 selectableWhen">
           <div v-if="page.selectableWhen" class="rule-editor">
-            <el-input
-              v-model="page.selectableWhen.field"
-              size="small"
-              placeholder="字段，如 bizId"
-              style="width: 220px"
-            />
-            <el-select
-              v-model="page.selectableWhen.op"
-              size="small"
-              style="width: 170px"
-              @change="onRuleOpChange"
-            >
+            <el-input v-model="page.selectableWhen.field" size="small" placeholder="字段，如 bizId" />
+            <el-select v-model="page.selectableWhen.op" size="small" @change="onRuleOpChange">
               <el-option
                 v-for="opt in SELECTABLE_RULE_OPS"
                 :key="opt.value"
@@ -94,7 +84,6 @@
               :model-value="ruleValueText()"
               size="small"
               placeholder="值；in/notIn 用逗号分隔"
-              style="width: 240px"
               @update:model-value="setRuleValue"
             />
             <el-button text type="danger" size="small" @click="removeSelectableRule">
@@ -107,7 +96,7 @@
             field=bizId，op=empty。</span
           >
         </el-form-item>
-        <el-form-item label="默认排序 defaultSort" class="full-span toggle-item">
+        <el-form-item label="默认排序 defaultSort" class="span-2">
           <div class="sort-editor">
             <div v-for="(row, index) in sorts" :key="index" class="sort-row">
               <span class="sort-rank">{{ index + 1 }}</span>
@@ -141,8 +130,8 @@
           </div>
         </el-form-item>
 
-        <div class="settings-section-title full-span">页面文案</div>
-        <el-form-item label="页面说明 description（收进「帮助」弹窗）" class="full-span">
+        <div class="settings-section-title">页面文案</div>
+        <el-form-item label="页面说明 description（收进「帮助」弹窗）" class="span-2">
           <el-input
             v-model="page.description"
             type="textarea"
@@ -150,7 +139,7 @@
             placeholder="只写「不看就会用错」或「改完怎么生效」的说明，可换行分段(选填)"
           />
         </el-form-item>
-        <el-form-item label="空数据文案 emptyText" class="full-span">
+        <el-form-item label="空数据文案 emptyText">
           <el-input v-model="page.emptyText" placeholder="暂无数据" />
         </el-form-item>
       </div>
@@ -297,6 +286,9 @@ const props = defineProps<{
 
 const showPage = computed(() => !props.mode || props.mode === 'all' || props.mode === 'page')
 const showDialog = computed(() => !props.mode || props.mode === 'all' || props.mode === 'dialog')
+
+/** 页面设置页签：标题已由外层汇总行承担，内部不再画卡片头，直接铺三列网格 */
+const pageOnly = computed(() => props.mode === 'page')
 
 const sortableColumns = computed(() =>
   (props.columns ?? []).filter((column) => column.sortable === true && column.prop.trim())

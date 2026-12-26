@@ -1,9 +1,5 @@
 <template>
   <div class="json-panel">
-    <el-alert type="info" :closable="false" show-icon class="json-alert">
-      <template #title>JSON 模式适合熟悉配置结构的人;新手建议切回「表单模式」按字段填。</template>
-    </el-alert>
-
     <el-form-item label="列配置 columnsJson">
       <el-input
         v-model="columns"
@@ -105,11 +101,11 @@ const page = defineModel<string>('page', { required: true })
 const dialog = defineModel<string>('dialog', { required: true })
 const crud = defineModel<string>('crud', { required: true })
 
-/** 帮助文案里的渲染器名字 = 底座内置 + 已装配业务模块登记的 */
+/** 帮助文案里的渲染器名字 = 底座内置 + 已装配业务模块登记的；用「 / 」连接，长名单可在斜杠处自然折行 */
 const rendererNames = computed(() =>
   rendererChoices()
     .map((item) => item.value)
-    .join('/')
+    .join(' / ')
 )
 </script>
 
@@ -119,7 +115,8 @@ const rendererNames = computed(() =>
   gap: 12px;
 }
 
-.json-alert {
-  margin-bottom: 4px;
+/* 渲染器名单是一长串以 / 连接的名字，窄屏下允许任意位置折行，避免撑出横向滚动条 */
+.json-panel :deep(.education-context-text) {
+  overflow-wrap: anywhere;
 }
 </style>

@@ -141,28 +141,6 @@
         </template>
       </div>
     </template>
-
-    <template #tip>
-      <span class="block-tip">
-        field 必须是后端分页接口支持的查询参数,否则填了不生效。
-        field=keyword 的输入框可配 keywordFields(如 configKey,displayName,description),
-        只能选后端实体声明 keyword=true 的字段;留空则匹配后端声明的全部候选字段。
-        操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)/isNull、isNotNull(为空、
-        不为空,不需要查询值)只在后端接口接入了可配置条件后才会生效,配置前请先确认接口支持。
-        下拉里混排「为空」这类选项时，可在 JSON 模式给单个选项加 op(如 {"label":"手工新增","value":"0","op":"isNull"}),
-        选项级 op 优先于字段级操作符。
-        日期区间用 daterange/datetimerange：打开 queryConditions 的页面把区间拆成同一 field 的
-        gte/lte 两条条件，不需要 fieldEnd；未打开的页面仍用 field/fieldEnd 两个平铺参数。
-        只有确实要对同一字段下两条独立条件时,才用不同的模型键 modelKey,否则两条控件会互相覆盖。
-        业务数据源先在「数据源配置」里配好编码,再在下拉里直接输入该编码。
-        <a
-          href="https://element-plus.org/zh-CN/component/select.html"
-          target="_blank"
-          rel="noopener"
-          >下拉文档 ↗</a
-        >
-      </span>
-    </template>
   </TableEditorShell>
 </template>
 

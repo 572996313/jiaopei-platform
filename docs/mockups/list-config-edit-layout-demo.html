@@ -1,0 +1,2934 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>列表配置编辑页 · 布局调整 Demo</title>
+    <style>
+      :root {
+        --page-bg: #f8fafc;
+        --shell-bg: #f1f5f9;
+        --card-bg: #ffffff;
+        --tint-bg: rgba(45, 108, 223, 0.06);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #5b6b80;
+        --text-faint: #64748b;
+        --tint-ink: #1d4ed8;
+        --border: rgba(15, 23, 42, 0.1);
+        --line: #e2e8f0;
+        --table-border: #eef2f7;
+        --table-head-bg: #f1f5f9;
+        --table-head-ink: #475569;
+        --el-color-primary: #2d6cdf;
+        --el-color-primary-light-9: #eaf0fc;
+        --el-color-success: #1f9d63;
+        --el-color-warning: #b26a00;
+        --el-color-danger: #d64545;
+        --radius-card: 14px;
+        --radius-block: 10px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--page-bg);
+        color: var(--text-primary);
+        font:
+          13px/1.5 'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+      }
+
+      /* ================= 演示控制条 ================= */
+      .demo-bar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 24px;
+        flex-wrap: wrap;
+        padding: 10px 18px;
+        background: #fff;
+        border-bottom: 1px solid var(--border);
+      }
+      .demo-title h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .demo-title p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      .demo-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px 18px;
+        flex-wrap: wrap;
+      }
+      .ctl-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .ctl-group > span {
+        padding: 0 8px;
+        font-size: 12px;
+        color: var(--text-faint);
+        background: var(--page-bg);
+        border-right: 1px solid var(--line);
+        line-height: 26px;
+      }
+      .ctl-group button {
+        height: 26px;
+        padding: 0 9px;
+        border: 0;
+        border-right: 1px solid var(--line);
+        background: #fff;
+        color: var(--text-secondary);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .ctl-group button:last-child {
+        border-right: 0;
+      }
+      .ctl-group button.active {
+        background: var(--el-color-primary-light-9);
+        color: var(--tint-ink);
+        font-weight: 600;
+      }
+      .ctl-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      /* ================= 应用壳模拟 ================= */
+      .stage {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        padding: 12px 16px 14px;
+      }
+      .app-frame {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--shell-bg);
+        box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.35);
+      }
+      .shell-banner {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: 44px;
+        padding: 0 14px;
+        color: #f8fafc;
+        background: linear-gradient(105deg, #0f172a, #1e293b 46%, #2a5182);
+      }
+      .banner-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 13px;
+        padding-right: 12px;
+        border-right: 1px solid rgba(255, 255, 255, 0.16);
+      }
+      .banner-mark {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: linear-gradient(150deg, #e6c15c, #b8862f);
+        color: #2a1c05;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .banner-ctx {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+      }
+      .banner-crumb {
+        font-size: 12px;
+        color: rgba(226, 232, 240, 0.8);
+      }
+      .banner-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .banner-right {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .banner-chip {
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+      }
+      .shell-body {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 68px minmax(0, 1fr);
+      }
+      .app-nav {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 0;
+        border-right: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.72);
+      }
+      .nav-dot {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        color: #64748b;
+        font-size: 15px;
+        background: transparent;
+      }
+      .nav-dot.is-active {
+        color: #fff;
+        background: linear-gradient(160deg, #4a86ea, #2d6cdf);
+        box-shadow: 0 8px 16px -10px rgba(45, 108, 223, 0.8);
+      }
+      .app-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        padding: 8px 8px 12px;
+        background: var(--card-bg);
+      }
+      .app-tabbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .app-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 10px;
+        max-width: 168px;
+        border-radius: 6px 6px 0 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .app-tab.is-active {
+        position: relative;
+        color: var(--text-primary);
+        background: rgba(45, 108, 223, 0.07);
+      }
+      .app-tab.is-active::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 0;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--el-color-primary);
+      }
+      .app-tab .x {
+        color: var(--text-faint);
+        font-size: 12px;
+      }
+      .tab-history {
+        margin-left: auto;
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      /* 关键：外层内容区不再滚动，滚动条只出现在 .edit-scroll 里 */
+      .app-content {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      /* ================= 编辑页布局 ================= */
+      .edit-page {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      /* 固定头部：基本信息 + 分区页签 + 汇总行 */
+      .edit-head {
+        flex: none;
+        position: relative;
+        background: var(--card-bg);
+      }
+      .meta-bar {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 0 14px;
+        padding-top: 2px;
+      }
+      .meta-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-bottom: 8px;
+      }
+      .meta-item > label {
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--text-secondary);
+      }
+      .meta-item > label .req {
+        color: var(--el-color-danger);
+        margin-right: 2px;
+      }
+      .ipt,
+      .sel,
+      .textarea {
+        height: 30px;
+        padding: 0 9px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 13px;
+        outline: none;
+      }
+      .textarea {
+        height: auto;
+        padding: 6px 9px;
+        line-height: 1.6;
+        resize: vertical;
+        width: 100%;
+      }
+      .textarea.mono {
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 12px;
+        white-space: pre;
+        overflow: auto;
+      }
+      .ipt:focus,
+      .sel:focus,
+      .textarea:focus {
+        border-color: var(--el-color-primary);
+      }
+      .ipt.sm,
+      .sel.sm {
+        height: 26px;
+        padding: 0 7px;
+        font-size: 12px;
+      }
+      .meta-name {
+        width: 160px;
+      }
+      .meta-menu {
+        width: 200px;
+      }
+      .meta-endpoint {
+        width: 320px;
+      }
+      .meta-num {
+        width: 104px;
+      }
+      .meta-status {
+        width: 110px;
+      }
+      .meta-remark {
+        width: 220px;
+      }
+      .num-box {
+        display: flex;
+        height: 30px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .num-box span {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        background: #f5f7fa;
+        color: var(--text-secondary);
+        border-right: 1px solid #e4e7ed;
+        font-size: 14px;
+      }
+      .num-box span:last-child {
+        border-right: 0;
+        border-left: 1px solid #e4e7ed;
+      }
+      .num-box input {
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        text-align: center;
+        font: inherit;
+        outline: none;
+      }
+
+      /* 分区页签（只做导航，不再把说明行塞进来） */
+      .edit-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-bottom: 1px solid var(--line);
+        margin-top: 2px;
+      }
+      .edit-tab {
+        position: relative;
+        padding: 8px 12px;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-size: 13px;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .edit-tab:hover {
+        color: var(--el-color-primary);
+      }
+      .edit-tab.is-active {
+        color: var(--el-color-primary);
+        font-weight: 600;
+      }
+      .edit-tab.is-active::after {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: -1px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--el-color-primary);
+      }
+
+      /* 汇总行：钉在固定头部里（真实实现用吸顶放在滚动区顶部，效果一致） */
+      .pane-summary {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 0 7px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        min-height: 34px;
+      }
+      .pane-summary.is-active {
+        display: flex;
+      }
+      .pane-summary .spacer {
+        flex: 1;
+      }
+      .pane-count {
+        color: var(--text-secondary);
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 4px;
+        border: 1px solid currentColor;
+        font-size: 11px;
+        line-height: 1;
+      }
+      .tag.is-success {
+        color: var(--el-color-success);
+        background: #f0faf4;
+      }
+      .tag.is-plain {
+        color: var(--text-secondary);
+        border-color: var(--line);
+        background: #fff;
+      }
+      .link-btn {
+        border: 0;
+        background: transparent;
+        padding: 2px 4px;
+        color: var(--text-secondary);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .link-btn:hover {
+        color: var(--el-color-primary);
+      }
+      .info-wrap {
+        position: relative;
+        display: none;
+        align-items: center;
+      }
+      body[data-desc='icon'] .info-wrap {
+        display: inline-flex;
+      }
+      .info-btn {
+        display: grid;
+        place-items: center;
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: var(--text-faint);
+        font:
+          600 11px/1 'Segoe UI',
+          sans-serif;
+        cursor: help;
+      }
+      .info-wrap:hover .info-btn,
+      .info-wrap:focus-within .info-btn {
+        border-color: var(--el-color-primary);
+        color: var(--el-color-primary);
+      }
+      .info-pop {
+        display: none;
+        position: absolute;
+        left: -6px;
+        top: calc(100% + 8px);
+        z-index: 60;
+        width: 440px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-block);
+        background: #fff;
+        box-shadow: 0 16px 36px -16px rgba(15, 23, 42, 0.35);
+        font-size: 12px;
+        line-height: 1.65;
+        color: var(--text-secondary);
+      }
+      .info-pop b {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--text-primary);
+        font-size: 12px;
+      }
+      .info-pop p {
+        margin: 0 0 8px;
+      }
+      .info-pop p:last-child {
+        margin-bottom: 0;
+      }
+      .info-pop .info-pop-note {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px dashed var(--line);
+        color: var(--text-faint);
+      }
+      .info-wrap:hover .info-pop,
+      .info-wrap:focus-within .info-pop {
+        display: block;
+      }
+
+      /* 唯一滚动区：页签内容区，滚动条在这里 */
+      .edit-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 10px 8px 12px 0;
+        scrollbar-color: rgba(15, 23, 42, 0.28) transparent;
+      }
+      .edit-scroll::-webkit-scrollbar {
+        width: 10px;
+      }
+      .edit-scroll::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.24);
+        background-clip: content-box;
+      }
+      .edit-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(15, 23, 42, 0.38);
+        background-clip: content-box;
+      }
+
+      /* 页签内容面板：只显示当前页签 */
+      .tab-pane {
+        display: none;
+      }
+      .tab-pane.is-active {
+        display: block;
+      }
+
+      /* 「原样保留」时才出现的说明行 / 长提示 */
+      .desc-line,
+      .tip-row {
+        display: none;
+      }
+      body[data-desc='row'] .desc-line {
+        display: block;
+      }
+      body[data-desc='row'] .tip-row {
+        display: block;
+      }
+      .desc-line {
+        margin: 0 0 8px;
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+
+      /* ================= 通用表单小件 ================= */
+      .block-card {
+        display: grid;
+        gap: 10px;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-block);
+        background: rgba(35, 76, 119, 0.03);
+      }
+      .block-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .block-card-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--tint-ink);
+        white-space: nowrap;
+      }
+      .block-card-sub {
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: right;
+      }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 18px;
+      }
+      .full-span {
+        grid-column: 1 / -1;
+      }
+      .field {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .field > label,
+      .field > .field-label {
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--text-secondary);
+      }
+      .field-hint {
+        font-size: 12px;
+        color: #94a3b8;
+        line-height: 1.45;
+      }
+      .settings-section-title {
+        margin-top: 2px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--border);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--tint-ink);
+      }
+      .settings-section-title:first-child {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+      }
+      .toggle-line {
+        display: flex;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+      }
+      .toggle-line .switch {
+        flex: none;
+        margin-top: 2px;
+      }
+      .toggle-line .field-hint {
+        flex: 1 1 320px;
+      }
+      .sort-editor {
+        display: grid;
+        gap: 8px;
+        width: 100%;
+      }
+      /* 页面设置：多列排布（字段不再一行一个） */
+      .page-settings-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px 20px;
+        align-items: start;
+      }
+      body[data-pagecols='3'] .page-settings-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      body[data-pagecols='2'] .page-settings-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .page-settings-grid .settings-section-title {
+        grid-column: 1 / -1;
+      }
+      .page-settings-grid .span-2 {
+        grid-column: span 2;
+      }
+      .page-settings-grid .span-3 {
+        grid-column: span 3;
+      }
+      body[data-pagecols='2'] .page-settings-grid .span-3 {
+        grid-column: span 2;
+      }
+      body[data-pagecols='1'] .page-settings-grid .span-2,
+      body[data-pagecols='1'] .page-settings-grid .span-3 {
+        grid-column: span 1;
+      }
+      .page-settings-grid .toggle-line .field-hint {
+        flex: 1 1 200px;
+      }
+      .page-settings-grid .sort-row .sel {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .sort-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .sort-rank {
+        width: 20px;
+        font-size: 12px;
+        color: #64748b;
+        text-align: center;
+      }
+      .sort-row .sel {
+        height: 28px;
+      }
+      .generic-query-editor {
+        display: grid;
+        gap: 14px;
+        max-width: 760px;
+      }
+      .generic-query-editor .field {
+        gap: 4px;
+      }
+
+      /* ================= 列配置表格 ================= */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--table-border);
+        border-radius: 6px;
+      }
+      table.cols {
+        width: 100%;
+        min-width: 1230px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+      }
+      table.cols th,
+      table.cols td {
+        padding: 5px 6px;
+        border-bottom: 1px solid var(--table-border);
+        border-right: 1px solid var(--table-border);
+        text-align: center;
+        vertical-align: middle;
+        font-size: 12px;
+      }
+      table.cols th:last-child,
+      table.cols td:last-child {
+        border-right: 0;
+      }
+      table.cols tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      table.cols thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: var(--table-head-bg);
+        color: var(--table-head-ink);
+        font-weight: 600;
+        padding: 7px 6px;
+      }
+      table.cols thead th .sub {
+        display: block;
+        font-size: 10px;
+        font-weight: 400;
+        line-height: 1.2;
+        color: #94a3b8;
+      }
+      table.cols .col-expand {
+        width: 32px;
+        color: #94a3b8;
+        cursor: pointer;
+      }
+      table.cols .col-index {
+        width: 60px;
+      }
+      table.cols .col-ops {
+        width: 82px;
+      }
+      table.cols .col-more {
+        width: 96px;
+      }
+      table.cols .col-switch {
+        width: 62px;
+      }
+      table.cols .col-label {
+        width: 142px;
+      }
+      table.cols .col-prop {
+        width: 142px;
+      }
+      table.cols .col-type {
+        width: 120px;
+      }
+      table.cols .col-width {
+        width: 172px;
+      }
+      table.cols .col-align {
+        width: 116px;
+      }
+      table.cols .col-fixed {
+        width: 116px;
+      }
+      table.cols .ipt,
+      table.cols .sel {
+        width: 100%;
+        height: 26px;
+        padding: 0 7px;
+        font-size: 12px;
+      }
+      table.cols .width-cell {
+        display: flex;
+        gap: 4px;
+      }
+      table.cols .width-cell .ipt {
+        flex: 1 1 0;
+        min-width: 0;
+        text-align: center;
+        padding: 0 4px;
+      }
+      table.cols .width-cell .ipt::placeholder {
+        color: #a8b3c4;
+      }
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 32px;
+        height: 18px;
+        cursor: pointer;
+        vertical-align: middle;
+      }
+      .switch input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .switch i {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: #cbd5e1;
+        transition: background 0.15s;
+      }
+      .switch i::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+      }
+      .switch input:checked + i {
+        background: var(--el-color-primary);
+      }
+      .switch input:checked + i::after {
+        transform: translateX(14px);
+      }
+      .more-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        height: 24px;
+        padding: 0 8px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--text-secondary);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .more-btn .badge {
+        display: inline-grid;
+        place-items: center;
+        min-width: 15px;
+        height: 15px;
+        padding: 0 3px;
+        border-radius: 999px;
+        background: var(--el-color-primary);
+        color: #fff;
+        font-size: 10px;
+        line-height: 1;
+      }
+      .ops-cell {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        white-space: nowrap;
+      }
+      .ops-cell button {
+        border: 0;
+        background: transparent;
+        color: var(--el-color-primary);
+        font-size: 12px;
+        padding: 2px 4px;
+        cursor: pointer;
+      }
+      .ops-cell button.del {
+        color: var(--el-color-danger);
+      }
+      .table-footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 28px;
+        padding: 0 12px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        border-color: var(--el-color-primary);
+        color: var(--el-color-primary);
+      }
+      .btn.sm {
+        height: 24px;
+        padding: 0 9px;
+        font-size: 12px;
+      }
+      .btn.is-primary {
+        border-color: var(--el-color-primary);
+        background: var(--el-color-primary);
+        color: #fff;
+      }
+      .btn.is-primary:hover {
+        opacity: 0.9;
+        color: #fff;
+      }
+      .btn.is-primary-plain {
+        border-color: #a9c4f5;
+        background: #eef4ff;
+        color: var(--tint-ink);
+      }
+      .footer-tip {
+        flex: 1 1 360px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--text-secondary);
+      }
+
+      /* ---------- 查询条件表格 ---------- */
+      table.query-table {
+        min-width: 1120px;
+      }
+      table.query-table .col-expand {
+        width: 32px;
+      }
+      table.query-table .col-index {
+        width: 56px;
+      }
+      table.query-table .col-field {
+        width: 150px;
+      }
+      table.query-table .col-qlabel {
+        width: 120px;
+      }
+      table.query-table .col-qtype {
+        width: 180px;
+      }
+      table.query-table .col-qop {
+        width: 180px;
+      }
+      table.query-table .col-qmodel {
+        width: 150px;
+      }
+      table.query-table .col-qph {
+        width: 160px;
+      }
+      table.query-table .col-ops {
+        width: 82px;
+      }
+      .expand-btn {
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 13px;
+        cursor: pointer;
+        transition: transform 0.15s;
+      }
+      .expand-btn:hover {
+        background: var(--tint-bg);
+        color: var(--el-color-primary);
+      }
+      .expand-btn.is-open {
+        transform: rotate(90deg);
+        color: var(--el-color-primary);
+      }
+      table.cols tr.expand-row > td {
+        padding: 0;
+        background: #fbfdff;
+        text-align: left;
+      }
+      .te-expand-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 24px;
+        padding: 10px 12px 10px 44px;
+      }
+      .kv-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .kv-row .ipt {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .radio-line {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .radio-line label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .block-tip {
+        font-size: 13px;
+        color: #5c6b82;
+        line-height: 1.6;
+        margin-top: 10px;
+      }
+      .block-tip a {
+        color: var(--tint-ink);
+        text-decoration: none;
+      }
+
+      /* ---------- 操作页签：左表 + 右详情 ---------- */
+      .action-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 400px;
+        gap: 10px;
+        align-items: stretch;
+      }
+      table.action-table {
+        min-width: 830px;
+      }
+      table.action-table .col-index {
+        width: 48px;
+      }
+      table.action-table .col-alabel {
+        width: 104px;
+      }
+      table.action-table .col-aaction {
+        width: 144px;
+      }
+      table.action-table .col-apos {
+        width: 76px;
+      }
+      table.action-table .col-atype {
+        width: 102px;
+      }
+      table.action-table .col-astyle {
+        width: 104px;
+      }
+      table.action-table .col-akey {
+        width: 160px;
+      }
+      table.action-table .col-aops {
+        width: 92px;
+      }
+      table.action-table tbody tr.data-row {
+        cursor: pointer;
+      }
+      table.action-table tbody tr.data-row:hover > td {
+        background: #f8fafc;
+      }
+      table.action-table tbody tr.data-row.is-selected > td {
+        background: var(--el-color-primary-light-9);
+      }
+      table.action-table tbody tr.data-row.is-selected > td:first-child {
+        box-shadow: inset 2px 0 0 var(--el-color-primary);
+      }
+      .action-inspector {
+        height: 428px;
+        overflow-y: auto;
+        padding: 9px 12px 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-block);
+        background: #fff;
+      }
+      .action-insp-head {
+        position: sticky;
+        top: -9px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: -9px -12px 7px;
+        padding: 9px 12px 7px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .action-insp-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 5px;
+        min-width: 0;
+      }
+      .action-insp-index {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        flex: none;
+        border-radius: 50%;
+        background: var(--el-color-primary);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .action-insp-name {
+        max-width: 148px;
+        overflow: hidden;
+        color: var(--tint-ink);
+        font-size: 13px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .action-insp-actions {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        flex: none;
+      }
+      .action-insp-note {
+        padding: 7px 10px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius-block);
+        background: var(--tint-bg);
+        color: var(--text-secondary);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+      .action-insp-section {
+        display: grid;
+        gap: 7px;
+        margin-top: 9px;
+      }
+      .action-insp-section[hidden] {
+        display: none;
+      }
+      .action-insp-sec-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .action-insp-sec-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--tint-ink);
+      }
+      .action-insp-sec-sub {
+        font-size: 11px;
+        color: var(--text-faint);
+      }
+      .action-insp-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 10px;
+      }
+      .action-fld {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .action-fld-label {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        overflow: hidden;
+        color: var(--text-secondary);
+        font-size: 11px;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .action-fld .ipt,
+      .action-fld .sel {
+        width: 100%;
+      }
+      .action-override-box {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-block);
+        background: #fff;
+      }
+      .action-override-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 9px;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+      }
+      .action-override-head:hover {
+        background: var(--tint-bg);
+      }
+      .action-override-title {
+        flex: none;
+        color: var(--tint-ink);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .action-override-sum {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--text-secondary);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .action-override-caret {
+        flex: none;
+        color: var(--text-faint);
+        font-size: 11px;
+      }
+      .action-override-body {
+        padding: 8px 9px 9px;
+        border-top: 1px dashed var(--line);
+      }
+      .action-insp-foot {
+        margin-top: 9px;
+        padding-top: 7px;
+        border-top: 1px dashed var(--line);
+        color: var(--text-faint);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .defaults-collapse {
+        margin-top: 12px;
+      }
+      .collapse-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-block);
+        background: #fff;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        cursor: pointer;
+      }
+      .collapse-head:hover {
+        border-color: #b9cdf5;
+        color: var(--tint-ink);
+      }
+      .collapse-caret {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--text-faint);
+      }
+      .collapse-body {
+        display: grid;
+        gap: 10px;
+        padding-top: 10px;
+      }
+      .collapse-body[hidden] {
+        display: none;
+      }
+
+      /* ---------- JSON 编辑 ---------- */
+      .json-panel {
+        display: grid;
+        gap: 12px;
+      }
+      .json-alert {
+        padding: 8px 12px;
+        border-radius: 6px;
+        background: #f0f6ff;
+        border: 1px solid #d5e3fb;
+        color: var(--tint-ink);
+        font-size: 12px;
+      }
+      .json-field {
+        display: grid;
+        gap: 3px;
+      }
+      .json-field > label {
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      /* ================= 页面预览 / 按钮预览：默认折叠，放在最下面 ================= */
+      .preview-panel {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-block);
+        background: var(--tint-bg);
+        overflow: hidden;
+      }
+      .preview-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+      }
+      .preview-bar:hover {
+        background: rgba(45, 108, 223, 0.05);
+      }
+      .preview-caret {
+        display: inline-block;
+        width: 12px;
+        color: var(--text-faint);
+        font-size: 10px;
+        transition: transform 0.15s;
+      }
+      .preview-panel.is-open .preview-caret {
+        transform: rotate(90deg);
+      }
+      .preview-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--tint-ink);
+      }
+      .preview-sub {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      .preview-action {
+        font-size: 12px;
+        color: var(--tint-ink);
+        white-space: nowrap;
+      }
+      .preview-body {
+        display: none;
+        border-top: 1px solid var(--line);
+      }
+      .preview-panel.is-open .preview-body {
+        display: block;
+      }
+      .preview-scroll {
+        max-height: 150px;
+        overflow: auto;
+        padding: 8px 12px 10px;
+        background: var(--card-bg);
+      }
+      table.preview-table {
+        min-width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 12px;
+        background: #fff;
+      }
+      table.preview-table th,
+      table.preview-table td {
+        padding: 5px 8px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      table.preview-table th {
+        background: var(--tint-bg);
+        color: var(--text-secondary);
+        font-weight: 600;
+        text-align: center;
+      }
+      table.preview-table td.is-right {
+        text-align: right;
+      }
+      .p-tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 6px;
+        border: 1px solid #bcd0f7;
+        border-radius: 4px;
+        background: #eef4ff;
+        color: var(--tint-ink);
+        font-size: 11px;
+        line-height: 18px;
+      }
+      .p-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .p-status::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--el-color-success);
+      }
+      .p-status.is-off::before {
+        background: #94a3b8;
+      }
+      .action-preview-body {
+        display: grid;
+        gap: 8px;
+        padding: 10px 12px;
+        background: var(--card-bg);
+      }
+      .action-preview-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 28px;
+      }
+      .action-preview-line-label {
+        flex: none;
+        width: 56px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .action-preview-buttons {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .ep-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 11px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--text-primary);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .ep-btn-primary {
+        border-color: var(--el-color-primary);
+        background: var(--el-color-primary);
+        color: #fff;
+      }
+      .ep-btn.is-text {
+        border-color: transparent;
+        background: transparent;
+        padding: 0 6px;
+        color: var(--el-color-primary);
+      }
+      .ep-btn.is-danger {
+        color: var(--el-color-danger);
+      }
+
+      /* 底部停靠模式：折叠成一条 36px 的细条，固定在页脚上方 */
+      .preview-dock {
+        display: none;
+        flex: none;
+        margin-top: 8px;
+      }
+      .preview-dock.is-visible {
+        display: block;
+      }
+      .preview-dock .preview-panel {
+        display: none;
+      }
+      .preview-dock .preview-panel.is-visible {
+        display: block;
+      }
+      /* 内容末尾模式：跟在内容后面，跟着内容一起滚 */
+      .preview-inline {
+        display: none;
+        margin-top: 12px;
+      }
+      .preview-inline.is-visible {
+        display: block;
+      }
+
+      /* 底部操作条固定 */
+      .edit-foot {
+        flex: none;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding-top: 10px;
+        margin-top: 4px;
+        border-top: 1px solid var(--border);
+        background: var(--card-bg);
+      }
+      .edit-foot .btn {
+        height: 32px;
+        padding: 0 16px;
+        font-size: 13px;
+      }
+
+      /* ================= 标注（演示开关） ================= */
+      [data-annot] {
+        position: relative;
+      }
+      body.show-annot [data-annot] {
+        outline: 2px dashed #e5484d;
+        outline-offset: -2px;
+      }
+      body.show-annot [data-annot]::after {
+        content: attr(data-annot);
+        position: absolute;
+        z-index: 80;
+        top: 4px;
+        right: 10px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: #e5484d;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 18px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      body.show-annot .info-wrap[data-annot]::after {
+        top: -24px;
+        right: auto;
+        left: -8px;
+      }
+      body.show-annot .preview-dock .preview-panel[data-annot]::after,
+      body.show-annot .preview-inline[data-annot]::after {
+        top: -22px;
+        right: 10px;
+      }
+    </style>
+  </head>
+  <body data-desc="icon" data-preview="dock" data-tab="columns" data-pagecols="3">
+    <!-- ================= 演示控制条 ================= -->
+    <header class="demo-bar">
+      <div class="demo-title">
+        <h1>列表配置编辑页 · 布局调整 Demo</h1>
+        <p>
+          ① 顶部固定（基本信息 + 分区页签 + 汇总行）　② 滚动条缩回页签内容区　③ 说明收进 ⓘ　④
+          预览挪到最下方、默认折叠 —— 点上方六个页签切换查看
+        </p>
+      </div>
+      <div class="demo-controls">
+        <div class="ctl-group" data-ctl="desc">
+          <span>说明行</span>
+          <button type="button" data-val="icon" class="active">收进 ⓘ（推荐）</button>
+          <button type="button" data-val="none">直接删掉</button>
+          <button type="button" data-val="row">原样保留</button>
+        </div>
+        <div class="ctl-group" data-ctl="preview">
+          <span>预览位置</span>
+          <button type="button" data-val="dock" class="active">底部停靠（推荐）</button>
+          <button type="button" data-val="content">内容末尾</button>
+        </div>
+        <div class="ctl-group" data-ctl="open">
+          <span>预览默认</span>
+          <button type="button" data-val="closed" class="active">收起（推荐）</button>
+          <button type="button" data-val="open">展开</button>
+        </div>
+        <div class="ctl-group" data-ctl="pagecols">
+          <span>页面设置</span>
+          <button type="button" data-val="3" class="active">三列（推荐）</button>
+          <button type="button" data-val="2">两列</button>
+          <button type="button" data-val="1">单列（原样）</button>
+        </div>
+        <label class="ctl-check">
+          <input type="checkbox" id="annotToggle" />
+          显示标注
+        </label>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div class="app-frame">
+        <!-- 横幅 -->
+        <div class="shell-banner">
+          <div class="banner-brand">
+            <span class="banner-mark">教</span>
+            <span>教培平台</span>
+          </div>
+          <div class="banner-ctx">
+            <span class="banner-crumb">系统设置 / 列表配置</span>
+            <span class="banner-crumb">/</span>
+            <h1 class="banner-title">编辑：客户跟进</h1>
+          </div>
+          <div class="banner-right">
+            <span class="banner-chip">教培演示机构</span>
+            <span class="banner-chip">管理员</span>
+          </div>
+        </div>
+
+        <div class="shell-body">
+          <!-- 窄栏导航 -->
+          <aside class="app-nav">
+            <span class="nav-dot">▦</span>
+            <span class="nav-dot is-active">☰</span>
+            <span class="nav-dot">◉</span>
+            <span class="nav-dot">◫</span>
+            <span class="nav-dot">⚙</span>
+          </aside>
+
+          <main class="app-main">
+            <!-- 页签栏 -->
+            <div class="app-tabbar">
+              <span class="app-tab">今日教务工作台</span>
+              <span class="app-tab">列表配置</span>
+              <span class="app-tab is-active">编辑：客户跟进 <span class="x">×</span></span>
+              <span class="tab-history">最近查看</span>
+            </div>
+
+            <div class="app-content">
+              <section class="edit-page">
+                <!-- ============ 固定头部 ============ -->
+                <div class="edit-head" data-annot="① 顶部固定">
+                  <div class="meta-bar">
+                    <div class="meta-item">
+                      <label>资源名称</label>
+                      <input class="ipt meta-name" value="客户跟进" />
+                    </div>
+                    <div class="meta-item">
+                      <label>所属菜单</label>
+                      <select class="sel meta-menu">
+                        <option>客户跟进（参考模板）</option>
+                      </select>
+                    </div>
+                    <div class="meta-item">
+                      <label><span class="req">*</span>分页接口路径</label>
+                      <input class="ipt meta-endpoint" value="/system/dynamic/crm-customer-follow/page" />
+                    </div>
+                    <div class="meta-item">
+                      <label>每页条数</label>
+                      <div class="num-box meta-num">
+                        <span>−</span>
+                        <input value="20" />
+                        <span>＋</span>
+                      </div>
+                    </div>
+                    <div class="meta-item">
+                      <label>状态</label>
+                      <select class="sel meta-status">
+                        <option>启用</option>
+                        <option>停用</option>
+                      </select>
+                    </div>
+                    <div class="meta-item">
+                      <label>备注</label>
+                      <input class="ipt meta-remark" value="低代码教程示例" />
+                    </div>
+                  </div>
+
+                  <div class="edit-tabs" id="editTabs">
+                    <button type="button" class="edit-tab is-active" data-tab="columns">表格列</button>
+                    <button type="button" class="edit-tab" data-tab="query">查询条件</button>
+                    <button type="button" class="edit-tab" data-tab="page">页面设置</button>
+                    <button type="button" class="edit-tab" data-tab="genericQuery">通用查询</button>
+                    <button type="button" class="edit-tab" data-tab="operations">操作</button>
+                    <button type="button" class="edit-tab" data-tab="json">JSON 编辑</button>
+                  </div>
+
+                  <!-- 表格列：汇总行 -->
+                  <div class="pane-summary is-active" data-summary="columns">
+                    <span class="pane-count">共 11 列</span>
+                    <span class="tag is-success">配置完整</span>
+                    <button type="button" class="link-btn">全部展开</button>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>表格列</b>
+                        <p>
+                          这个页面显示哪些列，以及每列的标题、渲染方式、宽度与统计。常用项直接在表格里改，
+                          其余点「更多」展开。
+                        </p>
+                        <b>字段提示</b>
+                        <p>
+                          prop 必须与后端返回的字段名一致；label 是表头中文。对齐只管数据格，表头全站居中；
+                          宽度「固定」与「最小」二选一，都留空则自适应。
+                        </p>
+                        <p class="info-pop-note">页面预览在页面底部，点「页面预览」展开查看。</p>
+                      </span>
+                    </span>
+                  </div>
+
+                  <!-- 查询条件：汇总行 -->
+                  <div class="pane-summary" data-summary="query">
+                    <span class="pane-count">共 4 条查询条件</span>
+                    <span class="tag is-success">配置完整</span>
+                    <button type="button" class="link-btn">全部展开</button>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>查询条件</b>
+                        <p>列表上方的筛选控件,不填则列表不带筛选栏。</p>
+                        <b>字段提示</b>
+                        <p>
+                          field 必须是后端分页接口支持的查询参数,否则填了不生效。
+                          field=keyword 的输入框可配 keywordFields,只能选后端实体声明 keyword=true 的字段;
+                          留空则匹配后端声明的全部候选字段。
+                        </p>
+                        <p>
+                          操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)/isNull、isNotNull(为空、
+                          不为空,不需要查询值)只在后端接口接入了可配置条件后才会生效,配置前请先确认接口支持。
+                        </p>
+                        <p>
+                          日期区间用 daterange/datetimerange：打开 queryConditions 的页面把区间拆成同一 field 的
+                          gte/lte 两条条件，不需要 fieldEnd；未打开的页面仍用 field/fieldEnd 两个平铺参数。
+                          只有确实要对同一字段下两条独立条件时,才用不同的模型键 modelKey,否则两条控件会互相覆盖。
+                        </p>
+                      </span>
+                    </span>
+                  </div>
+
+                  <!-- 页面设置：汇总行 -->
+                  <div class="pane-summary" data-summary="page">
+                    <span class="pane-count">页面设置</span>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>页面设置</b>
+                        <p>页面级行为：分页、多选、查询协议、默认排序与页面文案。</p>
+                        <p>分页、多选、查询协议、默认排序与页面文案(页面标题取菜单名,不在此配置)。</p>
+                      </span>
+                    </span>
+                  </div>
+
+                  <!-- 通用查询：汇总行 -->
+                  <div class="pane-summary" data-summary="genericQuery">
+                    <span class="pane-count">通用查询</span>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>通用查询</b>
+                        <p>
+                          简单单表列表可改走统一查询接口：填了查询表后，分页接口路径必须改为
+                          /system/lists/crm-customer-follow/page 或
+                          /system/lists/crm-customer-follow/list；三项都留空表示不走通用查询。
+                        </p>
+                        <p>选填，后端实体表名，如 jp_campus；三项都留空表示不走通用查询。</p>
+                      </span>
+                    </span>
+                  </div>
+
+                  <!-- 操作：汇总行（自带「添加按钮」入口） -->
+                  <div class="pane-summary" data-summary="operations">
+                    <span class="pane-count">共 3 个按钮</span>
+                    <span class="tag is-success">配置完整</span>
+                    <span class="pane-count">工具栏 2 · 行内 1</span>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>操作</b>
+                        <p>
+                          这个页面能做什么：左侧表格一行一个按钮，文案、动作名、位置、点击行为、样式与功能键直接在表格里改；
+                          选中一行，右侧同屏配置这个按钮的专属项与规则。
+                        </p>
+                        <p class="info-pop-note">
+                          按钮预览在页面底部，点「按钮预览」展开查看；提交字段裁剪 / 空值转 null
+                          等低频项在「JSON 编辑」页签配置。
+                        </p>
+                      </span>
+                    </span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn is-primary-plain sm">＋ 添加按钮 ▾</button>
+                  </div>
+
+                  <!-- JSON 编辑：汇总行 -->
+                  <div class="pane-summary" data-summary="json">
+                    <span class="pane-count">共 6 段 JSON</span>
+                    <span class="info-wrap" data-annot="③ 说明收进 ⓘ">
+                      <button type="button" class="info-btn" aria-label="使用说明">i</button>
+                      <span class="info-pop">
+                        <b>JSON 编辑</b>
+                        <p>JSON 模式适合熟悉配置结构的人;新手建议切回「表单模式」按字段填。</p>
+                      </span>
+                    </span>
+                  </div>
+                </div>
+
+                <!-- ============ 唯一滚动区：页签内容 ============ -->
+                <div class="edit-scroll" id="editScroll" data-annot="② 滚动条只在这里">
+                  <!-- ===== 表格列 ===== -->
+                  <section class="tab-pane is-active" data-pane="columns">
+                    <p class="desc-line">
+                      这个页面显示哪些列，以及每列的标题、渲染方式、宽度与统计。常用项直接在表格里改，
+                      其余点「更多」展开；顶部预览按当前配置实时渲染。
+                    </p>
+
+                    <div class="table-wrap">
+                      <table class="cols">
+                        <colgroup>
+                          <col class="col-expand" />
+                          <col class="col-index" />
+                          <col class="col-label" />
+                          <col class="col-prop" />
+                          <col class="col-type" />
+                          <col class="col-width" />
+                          <col class="col-align" />
+                          <col class="col-fixed" />
+                          <col class="col-switch" />
+                          <col class="col-switch" />
+                          <col class="col-more" />
+                          <col class="col-ops" />
+                        </colgroup>
+                        <thead>
+                          <tr>
+                            <th></th>
+                            <th>序号</th>
+                            <th>列标题 label</th>
+                            <th>字段名 prop</th>
+                            <th>渲染类型 type</th>
+                            <th>宽度<span class="sub">固定 / 最小</span></th>
+                            <th>对齐 align</th>
+                            <th>固定 fixed</th>
+                            <th>排序</th>
+                            <th>省略</th>
+                            <th>更多</th>
+                            <th>操作</th>
+                          </tr>
+                        </thead>
+                        <tbody id="columnRows"></tbody>
+                      </table>
+                    </div>
+
+                    <div class="table-footer">
+                      <button type="button" class="btn is-primary-plain">＋ 添加列</button>
+                      <button type="button" class="btn">从接口取样本比对</button>
+                      <span class="footer-tip tip-row">
+                        prop 必须与后端返回的字段名一致；label 是表头中文。对齐只管数据格，表头全站居中；
+                        宽度「固定」与「最小」二选一，都留空则自适应。
+                      </span>
+                    </div>
+
+                    <!-- 预览：内容末尾模式 -->
+                    <div class="preview-panel preview-inline" data-preview-for="columns" data-annot="④ 预览放最下面、默认折叠">
+                      <button type="button" class="preview-bar" data-preview-toggle>
+                        <span class="preview-caret">▶</span>
+                        <span class="preview-title">页面预览</span>
+                        <span class="preview-sub">按当前列配置 + 示例数据实时渲染</span>
+                        <span class="preview-action" data-preview-action>展开</span>
+                      </button>
+                      <div class="preview-body">
+                        <div class="preview-scroll" data-preview-host="columns"></div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- ===== 查询条件 ===== -->
+                  <section class="tab-pane" data-pane="query">
+                    <p class="desc-line">列表上方的筛选控件,不填则列表不带筛选栏。</p>
+
+                    <div class="table-wrap">
+                      <table class="cols query-table">
+                        <colgroup>
+                          <col class="col-expand" />
+                          <col class="col-index" />
+                          <col class="col-field" />
+                          <col class="col-qlabel" />
+                          <col class="col-qtype" />
+                          <col class="col-qop" />
+                          <col class="col-qmodel" />
+                          <col class="col-qph" />
+                          <col class="col-ops" />
+                        </colgroup>
+                        <thead>
+                          <tr>
+                            <th></th>
+                            <th>序号</th>
+                            <th>查询参数名 field</th>
+                            <th>标签 label</th>
+                            <th>控件类型 type</th>
+                            <th>操作符 operator</th>
+                            <th>模型键 modelKey</th>
+                            <th>占位提示</th>
+                            <th>操作</th>
+                          </tr>
+                        </thead>
+                        <tbody id="queryRows"></tbody>
+                      </table>
+                    </div>
+
+                    <div class="table-footer">
+                      <button type="button" class="btn is-primary-plain">＋ 添加一行</button>
+                    </div>
+                    <div class="block-tip tip-row">
+                      field 必须是后端分页接口支持的查询参数,否则填了不生效。
+                      field=keyword 的输入框可配 keywordFields(如 configKey,displayName,description),
+                      只能选后端实体声明 keyword=true 的字段;留空则匹配后端声明的全部候选字段。
+                      操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)/isNull、isNotNull(为空、
+                      不为空,不需要查询值)只在后端接口接入了可配置条件后才会生效,配置前请先确认接口支持。
+                      日期区间用 daterange/datetimerange：打开 queryConditions 的页面把区间拆成同一 field 的
+                      gte/lte 两条条件，不需要 fieldEnd；未打开的页面仍用 field/fieldEnd 两个平铺参数。
+                      只有确实要对同一字段下两条独立条件时,才用不同的模型键 modelKey,否则两条控件会互相覆盖。
+                    </div>
+                  </section>
+
+                  <!-- ===== 页面设置 ===== -->
+                  <section class="tab-pane" data-pane="page">
+                    <p class="desc-line">
+                      页面级行为：分页、多选、查询协议、默认排序与页面文案。
+                    </p>
+                    <div class="block-card">
+                      <div class="block-card-head">
+                        <span class="block-card-title">页面设置</span>
+                        <span class="block-card-sub"
+                          >分页、多选、查询协议、默认排序与页面文案(页面标题取菜单名,不在此配置)</span
+                        >
+                      </div>
+                      <div class="page-settings-grid">
+                        <div class="settings-section-title">数据加载</div>
+                        <div class="field">
+                          <span class="field-label">分页模式 paged</span>
+                          <div class="toggle-line">
+                            <label class="switch"><input type="checkbox" checked /><i></i></label>
+                            <span class="field-hint"
+                              >开启=分页接口(PageResult);关闭=全量数组接口,不带分页参数、不显示分页器,
+                              表头排序仍走后端(sortField/sortOrder 随请求下发)。树表模式固定关闭分页。</span
+                            >
+                          </div>
+                        </div>
+                        <div class="field">
+                          <span class="field-label">树表模式 tree</span>
+                          <div class="toggle-line">
+                            <label class="switch"><input type="checkbox" /><i></i></label>
+                            <span class="field-hint"
+                              >开启后接口直接返回嵌套 children 的数组,前端按层级渲染;分页固定关闭、表头排序不可用。勾选仍可用,但
+                              Shift 连选/整格点击不生效。</span
+                            >
+                          </div>
+                        </div>
+                        <div class="field">
+                          <span class="field-label">查询协议 queryConditions</span>
+                          <div class="toggle-line">
+                            <label class="switch"><input type="checkbox" checked /><i></i></label>
+                            <span class="field-hint"
+                              >开启后本次取数的所有筛选项(含等值)统一走 conditions JSON,时间区间拆成 gte/lte
+                              两条。只有后端分页接口已接入 QueryConditionSupport 或实体 @QueryField 注解才能打开,
+                              否则条件会被后端静默忽略(表现为「配了筛选不生效」)</span
+                            >
+                          </div>
+                        </div>
+
+                        <div class="settings-section-title">表格行为</div>
+                        <div class="field">
+                          <span class="field-label">可多选 selectable</span>
+                          <div class="toggle-line">
+                            <label class="switch"><input type="checkbox" checked /><i></i></label>
+                            <span class="field-hint"
+                              >开启后表格左侧出现勾选框;工具栏的编辑/删除/启停都作用于勾选行 (编辑需恰好 1
+                              行;启停是「启用/停用」下拉;删除走批量通道)。批量删除还需在「操作」里
+                              加一个 actionType=batch-delete
+                              的工具栏动作。翻页/查询/刷新会清空勾选,不会误删当前不在屏上的记录</span
+                            >
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label>行主键 rowKey</label>
+                          <input class="ipt" value="id" placeholder="缺省 id；如文件是 fileId" />
+                          <span class="field-hint"
+                            >勾选、行内动作、批量删除、弹窗编辑都按这个字段取行标识。主键不叫 id
+                            的资源必须配，否则会按下标/错误字段认行。</span
+                          >
+                        </div>
+                        <div class="field">
+                          <label>行展示字段 displayField</label>
+                          <input class="ipt" value="customerName" placeholder="缺省按 name/displayName/username/… 猜；如文件是 fileName" />
+                          <span class="field-hint"
+                            >删除/启停确认框里的「{name}」取这个字段；资源主展示字段不在默认猜测名单里时配。</span
+                          >
+                        </div>
+                        <div class="field">
+                          <label>可勾选条件 selectableWhen</label>
+                          <div>
+                            <button type="button" class="btn sm">添加条件</button>
+                          </div>
+                          <span class="field-hint"
+                            >条件不成立的行不渲染勾选框，也不会被工具栏批量操作选中。例：已绑定业务数据不可勾选 →
+                            field=bizId，op=empty。</span
+                          >
+                        </div>
+                        <div class="field span-2">
+                          <label>默认排序 defaultSort</label>
+                          <div class="sort-editor">
+                            <div class="sort-row">
+                              <span class="sort-rank">1</span>
+                              <select class="sel" style="width: 240px">
+                                <option>创建时间（createdAt）</option>
+                              </select>
+                              <select class="sel" style="width: 120px">
+                                <option>倒序 desc</option>
+                                <option>正序 asc</option>
+                              </select>
+                              <button type="button" class="link-btn" disabled style="opacity: 0.45">上移</button>
+                              <button type="button" class="link-btn">删除</button>
+                            </div>
+                            <div>
+                              <button type="button" class="btn sm">添加排序列</button>
+                            </div>
+                            <span class="field-hint">
+                              按行顺序生效:第一行是主排序,后面是次级排序(如「状态 asc → 创建时间 desc」);最多 5
+                              列。只列出「表格列」里已勾选 sortable 且未被其他行占用的列,这些字段还必须在后端
+                              接口的排序白名单内,否则取数返回
+                              400(报错会列出可选字段)。留空则走后端实体注解/框架默认序。
+                            </span>
+                          </div>
+                        </div>
+
+                        <div class="settings-section-title">页面文案</div>
+                        <div class="field span-2">
+                          <label>页面说明 description（收进「帮助」弹窗）</label>
+                          <textarea class="textarea" rows="2" placeholder="只写「不看就会用错」或「改完怎么生效」的说明，可换行分段(选填)">跟进记录按创建时间倒序展示；重点客户为是时列表行标星。</textarea>
+                        </div>
+                        <div class="field">
+                          <label>空数据文案 emptyText</label>
+                          <input class="ipt" value="暂无数据" placeholder="暂无数据" />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- ===== 通用查询 ===== -->
+                  <section class="tab-pane" data-pane="genericQuery">
+                    <p class="desc-line">
+                      简单单表列表可改走统一查询接口：填了查询表后，分页接口路径必须改为
+                      /system/lists/crm-customer-follow/page 或
+                      /system/lists/crm-customer-follow/list；三项都留空表示不走通用查询。
+                    </p>
+                    <div class="generic-query-editor">
+                      <div class="field">
+                        <label>查询表名（query_table）</label>
+                        <input class="ipt" value="crm_customer_follow" placeholder="选填，后端实体表名，如 jp_campus" />
+                        <div class="field-hint">
+                          必须是后端已注册 Mapper 的实体 @TableName 物理表名（小写字母、数字、下划线）；
+                          填错时保存不会报错，打开列表页才提示“未配置通用查询表”。
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label>数据范围资源键（data_scope_resource_key）</label>
+                        <input class="ipt" placeholder="选填，如 jp_campus；须先填查询表名" />
+                        <div class="field-hint">填写后按该资源键做数据范围收窄；为空表示不做数据范围。</div>
+                      </div>
+                      <div class="field">
+                        <label>查询元数据 JSON（query_meta_json）</label>
+                        <textarea
+                          class="textarea mono"
+                          rows="6"
+                          placeholder='选填，如 {"fixedFilters":[{"type":"ORG_SCOPE"}],"defaultSorts":[{"field":"sortNo","order":"asc"}]}'
+                        >{
+  "fixedFilters": [{ "type": "ORG_SCOPE" }],
+  "defaultSorts": [{ "field": "createdAt", "order": "desc" }]
+}</textarea>
+                        <div class="field-hint">
+                          支持 fixedFilters（ORG_SCOPE / PARAM_EQ）、defaultSorts（最多 5 列）、
+                          preGuard（前置校验 hook key），留空即不配置。
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- ===== 操作 ===== -->
+                  <section class="tab-pane" data-pane="operations">
+                    <p class="desc-line">
+                      这个页面能做什么：左侧表格一行一个按钮，文案、动作名、位置、点击行为、样式与功能键直接在表格里改；
+                      选中一行，右侧同屏配置这个按钮的专属项与规则，顶部预览按当前配置模拟工具栏与行内操作列。
+                    </p>
+
+                    <div class="action-split">
+                      <div class="action-table-pane">
+                        <div class="table-wrap">
+                          <table class="cols action-table">
+                            <colgroup>
+                              <col class="col-index" />
+                              <col class="col-alabel" />
+                              <col class="col-aaction" />
+                              <col class="col-apos" />
+                              <col class="col-atype" />
+                              <col class="col-astyle" />
+                              <col class="col-akey" />
+                              <col class="col-aops" />
+                            </colgroup>
+                            <thead>
+                              <tr>
+                                <th>序号</th>
+                                <th>按钮文案 label</th>
+                                <th>动作名 action</th>
+                                <th>位置</th>
+                                <th>点击行为</th>
+                                <th>样式</th>
+                                <th>功能键 featureKey</th>
+                                <th>操作</th>
+                              </tr>
+                            </thead>
+                            <tbody id="actionRows"></tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <aside class="action-inspector" id="actionInspector">
+                        <div class="action-insp-head">
+                          <div class="action-insp-title">
+                            <span class="action-insp-index" id="inspIndex">1</span>
+                            <b class="action-insp-name" id="inspName">新增</b>
+                            <span class="tag is-plain" id="inspPos">工具栏</span>
+                            <span class="tag is-plain" id="inspType">标准新增</span>
+                          </div>
+                          <div class="action-insp-actions">
+                            <button type="button" class="link-btn" title="复制这个按钮">⧉</button>
+                            <button type="button" class="link-btn" style="color: var(--el-color-danger)" title="删除这个按钮">🗑</button>
+                          </div>
+                        </div>
+                        <div class="action-insp-note" id="inspNote">
+                          标准新增：由列表引擎打开弹窗；表单只管字段，弹窗外壳与提交接口可在这里覆盖。
+                        </div>
+
+                        <div class="action-insp-section" data-sec="dialog">
+                          <div class="action-insp-sec-head">
+                            <span class="action-insp-sec-title">弹窗与表单</span>
+                            <button type="button" class="link-btn" style="color: var(--tint-ink)">复制页面默认值</button>
+                          </div>
+                          <div class="action-insp-grid">
+                            <div class="action-fld full-span">
+                              <span class="action-fld-label">弹窗表单 formKey</span>
+                              <select class="sel sm">
+                                <option>留空跟随页面默认：customer-follow-form</option>
+                                <option>customer-follow-form（客户跟进弹窗）</option>
+                              </select>
+                              <span class="field-hint">
+                                留空跟随页面默认：customer-follow-form；新增和编辑可以各选一张不同的表单。
+                              </span>
+                            </div>
+                          </div>
+                          <div class="action-override-box">
+                            <button type="button" class="action-override-head" data-override-toggle>
+                              <span class="action-override-title">弹窗外壳覆盖</span>
+                              <span class="action-override-sum">留空跟随页面默认</span>
+                              <span class="action-override-caret">展开</span>
+                            </button>
+                            <div class="action-override-body" hidden>
+                              <div class="action-insp-grid">
+                                <div class="action-fld">
+                                  <span class="action-fld-label">弹窗标题 title</span>
+                                  <input class="ipt sm" placeholder="跟随默认：新增跟进记录" />
+                                </div>
+                                <div class="action-fld">
+                                  <span class="action-fld-label">弹窗宽度 width</span>
+                                  <input class="ipt sm" placeholder="跟随默认：680px" />
+                                </div>
+                                <div class="action-fld">
+                                  <span class="action-fld-label">提交按钮 submitText</span>
+                                  <input class="ipt sm" placeholder="跟随默认：保存" />
+                                </div>
+                                <div class="action-fld">
+                                  <span class="action-fld-label">取消按钮 cancelText</span>
+                                  <input class="ipt sm" placeholder="跟随默认：取消" />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="action-insp-section" data-sec="submit">
+                          <div class="action-insp-sec-head">
+                            <span class="action-insp-sec-title">提交接口</span>
+                            <button type="button" class="link-btn" style="color: var(--tint-ink)">复制页面默认值</button>
+                          </div>
+                          <div class="action-insp-grid">
+                            <div class="action-fld full-span">
+                              <span class="action-fld-label">接口 submitApi</span>
+                              <input class="ipt sm" placeholder="留空跟随页面默认：/system/dynamic/crm-customer-follow" />
+                              <span class="field-hint">
+                                留空跟随页面默认：/system/dynamic/crm-customer-follow（POST）；必须是站内相对路径，编辑/删除可用
+                                {id} 占位。
+                              </span>
+                            </div>
+                            <div class="action-fld">
+                              <span class="action-fld-label">请求方法 submitMethod</span>
+                              <select class="sel sm">
+                                <option>留空跟随页面默认：POST</option>
+                                <option>POST</option>
+                                <option>PUT</option>
+                                <option>DELETE</option>
+                              </select>
+                            </div>
+                            <div class="action-fld full-span">
+                              <span class="action-fld-label">提交字段</span>
+                              <span class="field-hint">由表单配置「customer-follow-form」接管；改字段请到「表单配置 → 提交字段」。</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="action-insp-section" data-sec="rule" hidden>
+                          <div class="action-insp-sec-head">
+                            <span class="action-insp-sec-title">行规则</span>
+                            <span class="action-insp-sec-sub">按当前行字段判断</span>
+                          </div>
+                          <div class="action-insp-grid">
+                            <div class="action-fld full-span">
+                              <span class="action-fld-label">显示条件 visibleWhen</span>
+                              <div><button type="button" class="btn sm">＋ 添加条件</button></div>
+                              <span class="field-hint">条件不成立时该行不显示这个按钮，如草稿才显示「编辑」。</span>
+                            </div>
+                            <div class="action-fld full-span">
+                              <span class="action-fld-label">禁用条件 disabledWhen</span>
+                              <div><button type="button" class="btn sm">＋ 添加条件</button></div>
+                              <span class="field-hint">条件成立时该行按钮置灰。</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="action-insp-foot">
+                          提交字段裁剪 / 空值转 null 等低频项在「JSON 编辑」页签配置。
+                        </div>
+                      </aside>
+                    </div>
+
+                    <div class="defaults-collapse">
+                      <button type="button" class="collapse-head" data-collapse-toggle>
+                        <span>高级：页面默认值（仅按钮行留空时兜底）</span>
+                        <span class="collapse-caret">展开</span>
+                      </button>
+                      <div class="collapse-body" hidden>
+                        <div class="block-card">
+                          <div class="block-card-head">
+                            <span class="block-card-title">默认弹窗（高级兜底）</span>
+                            <span class="block-card-sub"
+                              >动作卡片没有单独指定表单/标题/宽度时使用；单个动作的覆盖在「操作 → 对应卡片」里配</span
+                            >
+                          </div>
+                          <div class="form-grid">
+                            <div class="field full-span">
+                              <label>默认弹窗表单 formKey</label>
+                              <select class="sel">
+                                <option>customer-follow-form（客户跟进弹窗）</option>
+                              </select>
+                              <span class="field-hint">
+                                新增/编辑动作没有单独选表单时，使用这里的默认表单。字段与布局在「表单配置」中维护；留空表示继续使用旧的
+                                form_json。
+                              </span>
+                            </div>
+                            <div class="field">
+                              <label>弹窗宽度 width</label>
+                              <input class="ipt" value="680px" />
+                            </div>
+                            <div class="field">
+                              <label>新增标题 createTitle</label>
+                              <input class="ipt" value="新增跟进记录" />
+                            </div>
+                            <div class="field">
+                              <label>编辑标题 editTitle</label>
+                              <input class="ipt" value="编辑跟进记录" />
+                            </div>
+                            <div class="field">
+                              <label>提交按钮文案 submitText</label>
+                              <input class="ipt" value="保存" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 按钮预览：内容末尾模式 -->
+                    <div class="preview-panel preview-inline" data-preview-for="operations" data-annot="④ 预览放最下面、默认折叠">
+                      <button type="button" class="preview-bar" data-preview-toggle>
+                        <span class="preview-caret">▶</span>
+                        <span class="preview-title">按钮预览</span>
+                        <span class="preview-sub">按当前配置模拟页面上的工具栏按钮与行内操作列</span>
+                        <span class="preview-action" data-preview-action>展开</span>
+                      </button>
+                      <div class="preview-body">
+                        <div class="action-preview-body" data-preview-host="actions"></div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- ===== JSON 编辑 ===== -->
+                  <section class="tab-pane" data-pane="json">
+                    <div class="json-alert tip-row">
+                      JSON 模式适合熟悉配置结构的人;新手建议切回「表单模式」按字段填。
+                    </div>
+                    <div class="json-panel">
+                      <div class="json-field">
+                        <label>列配置 columnsJson</label>
+                        <textarea class="textarea mono" rows="9" placeholder='[{"prop":"username","label":"账号","width":150}]'>[
+  { "prop": "customerName", "label": "客户姓名", "minWidth": 140, "fixed": "left", "sortable": true },
+  { "prop": "phone", "label": "手机号", "width": 140, "showOverflowTooltip": true },
+  { "prop": "followType", "label": "跟进方式", "width": 120, "sortable": true },
+  { "prop": "customerLevel", "label": "客户等级", "width": 100, "type": "map", "valueMap": { "1": "高意向", "2": "中意向", "3": "低意向" }, "sortable": true },
+  { "prop": "amount", "label": "意向金额", "width": 150, "align": "right", "renderer": "amountCurrency", "sortable": true },
+  { "prop": "status", "label": "状态", "width": 110, "type": "dict", "dictType": "common_status", "sortable": true }
+]</textarea>
+                        <div class="field-hint">
+                          每列 prop/label 必填;type 可选 text/datetime/dict/boolean/tags/map;type=dict 需
+                          dictType,可配 tagTypeMap;type=map 需 valueMap;renderer 可选
+                          amountCurrency/phoneLink/institutionName/passwordStatus/dictCategory/dictTypeName/invitationCode/invitationTarget/invitationUsage/invitationAvailability/fileThumbnail/fileExtension/fileSize/fileUploader。另有
+                          fixed=left/right(钉列)、sortable=true(服务端排序,字段须在后端白名单内)、
+                          align=left/center/right(只作用于数据格,量值列用 right)。
+                        </div>
+                      </div>
+                      <div class="json-field">
+                        <label>查询条件 queryJson</label>
+                        <textarea class="textarea mono" rows="6" placeholder='[{"field":"keyword","label":"关键字","type":"input"}]'>[
+  { "field": "keyword", "label": "关键字", "type": "input", "operator": "contains", "placeholder": "输入客户姓名/手机号" },
+  { "field": "status", "label": "状态", "type": "dict-select", "dictType": "common_status" },
+  { "field": "followType", "label": "跟进方式", "type": "select", "operator": "in", "options": [{ "label": "电话", "value": "phone" }, { "label": "微信", "value": "wechat" }] }
+]</textarea>
+                        <div class="field-hint">
+                          每项 field/label 必填;type 可选 input/select/dict-select/date;type=dict-select 需
+                          dictType;type=select 可配 options 或 optionsLoader=institutions; field
+                          必须是后端分页接口支持的查询参数,否则查询不生效。
+                        </div>
+                      </div>
+                      <div class="json-field">
+                        <label>按钮配置 actionsJson</label>
+                        <textarea class="textarea mono" rows="7" placeholder='[{"action":"xxx-create","label":"新增","position":"toolbar","buttonType":"primary"}]'>[
+  { "action": "customer-follow-create", "label": "新增", "position": "toolbar", "actionType": "create", "buttonType": "primary", "featureKey": "crm-customer-follow:create" },
+  { "action": "customer-follow-edit", "label": "编辑", "position": "row", "actionType": "edit", "buttonType": "text" },
+  { "action": "customer-follow-delete", "label": "删除", "position": "row", "actionType": "delete", "buttonType": "danger" }
+]</textarea>
+                        <div class="field-hint">
+                          每项 action/label/position 必填;position= toolbar(表格上方)或 row(行内);buttonType 可选
+                          primary/default/text/danger; featureKey 为页面功能键,无该功能自动隐藏(留空=公开);
+                          action 必须是对应列表页已注册的动作名,写错会导致按钮不渲染。actionType=form 时需配
+                          formKey(在「表单配置」页维护),点击后打开对应的详情/审批/跨资源表单。
+                        </div>
+                      </div>
+                      <div class="json-field">
+                        <label>页面壳配置 pageJson</label>
+                        <textarea class="textarea mono" rows="8" placeholder='{"description":"维护全局键值参数","emptyText":"暂无数据","defaultSort":[{"field":"createdAt","order":"desc"}]}'>{
+  "description": "跟进记录按创建时间倒序展示；重点客户为是时列表行标星。",
+  "emptyText": "暂无数据",
+  "paged": true,
+  "selectable": true,
+  "queryConditions": true,
+  "defaultSort": [{ "field": "createdAt", "order": "desc" }]
+}</textarea>
+                        <div class="field-hint">
+                          可选,描述该资源页面的说明、空态、分页模式与默认排序,保存后立即生效;空表示未配置,页面走默认。
+                          均为可选字段:description(标题下方说明,只写「怎么生效」这一类)、
+                          emptyText(表格空态文案)、paged(布尔,false=全量数组接口,排序仍走后端)、
+                          defaultSort(对象 {field,order} 或数组 [{field,order},...],按数组顺序生效,最多 5 列;
+                          field 必须是 columns 里 sortable=true 的列且在后端排序白名单内,否则取数返回 400)。
+                          页面标题取菜单名、条数由分页器承担,都不在此配置。
+                        </div>
+                      </div>
+                      <div class="json-field">
+                        <label>弹窗壳配置 dialogJson</label>
+                        <textarea class="textarea mono" rows="8" placeholder='{"width":"680px","createTitle":"新增角色","editTitle":"编辑角色","createMessage":"角色已创建","updateMessage":"角色已更新"}'>{
+  "formKey": "customer-follow-form",
+  "width": "680px",
+  "createTitle": "新增跟进记录",
+  "editTitle": "编辑跟进记录",
+  "submitText": "保存",
+  "cancelText": "取消",
+  "createMessage": "跟进记录已创建",
+  "updateMessage": "跟进记录已更新",
+  "reloadAfterSubmit": true
+}</textarea>
+                        <div class="field-hint">
+                          可选,描述该资源"新增/编辑"弹窗的展示外壳;空表示未配置,弹窗走默认(640px 宽、"新增/编辑{name}"
+                          标题)。formKey 指向「表单配置」里 mode=dialog 的表单,弹窗字段与布局在那里维护;留空表示继续使用旧的
+                          form_json。 均为可选字段:formKey、width(弹窗宽度)、createTitle/editTitle(新增/编辑标题)、submitText/cancelText(底部按钮文案)、
+                          createMessage/updateMessage(成功提示,{name}
+                          为资源名占位符)、reloadAfterSubmit(布尔,提交后是否刷新列表)。
+                        </div>
+                      </div>
+                      <div class="json-field">
+                        <label>通用 CRUD 配置 crudJson</label>
+                        <textarea class="textarea mono" rows="10" placeholder='{"api":{"mode":"rest","base":"/system/config","idField":"id","batchDelete":{"path":"/batch-delete","idsField":"ids"}},"payload":{"create":{"fields":["configKey","configValue"],"trim":["configKey"]}}}'>{
+  "api": {
+    "mode": "rest",
+    "base": "/system/dynamic/crm-customer-follow",
+    "idField": "id",
+    "batchDelete": { "path": "/batch-delete", "idsField": "ids" }
+  }
+}</textarea>
+                        <div class="field-hint">
+                          可选,常规 CRUD 页面的接口与 payload 策略;空表示由宿主代码接管。
+                          api.mode 目前只支持 rest:base 缺省取 endpoint 去掉 /page,按 POST base、PUT/DELETE
+                          base/{id}、POST base/batch-delete 约定拼接;非标准接口用 create/update/delete/batchDelete.path
+                          覆盖。payload.create/update 支持 fields(只提交这些字段)、trim(去首尾空格)、emptyToNull(空串转
+                          null)。行规则写在按钮配置里:visibleWhen/disabledWhen/skipWhen + skippedLabel。
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                <!-- 预览：底部停靠模式（贴在页脚上方，收起只有一条细条；按当前页签显示对应预览） -->
+                <div class="preview-dock" id="previewDock">
+                  <div class="preview-panel" data-preview-for="columns" data-annot="④ 预览贴底、默认折叠">
+                    <button type="button" class="preview-bar" data-preview-toggle>
+                      <span class="preview-caret">▶</span>
+                      <span class="preview-title">页面预览</span>
+                      <span class="preview-sub">按当前列配置 + 示例数据实时渲染</span>
+                      <span class="preview-action" data-preview-action>展开</span>
+                    </button>
+                    <div class="preview-body">
+                      <div class="preview-scroll" data-preview-host="columns"></div>
+                    </div>
+                  </div>
+                  <div class="preview-panel" data-preview-for="operations" data-annot="④ 预览贴底、默认折叠">
+                    <button type="button" class="preview-bar" data-preview-toggle>
+                      <span class="preview-caret">▶</span>
+                      <span class="preview-title">按钮预览</span>
+                      <span class="preview-sub">按当前配置模拟页面上的工具栏按钮与行内操作列</span>
+                      <span class="preview-action" data-preview-action>展开</span>
+                    </button>
+                    <div class="preview-body">
+                      <div class="action-preview-body" data-preview-host="actions"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 固定页脚 -->
+                <footer class="edit-foot">
+                  <button type="button" class="btn">取消</button>
+                  <button type="button" class="btn is-primary">保存编辑</button>
+                </footer>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ---------- 通用工具 ---------- */
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+
+      function renderSelect(options, current, cls) {
+        return (
+          `<select class="${cls || 'sel'}">` +
+          options
+            .map(
+              (opt) =>
+                `<option${opt === current ? ' selected' : ''}>${escapeHtml(opt)}</option>`
+            )
+            .join('') +
+          '</select>'
+        )
+      }
+
+      function renderSwitch(checked) {
+        return `<label class="switch"><input type="checkbox"${checked ? ' checked' : ''} /><i></i></label>`
+      }
+
+      /* ---------- 表格列（照截图里的客户跟进 11 列） ---------- */
+      const TYPE_OPTIONS = ['文本(默认)', '值映射', '是/否', '字典标签', '标签组']
+      const ALIGN_OPTIONS = ['左对齐(默认)', '居中对齐', '右对齐']
+      const FIXED_OPTIONS = ['不固定(默认)', '左固定', '右固定']
+
+      const columns = [
+        { label: '客户姓名', prop: 'customerName', type: '文本(默认)', width: '', min: '140', align: '左对齐(默认)', fixed: '左固定', sortable: true, overflow: true, more: 0 },
+        { label: '手机号', prop: 'phone', type: '文本(默认)', width: '140', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: false, overflow: true, more: 1 },
+        { label: '跟进方式', prop: 'followType', type: '文本(默认)', width: '120', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: false, more: 0 },
+        { label: '客户等级', prop: 'customerLevel', type: '值映射', width: '100', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: false, more: 1 },
+        { label: '重点客户', prop: 'isKeyCustomer', type: '是/否', width: '100', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: false, more: 2 },
+        { label: '意向金额', prop: 'amount', type: '文本(默认)', width: '150', min: '', align: '右对齐', fixed: '不固定(默认)', sortable: true, overflow: false, more: 2 },
+        { label: '下次跟进', prop: 'nextFollowDate', type: '文本(默认)', width: '130', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: false, more: 0 },
+        { label: '状态', prop: 'status', type: '字典标签', width: '110', min: '', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: false, more: 2 },
+        { label: '备注', prop: 'remark', type: '文本(默认)', width: '', min: '180', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: false, overflow: true, more: 0 },
+        { label: '标签', prop: 'tags', type: '标签组', width: '', min: '160', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: false, overflow: false, more: 0 },
+        { label: '创建时间', prop: 'createdAt', type: '文本(默认)', width: '', min: '170', align: '左对齐(默认)', fixed: '不固定(默认)', sortable: true, overflow: true, more: 0 },
+      ]
+
+      function renderColumnRows() {
+        const tbody = document.getElementById('columnRows')
+        tbody.innerHTML = columns
+          .map(
+            (col, index) => `
+            <tr>
+              <td class="col-expand">›</td>
+              <td class="col-index"><input class="ipt" style="text-align:center" value="${index + 1}" /></td>
+              <td><input class="ipt" value="${escapeHtml(col.label)}" /></td>
+              <td><input class="ipt" value="${escapeHtml(col.prop)}" /></td>
+              <td>${renderSelect(TYPE_OPTIONS, col.type)}</td>
+              <td>
+                <div class="width-cell">
+                  <input class="ipt" placeholder="固定" value="${escapeHtml(col.width)}" />
+                  <input class="ipt" placeholder="最小" value="${escapeHtml(col.min)}" />
+                </div>
+              </td>
+              <td>${renderSelect(ALIGN_OPTIONS, col.align)}</td>
+              <td>${renderSelect(FIXED_OPTIONS, col.fixed)}</td>
+              <td>${renderSwitch(col.sortable)}</td>
+              <td>${renderSwitch(col.overflow)}</td>
+              <td>
+                <button type="button" class="more-btn">更多${
+                  col.more ? `<span class="badge">${col.more}</span>` : ''
+                }</button>
+              </td>
+              <td>
+                <div class="ops-cell">
+                  <button type="button">复制</button>
+                  <button type="button" class="del" title="删除">🗑</button>
+                </div>
+              </td>
+            </tr>`
+          )
+          .join('')
+      }
+
+      /* ---------- 查询条件（可展开行） ---------- */
+      const QUERY_TYPES = [
+        'input(输入框,默认)',
+        'select(下拉选择)',
+        'dict-select(字典下拉)',
+        'date(日期)',
+        'daterange(日期区间)',
+        'datetimerange(日期时间区间)',
+      ]
+      const QUERY_OPS = [
+        'eq(等于,默认)',
+        'ne(不等于)',
+        'gt(大于,仅日期)',
+        'gte(大于等于,仅日期)',
+        'lt(小于,仅日期)',
+        'lte(小于等于,仅日期)',
+        'contains(包含,仅输入框)',
+        'in(属于,仅下拉)',
+        'isNull(为空,不需要查询值)',
+        'isNotNull(不为空,不需要查询值)',
+      ]
+      const queryRows = [
+        { field: 'keyword', label: '关键字', type: 'input(输入框,默认)', operator: 'contains(包含,仅输入框)', placeholder: '输入客户姓名/手机号' },
+        { field: 'status', label: '状态', type: 'dict-select(字典下拉)', operator: 'eq(等于,默认)', placeholder: '全部' },
+        { field: 'followType', label: '跟进方式', type: 'select(下拉选择)', operator: 'in(属于,仅下拉)', placeholder: '请选择' },
+        { field: 'nextFollowDate', label: '下次跟进', type: 'daterange(日期区间)', operator: 'gte(大于等于,仅日期)', placeholder: '开始日期' },
+      ]
+
+      function queryExpandHtml(row, index) {
+        const parts = [
+          '<div class="field"><label>默认值 defaultValue</label><input class="ipt sm" placeholder="进入页面默认带上的值" /></div>',
+        ]
+        if (row.type.startsWith('dict-select')) {
+          parts.push(
+            '<div class="field"><label>字典类型 dictType</label><select class="sel sm"><option>选择字典类型</option><option>common_status</option><option>crm_follow_type</option></select></div>'
+          )
+        }
+        if (row.type.startsWith('select')) {
+          parts.push(
+            `<div class="field full-span"><label>选项来源</label><div class="radio-line"><label><input type="radio" name="qmode${index}" checked /> 手填选项</label><label><input type="radio" name="qmode${index}" /> 用现成数据源(optionsLoader)</label></div></div>`
+          )
+          parts.push(
+            '<div class="field full-span"><label>静态选项 options</label>' +
+              '<div class="kv-row"><input class="ipt sm" value="phone" placeholder="选项值,如 active" /><input class="ipt sm" value="电话" placeholder="显示文案,如 启用" /><button type="button" class="link-btn">删除</button></div>' +
+              '<div class="kv-row"><input class="ipt sm" value="wechat" placeholder="选项值,如 active" /><input class="ipt sm" value="微信" placeholder="显示文案,如 启用" /><button type="button" class="link-btn">删除</button></div>' +
+              '</div>'
+          )
+        }
+        if (row.type.startsWith('daterange') || row.type.startsWith('datetimerange')) {
+          parts.push(
+            '<div class="field"><label>区间结束参数 fieldEnd</label><input class="ipt sm" placeholder="如 nextFollowDateTo" /></div>'
+          )
+          parts.push(
+            '<div class="field"><label>传值格式 valueFormat</label><input class="ipt sm" placeholder="缺省 YYYY-MM-DD / YYYY-MM-DD HH:mm:ss" /></div>'
+          )
+        }
+        return `<div class="te-expand-grid">${parts.join('')}</div>`
+      }
+
+      function renderQueryRows() {
+        const tbody = document.getElementById('queryRows')
+        tbody.innerHTML = queryRows
+          .map(
+            (row, index) => `
+            <tr class="data-row">
+              <td><button type="button" class="expand-btn" aria-label="展开">›</button></td>
+              <td><input class="ipt" style="text-align:center" value="${index + 1}" /></td>
+              <td><input class="ipt" value="${escapeHtml(row.field)}" placeholder="如 username" /></td>
+              <td><input class="ipt" value="${escapeHtml(row.label)}" placeholder="如 账号" /></td>
+              <td>${renderSelect(QUERY_TYPES, row.type)}</td>
+              <td>${renderSelect(QUERY_OPS, row.operator)}</td>
+              <td><input class="ipt" placeholder="留空=同 field；同一字段配多条时必填" /></td>
+              <td><input class="ipt" value="${escapeHtml(row.placeholder)}" placeholder="框内灰色提示" /></td>
+              <td>
+                <div class="ops-cell">
+                  <button type="button">复制</button>
+                  <button type="button" class="del" title="删除">🗑</button>
+                </div>
+              </td>
+            </tr>
+            <tr class="expand-row" hidden>
+              <td colspan="9">${queryExpandHtml(row, index)}</td>
+            </tr>`
+          )
+          .join('')
+        tbody.querySelectorAll('.expand-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const row = btn.closest('tr')
+            const expand = row.nextElementSibling
+            expand.hidden = !expand.hidden
+            btn.classList.toggle('is-open', !expand.hidden)
+          })
+        })
+      }
+
+      /* ---------- 操作页签：按钮表格 + 右侧详情 ---------- */
+      const ACTION_POSITIONS = ['工具栏', '行内']
+      const ACTION_TYPE_LABELS = ['标准新增', '标准编辑', '删除', '批量删除', '启用/停用', '打开表单', '下载/导出', '接口操作', '自定义']
+      const ACTION_BUTTON_TYPES = ['主色 primary', '普通 default', '文字 text', '危险 danger']
+      const FEATURE_OPTIONS = [
+        '跟随页面（公开）',
+        '查看（crm-customer-follow:view）',
+        '新增（crm-customer-follow:create）',
+        '编辑（crm-customer-follow:edit）',
+        '删除（crm-customer-follow:delete）',
+      ]
+      const actionRows = [
+        { label: '新增', action: 'customer-follow-create', position: '工具栏', kind: 'create', typeLabel: '标准新增', buttonType: '主色 primary', featureKey: '新增（crm-customer-follow:create）', more: 1 },
+        { label: '编辑', action: 'customer-follow-edit', position: '行内', kind: 'edit', typeLabel: '标准编辑', buttonType: '文字 text', featureKey: '跟随页面（公开）', more: 0 },
+        { label: '删除', action: 'customer-follow-delete', position: '行内', kind: 'delete', typeLabel: '删除', buttonType: '危险 danger', featureKey: '跟随页面（公开）', more: 2 },
+      ]
+      const actionMeta = {
+        create: {
+          note: '标准新增：由列表引擎打开弹窗；表单只管字段，弹窗外壳与提交接口可在这里覆盖。',
+          sections: ['dialog', 'submit'],
+        },
+        edit: {
+          note: '标准编辑：由列表引擎打开弹窗；留空的弹窗与接口项跟随页面默认。',
+          sections: ['dialog', 'submit'],
+        },
+        delete: {
+          note: '删除：确认后调接口；行内删除作用于当前行，工具栏删除按勾选行走批量通道。',
+          sections: ['submit', 'rule'],
+        },
+      }
+
+      function renderActionRows() {
+        const tbody = document.getElementById('actionRows')
+        tbody.innerHTML = actionRows
+          .map(
+            (row, index) => `
+            <tr class="data-row${index === 0 ? ' is-selected' : ''}" data-kind="${row.kind}" data-index="${index}">
+              <td><input class="ipt" style="text-align:center" value="${index + 1}" /></td>
+              <td><input class="ipt" value="${escapeHtml(row.label)}" placeholder="如 新增学员" /></td>
+              <td><input class="ipt" value="${escapeHtml(row.action)}" placeholder="如 student-create" /></td>
+              <td>${renderSelect(ACTION_POSITIONS, row.position)}</td>
+              <td>${renderSelect(ACTION_TYPE_LABELS, row.typeLabel)}</td>
+              <td>${renderSelect(ACTION_BUTTON_TYPES, row.buttonType)}</td>
+              <td>${renderSelect(FEATURE_OPTIONS, row.featureKey)}</td>
+              <td>
+                <div class="ops-cell">
+                  <button type="button" data-select-row>配置${row.more ? `<span class="more-btn" style="border:0;padding:0;margin-left:2px"><span class="badge">${row.more}</span></span>` : ''}</button>
+                  <button type="button" title="复制">⧉</button>
+                  <button type="button" class="del" title="删除">🗑</button>
+                </div>
+              </td>
+            </tr>`
+          )
+          .join('')
+
+        tbody.querySelectorAll('tr.data-row').forEach((tr) => {
+          tr.addEventListener('click', (event) => {
+            if (event.target.closest('select, input, button.del')) {
+              return
+            }
+            selectActionRow(tr)
+          })
+          tr.querySelector('[data-select-row]')?.addEventListener('click', (event) => {
+            event.stopPropagation()
+            selectActionRow(tr)
+          })
+        })
+      }
+
+      function selectActionRow(tr) {
+        const kind = tr.dataset.kind
+        const index = Number(tr.dataset.index)
+        const row = actionRows[index]
+        const meta = actionMeta[kind]
+        document
+          .querySelectorAll('#actionRows tr.data-row')
+          .forEach((item) => item.classList.toggle('is-selected', item === tr))
+        document.getElementById('inspIndex').textContent = String(index + 1)
+        document.getElementById('inspName').textContent = row.label
+        document.getElementById('inspPos').textContent = row.position
+        document.getElementById('inspType').textContent = row.typeLabel
+        document.getElementById('inspNote').textContent = meta.note
+        document.querySelectorAll('#actionInspector [data-sec]').forEach((sec) => {
+          sec.hidden = !meta.sections.includes(sec.dataset.sec)
+        })
+        document.getElementById('actionInspector').scrollTop = 0
+      }
+
+      /* ---------- 预览：页面预览表格 + 按钮预览 ---------- */
+      const previewColumns = [
+        { label: '客户姓名', width: 100, cells: ['示例内容', '示例内容二'] },
+        { label: '手机号', width: 120, cells: ['13800000001', '13800000002'] },
+        { label: '跟进方式', width: 100, cells: ['示例内容', '示例内容二'] },
+        { label: '客户等级', width: 90, cells: ['高意向', '中意向'] },
+        { label: '重点客户', width: 90, cells: ['是', '否'] },
+        { label: '意向金额', width: 100, cells: ['¥ 1,234.50', '¥ 880.00'], right: true },
+        { label: '下次跟进', width: 110, cells: ['示例内容', '示例内容二'] },
+        { label: '状态', width: 90, cells: ['启用', '停用'], status: true },
+        { label: '备注', width: 100, cells: ['示例内容', '示例内容二'] },
+        { label: '标签', width: 130, cells: [['标签一', '标签二'], ['标签一']], tags: true },
+        { label: '创建时间', width: 170, cells: ['2025-03-12 09:24:00', '2025-04-08 14:10:00'] },
+      ]
+
+      function renderPreviewTable() {
+        const totalWidth = previewColumns.reduce((sum, col) => sum + col.width, 0)
+        const head = previewColumns
+          .map((col) => `<th style="width:${col.width}px">${escapeHtml(col.label)}</th>`)
+          .join('')
+        const body = [0, 1]
+          .map(
+            (rowIndex) =>
+              '<tr>' +
+              previewColumns
+                .map((col) => {
+                  const cell = col.cells[rowIndex]
+                  if (col.tags) {
+                    return (
+                      '<td>' +
+                      cell.map((tag) => `<span class="p-tag">${escapeHtml(tag)}</span>`).join('') +
+                      '</td>'
+                    )
+                  }
+                  if (col.status) {
+                    const off = rowIndex === 1 ? ' is-off' : ''
+                    return `<td><span class="p-status${off}">${escapeHtml(cell)}</span></td>`
+                  }
+                  return `<td${col.right ? ' class="is-right"' : ''}>${escapeHtml(cell)}</td>`
+                })
+                .join('') +
+              '</tr>'
+          )
+          .join('')
+        return `<table class="preview-table" style="width:${totalWidth}px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+      }
+
+      function renderPreviews() {
+        const tableHtml = renderPreviewTable()
+        document.querySelectorAll('[data-preview-host="columns"]').forEach((host) => {
+          host.innerHTML = tableHtml
+        })
+        const actionHtml = `
+          <div class="action-preview-line">
+            <span class="action-preview-line-label">工具栏</span>
+            <div class="action-preview-buttons"><span class="ep-btn ep-btn-primary">新增</span></div>
+          </div>
+          <div class="action-preview-line">
+            <span class="action-preview-line-label">行内操作</span>
+            <div class="action-preview-buttons"><span class="ep-btn is-text">编辑</span><span class="ep-btn is-text is-danger">删除</span></div>
+          </div>`
+        document.querySelectorAll('[data-preview-host="actions"]').forEach((host) => {
+          host.innerHTML = actionHtml
+        })
+      }
+
+      /* ---------- 页签切换 / 预览显隐 / 说明模式 ---------- */
+      const PREVIEW_TABS = new Set(['columns', 'operations'])
+
+      function syncVisibility() {
+        const tab = document.body.dataset.tab
+        const previewMode = document.body.dataset.preview
+        document.querySelectorAll('#editTabs .edit-tab').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.tab === tab)
+        })
+        document.querySelectorAll('.pane-summary').forEach((item) => {
+          item.classList.toggle('is-active', item.dataset.summary === tab)
+        })
+        document.querySelectorAll('.tab-pane').forEach((pane) => {
+          pane.classList.toggle('is-active', pane.dataset.pane === tab)
+        })
+        document.querySelectorAll('.preview-inline').forEach((panel) => {
+          panel.classList.toggle(
+            'is-visible',
+            previewMode === 'content' && panel.dataset.previewFor === tab
+          )
+        })
+        document.querySelectorAll('#previewDock .preview-panel').forEach((panel) => {
+          panel.classList.toggle(
+            'is-visible',
+            previewMode === 'dock' && panel.dataset.previewFor === tab
+          )
+        })
+        document
+          .getElementById('previewDock')
+          .classList.toggle('is-visible', previewMode === 'dock' && PREVIEW_TABS.has(tab))
+      }
+
+      document.querySelectorAll('#editTabs .edit-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.body.dataset.tab = btn.dataset.tab
+          syncVisibility()
+          document.getElementById('editScroll').scrollTop = 0
+        })
+      })
+
+      function setPreviewOpen(key, open) {
+        document.querySelectorAll(`.preview-panel[data-preview-for="${key}"]`).forEach((panel) => {
+          panel.classList.toggle('is-open', open)
+          panel
+            .querySelectorAll('[data-preview-action]')
+            .forEach((el) => (el.textContent = open ? '收起' : '展开'))
+        })
+      }
+
+      function setAllPreviewOpen(open) {
+        ;['columns', 'operations'].forEach((key) => setPreviewOpen(key, open))
+      }
+
+      document.querySelectorAll('[data-preview-toggle]').forEach((bar) => {
+        bar.addEventListener('click', () => {
+          const panel = bar.closest('.preview-panel')
+          setPreviewOpen(panel.dataset.previewFor, !panel.classList.contains('is-open'))
+        })
+      })
+
+      /* ---------- 演示控制 ---------- */
+      document.querySelectorAll('.ctl-group').forEach((group) => {
+        const key = group.dataset.ctl
+        group.addEventListener('click', (event) => {
+          const button = event.target.closest('button[data-val]')
+          if (!button) {
+            return
+          }
+          group.querySelectorAll('button').forEach((item) => item.classList.remove('active'))
+          button.classList.add('active')
+          const value = button.dataset.val
+          if (key === 'desc') {
+            document.body.dataset.desc = value
+          } else if (key === 'preview') {
+            document.body.dataset.preview = value
+            syncVisibility()
+          } else if (key === 'open') {
+            setAllPreviewOpen(value === 'open')
+          } else if (key === 'pagecols') {
+            document.body.dataset.pagecols = value
+          }
+        })
+      })
+
+      document.getElementById('annotToggle').addEventListener('change', (event) => {
+        document.body.classList.toggle('show-annot', event.target.checked)
+      })
+
+      /* ---------- 可折叠小件（操作详情里的弹窗外壳覆盖 / 高级默认值） ---------- */
+      document.querySelectorAll('[data-override-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const body = btn.nextElementSibling
+          body.hidden = !body.hidden
+          btn.querySelector('.action-override-caret').textContent = body.hidden ? '展开' : '收起'
+        })
+      })
+
+      document.querySelectorAll('[data-collapse-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const body = btn.nextElementSibling
+          body.hidden = !body.hidden
+          btn.querySelector('.collapse-caret').textContent = body.hidden ? '展开' : '收起'
+        })
+      })
+
+      renderColumnRows()
+      renderQueryRows()
+      renderActionRows()
+      renderPreviews()
+      syncVisibility()
+      setAllPreviewOpen(false)
+    </script>
+  </body>
+</html>

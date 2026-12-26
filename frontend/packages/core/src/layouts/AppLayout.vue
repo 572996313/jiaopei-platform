@@ -448,7 +448,7 @@
             重新挂一个干净实例。没走 include 是因为 include 认组件 name,而路由组件是懒加载的,
             页签只拿得到路径;遗留的失活实例交给 max 按 LRU 挤出。
           -->
-            <KeepAlive :max="MAX_CACHED_PAGES">
+            <KeepAlive :max="cacheLimit">
               <component :is="Component" v-if="Component" :key="tabs.cacheKey(route.path)" />
             </KeepAlive>
           </RouterView>
@@ -645,7 +645,7 @@ import {
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import {
-  MAX_CACHED_PAGES,
+  cachedPageLimit,
   useTabsStore,
   type PageTab,
   type TabCloseMode,
@@ -803,15 +803,29 @@ const crumbText = computed(() => {
   return [...new Set([trail.groupLabel, trail.parentLabel].filter(Boolean))].join(' / ')
 })
 
-const pageTitle = computed(
-  () =>
+/**
+ * 页签标题与横幅标题的取值：带 meta.ownTitle 的页面（如列表配置编辑页）由页面自己按数据
+ * 改写页签名（tabs.setLabel），不走菜单前缀匹配——否则 /system/list-configs/edit/1 会被
+ * 前缀匹配成「列表配置」，和列表页签同名。
+ */
+function isOwnTitleRoute(meta: unknown): boolean {
+  return Boolean((meta as { ownTitle?: boolean } | null | undefined)?.ownTitle)
+}
+
+const pageTitle = computed(() => {
+  const tabLabel = tabs.tabs.find((tab) => tab.path === route.path)?.label
+  if (route.meta.ownTitle) {
+    return tabLabel || (route.meta.title as string | undefined) || brandName.value
+  }
+  return (
     currentPageTrail.value.label ||
-    tabs.tabs.find((tab) => tab.path === route.path)?.label ||
+    tabLabel ||
     titleOfPath(route.path) ||
     // 不在菜单树里的固定页自带 meta.title，别让它显示成产品名
     (route.meta.title as string | undefined) ||
     brandName.value
-)
+  )
+})
 
 /** ================= 当前页匹配(页签标题 / 高亮) ================= */
 
@@ -844,6 +858,9 @@ function titleOfPath(path: string): string | null {
 
 const tabs = useTabsStore()
 
+/** keep-alive 缓存上限随打开的页签数增长（页签不再设上限淘汰，打开的都该能切回来） */
+const cacheLimit = computed(() => cachedPageLimit(tabs.tabs.length))
+
 /**
  * 固定页签（首页）：由壳工程在装配清单经 registerHomePage 登记，底座不写死 /dashboard。
  * 即使还没访问过，也要先补在页签栏最前，且任何关闭方式都带不走。
@@ -867,14 +884,22 @@ watch(
     if (!route.name) {
       return
     }
+    const metaTitle = route.meta.title as string | undefined
+    const ownTitle = isOwnTitleRoute(route.meta)
+    const existing = tabs.tabs.find((item) => item.path === route.path)
     const page = {
       path: route.path,
       fullPath: route.fullPath,
-      // 不在菜单树里的固定页用路由自带的标题，否则页签显示成空白路径
-      label: titleOfPath(route.path) || (route.meta.title as string | undefined) || '',
+      // ownTitle 页（如列表配置编辑）标题由页面按数据改写，已开着时保留当前标题，
+      // 不能被 meta.title 覆盖回「编辑列表配置」；其余页面取菜单名，不在菜单树里的用路由自带标题
+      label: ownTitle
+        ? existing?.label || metaTitle || ''
+        : titleOfPath(route.path) || metaTitle || '',
     }
     tabs.open(page)
-    tabs.rememberVisit(page)
+    if (!route.meta.hideInHistory) {
+      tabs.rememberVisit(page)
+    }
     if (auth.currentUser) {
       ensurePinedTabs()
     }
@@ -897,6 +922,10 @@ watch(
   () => auth.currentMenus,
   () => {
     for (const tab of tabs.tabs) {
+      // 页面自己管标题的页签（ownTitle）不能被菜单前缀匹配改写回「列表配置」
+      if (isOwnTitleRoute(router.resolve(tab.path).meta)) {
+        continue
+      }
       const title = titleOfPath(tab.path)
       if (title) {
         tab.label = title
@@ -951,12 +980,41 @@ function activateTab(path: string) {
   router.push(tab.fullPath)
 }
 
+/**
+ * 关闭一组页签（× / 中键 / 右键菜单的关闭当前/其他/左侧/右侧共用）。
+ *
+ * 先逐条问被关页签登记的关闭前守卫（未保存的编辑页签）：任何一条拒绝就整个取消，
+ * 页签与路由都不动。当前页会被带走时，先导航到幸存页签、导航成功后再真正删页签——
+ * 老写法是先删页签再跳转，守卫拦下来时页签已经没了、当前页也会留在空壳上。
+ */
+async function closeTabs(mode: TabCloseMode, targetPath: string) {
+  const closing = tabs.closingPaths(mode, targetPath)
+  if (!closing.length) {
+    return
+  }
+  for (const path of closing) {
+    if (!(await tabs.confirmClose(path))) {
+      return
+    }
+  }
+  if (closing.includes(tabs.activePath)) {
+    const fallback = tabs.fallbackAfterClose(mode, targetPath)
+    if (fallback) {
+      const failure = await router.push(fallback)
+      if (failure) {
+        return
+      }
+    }
+  }
+  const next = tabs.closeGroup(mode, targetPath)
+  if (next) {
+    router.push(next)
+  }
+}
+
 /** 关闭一条:× 按钮、鼠标中键、右键菜单的"关闭当前"共用 */
 function closeTab(path: string) {
-  const target = tabs.closeGroup('single', path)
-  if (target) {
-    router.push(target)
-  }
+  void closeTabs('single', path)
 }
 
 function onTabAuxClick(path: string, event: MouseEvent) {
@@ -1014,20 +1072,21 @@ function openTabMenu(tab: PageTab, event: MouseEvent) {
   }
 }
 
-function runTabMenu(action: TabMenuAction) {
+async function runTabMenu(action: TabMenuAction) {
   const target = tabMenu.value
   tabMenu.value = null
   if (!target) {
     return
   }
   if (action === 'refresh') {
+    // 刷新是重挂页面，未保存的编辑草稿会丢：先过一遍该页签的关闭前守卫
+    if (!(await tabs.confirmClose(target.path))) {
+      return
+    }
     tabs.refresh(target.path)
     return
   }
-  const next = tabs.closeGroup(action, target.path)
-  if (next) {
-    router.push(next)
-  }
+  await closeTabs(action, target.path)
 }
 
 /** ================= 页签拖拽排序 ================= */

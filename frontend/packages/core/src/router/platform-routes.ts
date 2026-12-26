@@ -95,6 +95,30 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/ListConfigManagementView.vue'),
   },
   {
+    // 列表配置新增/编辑：从全屏弹窗改为路由页签，复用全站页签栏（切走不丢草稿、可同时开多条配置）。
+    // 编辑按 id 分路径、天然各占一个页签；新增只有一条路径，预选菜单走 query（?menuCode=）。
+    // ownTitle：页签名与横幅标题由页面按数据动态改写，不走菜单前缀匹配（否则会被认成「列表配置」）；
+    // hideInHistory：编辑页签不进「最近查看」，免得把历史记录刷满。
+    path: 'system/list-configs/create',
+    name: 'system-list-config-create',
+    meta: {
+      title: '新增列表配置',
+      ownTitle: true,
+      hideInHistory: true,
+    },
+    component: () => import('@cornerstone/core/views/system/listConfig/ListConfigEditView.vue'),
+  },
+  {
+    path: 'system/list-configs/edit/:id',
+    name: 'system-list-config-edit',
+    meta: {
+      title: '编辑列表配置',
+      ownTitle: true,
+      hideInHistory: true,
+    },
+    component: () => import('@cornerstone/core/views/system/listConfig/ListConfigEditView.vue'),
+  },
+  {
     path: 'system/form-configs',
     name: 'system-form-configs',
     component: () => import('@cornerstone/core/views/system/FormConfigManagementView.vue'),

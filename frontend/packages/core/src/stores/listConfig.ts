@@ -10,6 +10,11 @@ import type { ListConfigSummary } from '@cornerstone/core/api/system'
 export const useListConfigStore = defineStore('listConfig', () => {
   const configs = ref<Record<string, ListConfigSummary>>({})
   const loadingPromises = new Map<string, Promise<ListConfigSummary>>()
+  /**
+   * 配置数据版本号:编辑页签保存/列表页删除后自增。
+   * 管理列表页被 keep-alive 缓存、不会重新挂载,靠监听它来刷新右表与左树徽标。
+   */
+  const revision = ref(0)
 
   async function getOf(resourceCode: string): Promise<ListConfigSummary> {
     const cached = configs.value[resourceCode]
@@ -45,5 +50,10 @@ export const useListConfigStore = defineStore('listConfig', () => {
     configs.value = next
   }
 
-  return { configs, getOf, invalidate }
+  /** 配置有增删改后调用：清缓存并通知列表页刷新（页签缓存下不会重新挂载） */
+  function bumpRevision() {
+    revision.value += 1
+  }
+
+  return { configs, revision, getOf, invalidate, bumpRevision }
 })

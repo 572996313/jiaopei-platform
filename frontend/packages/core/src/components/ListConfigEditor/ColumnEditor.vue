@@ -1,6 +1,6 @@
 <template>
   <div class="column-editor">
-    <!-- 顶部汇总：列数、校验汇总与全部展开 -->
+    <!-- 顶部汇总：列数、校验汇总、全部展开与分区说明（固定在滚动区上方） -->
     <div class="column-editor-summary">
       <span class="column-editor-count">共 {{ modelValue.length }} 列</span>
       <el-tag v-if="issueColumnCount === 0" size="small" type="success" effect="plain"
@@ -12,67 +12,12 @@
       <el-button v-if="modelValue.length" text size="small" @click="toggleAllExpand">
         {{ allExpanded ? '全部收起' : '全部展开' }}
       </el-button>
+      <slot name="help" />
     </div>
 
-    <!-- 实时预览：按当前列配置渲染表头与示例单元格 -->
-    <div class="column-preview-card">
-      <div class="column-preview-head">
-        <span class="column-preview-title">页面预览</span>
-        <span class="column-preview-hint">
-          {{
-            hasSample
-              ? '按当前列配置 + 接口样本数据实时渲染'
-              : '按当前列配置 + 示例数据实时渲染，点「从接口取样本比对」可换成真实样本'
-          }}
-        </span>
-      </div>
-      <div v-if="previewItems.length" class="column-preview-scroll">
-        <table class="column-preview-table" :style="{ width: previewTableWidth }">
-          <colgroup>
-            <col
-              v-for="item in previewItems"
-              :key="item.key"
-              :style="{ width: `${item.width}px` }"
-            />
-          </colgroup>
-          <thead>
-            <tr>
-              <th
-                v-for="item in previewItems"
-                :key="item.key"
-                :title="
-                  item.column.prop
-                    ? `${item.column.label || '（未命名列）'} · ${item.column.prop}`
-                    : ''
-                "
-              >
-                {{ item.column.label || '（未命名列）' }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(sample, rowIndex) in previewRows" :key="rowIndex">
-              <td
-                v-for="item in previewItems"
-                :key="item.key"
-                :class="[
-                  item.column.align === 'center' ? 'is-center' : '',
-                  item.column.align === 'right' ? 'is-right' : '',
-                  item.column.showOverflowTooltip ? 'is-ellipsis' : '',
-                ]"
-              >
-                <PreviewCell :column="item.config" :row="sample" />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-else class="column-preview-empty">
-        还没有表格列，添加后这里会实时预览表头与单元格
-      </div>
-    </div>
-
+    <!-- 只有表格区自己滚动（TableEditorShell 根节点即滚动容器），上面的汇总与下面的预览条固定 -->
     <TableEditorShell
+      class="column-editor-scroll"
       ref="shellRef"
       v-model="modelValue"
       :create-row="createRow"
@@ -324,13 +269,69 @@
         </el-button>
       </template>
 
-      <template #tip>
-        <span class="block-tip column-footer-tip">
-          prop 必须与后端返回的字段名一致；label 是表头中文。对齐只管数据格，表头全站居中；
-          宽度「固定」与「最小」二选一，都留空则自适应。
-        </span>
-      </template>
     </TableEditorShell>
+
+    <!-- 页面预览：默认折叠，贴在底部；想看再展开 -->
+    <div class="editor-preview-dock" :class="{ 'is-open': previewOpen }">
+      <button type="button" class="editor-preview-bar" @click="previewOpen = !previewOpen">
+        <el-icon class="editor-preview-caret"><ArrowRight /></el-icon>
+        <span class="editor-preview-title">页面预览</span>
+        <span class="editor-preview-hint">
+          {{
+            hasSample
+              ? '按当前列配置 + 接口样本数据实时渲染'
+              : '按当前列配置 + 示例数据实时渲染，点「从接口取样本比对」可换成真实样本'
+          }}
+        </span>
+        <span class="editor-preview-action">{{ previewOpen ? '收起' : '展开' }}</span>
+      </button>
+      <div v-show="previewOpen" class="editor-preview-body">
+        <div v-if="previewItems.length" class="column-preview-scroll">
+          <table class="column-preview-table" :style="{ width: previewTableWidth }">
+            <colgroup>
+              <col
+                v-for="item in previewItems"
+                :key="item.key"
+                :style="{ width: `${item.width}px` }"
+              />
+            </colgroup>
+            <thead>
+              <tr>
+                <th
+                  v-for="item in previewItems"
+                  :key="item.key"
+                  :title="
+                    item.column.prop
+                      ? `${item.column.label || '（未命名列）'} · ${item.column.prop}`
+                      : ''
+                  "
+                >
+                  {{ item.column.label || '（未命名列）' }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(sample, rowIndex) in previewRows" :key="rowIndex">
+                <td
+                  v-for="item in previewItems"
+                  :key="item.key"
+                  :class="[
+                    item.column.align === 'center' ? 'is-center' : '',
+                    item.column.align === 'right' ? 'is-right' : '',
+                    item.column.showOverflowTooltip ? 'is-ellipsis' : '',
+                  ]"
+                >
+                  <PreviewCell :column="item.config" :row="sample" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="column-preview-empty">
+          还没有表格列，添加后这里会实时预览表头与单元格
+        </div>
+      </div>
+    </div>
 
     <ColumnProbeDialog
       v-model="probeVisible"
@@ -345,7 +346,7 @@
 
 <script setup lang="ts">
 import { computed, defineComponent, ref, watch, type PropType } from 'vue'
-import { WarningFilled } from '@element-plus/icons-vue'
+import { ArrowRight, WarningFilled } from '@element-plus/icons-vue'
 import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
 import { renderCell } from '@cornerstone/core/components/ConfigurableList/renderers'
 import type {
@@ -377,6 +378,8 @@ withDefaults(defineProps<{ endpoint?: string; paged?: boolean }>(), {
 
 const dictStore = useDictStore()
 const probeVisible = ref(false)
+/** 页面预览折叠条：默认收起，想看再展开（每页签实例各自记状态） */
+const previewOpen = ref(false)
 /** 接口样本行：取到后预览改用真实数据；未取到前用内置示例数据 */
 const sampleRow = ref<Record<string, unknown> | null>(null)
 const hasSample = computed(() => Boolean(sampleRow.value))
