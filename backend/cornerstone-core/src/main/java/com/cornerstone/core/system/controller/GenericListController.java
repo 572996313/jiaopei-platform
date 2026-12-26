@@ -2,22 +2,18 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.common.api.PageResult;
+import com.cornerstone.core.common.web.RequestParamSupport;
 import com.cornerstone.core.system.dto.GenericListConditionQuery;
 import com.cornerstone.core.system.dto.GenericListPageQuery;
 import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import com.cornerstone.core.system.list.GenericListService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 通用单表列表查询接口。
@@ -46,7 +42,7 @@ public class GenericListController {
     public ApiResponse<PageResult<Object>> page(@PathVariable String resourceCode,
                                                 GenericListPageQuery query) {
         return ApiResponse.success("列表数据已加载",
-            genericListService.page(resourceCode, query, currentQueryParams()));
+            genericListService.page(resourceCode, query, RequestParamSupport.currentParams()));
     }
 
     @GetMapping("/{resourceCode}/list")
@@ -57,25 +53,6 @@ public class GenericListController {
     public ApiResponse<List<Object>> list(@PathVariable String resourceCode,
                                           GenericListConditionQuery query) {
         return ApiResponse.success("列表数据已加载",
-            genericListService.list(resourceCode, query, currentQueryParams()));
-    }
-
-    /**
-     * 收全量查询参数原样透传给服务层：底座 DTO 只声明核心参数（institutionId/status 等），
-     * 业务模块的 hook 需要的参数（如各模块自己的范围参数）由 hook 按名字自行读取，
-     * 底座不再认识业务参数名。控制器方法签名保持不变，避免 handlerKey 变化影响已有授权绑定。
-     */
-    private Map<String, String> currentQueryParams() {
-        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof ServletRequestAttributes servlet) || servlet.getRequest() == null) {
-            return Map.of();
-        }
-        Map<String, String> params = new LinkedHashMap<>();
-        servlet.getRequest().getParameterMap().forEach((name, values) -> {
-            if (name != null && values != null && values.length > 0 && values[0] != null) {
-                params.put(name, values[0]);
-            }
-        });
-        return params;
+            genericListService.list(resourceCode, query, RequestParamSupport.currentParams()));
     }
 }

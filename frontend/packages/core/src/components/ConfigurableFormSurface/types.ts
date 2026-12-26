@@ -107,7 +107,7 @@ export interface FormDetailFieldConfig {
   valueMap?: Record<string, string>
   /** type=map 时 value → el-tag type 的映射；配了渲染彩色标签 */
   tagTypeMap?: Record<string, string>
-  /** type=renderer 时复用列表渲染器名字，如 operLogSuccess */
+  /** type=renderer 时复用列表渲染器名字，如 fileThumbnail */
   renderer?: string
   /** type=boolean 的文案，缺省 是/否 */
   trueText?: string

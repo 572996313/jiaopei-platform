@@ -12,10 +12,7 @@ import '@cornerstone/module-education/workbenchCards'
 import { useEducationScopeStore } from '@cornerstone/module-organization/stores/educationScope'
 import { classTypeResourcePage } from '@cornerstone/module-education/views/course/classTypeDefinition'
 import { courseCategoryLabelOf } from '@cornerstone/module-education/composables/courseLabels'
-import {
-  ANNOUNCEMENT_STATUS_OPTIONS,
-  AUDIENCE_OPTIONS,
-} from '@cornerstone/module-education/api/announcement'
+import { AUDIENCE_OPTIONS } from '@cornerstone/module-education/api/announcement'
 import {
   compactTimeRange,
   lessonStatusLabel,
@@ -165,33 +162,14 @@ registerListRenderer({
   render: (row) => h('span', courseCategoryLabelOf(row.categoryId)),
 })
 
-/** 课程的启用状态：active=启用，disabled=停用（V207 起全库状态只有两档） */
-registerListRenderer({
-  name: 'courseStatus',
-  label: 'courseStatus(课程启用状态标签)',
-  render: (row) =>
-    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
-      row.status === 'active' ? '启用' : '停用'
-    ),
-})
-
 /**
- * 班型档案列表的单元格渲染器：人数区间是两个字段合成一列，状态要按启用/停用出标签。
+ * 班型档案列表的单元格渲染器：人数区间是两个字段合成一列。
  * 班型是教务业务档案，不进底座渲染器表。
  */
 registerListRenderer({
   name: 'classTypeStudentRange',
   label: 'classTypeStudentRange(班型人数区间)',
   render: (row) => h('span', `${row.minStudents ?? '-'} ~ ${row.maxStudents ?? '-'}`),
-})
-
-registerListRenderer({
-  name: 'classTypeStatus',
-  label: 'classTypeStatus(班型启用状态标签)',
-  render: (row) =>
-    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
-      row.status === 'active' ? '启用' : '停用'
-    ),
 })
 
 /**
@@ -224,16 +202,6 @@ registerListRenderer({
     const over = limit !== null && limit !== undefined && current > Number(limit)
     return h('span', { style: over ? 'color:var(--el-color-danger)' : undefined }, text)
   },
-})
-
-/** 班级状态标签：V207 起只有 启用/停用 两档（规划/停办/已结课等旧语义并入停用），与 common_status 字典同色 */
-registerListRenderer({
-  name: 'classStatus',
-  label: 'classStatus(班级状态标签)',
-  render: (row) =>
-    h(ElTag, { type: row.status === 'active' ? 'success' : 'info', size: 'small' }, () =>
-      row.status === 'active' ? '启用' : '停用'
-    ),
 })
 
 /* ===== 收费台账的金额渲染器 =====
@@ -384,20 +352,6 @@ registerListRenderer({
         row.title ? String(row.title) : '-'
       ),
     ]),
-})
-
-/** 状态列：草稿/已发布/已撤回三档用不同颜色，中文名与后端枚举一一对应 */
-registerListRenderer({
-  name: 'announcementStatus',
-  label: 'announcementStatus(公告状态标签)',
-  render: (row) => {
-    const option = ANNOUNCEMENT_STATUS_OPTIONS.find((item) => item.value === row.status)
-    // 状态选项里的 tag 是普通字符串，el-tag 的 type 收窄成固定枚举，这里按枚举断言
-    const tagType = (option?.tag ?? 'info') as 'info' | 'success' | 'warning' | 'danger'
-    return h(ElTag, { type: tagType, size: 'small' }, () =>
-      option?.label ?? (row.status ? String(row.status) : '—')
-    )
-  },
 })
 
 /** 接收对象列：存的是 teacher/parent/account 快照，按中文名顿号拼接 */

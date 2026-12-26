@@ -401,8 +401,6 @@ const BASE_RENDERER_OPTIONS = [
   { value: 'fileExtension', label: 'fileExtension(文件扩展名标签)' },
   { value: 'fileSize', label: 'fileSize(文件大小)' },
   { value: 'fileUploader', label: 'fileUploader(上传人)' },
-  // 系统内置业务：操作日志
-  { value: 'operLogSuccess', label: 'operLogSuccess(操作日志-成败)' },
 ]
 
 /**

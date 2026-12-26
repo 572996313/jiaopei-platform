@@ -227,10 +227,7 @@ const customRenderers: Record<string, CustomRenderer> = {
   fileSize: (row) => h('span', formatFileSize(row.sizeBytes)),
   /** 上传人:接口只给用户 id,按原来的「用户 {id}」展示 */
   fileUploader: (row) => h('span', row.uploadedBy ? `用户 ${row.uploadedBy}` : '-'),
-  /** 操作日志-成败:成功绿、失败红 */
-  operLogSuccess: (row) =>
-    renderTag(row.success ? 'success' : 'danger', row.success ? '成功' : '失败'),
-  /** 编号规则-状态:已启用(绿) / 未启用(灰) / 未配置(灰,展示的是代码登记默认值) */
+  /** 编号规则-状态:已启用(绿) / 未启用(灰) / 未配置(灰,展示的是代码登记默认值) */  /** 编号规则-状态:已启用(绿) / 未启用(灰) / 未配置(灰,展示的是代码登记默认值) */
   codeRuleStatus: (row) =>
     row.enabled
       ? renderTag('success', '已启用')
