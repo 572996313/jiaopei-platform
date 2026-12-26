@@ -347,7 +347,7 @@ class ListConfigServiceImplTest {
 
         assertEquals("jp_campus", existing.getQueryTable());
         assertEquals("jp_campus", existing.getDataScopeResourceKey());
-        assertEquals("{\"legacyEndpoint\":\"/organizations/campuses\"}", existing.getQueryMetaJson());
+        assertEquals("{\"fixedFilters\":[{\"type\":\"ORG_SCOPE\"}]}", existing.getQueryMetaJson());
         assertEquals("改名后的列表", view.resourceName());
         verify(mapper).updateById(existing);
     }
@@ -387,7 +387,7 @@ class ListConfigServiceImplTest {
         entity.setEndpoint("/system/lists/test-generic/page");
         entity.setQueryTable("jp_campus");
         entity.setDataScopeResourceKey("jp_campus");
-        entity.setQueryMetaJson("{\"legacyEndpoint\":\"/organizations/campuses\"}");
+        entity.setQueryMetaJson("{\"fixedFilters\":[{\"type\":\"ORG_SCOPE\"}]}");
         return entity;
     }
 

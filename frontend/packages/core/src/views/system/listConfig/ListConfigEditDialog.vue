@@ -162,8 +162,8 @@
                 placeholder='选填，如 {"fixedFilters":[{"type":"ORG_SCOPE"}],"defaultSorts":[{"field":"sortNo","order":"asc"}]}'
               />
               <div class="generic-query-hint">
-                支持 legacyEndpoint（旧接口路径）、fixedFilters（ORG_SCOPE / PARAM_EQ）、
-                defaultSorts（最多 5 列）、preGuard（前置校验 hook key），留空即不配置。
+                支持 fixedFilters（ORG_SCOPE / PARAM_EQ）、defaultSorts（最多 5 列）、
+                preGuard（前置校验 hook key），留空即不配置。
               </div>
             </el-form-item>
           </div>

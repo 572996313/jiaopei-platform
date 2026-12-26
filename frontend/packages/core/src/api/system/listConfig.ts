@@ -23,7 +23,7 @@ export interface ListConfigSummary {
   queryTable?: string | null
   /** 数据范围资源键;为空表示不做数据范围收窄 */
   dataScopeResourceKey?: string | null
-  /** 通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径) */
+  /** 通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook) */
   queryMetaJson?: string | null
   pageSize: number
   columnsJson: string

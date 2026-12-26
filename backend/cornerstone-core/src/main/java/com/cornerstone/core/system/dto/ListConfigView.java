@@ -11,7 +11,7 @@ public record ListConfigView(
     @Schema(description = "分页查询接口路径") String endpoint,
     @Schema(description = "通用查询物理表名;为空表示不走通用查询") String queryTable,
     @Schema(description = "数据范围资源键;为空表示不做数据范围收窄") String dataScopeResourceKey,
-    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径)") String queryMetaJson,
+    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook)") String queryMetaJson,
     @Schema(description = "默认每页条数") Integer pageSize,
     @Schema(description = "列配置 JSON 数组") String columnsJson,
     @Schema(description = "查询条件配置 JSON 数组") String queryJson,

@@ -12,12 +12,11 @@ import java.util.Set;
 /**
  * 列表配置 {@code query_meta_json} 的解析结果。
  *
- * <p>只描述查询语义，不描述展示：固定过滤、默认排序、前置校验 hook 与旧接口路径。
+ * <p>只描述查询语义，不描述展示：固定过滤、默认排序与前置校验 hook。
  * 所有字段值只作为配置读取，客户端传入的字段名仍要经过实体 {@code QueryDefinition}
  * 白名单校验；列名永远由实体元数据推导。</p>
  */
 public record ListQueryMeta(
-    String legacyEndpoint,
     List<FixedFilter> fixedFilters,
     List<DefaultSort> defaultSorts,
     String preGuard
@@ -37,7 +36,7 @@ public record ListQueryMeta(
     }
 
     public static ListQueryMeta empty() {
-        return new ListQueryMeta(null, List.of(), List.of(), null);
+        return new ListQueryMeta(List.of(), List.of(), null);
     }
 
     /**
@@ -83,16 +82,10 @@ public record ListQueryMeta(
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "通用查询配置 queryMetaJson 必须是 JSON 对象");
         }
-        String legacyEndpoint = optionalText(root.get("legacyEndpoint"),
-            "通用查询配置 queryMetaJson 的 legacyEndpoint");
-        if (legacyEndpoint != null && !legacyEndpoint.startsWith("/")) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "通用查询配置 queryMetaJson 的 legacyEndpoint 必须以 / 开头");
-        }
         String preGuard = optionalText(root.get("preGuard"), "通用查询配置 queryMetaJson 的 preGuard");
         List<FixedFilter> fixedFilters = parseFixedFilters(root.get("fixedFilters"));
         List<DefaultSort> defaultSorts = parseDefaultSorts(root.get("defaultSorts"));
-        return new ListQueryMeta(legacyEndpoint, fixedFilters, defaultSorts, preGuard);
+        return new ListQueryMeta(fixedFilters, defaultSorts, preGuard);
     }
 
     private static List<FixedFilter> parseFixedFilters(JsonNode node) {

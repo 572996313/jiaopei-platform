@@ -43,7 +43,7 @@ public class ListConfigEntity extends BaseEntity {
     @Schema(description = "数据范围资源键;为空表示不做数据范围收窄")
     private String dataScopeResourceKey;
 
-    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径)")
+    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook)")
     private String queryMetaJson;
 
     @Schema(description = "默认每页条数", requiredMode = Schema.RequiredMode.REQUIRED)

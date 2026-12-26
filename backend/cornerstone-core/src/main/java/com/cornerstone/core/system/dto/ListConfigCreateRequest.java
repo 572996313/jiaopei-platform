@@ -29,7 +29,7 @@ public record ListConfigCreateRequest(
     @Size(max = 128, message = "数据范围资源键长度不能超过128个字符")
     @Schema(description = "数据范围资源键;为空表示不做数据范围收窄") String dataScopeResourceKey,
 
-    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook/旧接口路径)") String queryMetaJson,
+    @Schema(description = "通用查询元数据 JSON(固定过滤/默认排序/前置校验 hook)") String queryMetaJson,
 
     @NotNull(message = "默认每页条数不能为空") @Min(value = 1, message = "默认每页条数不能小于1") @Max(value = 1000, message = "默认每页条数不能超过1000")
     @Schema(description = "默认每页条数") Integer pageSize,
