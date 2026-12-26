@@ -61,7 +61,7 @@
         右侧只放选中组的页面——每屏信息量从"14 个组挤在 4 列"降到一组，
         这是旧四列瀑布被反馈"太密集、找的眼花"后的答案。参考 macOS 系统设置 /
         飞书管理后台 / Salesforce Setup 的"左目录 + 右内容"。「全部页面」保留
-        看全貌的入口（两列瀑布），搜索时右侧拍平成单列结果。
+        看全貌的入口（均衡多列），搜索时右侧拍平成单列结果。
       -->
       <div v-if="viewMode === 'directory'" class="all-pages-dir">
         <aside class="all-pages-rail">
@@ -791,9 +791,21 @@ function focusSearch() {
 </script>
 
 <style scoped>
-.all-pages-dialog :deep(.el-dialog__body) {
-  /* 主体定高、内部各栏自己滚：左栏目录必须钉在原地，不能跟着内容滚走 */
-  height: min(calc(100vh - 210px), 700px);
+/*
+ * 注意：el-dialog 走 Teleport（append-to-body），弹窗根节点拿不到本组件的 data-v 作用域属性，
+ * 所以要命中 .all-pages-dialog 本身与它的 .el-dialog__body 必须用 :global()，
+ * 写成 `.all-pages-dialog :deep(...)` 编译出 `.all-pages-dialog[data-v-x] ...`，永远匹配不到。
+ *
+ * 面板吃满视口可用高度（全局 .el-dialog 已限 max-height: calc(100vh - 48px) + margin 24），
+ * 头部/底部固定，主体占满剩余高度且自己不滚——滚动只交给左栏目录与右侧内容区各自承担。
+ */
+:global(.all-pages-dialog.el-dialog) {
+  height: calc(100vh - 48px);
+}
+
+:global(.all-pages-dialog.el-dialog .el-dialog__body) {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding-top: 6px;
@@ -902,6 +914,7 @@ function focusSearch() {
   flex: 0 0 216px;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -981,19 +994,25 @@ function focusSearch() {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 2px 4px 14px 20px;
 }
 
 .all-pages-dir-blocks.is-all {
   /*
-   * 「全部页面」两列分组：菜单顺序左右交替（第 1 组在左、第 2 组在右），
-   * 一行放两个组，行底取两个组里较高的那个，下一行从它下面起——阅读
-   * 顺序是 Z 字形。用 grid 而不是 columns 瀑布：瀑布按高度配平，会把
-   * 前几个组全灌进左列，左右的先后顺序是断的。
+   * 「全部页面」均衡多列排布：用 CSS 多列（整组不拆、列高自动配平），
+   * 而不是"一行两个组、行高取较高者"的 row-major 网格——后者遇到 1 个页面的
+   * 组挨着 5 个页面的组，矮组下方会空出一大片，整块内容被无谓拉长。
+   * 列宽下限 240、最多 3 列：宽屏三列尽量一屏铺满，窄下来自动退两列。
+   * 阅读顺序是列优先（左列自上而下，再接下一列），和纸质目录一致。
    */
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 32px;
+  columns: 240px 3;
+  column-gap: 28px;
+}
+
+.all-pages-dir-blocks.is-all .all-pages-dir-group {
+  /* 组不被拆到两列，标题和它的页面永远在一起 */
+  break-inside: avoid;
 }
 
 .all-pages-dir-group {
@@ -1202,7 +1221,7 @@ function focusSearch() {
   }
 
   .all-pages-dir-blocks.is-all {
-    grid-template-columns: 1fr;
+    columns: 1;
   }
 }
 
@@ -1212,6 +1231,7 @@ function focusSearch() {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 2px 4px;
 }
 
