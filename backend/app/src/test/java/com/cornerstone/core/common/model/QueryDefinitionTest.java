@@ -570,7 +570,7 @@ class QueryDefinitionTest {
         assertEquals(ValueType.LOCAL_TIME, slots.conditionSpecs().get("startTime").valueType());
         assertTrue(slots.conditionSpecs().containsKey("templateId"));
         assertTrue(slots.sortableColumns().containsKey("weekday"));
-        // 机构/校区是范围列，只能由守卫应用，客户端不能按它筛选；列名仍可取到
+        // 机构是底座范围列、校区由业务实体标 @QueryField(ignore=true)，客户端都不能按它筛选；列名仍可取到
         assertFalse(slots.conditionSpecs().containsKey("institutionId"));
         assertFalse(slots.conditionSpecs().containsKey("campusId"));
         assertFalse(slots.sortableColumns().containsKey("institutionId"));

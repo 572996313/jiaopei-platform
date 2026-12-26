@@ -13,9 +13,6 @@ public class GenericListConditionQuery extends ConditionQuery {
     @Schema(description = "机构ID；固定过滤含 PARAM_EQ(institutionId) 或 ORG_SCOPE 时使用")
     private String institutionId;
 
-    @Schema(description = "下级范围ID；前置校验 hook 需要按该范围收窄时使用")
-    private String campusId;
-
     @Schema(description = "状态；固定过滤含 PARAM_EQ(status) 时使用")
     private String status;
 
@@ -31,14 +28,6 @@ public class GenericListConditionQuery extends ConditionQuery {
 
     public void setInstitutionId(String institutionId) {
         this.institutionId = institutionId;
-    }
-
-    public String getCampusId() {
-        return campusId;
-    }
-
-    public void setCampusId(String campusId) {
-        this.campusId = campusId;
     }
 
     public String getStatus() {

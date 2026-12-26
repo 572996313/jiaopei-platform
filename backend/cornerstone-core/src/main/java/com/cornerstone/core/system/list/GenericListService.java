@@ -73,15 +73,20 @@ public class GenericListService {
     }
 
     public PageResult<Object> page(String resourceCode, GenericListPageQuery query) {
+        return page(resourceCode, query, Map.of());
+    }
+
+    public PageResult<Object> page(String resourceCode, GenericListPageQuery query,
+                                   Map<String, String> requestParams) {
         GenericListPageQuery effective = query == null ? new GenericListPageQuery() : query;
         Resource resource = resolve(resourceCode);
         if (!resource.paged()) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "列表资源 " + resourceCode + " 配置为全量模式，请调用 /list 接口");
         }
-        QueryParams params = new QueryParams(effective, effective.getInstitutionId(),
-            effective.getCampusId(), effective.getStatus(), effective.getKeyword(),
-            effective.getKeywordFields(), effective.getAggregates());
+        QueryParams params = new QueryParams(effective,
+            mergeParams(requestParams, effective.getInstitutionId(), effective.getStatus()),
+            effective.getKeyword(), effective.getKeywordFields(), effective.getAggregates());
         QueryWrapper<Object> wrapper = buildBase(resource, params);
         if (wrapper == null) {
             return new PageResult<>(List.of(), 0, effective.getPage(), effective.getPageSize(), null);
@@ -95,15 +100,20 @@ public class GenericListService {
     }
 
     public List<Object> list(String resourceCode, GenericListConditionQuery query) {
+        return list(resourceCode, query, Map.of());
+    }
+
+    public List<Object> list(String resourceCode, GenericListConditionQuery query,
+                             Map<String, String> requestParams) {
         GenericListConditionQuery effective = query == null ? new GenericListConditionQuery() : query;
         Resource resource = resolve(resourceCode);
         if (resource.paged()) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "列表资源 " + resourceCode + " 配置为分页模式，请调用 /page 接口");
         }
-        QueryParams params = new QueryParams(effective, effective.getInstitutionId(),
-            effective.getCampusId(), effective.getStatus(), effective.getKeyword(),
-            effective.getKeywordFields(), null);
+        QueryParams params = new QueryParams(effective,
+            mergeParams(requestParams, effective.getInstitutionId(), effective.getStatus()),
+            effective.getKeyword(), effective.getKeywordFields(), null);
         QueryWrapper<Object> wrapper = buildBase(resource, params);
         if (wrapper == null) {
             return List.of();
@@ -145,8 +155,7 @@ public class GenericListService {
         QueryDefinition<Object> definition = resource.definition();
         QueryWrapper<Object> wrapper = definition.newWrapper();
         ListQueryContext context = new ListQueryContext(resource.config().resourceCode(),
-            resource.config(), definition, wrapper, params.institutionId(), params.campusId(),
-            params.status(), params.keyword());
+            resource.config(), definition, wrapper, params.params(), params.keyword());
         for (ListQueryMeta.FixedFilter filter : resource.meta().fixedFilters()) {
             applyFixedFilter(wrapper, definition, filter, context);
         }
@@ -226,6 +235,29 @@ public class GenericListService {
         return result;
     }
 
+    /**
+     * 合并控制器透传的原始请求参数与底座 DTO 字段（institutionId / status），
+     * 供 ORG_SCOPE / PARAM_EQ 固定过滤与业务 hook 读取。
+     */
+    private Map<String, String> mergeParams(Map<String, String> requestParams,
+                                            String institutionId, String status) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        if (requestParams != null) {
+            requestParams.forEach((name, value) -> {
+                if (StringUtils.hasText(name) && value != null) {
+                    merged.put(name, value);
+                }
+            });
+        }
+        if (institutionId != null) {
+            merged.put("institutionId", institutionId);
+        }
+        if (status != null) {
+            merged.put("status", status);
+        }
+        return merged;
+    }
+
     private boolean parsePaged(String pageJson) {
         if (pageJson == null || pageJson.isBlank()) {
             return true;
@@ -253,9 +285,7 @@ public class GenericListService {
     }
 
     private record QueryParams(ListQuery query,
-                               String institutionId,
-                               String campusId,
-                               String status,
+                               Map<String, String> params,
                                String keyword,
                                String keywordFields,
                                String aggregates) {

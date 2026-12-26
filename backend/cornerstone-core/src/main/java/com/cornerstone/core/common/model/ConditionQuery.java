@@ -21,7 +21,7 @@ public class ConditionQuery implements ListQuery {
     /**
      * 可配置查询条件，JSON 数组字符串（不是数组参数，前端须 JSON.stringify 后整体传）。
      * 每项形如 {"field":"status","op":"eq","value":"active"}，字段白名单由各接口的
-     * {@link QueryDefinition}（或显式 {@code FieldSpec}）决定；机构/校区等强制范围
+     * {@link QueryDefinition}（或显式 {@code FieldSpec}）决定；机构等强制范围
      * 必须先由服务层守卫应用，conditions 只能收窄。
      */
     @Schema(description = "可配置查询条件(JSON 数组字符串)")

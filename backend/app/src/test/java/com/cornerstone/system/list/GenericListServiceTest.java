@@ -244,6 +244,52 @@ class GenericListServiceTest {
     }
 
     @Test
+    void preGuardCanReadBusinessRequestParamsWithoutCoreDeclaringThem() {
+        configs.put("guarded-param", config("guarded-param", "{\"paged\":true}",
+            "{\"preGuard\":\"CAMPUS_GUARD\"}"));
+        ListQueryGuard guard = new ListQueryGuard() {
+            @Override
+            public String key() {
+                return "CAMPUS_GUARD";
+            }
+
+            @Override
+            public boolean apply(ListQueryContext context) {
+                String campusId = context.param("campusId");
+                if (campusId == null) {
+                    return true;
+                }
+                context.wrapper().eq(context.definition().column("campusId"), Long.parseLong(campusId));
+                return true;
+            }
+        };
+        service = serviceWithGuards(guard);
+        AtomicReference<QueryWrapper<TestRow>> wrapperRef = new AtomicReference<>();
+        doAnswer(invocation -> {
+            wrapperRef.set(invocation.getArgument(1));
+            Page<TestRow> page = invocation.getArgument(0);
+            page.setRecords(List.of());
+            return page;
+        }).when(mapper).selectPage(any(Page.class), any(QueryWrapper.class));
+
+        service.page("guarded-param", new GenericListPageQuery(), Map.of("campusId", "42"));
+
+        assertThat(wrapperRef.get().getSqlSegment()).contains("campus_id =");
+        assertThat(wrapperRef.get().getParamNameValuePairs().values()).contains(42L);
+    }
+
+    @Test
+    void paramEqRejectsBusinessParameterNames() {
+        configs.put("bad-param", config("bad-param", "{\"paged\":true}",
+            "{\"fixedFilters\":[{\"type\":\"PARAM_EQ\",\"param\":\"campusId\","
+                + "\"field\":\"campusId\",\"valueType\":\"LONG\"}]}"));
+
+        assertThatThrownBy(() -> service.page("bad-param", new GenericListPageQuery()))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("只支持 institutionId、status");
+    }
+
+    @Test
     void missingGuardOrUnknownTableOrInvalidMetaFailsWithChineseMessage() {
         configs.put("missing-guard", config("missing-guard", "{\"paged\":true}",
             "{\"preGuard\":\"NOT_REGISTERED\"}"));

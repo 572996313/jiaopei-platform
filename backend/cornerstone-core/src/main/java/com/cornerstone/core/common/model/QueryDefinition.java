@@ -48,18 +48,19 @@ import java.util.concurrent.ConcurrentMap;
  * 在字段上声明注解即可，不必再在 Service 里写 {@code defaultSort(...)}。</p>
  *
  * <p>列名只来自实体元数据（{@code @TableId}/{@code @TableField}/驼峰转下划线），
- * 客户端传入的字段名只作为白名单的键，绝不拼进 SQL。机构/校区等强制范围由 Service
+ * 客户端传入的字段名只作为白名单的键，绝不拼进 SQL。机构等强制范围由 Service
  * 先应用，再用 {@link #column(String)} 取列名——未注解的字段也能取到列名，
- * 因此守卫不需要为了拿列名而把机构/校区暴露成可查询字段。</p>
+ * 因此守卫不需要为了拿列名而把机构暴露成可查询字段。业务模块自己的范围列
+ * （如行业项目里的二级组织列）由对应实体标 {@link QueryField#ignore()} 排除。</p>
  *
  * <p>两种开放方式，按实体显式二选一（同一实体两类定义分别缓存，互不影响）：</p>
  * <ul>
  *   <li>{@link #of(Class)}：白名单显式声明，只有标了 {@link QueryField} 的字段可查可排；</li>
  *   <li>{@link #open(Class)}：整表默认开放，持久化列按 Java 类型自动推断值类型与操作符，
  *       {@link QueryField} 降级为细化（改名、收窄操作符、关键字、默认序）与排除
- *       （{@code ignore=true}）。固定排除主键/逻辑删除/审计列/机构校区范围列，以及
- *       密码、密钥、令牌类敏感命名；列表配置 {@code query_json} 加一个普通列筛选时
- *       后端无需再改代码。</li>
+ *       （{@code ignore=true}）。固定排除主键/逻辑删除/审计列/机构范围列，以及
+ *       密码、密钥、令牌类敏感命名；业务模块自己的范围列由对应实体标 {@code ignore=true}
+ *       排除；列表配置 {@code query_json} 加一个普通列筛选时后端无需再改代码。</li>
  * </ul>
  *
  * <p>定义按实体类缓存（字段元数据运行期不变），{@link #defaultSort}/{@link #stableSort}
@@ -73,12 +74,13 @@ public final class QueryDefinition<T> {
     private static final ConcurrentMap<Class<?>, QueryDefinition<?>> OPEN_CACHE = new ConcurrentHashMap<>();
 
     /**
-     * 整表开放模式固定不开放的字段名：主键、逻辑删除、审计列，以及机构/校区范围列。
-     * 范围列属于安全边界（AGENTS：机构/校区不进查询白名单），只能由服务层守卫先应用，
-     * 客户端不能按它筛选。列名仍可通过 {@link #column(String)} 取到，守卫不受影响。
+     * 整表开放模式固定不开放的字段名：主键、逻辑删除、审计列，以及机构范围列。
+     * 机构范围列属于安全边界（AGENTS：机构不进查询白名单），只能由服务层守卫先应用，
+     * 客户端不能按它筛选。业务模块自己的范围列（如二级组织）不在底座硬编码，由实体标
+     * {@link QueryField#ignore()} 排除。列名仍可通过 {@link #column(String)} 取到，守卫不受影响。
      */
     private static final Set<String> OPEN_EXCLUDED_PROPERTIES = Set.of(
-        "id", "deleted", "institutionId", "campusId",
+        "id", "deleted", "institutionId",
         "createdBy", "updatedBy", "updatedAt", "version");
 
     /**
@@ -167,7 +169,7 @@ public final class QueryDefinition<T> {
      * Boolean→BOOLEAN、LocalDate/LocalDateTime/LocalTime→对应时间类型（区间比较），
      * 全部另加 isnull/isnotnull 空值判断；无法识别的类型（如枚举、集合）静默跳过。</p>
      *
-     * <p>自动不开放：{@link TableLogic} 列、主键、审计列、机构/校区范围列、敏感命名，
+     * <p>自动不开放：{@link TableLogic} 列、主键、审计列、机构范围列、敏感命名，
      * 以及显式标了 {@code @QueryField(ignore=true)} 的字段。标了 {@link QueryField} 的字段
      * 仍按注解细化（字段名、操作符组合、默认序、关键字、sortable）。</p>
      */
@@ -422,7 +424,7 @@ public final class QueryDefinition<T> {
     /**
      * 把聚合统计拼成 SELECT 片段（{@code SUM(col) AS agg_0, AVG(col) AS agg_1}）。
      *
-     * <p>调用方须先在同一个 wrapper 上应用与分页查询一致的 WHERE（机构/校区守卫与
+     * <p>调用方须先在同一个 wrapper 上应用与分页查询一致的 WHERE（机构范围守卫与
      * conditions 都要带上），但不要带排序与分页——本方法只负责列，不含条件。</p>
      *
      * @param wrapper 聚合查询用的 wrapper，本方法会调用 {@link QueryWrapper#select(String...)}
@@ -467,7 +469,7 @@ public final class QueryDefinition<T> {
     }
 
     /**
-     * 取属性对应的列名，供机构/校区等强制范围条件使用。
+     * 取属性对应的列名，供机构等强制范围条件使用。
      * 未声明的属性直接抛错，避免守卫条件写错列名后静默放宽范围。
      */
     public String column(String propertyOrName) {

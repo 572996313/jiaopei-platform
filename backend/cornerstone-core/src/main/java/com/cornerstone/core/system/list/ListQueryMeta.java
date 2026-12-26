@@ -27,7 +27,7 @@ public record ListQueryMeta(
     public static final String TYPE_PARAM_EQ = "PARAM_EQ";
 
     private static final Set<String> FIXED_FILTER_TYPES = Set.of(TYPE_ORG_SCOPE, TYPE_PARAM_EQ);
-    private static final Set<String> PARAM_NAMES = Set.of("institutionId", "campusId", "status");
+    private static final Set<String> PARAM_NAMES = Set.of("institutionId", "status");
     private static final Set<String> VALUE_TYPES = Set.of("STRING", "LONG");
     private static final int MAX_DEFAULT_SORTS = 5;
 
@@ -44,7 +44,7 @@ public record ListQueryMeta(
      * 固定过滤项。
      *
      * @param type      ORG_SCOPE（按登录机构收窄）/ PARAM_EQ（请求参数等值收窄）
-     * @param param     PARAM_EQ 对应的请求参数名：institutionId/campusId/status
+     * @param param     PARAM_EQ 对应的请求参数名：institutionId/status
      * @param field     实体属性名，列名由 QueryDefinition 推导
      * @param valueType PARAM_EQ 的值类型：STRING/LONG
      * @param subject   ORG_SCOPE 的报错对象名（如「校区」）
@@ -123,7 +123,7 @@ public record ListQueryMeta(
             String param = optionalText(item.get("param"), where + ".param");
             if (param == null || !PARAM_NAMES.contains(param)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
-                    where + ".param 只支持 institutionId、campusId、status");
+                    where + ".param 只支持 institutionId、status");
             }
             String field = optionalText(item.get("field"), where + ".field");
             if (field == null) {

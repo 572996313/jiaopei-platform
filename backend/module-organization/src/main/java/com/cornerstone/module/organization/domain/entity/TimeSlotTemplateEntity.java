@@ -2,6 +2,7 @@ package com.cornerstone.module.organization.domain.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.model.QueryField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -16,6 +17,7 @@ public class TimeSlotTemplateEntity extends BaseEntity {
     private Long institutionId;
 
     @Schema(description = "校区ID,空表示机构级模板")
+    @QueryField(ignore = true)
     private Long campusId;
 
     @Schema(description = "模板名称")

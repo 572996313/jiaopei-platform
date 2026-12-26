@@ -2,14 +2,15 @@ package com.cornerstone.core.system.list;
 
 /**
  * 通用列表查询前置校验 hook：处理单表配置表达不了的固定语义
- * （如教室按登录机构校区范围收窄、没有校区直接返回空）。
+ * （如按登录机构收窄、没有可访问范围时直接返回空）。
  *
  * <p>实现类按 {@link #key()} 注册，配置里通过 {@code query_meta_json.preGuard} 引用；
- * 同一 key 重复注册会在启动期失败。</p>
+ * 同一 key 重复注册会在启动期失败。业务模块需要的额外请求参数从
+ * {@link ListQueryContext#param(String)} 读取。</p>
  */
 public interface ListQueryGuard {
 
-    /** 配置里引用的稳定 hook 键，如 CLASSROOM_CAMPUS_GUARD。 */
+    /** 配置里引用的稳定 hook 键，如某个业务列表的固定范围校验。 */
     String key();
 
     /**

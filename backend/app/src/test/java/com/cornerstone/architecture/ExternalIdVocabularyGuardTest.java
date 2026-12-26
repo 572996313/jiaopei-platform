@@ -1,7 +1,17 @@
 package com.cornerstone.architecture;
 
+import com.cornerstone.core.common.model.ConditionQuery;
+import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.model.QueryField;
 import com.cornerstone.core.common.web.ExternalIdFieldLabelContributor;
 import com.cornerstone.core.common.web.ExternalIdParser;
+import com.cornerstone.core.system.controller.GenericListController;
+import com.cornerstone.core.system.dto.GenericListConditionQuery;
+import com.cornerstone.core.system.dto.GenericListPageQuery;
+import com.cornerstone.core.system.list.GenericListService;
+import com.cornerstone.core.system.list.ListQueryContext;
+import com.cornerstone.core.system.list.ListQueryGuard;
+import com.cornerstone.core.system.list.ListQueryMeta;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -10,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -116,6 +127,42 @@ class ExternalIdVocabularyGuardTest {
         }
 
         assertThat(violations).as("底座产物不得带教培名词").isEmpty();
+    }
+
+    /**
+     * 英文业务标识不会被上面的中文词表拦住：通用列表的底座 DTO / 上下文 / 元数据 / 开放定义
+     * 只允许认识机构、状态等底座概念，校区（campus）等业务参数必须由业务模块 hook 按名字读取。
+     */
+    @Test
+    void genericListCoreMustNotCarryBusinessIdentifierVocabulary() throws IOException {
+        List<Class<?>> types = List.of(
+            GenericListController.class,
+            GenericListService.class,
+            ListQueryContext.class,
+            ListQueryMeta.class,
+            ListQueryGuard.class,
+            GenericListPageQuery.class,
+            GenericListConditionQuery.class,
+            QueryDefinition.class,
+            QueryField.class,
+            ConditionQuery.class);
+        List<String> violations = new ArrayList<>();
+        for (Class<?> type : types) {
+            String resource = "/" + type.getName().replace('.', '/') + ".class";
+            URL location = type.getResource(resource);
+            if (location == null) {
+                throw new IllegalStateException("读不到字节码:" + resource);
+            }
+            try (InputStream in = type.getResourceAsStream(resource)) {
+                String text = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .toLowerCase(Locale.ROOT);
+                if (text.contains("campus")) {
+                    violations.add(type.getName() + " 含\"campus\"");
+                }
+            }
+        }
+
+        assertThat(violations).as("通用列表底座不得认识校区等业务标识").isEmpty();
     }
 
     private Set<Class<?>> coreClasses() {

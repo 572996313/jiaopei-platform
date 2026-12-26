@@ -2,6 +2,7 @@ package com.cornerstone.module.organization.domain.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
+import com.cornerstone.core.common.model.QueryField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import lombok.Data;
@@ -12,6 +13,8 @@ import lombok.EqualsAndHashCode;
 @TableName("jp_classroom")
 public class ClassroomEntity extends BaseEntity {
 
+    /** 校区范围列由业务守卫收窄，客户端不能按它筛选或排序 */
+    @QueryField(ignore = true)
     private Long campusId;
     private String classroomCode;
     private String classroomName;
