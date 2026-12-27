@@ -29,6 +29,12 @@ export interface CrudModalOptions {
   create?: (payload: any) => Promise<any>
   /** 编辑接口调用 */
   update?: (id: string, payload: any) => Promise<any>
+  /**
+   * 提交成功后回调（create/update 共用，payload 为组装后的请求体）。
+   * 不管接口声明在动作级 submit.api 还是 crud_json/宿主 createApi 都会走到这里，
+   * 供宿主做行外联动（如左树页把选中节点跳到 payload 里的归属节点）。
+   */
+  afterSubmit?: (mode: FormMode, payload: Record<string, any>) => void
   /** 编辑时从选中行取主键;缺省 row.id */
   idOf?: (row: Record<string, any>) => string
   /** 提交后列表刷新;不注入则不做 */
@@ -113,6 +119,7 @@ export function useCrudModal(options: () => CrudModalOptions) {
       if (mode.value === 'create') {
         const payload = opts.buildCreatePayload?.(form) ?? (form as Record<string, any>)
         await opts.create?.(payload)
+        opts.afterSubmit?.(mode.value, payload)
         ElMessage.success(render(opts.messages?.createSuccess, `${opts.resourceName ?? ''}已创建`))
       } else {
         const row = selectedRow.value
@@ -121,6 +128,7 @@ export function useCrudModal(options: () => CrudModalOptions) {
         }
         const payload = opts.buildUpdatePayload?.(form, row) ?? (form as Record<string, any>)
         await opts.update?.(opts.idOf?.(row) ?? String(row.id), payload)
+        opts.afterSubmit?.(mode.value, payload)
         ElMessage.success(render(opts.messages?.updateSuccess, `${opts.resourceName ?? ''}已更新`))
       }
       dialogVisible.value = false

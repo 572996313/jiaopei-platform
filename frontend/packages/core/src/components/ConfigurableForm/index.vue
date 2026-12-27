@@ -181,7 +181,16 @@
             @change="handleFieldChange(field, model[field.field])"
           />
 
-          <!-- 复合渲染器(type=custom 或如 permission-groups):代码侧自定义,走 slot 或内置占位 -->
+          <!-- 复合渲染器(type=custom 或如 permission-groups):先查注册表控件,未命中回落宿主插槽 -->
+          <component
+            v-else-if="resolveCustomControl(field)"
+            :is="resolveCustomControl(field)"
+            :field="field"
+            :model="model"
+            :disabled="isDisabled(field)"
+            :mode="mode"
+            :initial="initial"
+          />
           <slot
             v-else
             :name="`field-${field.field}`"
@@ -203,6 +212,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { FormInstance, FormItemRule } from 'element-plus'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
+import { getFormControl } from '@cornerstone/core/components/FormControls/registry'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useDictStore } from '@cornerstone/core/stores/dict'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
@@ -515,8 +525,28 @@ async function loadConfig() {
   }
 }
 
+/** type=custom 的渲染出口:先查注册表(field.control),未命中回落宿主插槽 */
+function resolveCustomControl(field: FormFieldConfig) {
+  const control = getFormControl(field.control)
+  if (field.control?.trim() && !control) {
+    // 配置写了控件名但没注册(打错字/模块未装配):回落插槽并在控制台留痕,方便定位配置错误
+    console.warn(`[ConfigurableForm] 字段「${field.field}」声明的控件「${field.control}」未注册`)
+  }
+  return control
+}
+
 function handleFieldChange(field: FormFieldConfig, value: unknown) {
   emit('change', field.field, value)
+  // 配置级联动清空:声明 clearsOn 的字段在被依赖字段变化时清空(如换所属组织清空上级部门)。
+  // 只在用户交互的 change 流程里执行,弹窗重开回填不走这里,编辑值不会被误清。
+  for (const other of formConfig.value?.fields ?? []) {
+    if (!other.clearsOn?.includes(field.field)) {
+      continue
+    }
+    if (model[other.field] !== null && model[other.field] !== undefined) {
+      model[other.field] = null
+    }
+  }
   if (props.onFieldChange?.[field.field]) {
     props.onFieldChange[field.field](model, field)
   }

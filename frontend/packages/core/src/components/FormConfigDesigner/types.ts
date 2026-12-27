@@ -35,7 +35,7 @@ export const EDIT_FIELD_TYPE_OPTIONS: SelectOption[] = [
   { value: 'date', label: 'date（日期）' },
   { value: 'tags', label: 'tags（标签组，回车添加）' },
   { value: 'code-list', label: 'code-list（编码清单，逗号/换行分隔）' },
-  { value: 'custom', label: 'custom（页面插槽）' },
+  { value: 'custom', label: 'custom（注册表控件/页面插槽）' },
 ]
 
 /** 只读详情字段类型，与后端 VIEW_FIELD_TYPES 对齐 */
@@ -102,6 +102,8 @@ const EDIT_FIELD_KEYS = new Set([
   'clearable',
   'rows',
   'onChange',
+  'control',
+  'clearsOn',
 ])
 
 const DETAIL_FIELD_KEYS = new Set([

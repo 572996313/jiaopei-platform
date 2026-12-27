@@ -24,10 +24,12 @@ import type { FormFieldConfig, FormMode } from '@cornerstone/core/components/Con
 import { toMessage } from '@cornerstone/core/utils/error'
 
 /**
- * 上级部门选择器。
+ * 部门上级树选（注册表控件 departmentParentTree，部门管理弹窗用）。
  *
  * 部门是树形结构，普通 el-select 装不下层级；候选必须跟「所属组织」一致：
  * 弹窗里换组织后，原来那棵部门树不再适用，所以监听 model.institutionId 重拉。
+ * 换组织后旧上级不再属于新组织，清空由表单配置的 clearsOn（"institutionId"）
+ * 声明给 ConfigurableForm 统一处理，本控件只管候选。
  * 编辑时把当前节点及其整棵子树从候选里剪掉——后端会拒绝「挂到自己或下级」，
  * 前端先剪掉，避免操作员选完才收到 400。
  *
@@ -59,7 +61,7 @@ const value = computed<string | null>({
     return raw === null || raw === undefined || raw === '' ? null : String(raw)
   },
   set: (next) => {
-    // 插槽控件与 ConfigurableForm 共用同一份响应式 model，这里就是表单值的写入口
+    // 控件与 ConfigurableForm 共用同一份响应式 model，这里就是表单值的写入口
     // eslint-disable-next-line vue/no-mutating-props
     props.model[props.field.field] = next ?? null
   },
@@ -129,7 +131,7 @@ function handleVisibleChange(visible: boolean) {
 watch(
   institutionId,
   () => {
-    // 换组织后旧候选全部失效；上级由宿主的 onFieldChange 清空
+    // 换组织后旧候选全部失效；值清空归表单配置的 clearsOn 管，这里只换候选
     treeData.value = []
     void loadTree()
   },

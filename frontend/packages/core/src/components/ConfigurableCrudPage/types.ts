@@ -380,6 +380,12 @@ export interface CrudPageOptions {
   createApi?: (payload: any) => Promise<unknown>
   /** 编辑接口调用 */
   updateApi?: (id: string, payload: any) => Promise<unknown>
+  /**
+   * 提交成功后回调（create/update 共用，payload 为组装后的请求体）。
+   * 接口声明在哪一层（动作级 submit.api / crud_json / 宿主 createApi）都会走到这里，
+   * 供宿主做行外联动（如左树页把选中节点跳到 payload 里的归属节点）。
+   */
+  afterSubmit?: (mode: FormMode, payload: Record<string, any>) => void
   /** 删除接口调用(内置 delete 动作使用) */
   deleteApi?: (id: string) => Promise<unknown>
   /**

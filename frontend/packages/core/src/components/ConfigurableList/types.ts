@@ -456,7 +456,8 @@ export type FormFieldType =
    */
   | 'code-list'
   /**
-   * 复合控件:引擎不内置渲染,落到 v-else 的 #field-<name> 具名插槽,由宿主提供控件
+   * 复合控件:引擎不内置渲染,按 field.control 查表单控件注册表(FormControls/registry.ts),
+   * 未命中回落 v-else 的 #field-<name> 具名插槽,由宿主提供控件
    * (如学员学号要用带编号规则建议号的 CodeInput)。
    */
   | 'custom'
@@ -501,6 +502,17 @@ export interface FormFieldConfig {
   rows?: number
   /** 组件间联动:值变化时通知宿主(如机构变化刷新下级下拉),宿主导入 onChangeHandlers */
   onChange?: string
+  /**
+   * type=custom 时指定注册表控件 key(FormControls/registry.ts,如 departmentParentTree)。
+   * 注册表命中不了时回落宿主 #field-<field> 具名插槽——两级都没有渲染为空。
+   */
+  control?: string
+  /**
+   * 联动清空:列出的字段值变化时清空本字段(如换「所属组织」后原上级部门/负责人
+   * 不再属于新组织)。在 ConfigurableForm 的 change 流程里统一执行,
+   * 零宿主页也能表达「换范围后重选」这类联动,弹窗重开回填不触发。
+   */
+  clearsOn?: string[]
 }
 
 /** 弹窗表单整页配置(与后端 sys_list_config.form_json 对应) */

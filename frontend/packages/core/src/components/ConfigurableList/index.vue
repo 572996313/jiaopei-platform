@@ -33,6 +33,7 @@ import {
   type RenderContext,
 } from './renderers'
 import { resolveColumnAlign } from './columnAlign'
+import { normalizeTreeRows } from './treeRows'
 import {
   ACTION_GROUP_DICT_TYPE,
   ACTION_RESERVED_GROUPS,
@@ -871,41 +872,6 @@ function search() {
   appliedQuery.value = snapshotQueryModel()
   page.value = 1
   void fetchPage()
-}
-
-/**
- * 树表行归一：接口返回嵌套 children 的（部门管理等旧树表端点）原样使用；
- * 返回平铺行的（通用列表 /list 端点，行带 id/parentId）按父子引用挂成嵌套结构。
- * 父节点不在集合内的行（关键字按行过滤掉祖先时）提升为根，保证搜索结果不丢行；
- * 行的相对顺序保持后端排序不变（defaultSorts 排好序再组树，各层内顺序一致）。
- * id/parentId 统一转字符串配对，兼容大小写混传的雪花/种子 id。
- */
-function normalizeTreeRows(
-  rows: Record<string, any>[],
-  childrenField?: string
-): Record<string, any>[] {
-  if (!rows.length) {
-    return rows
-  }
-  const childrenKey = childrenField || 'children'
-  if (rows.some((row) => row && Array.isArray(row[childrenKey]))) {
-    return rows
-  }
-  const nodes = new Map<string, Record<string, any>>()
-  for (const row of rows) {
-    row[childrenKey] = []
-    nodes.set(String(row.id), row)
-  }
-  const roots: Record<string, any>[] = []
-  for (const row of rows) {
-    const parent = row.parentId == null ? undefined : nodes.get(String(row.parentId))
-    if (!parent || parent === row) {
-      roots.push(row)
-    } else {
-      parent[childrenKey].push(row)
-    }
-  }
-  return roots
 }
 
 function resetQuery() {

@@ -24,10 +24,11 @@ import { fetchSystemUserPage, type SystemUserSummary } from '@cornerstone/core/a
 import type { FormFieldConfig, FormMode } from '@cornerstone/core/components/ConfigurableList/types'
 
 /**
- * 部门负责人选择器。
+ * 部门负责人选（注册表控件 departmentLeaderSelect，部门管理弹窗用）。
  *
  * 负责人必须是「所属组织」下的账号，所以候选跟着表单里的 institutionId 走：
- * 弹窗里换组织后重拉用户，原负责人由宿主的 onFieldChange 清空。
+ * 弹窗里换组织后重拉用户。换组织后旧负责人失效，清空由表单配置的
+ * clearsOn（"institutionId"）声明给 ConfigurableForm 统一处理，本控件只管候选。
  * 用户查询可能因权限 403，属于辅助数据，静默降级为空候选，不打断填表。
  *
  * 候选只取前 200 条（与改造前口径一致）；编辑时若负责人不在候选里，
@@ -56,7 +57,7 @@ const value = computed<string | null>({
     return raw === null || raw === undefined || raw === '' ? null : String(raw)
   },
   set: (next) => {
-    // 插槽控件与 ConfigurableForm 共用同一份响应式 model，这里就是表单值的写入口
+    // 控件与 ConfigurableForm 共用同一份响应式 model，这里就是表单值的写入口
     // eslint-disable-next-line vue/no-mutating-props
     props.model[props.field.field] = next ?? null
   },

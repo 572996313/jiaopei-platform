@@ -514,6 +514,8 @@ const modal = useCrudModal(() => ({
     const configured = actionUpdateApi(activeOperation.value)
     return configured ? configured(id, payload) : activeCrud.value?.updateApi?.(id, payload)
   },
+  // 提交成功后的宿主联动(如左树页跳转选中节点);接口声明在哪层都触达
+  afterSubmit: (mode, payload) => activeCrud.value?.afterSubmit?.(mode, payload),
   idOf: (row) => String(row?.[effectiveRowKey.value] ?? ''),
   reload,
   shouldReload: () =>

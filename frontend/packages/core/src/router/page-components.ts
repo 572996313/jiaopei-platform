@@ -52,14 +52,18 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
       },
     ],
   },
-  'org-tree-list': {
-    key: 'org-tree-list',
-    label: '组织树 + 配置化列表',
+  /**
+   * `org-tree-list`（组织树 + 配置化列表，部门管理旧宿主）已于 2026-12-27 退役：
+   * 部门管理随迁移（app V227 / core V194）切到 tree-list + 表单控件注册表，
+   * 这里不再保留条目——残留引用它的菜单行会落到 MenuDrivenPage 的
+   * 「前端组件未注册」兜底提示，按提示改绑 tree-list 即可。
+   */
+  'tree-list': {
+    key: 'tree-list',
+    label: '左树 + 配置化列表',
     description:
-      '左侧组织树选择范围，右侧列表由「列表配置」驱动；部门管理这类按组织隔离的树表用这个模板',
-    component: defineAsyncComponent(
-      () => import('@cornerstone/core/views/system/DepartmentManagementPage.vue')
-    ),
+      '左侧树选择范围节点，右侧列表由「列表配置」驱动，零宿主代码。左树数据也来自一个全量列表配置（行带 id/parentId），组织树、部门树等都能当左树；选中节点经参数名下发给右侧列表',
+    component: defineAsyncComponent(() => import('@cornerstone/core/views/TreeListPage.vue')),
     props: [
       {
         name: 'resourceCode',
@@ -67,6 +71,29 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
         required: true,
         source: 'list-config',
         placeholder: '选择启用中的列表配置',
+      },
+      {
+        name: 'treeResourceCode',
+        label: '左树列表配置',
+        required: true,
+        source: 'list-config',
+        placeholder: '选择作为左树的全量列表配置（行带 id/parentId）',
+      },
+      {
+        name: 'treeParamKey',
+        label: '选中节点参数名',
+        required: true,
+        placeholder: '如 institutionId，右侧接口必须消费该参数',
+      },
+      {
+        name: 'treeTitle',
+        label: '左树标题',
+        placeholder: '缺省取左树资源的资源名',
+      },
+      {
+        name: 'treeFollowInstitution',
+        label: '跟随机构芯片',
+        placeholder: '填 true 开启（仅左树是组织树时有意义）',
       },
     ],
   },
