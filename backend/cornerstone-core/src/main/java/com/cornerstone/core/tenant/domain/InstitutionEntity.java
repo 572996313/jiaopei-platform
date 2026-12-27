@@ -18,9 +18,11 @@ import lombok.EqualsAndHashCode;
 @TableName(value = "sys_institution", autoResultMap = true)
 public class InstitutionEntity extends BaseEntity {
 
-    /** 上级机构ID；null = 顶级组织 */
+    /** 上级机构ID；null = 顶级组织。组树字段，不开放为查询/排序列 */
+    @QueryField(ignore = true)
     private Long parentId;
-    /** 组织物化路径，形如 /1001/1002/；子树查询按前缀匹配 */
+    /** 组织物化路径，形如 /1001/1002/；子树查询按前缀匹配（守卫专用列，不开放给客户端） */
+    @QueryField(ignore = true)
     private String orgPath;
     /** 组织层级，顶级 = 1 */
     private Integer orgLevel;
@@ -29,7 +31,11 @@ public class InstitutionEntity extends BaseEntity {
     /** 同级排序 */
     private Integer sortNo;
 
+    /** 编码参与关键字模糊搜索 */
+    @QueryField(keyword = true)
     private String orgCode;
+    /** 名称参与关键字模糊搜索 */
+    @QueryField(keyword = true)
     private String orgName;
     private String shortName;
     private String contactName;
