@@ -6,7 +6,15 @@
 
 import type { Operator } from '@cornerstone/core/utils/queryConditions'
 
-export type ListColumnType = 'text' | 'datetime' | 'dict' | 'boolean' | 'tags' | 'map'
+export type ListColumnType =
+  | 'text'
+  | 'datetime'
+  | 'dict'
+  | 'boolean'
+  | 'tags'
+  | 'map'
+  /** 选项映射:行值是外键 ID/编码,经 options/optionsLoader 把值映射成展示名 */
+  | 'options'
 
 export interface ListColumnConfig {
   /** 行数据字段名 */
@@ -39,6 +47,13 @@ export interface ListColumnConfig {
   falseLabel?: string
   /** type=map 时的静态值映射,如 {"auth":"认证"} */
   valueMap?: Record<string, string>
+  /**
+   * type=options 时的静态选项(value→label 映射);复杂来源配 optionsLoader 走数据源。
+   * 选项里没有的值(已删账号等)按「用户 #{id}」风格兜底展示原始值,不吞行。
+   */
+  options?: Array<{ label: string; value: string }>
+  /** type=options 时的数据源编码(resolveOptionLoader 解析),如 department-leaders */
+  optionsLoader?: string
   /** 空值(含空数组)展示文案,缺省 "-";如有效期列的「长期」、业务类型列的「未绑定」 */
   emptyText?: string
   /** 自定义渲染器名称(底座内置或业务模块注册),优先于 type */

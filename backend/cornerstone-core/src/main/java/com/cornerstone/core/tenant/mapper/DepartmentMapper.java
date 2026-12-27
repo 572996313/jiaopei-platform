@@ -40,6 +40,20 @@ public interface DepartmentMapper extends BaseMapper<DepartmentEntity> {
     List<Map<String, Object>> selectLeaderNames(@Param("institutionId") Long institutionId);
 
     /**
+     * 全机构负责人的展示名清单（不分机构）。供负责人选项接口在「平台管理员 + 未指定机构」
+     * 时使用：选项是 ID→名字 的映射清单，要覆盖管理员可见的全部机构行，
+     * 否则其它机构的负责人在列表里只能显示裸 ID。非管理员不走本查询，仍按登录机构收窄。
+     */
+    @Select("SELECT u.id AS userId,"
+        + "       COALESCE(NULLIF(u.display_name, ''), u.username) AS displayName"
+        + "  FROM sys_user_account u"
+        + " WHERE u.deleted = 0"
+        + "   AND u.id IN (SELECT d.leader_user_id FROM sys_department d"
+        + "                 WHERE d.deleted = 0"
+        + "                   AND d.leader_user_id IS NOT NULL)")
+    List<Map<String, Object>> selectAllLeaderNames();
+
+    /**
      * 移动部门后批量重写下级路径与层级；只匹配同一机构、以 {@code oldPath} 开头的行并排除自身。
      */
     @Update("UPDATE sys_department"

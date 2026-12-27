@@ -4,6 +4,7 @@ import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
+import com.cornerstone.core.tenant.dto.DepartmentLeaderOptionView;
 import com.cornerstone.core.tenant.dto.DepartmentTreeNodeView;
 import com.cornerstone.core.tenant.dto.DepartmentUpdateRequest;
 import com.cornerstone.core.tenant.service.DepartmentService;
@@ -38,6 +39,18 @@ public class DepartmentController {
     public ApiResponse<List<DepartmentTreeNodeView>> tree(
         @RequestParam(required = false) Long institutionId) {
         return ApiResponse.success("部门树已加载", departmentService.listDepartmentTree(institutionId));
+    }
+
+    @Operation(summary = "部门负责人下拉选项",
+        description = "已挂在负责人位的账号（displayName 优先退回 username）。"
+            + "institutionId 为空取当前登录机构，平台管理员返回全机构选项；"
+            + "平台管理员也可指定任意机构。"
+            + "供数据源 department-leaders 把部门列表的 leaderUserId 映射成展示名")
+    @GetMapping("/leaders")
+    @FeatureApi({"system_department", "system_organization"})
+    public ApiResponse<List<DepartmentLeaderOptionView>> leaders(
+        @RequestParam(required = false) Long institutionId) {
+        return ApiResponse.success("负责人选项已加载", departmentService.listLeaderOptions(institutionId));
     }
 
     @Operation(summary = "新建部门")

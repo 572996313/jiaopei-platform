@@ -9,6 +9,7 @@ import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.DepartmentCreateRequest;
+import com.cornerstone.core.tenant.dto.DepartmentLeaderOptionView;
 import com.cornerstone.core.tenant.dto.DepartmentTreeNodeView;
 import com.cornerstone.core.tenant.dto.DepartmentUpdateRequest;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
@@ -47,6 +48,31 @@ public class DepartmentServiceImpl implements DepartmentService {
                 .orderByAsc(DepartmentEntity::getSortNo)
                 .orderByAsc(DepartmentEntity::getDeptCode));
         return buildTree(rows, loadLeaderNames(resolvedInstitutionId));
+    }
+
+    @Override
+    public List<DepartmentLeaderOptionView> listLeaderOptions(Long institutionId) {
+        AuthenticatedUser user = AuthContext.currentUser().orElse(null);
+        boolean platformAdmin = user != null && user.roles() != null
+            && user.roles().contains(PLATFORM_ADMIN_ROLE);
+        // 管理员空参给全机构映射清单：选项是 ID→名字 映射，要覆盖管理员可见的全部机构行；
+        // 其余场景保持与部门树一致的机构解析口径（非管理员绝不越机构）
+        List<Map<String, Object>> rows = institutionId == null && platformAdmin
+            ? departmentMapper.selectAllLeaderNames()
+            : departmentMapper.selectLeaderNames(resolveInstitution(institutionId));
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<DepartmentLeaderOptionView> options = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Long userId = toLong(row.get("userId"));
+            Object rawName = row.get("displayName");
+            String name = rawName == null ? null : rawName.toString();
+            if (userId != null && name != null && !name.isBlank()) {
+                options.add(new DepartmentLeaderOptionView(userId, name));
+            }
+        }
+        return options;
     }
 
     @Override

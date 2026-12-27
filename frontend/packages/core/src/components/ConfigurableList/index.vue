@@ -462,10 +462,13 @@ async function loadConfig() {
     if (dictTypes.length) {
       await dictStore.ensureLoaded(dictTypes)
     }
-    // 预加载查询区 optionsLoader 引用的配置化数据源(宿主未注入的编码)
-    const loaderCodes = (parsed.queryFields ?? [])
-      .map((field) => field.optionsLoader)
-      .filter((code): code is string => Boolean(code))
+    // 预加载查询区与选项映射列(options)引用的配置化数据源(宿主未注入的编码)
+    const loaderCodes = [
+      ...(parsed.queryFields ?? []).map((field) => field.optionsLoader),
+      ...((parsed.columns ?? []) as ListColumnConfig[])
+        .filter((column) => column.type === 'options')
+        .map((column) => column.optionsLoader),
+    ].filter((code): code is string => Boolean(code))
     if (loaderCodes.length) {
       await dataSourceStore.preloadCodes(loaderCodes)
     }

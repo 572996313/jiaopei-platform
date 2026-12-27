@@ -271,6 +271,30 @@
               标签组要求后端返回数组；JSON 列由通用接口自动还原成数组后直接渲染。
             </div>
           </div>
+
+          <div v-else-if="row.type === 'options'" class="column-type-section full-span">
+            <div class="column-type-title">类型设置（选项映射）</div>
+            <div class="te-expand-grid">
+              <el-form-item label="数据源 optionsLoader">
+                <el-input
+                  v-model="row.optionsLoader"
+                  size="small"
+                  placeholder="数据源编码，如 department-leaders"
+                />
+                <span class="field-hint">
+                  行值按选项 value 匹配后显示 label；编码来自「数据源配置」，选不到时显示原始值。
+                </span>
+              </el-form-item>
+              <el-form-item label="静态选项 options" class="full-span">
+                <KeyValueEditor
+                  v-model="row.options"
+                  key-placeholder="行值,如 active"
+                  value-placeholder="显示文案,如 启用"
+                />
+                <span class="field-hint">手填映射；与数据源二选一，都配时静态优先。</span>
+              </el-form-item>
+            </div>
+          </div>
         </div>
       </template>
 
@@ -477,11 +501,22 @@ function toPreviewConfig(column: ColumnRow): ListColumnConfig {
     trueLabel: trimOrUndefined(column.trueLabel),
     falseLabel: trimOrUndefined(column.falseLabel),
     valueMap: pairsToRecord(column.valueMap),
+    options: optionsToPreview(column.options),
+    optionsLoader: trimOrUndefined(column.optionsLoader),
     emptyText: trimOrUndefined(column.emptyText),
     renderer: trimOrUndefined(column.renderer),
     aggregate:
       column.aggregate === 'sum' || column.aggregate === 'avg' ? column.aggregate : undefined,
   }
+}
+
+/** key-value 行 → 预览渲染的选项映射 [{label,value}]，与 columnsToJson 落盘同形状 */
+function optionsToPreview(pairs?: KeyValuePair[]) {
+  const cleaned = (pairs ?? []).filter((item) => item.key.trim())
+  if (cleaned.length === 0) {
+    return undefined
+  }
+  return cleaned.map((item) => ({ label: item.value, value: item.key.trim() }))
 }
 
 function previewWidthOf(column: ColumnRow) {
@@ -638,6 +673,13 @@ function issuesOf(column: ColumnRow) {
   if (column.type === 'map' && !(column.valueMap ?? []).some((item) => item.key?.trim())) {
     issues.push('映射列未配置值映射 valueMap')
   }
+  if (
+    column.type === 'options' &&
+    !(column.options ?? []).some((item) => item.key?.trim()) &&
+    !column.optionsLoader?.trim()
+  ) {
+    issues.push('选项映射列未配置数据源 optionsLoader 或静态选项 options')
+  }
   return issues
 }
 
@@ -782,6 +824,8 @@ function createRow(): ColumnRow {
     trueLabel: '',
     falseLabel: '',
     valueMap: [],
+    options: [],
+    optionsLoader: '',
     emptyText: '',
     renderer: '',
   }

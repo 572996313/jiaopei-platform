@@ -393,6 +393,16 @@ export function renderCell(
       const tagType = column.tagTypeMap?.[key]
       return tagType ? renderTag(tagType, label) : h('span', label)
     }
+    case 'options': {
+      // 静态选项优先,其次数据源(resolveOptionLoader 读预加载缓存,未命中返回空)
+      const list = column.options?.length
+        ? column.options
+        : resolveOptionLoader(column.optionsLoader || '', context)
+      const key = value === null || value === undefined || value === '' ? null : String(value)
+      const hit = key === null ? undefined : list.find((option) => option.value === key)
+      // 选项里没有(数据源加载失败/刚指派未刷新):显示原始值不吞行
+      return h('span', hit ? hit.label : text(value))
+    }
     default:
       return h('span', text(value))
   }

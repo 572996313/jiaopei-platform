@@ -36,6 +36,10 @@ export interface ColumnRow {
   trueLabel?: string
   falseLabel?: string
   valueMap?: KeyValuePair[]
+  /** type=options 的静态选项:编辑为 key(行值)→value(文案),落盘为 [{label,value}] */
+  options?: KeyValuePair[]
+  /** type=options 的数据源编码(resolveOptionLoader 解析),如 department-leaders */
+  optionsLoader?: string
   /** 空值(含空数组)展示文案,缺省 "-" */
   emptyText?: string
   renderer?: string
@@ -305,6 +309,7 @@ export const COLUMN_TYPE_OPTIONS = [
   { value: 'boolean', label: '是/否' },
   { value: 'tags', label: '标签组' },
   { value: 'map', label: '值映射' },
+  { value: 'options', label: '选项映射' },
 ]
 
 /** 列固定方向:宽表横向滚动时把首列(名称/编码)钉住,避免读行错行 */
@@ -576,6 +581,8 @@ export function parseColumns(json: string): ColumnRow[] {
         trueLabel: readString(obj, 'trueLabel'),
         falseLabel: readString(obj, 'falseLabel'),
         valueMap: readPairs(obj, 'valueMap'),
+        options: readOptionPairs(obj.options),
+        optionsLoader: readString(obj, 'optionsLoader'),
         emptyText: readString(obj, 'emptyText'),
         renderer: readString(obj, 'renderer'),
         aggregate: readString(obj, 'aggregate'),
@@ -632,6 +639,13 @@ export function columnsToJson(rows: ColumnRow[]): string {
       const valueMap = pairsToRecord(row.valueMap)
       if (valueMap) {
         item.valueMap = valueMap
+      }
+      const options = optionPairsToJson(row.options)
+      if (options) {
+        item.options = options
+      }
+      if (row.optionsLoader && row.optionsLoader.trim()) {
+        item.optionsLoader = row.optionsLoader.trim()
       }
       if (row.emptyText && row.emptyText.trim()) {
         item.emptyText = row.emptyText.trim()
