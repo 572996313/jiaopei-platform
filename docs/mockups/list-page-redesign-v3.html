@@ -1,0 +1,3856 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-mode="new">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>列表页布局改版 v3 · 组织架构 · 课栈后台</title>
+    <style>
+      /* ============================================================
+         令牌与项目 core/src/styles/index.css 对齐（明亮 / 夜晚两档）
+         ============================================================ */
+      :root {
+        --page-bg: #f8fafc;
+        --card-bg: #ffffff;
+        --subtle-bg: rgba(248, 250, 252, 0.9);
+        --hover-bg: #eef4fe;
+        --tint-bg: rgba(45, 108, 223, 0.06);
+        --text-primary: #0f172a;
+        --text-strong: #334155;
+        --text-secondary: #475569;
+        --text-muted: #5b6b80;
+        --text-faint: #64748b;
+        --tint-ink: #1d4ed8;
+        --accent: #2d6cdf;
+        --accent-2: #4a86ea;
+        --border: rgba(15, 23, 42, 0.1);
+        --line: #e2e8f0;
+        --hover-line: rgba(45, 108, 223, 0.32);
+        --danger: #dc2626;
+        --table-border: #eef2f7;
+        --table-head-bg: #f1f5f9;
+        --table-head-ink: #475569;
+        --table-current-bg: #eaf1fe;
+        --table-hover-bg: #f5f8fe;
+        --table-current-bar: #2d6cdf;
+        --soft-warn-bg: #fffbeb;
+        --soft-warn-ink: #b45309;
+        --soft-danger-bg: #fef2f2;
+        --soft-danger-ink: #b91c1c;
+        --soft-success-bg: #ecfdf5;
+        --soft-success-ink: #15803d;
+        --soft-info-bg: #eff6ff;
+        --soft-info-ink: #1d4ed8;
+        --radius-card: 14px;
+        --radius-block: 10px;
+        --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+        --shadow-pop: 0 12px 32px -12px rgba(15, 23, 42, 0.28);
+      }
+      html[data-theme='dark'] {
+        --page-bg: #0f172a;
+        --card-bg: #1e293b;
+        --subtle-bg: rgba(255, 255, 255, 0.04);
+        --hover-bg: rgba(96, 165, 250, 0.16);
+        --tint-bg: rgba(96, 165, 250, 0.12);
+        --text-primary: #e2e8f0;
+        --text-strong: #cbd5e1;
+        --text-secondary: #94a3b8;
+        --text-muted: #8b9cb3;
+        --text-faint: #7c8798;
+        --tint-ink: #93c5fd;
+        --accent: #60a5fa;
+        --accent-2: #93c5fd;
+        --border: rgba(148, 163, 184, 0.18);
+        --line: rgba(148, 163, 184, 0.28);
+        --hover-line: rgba(147, 197, 253, 0.32);
+        --danger: #ef4444;
+        --table-border: rgba(148, 163, 184, 0.14);
+        --table-head-bg: #243247;
+        --table-head-ink: #94a3b8;
+        --table-current-bg: rgba(96, 165, 250, 0.22);
+        --table-hover-bg: rgba(96, 165, 250, 0.12);
+        --table-current-bar: #60a5fa;
+        --soft-warn-bg: rgba(234, 179, 8, 0.16);
+        --soft-warn-ink: #fcd34d;
+        --soft-danger-bg: rgba(220, 38, 38, 0.16);
+        --soft-danger-ink: #fca5a5;
+        --soft-success-bg: rgba(34, 197, 94, 0.16);
+        --soft-success-ink: #86efac;
+        --soft-info-bg: rgba(59, 130, 246, 0.16);
+        --soft-info-ink: #93c5fd;
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45);
+        --shadow-pop: 0 26px 56px -24px rgba(0, 0, 0, 0.8);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--text-primary);
+        font:
+          14px/1.6 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system,
+          'Helvetica Neue', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      select {
+        font-family: inherit;
+      }
+      .mono {
+        font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+        font-size: 12.5px;
+        letter-spacing: -0.01em;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ============================================================
+         demo 外壳
+         ============================================================ */
+      .demo-top {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+        padding: 10px 24px;
+        background: var(--card-bg);
+        border-bottom: 1px solid var(--border);
+      }
+      .demo-top h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .demo-top .grow {
+        flex: 1 1 auto;
+      }
+      .seg {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+      .seg > span {
+        padding: 0 8px 0 9px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .seg button {
+        padding: 4px 10px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--text-secondary);
+        background: none;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .seg button.on {
+        color: #fff;
+        background: var(--accent);
+      }
+      html[data-theme='dark'] .seg button.on {
+        color: #0f172a;
+      }
+      main {
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 22px 24px 90px;
+      }
+      section {
+        margin-bottom: 34px;
+      }
+      .sec-head {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        margin: 0 0 6px;
+      }
+      .sec-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .sec-head .tag {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .sec-note {
+        max-width: 110ch;
+        margin: 0 0 14px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .sec-note b {
+        color: var(--text-primary);
+      }
+      .page-frame {
+        padding: 14px;
+        background: var(--page-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+
+      /* ============================================================
+         模拟应用内容区
+         ============================================================ */
+      .mock-page {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 560px;
+        padding: 14px 16px 12px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+      }
+
+      /* ---------- 通用按钮 ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 12px;
+        font-size: 13px;
+        line-height: 1;
+        color: var(--text-strong);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background 0.14s,
+          border-color 0.14s,
+          color 0.14s;
+      }
+      .btn svg {
+        width: 14px;
+        height: 14px;
+        flex: 0 0 auto;
+      }
+      .btn:hover:not(:disabled) {
+        color: var(--accent);
+        background: var(--hover-bg);
+        border-color: var(--hover-line);
+      }
+      .btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .btn:disabled {
+        color: var(--text-faint);
+        background: var(--subtle-bg);
+        border-color: var(--border);
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        color: #fff;
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .btn-primary:hover:not(:disabled) {
+        color: #fff;
+        background: var(--accent-2);
+        border-color: var(--accent-2);
+      }
+      html[data-theme='dark'] .btn-primary,
+      html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
+        color: #0f172a;
+      }
+      .btn-ghost {
+        color: var(--text-secondary);
+        background: transparent;
+        border-color: transparent;
+      }
+      .btn-ghost:hover:not(:disabled) {
+        color: var(--accent);
+        background: var(--tint-bg);
+        border-color: transparent;
+      }
+      .btn-group {
+        display: inline-flex;
+      }
+      .btn-group .btn {
+        position: relative;
+        margin-left: -1px;
+        border-radius: 0;
+      }
+      .btn-group .btn:first-child {
+        margin-left: 0;
+        border-radius: 8px 0 0 8px;
+      }
+      .btn-group .btn:last-child {
+        border-radius: 0 8px 8px 0;
+      }
+      .btn-group .btn:hover:not(:disabled) {
+        z-index: 1;
+      }
+      .btn-danger-ghost {
+        color: var(--soft-danger-ink);
+      }
+      .btn-danger-ghost:hover:not(:disabled) {
+        color: var(--soft-danger-ink);
+        background: var(--soft-danger-bg);
+        border-color: var(--soft-danger-ink);
+      }
+      .btn-danger-ghost:disabled {
+        color: var(--text-faint);
+        background: var(--subtle-bg);
+        border-color: var(--border);
+      }
+      .link-btn {
+        padding: 0;
+        font-size: inherit;
+        color: var(--tint-ink);
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .link-btn:hover {
+        text-decoration: underline;
+      }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        font-size: 14px;
+        color: var(--text-secondary);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .icon-btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .icon-btn:hover {
+        color: var(--accent);
+        background: var(--tint-bg);
+      }
+
+      /* ---------- 工具栏（改版后） ---------- */
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+      }
+      .toolbar-main {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+      .toolbar-hint {
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      .toolbar-util {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+      }
+      .selection-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12.5px;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .selection-pill b {
+        font-variant-numeric: tabular-nums;
+      }
+      .util-divider {
+        width: 1px;
+        height: 18px;
+        margin: 0 2px;
+        background: var(--border);
+      }
+
+      /* ---------- 工具栏（改版前：还原截图） ---------- */
+      .old-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .old-btn {
+        height: 28px;
+        padding: 0 12px;
+        font-size: 12px;
+        color: var(--text-primary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .old-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .old-btn-primary {
+        color: #fff;
+        background: #2d6cdf;
+        border-color: #2d6cdf;
+      }
+      .old-btn-danger {
+        color: #fff;
+        background: #dc2626;
+        border-color: #dc2626;
+      }
+      html[data-theme='dark'] .old-btn-primary {
+        color: #0f172a;
+      }
+      .old-toolbar .old-util {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+      .old-toolbar .old-selection {
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .old-toolbar .old-selection .link-btn {
+        margin-left: 4px;
+      }
+      .old-refresh {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        color: var(--text-secondary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        cursor: pointer;
+      }
+      .old-refresh svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* ---------- 查询面板（改版后） ---------- */
+      .query-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px 12px 12px;
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-block);
+      }
+      .query-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 24px;
+      }
+      .scheme-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .query-head-label {
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      .scheme-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 8px;
+        font-size: 12px;
+        color: var(--text-strong);
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .scheme-trigger:hover {
+        color: var(--accent);
+        border-color: var(--hover-line);
+      }
+      .scheme-trigger svg,
+      .expand-trigger svg {
+        width: 12px;
+        height: 12px;
+      }
+      .expand-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 12px;
+        color: var(--tint-ink);
+      }
+      .scheme-menu {
+        position: absolute;
+        top: 28px;
+        left: 52px;
+        z-index: 20;
+        min-width: 210px;
+        padding: 4px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow-pop);
+      }
+      .scheme-menu button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        color: var(--text-primary);
+        text-align: left;
+        background: none;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .scheme-menu button:hover {
+        background: var(--hover-bg);
+        color: var(--accent);
+      }
+      .scheme-menu button.is-current {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .scheme-menu button small {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--text-faint);
+      }
+      .scheme-menu .menu-sep {
+        height: 1px;
+        margin: 4px 2px;
+        background: var(--border);
+      }
+      .query-body {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+      }
+      .query-fields {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .q-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        width: 184px;
+      }
+      .q-field.q-keyword {
+        width: 320px;
+      }
+      .q-field > label {
+        font-size: 12px;
+        line-height: 1.2;
+        color: var(--text-secondary);
+      }
+      .input-wrap,
+      .select-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .input-wrap > svg {
+        position: absolute;
+        left: 10px;
+        width: 14px;
+        height: 14px;
+        color: var(--text-faint);
+        pointer-events: none;
+      }
+      .input-wrap input {
+        width: 100%;
+        height: 32px;
+        padding: 0 10px;
+        font-size: 13px;
+        color: var(--text-primary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        outline: none;
+        transition:
+          border-color 0.14s,
+          box-shadow 0.14s;
+      }
+      .input-wrap input::placeholder {
+        color: var(--text-faint);
+      }
+      .q-keyword .input-wrap input {
+        padding-left: 32px;
+      }
+      .input-wrap input:focus,
+      .select-wrap select:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--tint-bg);
+      }
+      .select-wrap select {
+        width: 100%;
+        height: 32px;
+        padding: 0 30px 0 10px;
+        font-size: 13px;
+        color: var(--text-primary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        outline: none;
+        appearance: none;
+        cursor: pointer;
+      }
+      .select-wrap > svg {
+        position: absolute;
+        right: 10px;
+        width: 12px;
+        height: 12px;
+        color: var(--text-faint);
+        pointer-events: none;
+      }
+      .query-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 auto;
+      }
+      .query-actions .btn {
+        height: 32px;
+      }
+      .btn-query {
+        min-width: 84px;
+        font-weight: 500;
+      }
+      .extra-field {
+        display: none;
+      }
+      .query-panel.is-expanded .extra-field {
+        display: flex;
+      }
+      .query-chips {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--border);
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 8px;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 999px;
+      }
+      .chip button {
+        padding: 0;
+        font-size: 14px;
+        line-height: 1;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+
+      /* ---------- 筛选栏（改版前：还原截图） ---------- */
+      .old-filter-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .old-filter-bar .old-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .old-filter-bar label {
+        font-size: 14px;
+        color: var(--text-secondary);
+      }
+      .old-filter-bar input,
+      .old-filter-bar select {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 13px;
+        color: var(--text-primary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        outline: none;
+      }
+      .old-filter-bar input {
+        width: 200px;
+      }
+      .old-filter-bar select {
+        width: 180px;
+      }
+      .old-filter-bar .old-tail {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      /* 模式切换：只显示当前模式的那套外壳 */
+      html[data-mode='new'] .old-toolbar,
+      html[data-mode='new'] .old-filter-bar {
+        display: none;
+      }
+      html[data-mode='old'] .new-toolbar,
+      html[data-mode='old'] .query-panel {
+        display: none;
+      }
+
+      /* ---------- 表格 ---------- */
+      .table-shell {
+        overflow: hidden;
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-block);
+      }
+      .mock-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        font-size: 13px;
+      }
+      .mock-table thead th {
+        height: 40px;
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--table-head-ink);
+        text-align: center;
+        white-space: nowrap;
+        background: var(--table-head-bg);
+        border-bottom: 1px solid var(--line);
+      }
+      .mock-table tbody td {
+        height: 44px;
+        padding: 0 12px;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--table-border);
+        transition: background 0.12s;
+      }
+      .mock-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .mock-table tbody tr {
+        cursor: pointer;
+      }
+      .mock-table tbody tr:hover td {
+        background: var(--table-hover-bg);
+      }
+      .mock-table tbody tr.is-selected td {
+        background: var(--table-current-bg);
+      }
+      .mock-table tbody tr.is-selected td:first-child {
+        box-shadow: inset 3px 0 0 var(--table-current-bar);
+      }
+      .mock-table td.align-left {
+        text-align: left;
+      }
+      .mock-table td.align-center {
+        text-align: center;
+      }
+      .mock-table td.align-right {
+        text-align: right;
+      }
+      /* 表头全站固定居中（已拍板）；数据格按列语义对齐，见第 2 节 */
+      .mock-table thead th {
+        text-align: center;
+      }
+
+      .col-check {
+        width: 44px;
+        padding: 0 !important;
+        text-align: center !important;
+      }
+      .cb {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        padding: 0;
+        color: transparent;
+        vertical-align: middle;
+        background: var(--card-bg);
+        border: 1px solid var(--text-faint);
+        border-radius: 4px;
+        cursor: pointer;
+        transition:
+          background 0.12s,
+          border-color 0.12s;
+      }
+      .cb svg {
+        width: 11px;
+        height: 11px;
+      }
+      .cb.is-checked {
+        color: #fff;
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      html[data-theme='dark'] .cb.is-checked {
+        color: #0f172a;
+      }
+      .cb:hover:not(.is-checked) {
+        border-color: var(--accent);
+      }
+
+      .tree-cell {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+      }
+      .tree-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        color: var(--text-faint);
+        background: none;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+        flex: 0 0 auto;
+      }
+      .tree-toggle:hover {
+        color: var(--text-primary);
+        background: var(--hover-bg);
+      }
+      .tree-toggle svg {
+        width: 12px;
+        height: 12px;
+        transition: transform 0.15s;
+      }
+      .tree-toggle.is-collapsed svg {
+        transform: rotate(-90deg);
+      }
+      .tree-spacer {
+        display: inline-block;
+        width: 18px;
+        flex: 0 0 auto;
+      }
+      .name-strong {
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .mono {
+        color: var(--text-secondary);
+      }
+      .cell-remark {
+        color: var(--text-secondary);
+      }
+      .enum-plain {
+        color: var(--text-strong);
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+      }
+      .status i {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .status-on {
+        color: var(--soft-success-ink);
+      }
+      .status-off {
+        color: var(--text-faint);
+      }
+      .tag-soft {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 8px;
+        font-size: 12px;
+        color: var(--soft-info-ink);
+        background: var(--soft-info-bg);
+        border-radius: 6px;
+      }
+      .tag-soft.neutral {
+        color: var(--text-secondary);
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+      }
+      .row-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .row-actions button {
+        padding: 0;
+        font-size: 13px;
+        color: var(--tint-ink);
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      .row-actions button:hover {
+        text-decoration: underline;
+      }
+      .row-actions button.danger {
+        color: var(--soft-danger-ink);
+      }
+
+      /* 密度：默认舒适 44px（已拍板） */
+
+      /* 改版前：还原截图里的表格观感（33~36px 行高、表头居中、数据全左对齐、无树形箭头） */
+      html[data-mode='old'] #orgTable thead th {
+        height: 34px;
+        text-align: center;
+      }
+      html[data-mode='old'] #orgTable tbody td {
+        height: 36px;
+        padding: 5px 10px;
+        text-align: left;
+      }
+      html[data-mode='old'] #orgTable tbody td.col-check {
+        text-align: center;
+      }
+      html[data-mode='old'] #orgTable .name-strong {
+        font-weight: 400;
+      }
+      html[data-mode='old'] #orgTable .tree-toggle,
+      html[data-mode='old'] #orgTable .tree-spacer {
+        display: none;
+      }
+      html[data-mode='old'] .table-shell {
+        border-radius: 0;
+      }
+
+      /* ---------- 分页 ---------- */
+      .pagination {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding-top: 2px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .page-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 26px;
+        height: 26px;
+        padding: 0 6px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .page-btn.is-active {
+        color: #fff;
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      html[data-theme='dark'] .page-btn.is-active {
+        color: #0f172a;
+      }
+      .page-size {
+        height: 26px;
+        padding: 0 8px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .page-jump {
+        width: 44px;
+        height: 26px;
+        padding: 0 6px;
+        font-size: 12.5px;
+        color: var(--text-primary);
+        text-align: center;
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+
+      /* ============================================================
+         说明区
+         ============================================================ */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1100px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 16px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-card);
+      }
+      .card h3 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .card h3 .no {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        font-size: 12px;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 6px;
+      }
+      .card dl {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 6px 10px;
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.65;
+      }
+      .card dt {
+        color: var(--text-faint);
+      }
+      .card dd {
+        margin: 0;
+        color: var(--text-secondary);
+      }
+      .card dd b {
+        color: var(--text-primary);
+      }
+      .card .pending {
+        padding: 8px 10px;
+        font-size: 12px;
+        color: var(--soft-warn-ink);
+        background: var(--soft-warn-bg);
+        border-radius: 8px;
+      }
+
+      .spec-table {
+        width: 100%;
+        margin-bottom: 16px;
+        font-size: 12.5px;
+        border-collapse: separate;
+        border-spacing: 0;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .spec-table th,
+      .spec-table td {
+        padding: 9px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--table-border);
+      }
+      .spec-table thead th {
+        font-weight: 600;
+        color: var(--table-head-ink);
+        background: var(--table-head-bg);
+      }
+      .spec-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .spec-table td:nth-child(2) {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .spec-table .hint {
+        color: var(--text-secondary);
+      }
+      .mini-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 1100px) {
+        .mini-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .mini-frame {
+        padding: 12px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+      .mini-frame h4 {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+      .mini-frame .table-shell {
+        border-radius: 8px;
+      }
+      .mini-frame .mock-table tbody tr {
+        cursor: default;
+      }
+      .mini-frame .mock-table tbody td {
+        height: 40px;
+      }
+
+      .checklist {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1100px) {
+        .checklist {
+          grid-template-columns: 1fr;
+        }
+      }
+      .check-card {
+        padding: 16px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-card);
+      }
+      .check-card h3 {
+        margin: 0 0 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .check-card ol,
+      .check-card ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        color: var(--text-secondary);
+      }
+      .check-card li b {
+        color: var(--text-primary);
+      }
+      .check-card code {
+        padding: 1px 5px;
+        font-family: 'JetBrains Mono', Consolas, monospace;
+        font-size: 12px;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 4px;
+      }
+      .open-questions {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+        line-height: 1.8;
+        color: var(--text-secondary);
+      }
+      .open-questions b {
+        color: var(--text-primary);
+      }
+
+      /* ---------- 按钮规范 / 方案欣赏 ---------- */
+      .btn-demo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 14px;
+        margin-bottom: 16px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+      .btn-demo .demo-item {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn-demo .demo-item small {
+        font-size: 11px;
+        color: var(--text-faint);
+        white-space: nowrap;
+      }
+      .btn-danger-solid {
+        color: #fff;
+        background: var(--danger);
+        border-color: var(--danger);
+      }
+      .btn-danger-solid:hover:not(:disabled) {
+        color: #fff;
+        background: #b91c1c;
+        border-color: #b91c1c;
+      }
+      .btn-text {
+        height: 28px;
+        padding: 0 6px;
+        color: var(--tint-ink);
+        background: transparent;
+        border-color: transparent;
+      }
+      .btn-text:hover:not(:disabled) {
+        color: var(--accent);
+        background: var(--tint-bg);
+        border-color: transparent;
+      }
+      .btn-text.is-danger {
+        color: var(--soft-danger-ink);
+      }
+      .btn-text.is-danger:hover:not(:disabled) {
+        color: var(--soft-danger-ink);
+        background: var(--soft-danger-bg);
+        border-color: transparent;
+      }
+      .spec-table code,
+      .card code,
+      .check-card code,
+      .scheme-card code {
+        padding: 1px 5px;
+        font-family: 'JetBrains Mono', Consolas, monospace;
+        font-size: 11.5px;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 4px;
+      }
+      .spec-table td code {
+        white-space: nowrap;
+      }
+      .code-block {
+        margin: 0;
+        padding: 12px 14px;
+        overflow-x: auto;
+        font-family: 'JetBrains Mono', Consolas, monospace;
+        font-size: 11.5px;
+        line-height: 1.7;
+        color: var(--text-strong);
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      .code-block .c {
+        color: var(--text-faint);
+      }
+      .code-block .k {
+        color: var(--tint-ink);
+      }
+      .code-block .d {
+        color: var(--soft-danger-ink);
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1100px) {
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+      }
+      .rule-list {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+        line-height: 1.8;
+        color: var(--text-secondary);
+      }
+      .rule-list li b {
+        color: var(--text-primary);
+      }
+      .settled {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 14px;
+        padding: 0;
+        list-style: none;
+      }
+      .settled li {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        font-size: 12px;
+        color: var(--soft-success-ink);
+        background: var(--soft-success-bg);
+        border-radius: 999px;
+      }
+      .scheme-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1100px) {
+        .scheme-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .scheme-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 16px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-card);
+      }
+      .scheme-card.is-picked {
+        border-color: var(--hover-line);
+        box-shadow: 0 0 0 2px var(--tint-bg);
+      }
+      .scheme-card h3 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .scheme-card h3 .badge {
+        padding: 1px 7px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--tint-ink);
+        background: var(--tint-bg);
+        border-radius: 999px;
+      }
+      .scheme-card h3 .badge.ok {
+        color: var(--soft-success-ink);
+        background: var(--soft-success-bg);
+      }
+      .scheme-card p {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--text-secondary);
+      }
+      .scheme-card dl {
+        display: grid;
+        grid-template-columns: 46px minmax(0, 1fr);
+        gap: 5px 8px;
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.65;
+      }
+      .scheme-card dt {
+        color: var(--text-faint);
+      }
+      .scheme-card dd {
+        margin: 0;
+        color: var(--text-secondary);
+      }
+      .thumb {
+        padding: 10px;
+        background: var(--page-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      .thumb-bar {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 8px;
+      }
+      .thumb-bar i {
+        display: inline-block;
+        height: 16px;
+        border-radius: 4px;
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+      }
+      .thumb-bar i.blue {
+        width: 42px;
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .thumb-bar i.w22 {
+        width: 22px;
+      }
+      .thumb-bar i.w34 {
+        width: 34px;
+      }
+      .thumb-bar i.grow {
+        flex: 1 1 auto;
+        border-style: dashed;
+      }
+      .thumb-grid {
+        display: grid;
+        gap: 4px;
+      }
+      .thumb-grid span {
+        display: block;
+        height: 11px;
+        border-radius: 3px;
+        background: var(--table-head-bg);
+      }
+      .thumb-grid span.row {
+        height: 18px;
+        background: var(--card-bg);
+        border: 1px solid var(--table-border);
+      }
+      .thumb-grid span.sel {
+        background: var(--table-current-bg);
+        border-color: var(--hover-line);
+      }
+      .thumb-panel {
+        display: flex;
+        gap: 4px;
+      }
+      .thumb-panel .side {
+        flex: 0 0 28%;
+        height: 86px;
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      .thumb-panel .main {
+        flex: 1 1 auto;
+        display: grid;
+        gap: 4px;
+      }
+      .thumb-tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 6px;
+      }
+      .thumb-tabs span {
+        width: 34px;
+        height: 14px;
+        border-radius: 4px;
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+      }
+      .thumb-tabs span.on {
+        background: var(--tint-bg);
+        border-color: var(--hover-line);
+      }
+      .thumb-batch {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 7px;
+        margin-bottom: 6px;
+        background: var(--tint-bg);
+        border: 1px solid var(--hover-line);
+        border-radius: 6px;
+      }
+      .thumb-batch span {
+        height: 12px;
+        width: 30px;
+        border-radius: 3px;
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+      }
+      .thumb-batch span.red {
+        background: var(--soft-danger-bg);
+        border-color: var(--soft-danger-ink);
+      }
+      .source-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      @media (max-width: 1100px) {
+        .source-list {
+          grid-template-columns: 1fr;
+        }
+      }
+      .source-card {
+        padding: 14px 16px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+      .source-card h4 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px;
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .source-card h4 a {
+        font-size: 11.5px;
+        font-weight: 400;
+        color: var(--tint-ink);
+        text-decoration: none;
+      }
+      .source-card h4 a:hover {
+        text-decoration: underline;
+      }
+      .source-card ul {
+        margin: 0;
+        padding-left: 17px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        color: var(--text-secondary);
+      }
+      .source-card li b {
+        color: var(--text-primary);
+      }
+      .source-card .adopt {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 0 6px;
+        font-size: 11px;
+        color: var(--soft-success-ink);
+        background: var(--soft-success-bg);
+        border-radius: 4px;
+      }
+      .source-card .skip {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 0 6px;
+        font-size: 11px;
+        color: var(--text-faint);
+        background: var(--subtle-bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+      }
+
+      /* ---------- 工具栏分区：菜单分组 / 列设置 / 空状态 ---------- */
+      .menu-wrap,
+      .util-wrap {
+        position: relative;
+        display: inline-flex;
+      }
+      .btn-menu {
+        gap: 4px;
+        padding: 0 10px;
+        color: var(--text-strong);
+      }
+      .btn-menu > svg {
+        width: 12px;
+        height: 12px;
+        color: var(--text-faint);
+        transition: transform 0.15s;
+      }
+      .menu-wrap.is-open .btn-menu {
+        color: var(--accent);
+        background: var(--hover-bg);
+        border-color: var(--hover-line);
+      }
+      .menu-wrap.is-open .btn-menu > svg {
+        transform: rotate(180deg);
+      }
+      .tool-menu {
+        position: absolute;
+        top: 38px;
+        left: 0;
+        z-index: 30;
+        min-width: 168px;
+        padding: 4px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow-pop);
+      }
+      .tool-menu button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        color: var(--text-primary);
+        text-align: left;
+        background: none;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tool-menu button:hover:not(:disabled) {
+        color: var(--accent);
+        background: var(--hover-bg);
+      }
+      .tool-menu button.is-danger {
+        color: var(--soft-danger-ink);
+      }
+      .tool-menu button.is-danger:hover:not(:disabled) {
+        color: var(--soft-danger-ink);
+        background: var(--soft-danger-bg);
+      }
+      .tool-menu button:disabled {
+        color: var(--text-faint);
+        cursor: not-allowed;
+      }
+      .tool-menu button small {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--text-faint);
+      }
+      .col-pop {
+        position: absolute;
+        top: 38px;
+        right: 0;
+        z-index: 30;
+        width: 190px;
+        padding: 8px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow-pop);
+      }
+      .col-pop h5 {
+        margin: 0 0 4px;
+        padding: 2px 6px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-faint);
+      }
+      .col-pop label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        font-size: 12.5px;
+        color: var(--text-primary);
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .col-pop label:hover {
+        background: var(--hover-bg);
+      }
+      .col-pop label.is-locked {
+        color: var(--text-faint);
+        cursor: not-allowed;
+      }
+      .col-pop input {
+        width: 14px;
+        height: 14px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 42px 16px 46px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        text-align: center;
+      }
+      .empty-state svg {
+        width: 34px;
+        height: 34px;
+        color: var(--text-faint);
+        opacity: 0.7;
+      }
+      .empty-state b {
+        font-weight: 500;
+        color: var(--text-primary);
+      }
+      .empty-state small {
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      .mini-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+      .mini-toolbar .zone-tag {
+        align-self: center;
+        padding: 1px 6px;
+        font-size: 11px;
+        color: var(--text-faint);
+        border: 1px dashed var(--border);
+        border-radius: 4px;
+        white-space: nowrap;
+      }
+      .mini-toolbar .zone-gap {
+        width: 1px;
+        height: 20px;
+        margin: 0 4px;
+        background: var(--border);
+      }
+      .callout {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px 14px;
+        margin-bottom: 16px;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--text-secondary);
+        background: var(--tint-bg);
+        border: 1px solid var(--hover-line);
+        border-radius: 10px;
+      }
+      .callout b {
+        color: var(--text-primary);
+      }
+      .callout .callout-mark {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        margin-top: 1px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--tint-ink);
+        background: var(--card-bg);
+        border-radius: 6px;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 28px;
+        z-index: 80;
+        padding: 8px 14px;
+        font-size: 12.5px;
+        color: #fff;
+        background: rgba(15, 23, 42, 0.9);
+        border-radius: 8px;
+        transform: translateX(-50%);
+        box-shadow: var(--shadow-pop);
+      }
+      html[data-theme='dark'] .toast {
+        color: #0f172a;
+        background: #e2e8f0;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="demo-top">
+      <h1>列表页布局改版 v3 · 组织架构</h1>
+      <div class="grow"></div>
+      <div class="seg" id="seg-mode">
+        <span>页面</span>
+        <button type="button" data-v="new" class="on">改版后</button>
+        <button type="button" data-v="old">改版前</button>
+      </div>
+      <div class="seg" id="seg-theme">
+        <span>主题</span>
+        <button type="button" data-v="light" class="on">明亮</button>
+        <button type="button" data-v="dark">夜晚</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ============ 1. 页面预览 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>1. 页面预览</h2>
+          <span class="tag">切换「改版前 / 改版后」对照；点击行或复选框可看勾选态联动</span>
+        </div>
+        <p class="sec-note">
+          组织架构页保留原有信息与动作，按融合推荐版重排：<b>工具栏按 group 分区</b>（primary 主操作区可多个独立按钮 /
+          inline 连体按钮组 / 业务、更多等自定义菜单分组）、<b>查询区升级为对齐的查询面板</b>（label 上置、等宽栅格、
+          条件 chips、预留查询方案入口）、<b>表格数据按列语义自动对齐</b>（文本左、枚举与时间居中、数值右），
+          表头全站固定居中、行高默认舒适 44px，并补上<b>列设置</b>与<b>空结果态</b>。
+        </p>
+
+        <div class="page-frame">
+          <div class="mock-page" id="mockPage">
+            <!-- ===== 改版后工具栏 ===== -->
+            <div class="toolbar new-toolbar">
+              <div class="toolbar-main">
+                <!-- primary 分区：主操作，最左，独立按钮，可多个 -->
+                <button class="btn btn-primary" type="button" data-demo-action="新增顶级组织">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 3v10M3 8h10"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  新增顶级组织
+                </button>
+                <button class="btn" type="button" data-demo-action="导入组织">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 10.5V3.5m0 0L5.2 6.3M8 3.5l2.8 2.8M3 12.5h10"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  导入组织
+                </button>
+                <!-- inline 分区：常规操作，连续动作自动合并成连体按钮组 -->
+                <div class="btn-group" role="group" aria-label="常规操作">
+                  <button class="btn" type="button" data-requires-selection data-demo-action="新增下级">
+                    新增下级
+                  </button>
+                  <button class="btn" type="button" data-requires-selection data-demo-action="编辑">
+                    编辑
+                  </button>
+                  <button
+                    class="btn btn-danger-ghost"
+                    type="button"
+                    data-requires-selection
+                    data-demo-action="删除"
+                  >
+                    删除
+                  </button>
+                </div>
+                <!-- 自定义菜单分组：group 为任意键，groupLabel 为显示名 -->
+                <div class="menu-wrap" data-menu-wrap="business">
+                  <button class="btn btn-menu" type="button" data-menu-trigger="business">
+                    业务
+                    <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 4.5 6 8l3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <div class="tool-menu" data-menu="business" hidden>
+                    <button type="button" data-requires-selection data-demo-action="停用组织">
+                      停用组织
+                    </button>
+                    <button type="button" data-requires-selection data-demo-action="启用组织">
+                      启用组织
+                    </button>
+                    <button type="button" data-demo-action="导出组织">导出组织</button>
+                  </div>
+                </div>
+                <div class="menu-wrap" data-menu-wrap="more">
+                  <button class="btn btn-menu" type="button" data-menu-trigger="more">
+                    更多
+                    <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 4.5 6 8l3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <div class="tool-menu" data-menu="more" hidden>
+                    <button type="button" data-requires-selection data-demo-action="移动组织">
+                      移动组织
+                    </button>
+                    <button
+                      type="button"
+                      data-requires-selection
+                      data-demo-action="查看变更记录"
+                    >
+                      查看变更记录
+                    </button>
+                  </div>
+                </div>
+                <span class="toolbar-hint" data-empty-hint hidden>
+                  选中一行后可使用「新增下级 / 编辑 / 删除」
+                </span>
+              </div>
+              <div class="toolbar-util">
+                <span class="selection-pill" data-selection-pill>
+                  已选 <b data-selection-count>1</b> 行
+                  <button class="link-btn" type="button" data-clear-selection>清空</button>
+                </span>
+                <span class="util-divider"></span>
+                <div class="util-wrap">
+                  <button
+                    class="icon-btn"
+                    type="button"
+                    id="colSettingsBtn"
+                    title="列设置"
+                    aria-label="列设置"
+                    aria-expanded="false"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" stroke="currentColor" stroke-width="1.4" />
+                      <path d="M6 3v10M10 3v10" stroke="currentColor" stroke-width="1.4" />
+                    </svg>
+                  </button>
+                  <div class="col-pop" id="colPop" hidden>
+                    <h5>显示列</h5>
+                    <label class="is-locked"><input type="checkbox" checked disabled />组织名称</label>
+                    <label><input type="checkbox" checked data-col-toggle="1" />组织编码</label>
+                    <label><input type="checkbox" checked data-col-toggle="3" />类型</label>
+                    <label><input type="checkbox" checked data-col-toggle="4" />层级</label>
+                    <label><input type="checkbox" checked data-col-toggle="5" />排序</label>
+                    <label class="is-locked"><input type="checkbox" checked disabled />状态</label>
+                    <label><input type="checkbox" checked data-col-toggle="7" />备注</label>
+                  </div>
+                </div>
+                <button class="icon-btn" type="button" title="页面帮助" aria-label="页面帮助" data-demo-action="页面帮助">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.4" />
+                    <path
+                      d="M6.2 6.3a1.9 1.9 0 1 1 3 1.5c-.7.5-1.2.9-1.2 1.7"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                    />
+                    <circle cx="8" cy="11.4" r="0.8" fill="currentColor" />
+                  </svg>
+                </button>
+                <button class="icon-btn" type="button" title="刷新" aria-label="刷新" data-demo-action="刷新列表">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M13 8a5 5 0 1 1-1.5-3.5M13 2.8v2.7h-2.7"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- ===== 改版前工具栏 ===== -->
+            <div class="toolbar old-toolbar">
+              <button class="old-btn old-btn-primary" type="button">新增顶级组织</button>
+              <button class="old-btn" type="button" data-requires-selection>新增下级</button>
+              <button class="old-btn" type="button" data-requires-selection>编辑</button>
+              <button class="old-btn old-btn-danger" type="button" data-requires-selection>
+                删除
+              </button>
+              <div class="old-util">
+                <span class="old-selection" data-selection-pill>
+                  已选 <b data-selection-count>1</b> 行
+                  <button class="link-btn" type="button" data-clear-selection>清空</button>
+                </span>
+                <button class="old-btn" type="button">帮助</button>
+                <button class="old-refresh" type="button" title="刷新" aria-label="刷新">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M13 8a5 5 0 1 1-1.5-3.5M13 2.8v2.7h-2.7"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- ===== 改版后查询面板 ===== -->
+            <div class="query-panel" id="queryPanel">
+              <div class="query-head">
+                <div class="scheme-wrap">
+                  <span class="query-head-label">查询方案</span>
+                  <button class="scheme-trigger" type="button" id="schemeTrigger">
+                    默认方案
+                    <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 4.5 6 8l3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <div class="scheme-menu" id="schemeMenu" hidden>
+                    <button type="button" class="is-current" data-scheme="默认方案">
+                      默认方案 <small>当前</small>
+                    </button>
+                    <button type="button" data-scheme="我的常用方案">
+                      我的常用方案 <small>规划中</small>
+                    </button>
+                    <div class="menu-sep"></div>
+                    <button type="button" data-scheme="保存当前条件为方案…">
+                      保存当前条件为方案… <small>规划中</small>
+                    </button>
+                    <button type="button" data-scheme="管理我的方案…">
+                      管理我的方案… <small>规划中</small>
+                    </button>
+                  </div>
+                </div>
+                <button class="link-btn expand-trigger" type="button" id="expandTrigger">
+                  展开更多筛选（2）
+                  <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M2.5 4.5 6 8l3.5-3.5"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="query-body">
+                <div class="query-fields">
+                  <div class="q-field q-keyword">
+                    <label for="qKeyword">关键字</label>
+                    <div class="input-wrap">
+                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <circle cx="7" cy="7" r="4.3" stroke="currentColor" stroke-width="1.5" />
+                        <path
+                          d="m10.4 10.4 3 3"
+                          stroke="currentColor"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                        />
+                      </svg>
+                      <input
+                        id="qKeyword"
+                        class="js-keyword"
+                        type="text"
+                        placeholder="输入组织名称或编码"
+                      />
+                    </div>
+                  </div>
+                  <div class="q-field">
+                    <label for="qType">组织类型</label>
+                    <div class="select-wrap">
+                      <select id="qType" class="js-type">
+                        <option value="">全部类型</option>
+                        <option value="GROUP">集团</option>
+                        <option value="COMPANY">企业</option>
+                        <option value="BRANCH">分支机构</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path
+                          d="M2.5 4.5 6 8l3.5-3.5"
+                          stroke="currentColor"
+                          stroke-width="1.4"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="q-field">
+                    <label for="qStatus">状态</label>
+                    <div class="select-wrap">
+                      <select id="qStatus" class="js-status">
+                        <option value="">全部状态</option>
+                        <option value="active">启用</option>
+                        <option value="disabled">停用</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path
+                          d="M2.5 4.5 6 8l3.5-3.5"
+                          stroke="currentColor"
+                          stroke-width="1.4"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="q-field extra-field">
+                    <label for="qSort">排序号</label>
+                    <div class="input-wrap">
+                      <input id="qSort" type="text" placeholder="如 0" />
+                    </div>
+                  </div>
+                  <div class="q-field extra-field">
+                    <label for="qCreated">创建时间</label>
+                    <div class="input-wrap">
+                      <input id="qCreated" type="text" placeholder="如 2026-12-27" />
+                    </div>
+                  </div>
+                </div>
+                <div class="query-actions">
+                  <button class="btn btn-primary btn-query" type="button" id="btnQuery">
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <circle cx="7" cy="7" r="4.3" stroke="currentColor" stroke-width="1.5" />
+                      <path
+                        d="m10.4 10.4 3 3"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    查询
+                  </button>
+                  <button class="btn btn-ghost" type="button" id="btnReset">重置</button>
+                </div>
+              </div>
+              <div class="query-chips" id="queryChips" hidden></div>
+            </div>
+
+            <!-- ===== 改版前筛选栏 ===== -->
+            <div class="old-filter-bar" id="oldFilterBar">
+              <span class="old-group">
+                <label for="oldKeyword">名称/编码</label>
+                <input
+                  id="oldKeyword"
+                  class="js-keyword"
+                  type="text"
+                  placeholder="请输入组织名称或编码"
+                />
+              </span>
+              <span class="old-group">
+                <label for="oldType">类型</label>
+                <select id="oldType" class="js-type">
+                  <option value="">请选择</option>
+                  <option value="GROUP">集团</option>
+                  <option value="COMPANY">企业</option>
+                  <option value="BRANCH">分支机构</option>
+                </select>
+              </span>
+              <span class="old-group">
+                <label for="oldStatus">状态</label>
+                <select id="oldStatus" class="js-status">
+                  <option value="">请选择</option>
+                  <option value="active">启用</option>
+                  <option value="disabled">停用</option>
+                </select>
+              </span>
+              <span class="old-tail">
+                <button class="old-btn old-btn-primary" type="button" id="oldBtnQuery">查询</button>
+                <button class="old-btn" type="button" id="oldBtnReset">重置</button>
+              </span>
+            </div>
+
+            <!-- ===== 表格 ===== -->
+            <div class="table-shell">
+              <table class="mock-table" id="orgTable">
+                <colgroup>
+                  <col style="width: 44px" />
+                  <col style="width: 280px" />
+                  <col style="width: 160px" />
+                  <col style="width: 110px" />
+                  <col style="width: 90px" />
+                  <col style="width: 90px" />
+                  <col style="width: 110px" />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="col-check">
+                      <button
+                        class="cb is-checked"
+                        type="button"
+                        id="checkAll"
+                        aria-label="全选"
+                      >
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </th>
+                    <th class="align-left">组织名称</th>
+                    <th class="align-left">组织编码</th>
+                    <th class="align-center">类型</th>
+                    <th class="align-right">层级</th>
+                    <th class="align-right">排序</th>
+                    <th class="align-center">状态</th>
+                    <th class="align-left">备注</th>
+                  </tr>
+                </thead>
+                <tbody id="orgTbody">
+                  <tr
+                    data-id="1"
+                    data-depth="0"
+                    data-name="系统默认机构"
+                    data-code="SYS-DEFAULT"
+                    data-type="COMPANY"
+                    data-status="active"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 系统默认机构">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell">
+                        <button class="tree-toggle" type="button" aria-label="展开或收起">
+                          <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                            <path
+                              d="M2.5 4.5 6 8l3.5-3.5"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                        </button>
+                        <span class="name-strong">系统默认机构</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-DEFAULT</span></td>
+                    <td class="align-center"><span class="enum-plain">企业</span></td>
+                    <td class="align-right num">1</td>
+                    <td class="align-right num">0</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-left cell-remark">首个管理员账号使用的初始机构</td>
+                  </tr>
+
+                  <tr
+                    data-id="2"
+                    data-depth="1"
+                    data-parent="1"
+                    data-name="华东分公司"
+                    data-code="SYS-EAST"
+                    data-type="BRANCH"
+                    data-status="active"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 华东分公司">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell" style="padding-left: 16px">
+                        <button class="tree-toggle" type="button" aria-label="展开或收起">
+                          <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                            <path
+                              d="M2.5 4.5 6 8l3.5-3.5"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                        </button>
+                        <span class="name-strong">华东分公司</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-EAST</span></td>
+                    <td class="align-center"><span class="enum-plain">分支机构</span></td>
+                    <td class="align-right num">2</td>
+                    <td class="align-right num">1</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-left cell-remark">负责上海、江苏、浙江区域</td>
+                  </tr>
+
+                  <tr
+                    data-id="3"
+                    data-depth="2"
+                    data-parent="2"
+                    data-name="上海徐汇校区"
+                    data-code="SYS-EAST-XH"
+                    data-type="BRANCH"
+                    data-status="active"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 上海徐汇校区">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell" style="padding-left: 32px">
+                        <span class="tree-spacer"></span>
+                        <span class="name-strong">上海徐汇校区</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-EAST-XH</span></td>
+                    <td class="align-center"><span class="enum-plain">分支机构</span></td>
+                    <td class="align-right num">3</td>
+                    <td class="align-right num">1</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-left cell-remark">徐汇区教学点</td>
+                  </tr>
+
+                  <tr
+                    data-id="4"
+                    data-depth="1"
+                    data-parent="1"
+                    data-name="华南分公司"
+                    data-code="SYS-SOUTH"
+                    data-type="BRANCH"
+                    data-status="disabled"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 华南分公司">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell" style="padding-left: 16px">
+                        <button class="tree-toggle" type="button" aria-label="展开或收起">
+                          <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                            <path
+                              d="M2.5 4.5 6 8l3.5-3.5"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                        </button>
+                        <span class="name-strong">华南分公司</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-SOUTH</span></td>
+                    <td class="align-center"><span class="enum-plain">分支机构</span></td>
+                    <td class="align-right num">2</td>
+                    <td class="align-right num">2</td>
+                    <td class="align-center">
+                      <span class="status status-off"><i></i>停用</span>
+                    </td>
+                    <td class="align-left cell-remark">已停止招生，保留历史数据</td>
+                  </tr>
+
+                  <tr
+                    data-id="5"
+                    data-depth="2"
+                    data-parent="4"
+                    data-name="广州天河校区"
+                    data-code="SYS-SOUTH-TH"
+                    data-type="BRANCH"
+                    data-status="active"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 广州天河校区">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell" style="padding-left: 32px">
+                        <span class="tree-spacer"></span>
+                        <span class="name-strong">广州天河校区</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-SOUTH-TH</span></td>
+                    <td class="align-center"><span class="enum-plain">分支机构</span></td>
+                    <td class="align-right num">3</td>
+                    <td class="align-right num">1</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-left cell-remark">天河区教学点</td>
+                  </tr>
+
+                  <tr
+                    data-id="6"
+                    data-depth="0"
+                    data-name="课栈教育集团"
+                    data-code="SYS-GROUP"
+                    data-type="GROUP"
+                    data-status="active"
+                  >
+                    <td class="col-check">
+                      <button class="cb" type="button" aria-label="勾选 课栈教育集团">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="m2.2 6.2 2.4 2.4 5.2-5.2"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                    <td class="align-left">
+                      <span class="tree-cell">
+                        <span class="tree-spacer"></span>
+                        <span class="name-strong">课栈教育集团</span>
+                      </span>
+                    </td>
+                    <td class="align-left"><span class="mono">SYS-GROUP</span></td>
+                    <td class="align-center"><span class="enum-plain">集团</span></td>
+                    <td class="align-right num">1</td>
+                    <td class="align-right num">9</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-left cell-remark">集团总部，跨区域统筹</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="empty-state" id="emptyState" hidden>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.5" />
+                  <path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <b>没有找到匹配的组织</b>
+                <small>当前筛选条件下没有结果，可以放宽条件或清空后重试</small>
+                <button class="btn btn-ghost" type="button" id="emptyClearQuery">清空筛选条件</button>
+              </div>
+            </div>
+
+            <div class="pagination">
+              <span>共 <b class="num" id="totalCount">6</b> 条</span>
+              <select class="page-size" aria-label="每页条数">
+                <option>20 条/页</option>
+                <option>50 条/页</option>
+                <option>100 条/页</option>
+              </select>
+              <span class="page-btn">‹</span>
+              <span class="page-btn is-active">1</span>
+              <span class="page-btn">›</span>
+              <span>前往</span>
+              <input class="page-jump" value="1" aria-label="跳转页码" />
+              <span>页</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 2. 列对齐与列配置规范 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>2. 列配置规范：表头固定居中，数据按列语义对齐</h2>
+          <span class="tag">表头居中已拍板 · 数据对齐按类型自动推导</span>
+        </div>
+        <p class="sec-note">
+          现行问题是：<code>align</code> 由每张列表配置手填，组织架构一个都没填就全部左对齐；字典、状态列有的左、有的中，
+          没有统一规则。约定：<b>表头全站固定居中</b>（不改 AGENTS.md 现行口径），<b>数据格按列语义给默认对齐</b>；
+          配置里的显式 <code>align</code> 只用来覆盖默认值。配置人员不用背规则：列表配置编辑器里「对齐」默认就是
+          <b>跟随类型（自动）</b>。
+        </p>
+
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>列语义</th>
+              <th>数据格默认对齐</th>
+              <th>推荐 type / renderer</th>
+              <th>宽度建议</th>
+              <th>配置写法与要点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>名称 / 主标题</td>
+              <td>左对齐</td>
+              <td><code>text</code></td>
+              <td><code>minWidth: 200~280</code></td>
+              <td class="hint">
+                <code>{"prop":"orgName","minWidth":220,"fixed":"left","showOverflowTooltip":true}</code>
+                ；固定左列，文字加粗
+              </td>
+            </tr>
+            <tr>
+              <td>编码 / 手机号 / 单号</td>
+              <td>左对齐</td>
+              <td><code>text</code></td>
+              <td><code>width: 140~180</code></td>
+              <td class="hint">
+                <code>{"prop":"orgCode","width":160}</code>；等宽字体、不换行、不省略中间字符
+              </td>
+            </tr>
+            <tr>
+              <td>数值 / 金额 / 数量 / 层级 / 排序</td>
+              <td>右对齐 + 等宽数字</td>
+              <td><code>text</code> / <code>amountCurrency</code></td>
+              <td><code>width: 80~120</code></td>
+              <td class="hint">
+                <code>{"prop":"sortNo","width":80,"align":"right"}</code>；金额用金额 renderer，合计用
+                <code>aggregate</code>
+              </td>
+            </tr>
+            <tr>
+              <td>字典 / 枚举 / 映射</td>
+              <td>居中</td>
+              <td><code>dict</code> / <code>map</code></td>
+              <td><code>width: 100~140</code></td>
+              <td class="hint">
+                <code>{"prop":"status","width":100,"type":"map","valueMap":{...},"tagTypeMap":{...}}</code>
+                ；不展示原始 code
+              </td>
+            </tr>
+            <tr>
+              <td>布尔 / 标签组</td>
+              <td>居中</td>
+              <td><code>boolean</code> / <code>tags</code></td>
+              <td><code>width: 90~160</code></td>
+              <td class="hint">
+                <code>{"prop":"enabled","type":"boolean","trueLabel":"是","falseLabel":"否"}</code>；标签统一用
+                <code>tagTypeMap</code>
+              </td>
+            </tr>
+            <tr>
+              <td>日期时间</td>
+              <td>居中</td>
+              <td><code>datetime</code></td>
+              <td><code>width: 160~170</code></td>
+              <td class="hint">
+                <code>{"prop":"createTime","width":168,"type":"datetime"}</code>；全站统一到分钟，空值显示
+                <code>—</code>
+              </td>
+            </tr>
+            <tr>
+              <td>长文本 / 备注</td>
+              <td>左对齐</td>
+              <td><code>text</code></td>
+              <td><code>minWidth: 180~240</code></td>
+              <td class="hint">
+                <code>{"prop":"remark","minWidth":180,"showOverflowTooltip":true,"emptyText":"—"}</code>
+                ；单行省略 + 悬停看全文
+              </td>
+            </tr>
+            <tr>
+              <td>操作列</td>
+              <td>居中</td>
+              <td>行内动作（<code>position: row</code>）</td>
+              <td>按动作数自适应，固定右侧</td>
+              <td class="hint">
+                行内最多平铺 3 个，超出收进「更多」；文案按钮等距排布，删除用红色文字
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="mini-grid">
+          <div class="mini-frame">
+            <h4>规则验证：换一张「字典类型」表，同一套规则自动成立</h4>
+            <div class="table-shell">
+              <table class="mock-table" id="dictTable">
+                <colgroup>
+                  <col style="width: 170px" />
+                  <col style="width: 160px" />
+                  <col style="width: 100px" />
+                  <col style="width: 86px" />
+                  <col style="width: 96px" />
+                  <col style="width: 160px" />
+                  <col style="width: 118px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="align-left">字典名称</th>
+                    <th class="align-left">字典编码</th>
+                    <th class="align-center">分类</th>
+                    <th class="align-right">条目数</th>
+                    <th class="align-center">状态</th>
+                    <th class="align-center">更新时间</th>
+                    <th class="align-center">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="align-left"><span class="name-strong">公共状态</span></td>
+                    <td class="align-left"><span class="mono">common_status</span></td>
+                    <td class="align-center"><span class="tag-soft neutral">系统</span></td>
+                    <td class="align-right num">2</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-center num">2026-12-20 10:30</td>
+                    <td class="align-center">
+                      <span class="row-actions">
+                        <button type="button">编辑</button>
+                        <button type="button">查看</button>
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="align-left"><span class="name-strong">用户状态</span></td>
+                    <td class="align-left"><span class="mono">user_status</span></td>
+                    <td class="align-center"><span class="tag-soft neutral">系统</span></td>
+                    <td class="align-right num">5</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-center num">2026-12-18 09:12</td>
+                    <td class="align-center">
+                      <span class="row-actions">
+                        <button type="button">编辑</button>
+                        <button type="button">查看</button>
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="align-left"><span class="name-strong">用工类型</span></td>
+                    <td class="align-left"><span class="mono">employment_type</span></td>
+                    <td class="align-center"><span class="tag-soft">教务</span></td>
+                    <td class="align-right num">4</td>
+                    <td class="align-center">
+                      <span class="status status-on"><i></i>启用</span>
+                    </td>
+                    <td class="align-center num">2026-12-15 16:40</td>
+                    <td class="align-center">
+                      <span class="row-actions">
+                        <button type="button">编辑</button>
+                        <button type="button">查看</button>
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="align-left"><span class="name-strong">教师角色</span></td>
+                    <td class="align-left"><span class="mono">teacher_role</span></td>
+                    <td class="align-center"><span class="tag-soft">教务</span></td>
+                    <td class="align-right num">3</td>
+                    <td class="align-center">
+                      <span class="status status-off"><i></i>停用</span>
+                    </td>
+                    <td class="align-center num">2026-11-30 11:05</td>
+                    <td class="align-center">
+                      <span class="row-actions">
+                        <button type="button">编辑</button>
+                        <button type="button">查看</button>
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="check-card">
+            <h3>表头固定居中（已拍板），数据对齐怎么落</h3>
+            <ul>
+              <li>
+                <b>表头不动</b>：继续沿用全站 CSS 的 <code>th { text-align: center }</code>，不改
+                AGENTS.md 口径，所有列表表头观感一致。
+              </li>
+              <li>
+                <b>数据格按语义分三档</b>：文本左、枚举/布尔/时间/操作居中、数值右；同一列内部对齐方式永远一致，
+                不再靠每页手填。
+              </li>
+              <li>
+                <b>表头居中 + 数据成列</b>：表头是一行居中的列名，数据是各自成轴的列；左侧名称左对齐便于读树形缩进，
+                中间状态/类型居中便于扫，右侧数值右对齐便于比大小。
+              </li>
+            </ul>
+            <h3 style="margin-top: 14px">实现口径（不改存量配置也能生效）</h3>
+            <ul>
+              <li>
+                <code>ConfigurableList</code> 增加 <code>resolveColumnAlign(column)</code>：
+                显式 <code>align</code> 优先；缺省按 <code>type</code>（dict / map / boolean / tags / datetime →
+                居中，其余左）与数值类 <code>renderer</code>（→ 右）推导。
+              </li>
+              <li>
+                列表配置编辑器的「对齐」下拉改成 <b>跟随类型（自动：左/中/右）</b> + 强制左 / 中 / 右覆盖，
+                配置人员不用记规则。
+              </li>
+              <li>
+                纯文本数值列（如组织的「层级」「排序」）在配置里补 <code>"align":"right"</code>；
+                字典 / 状态 / 类型列无需改配置，自动居中。
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="two-col" style="margin-top: 16px">
+          <div class="check-card">
+            <h3>列配置通用规范（配置列表时照这个填）</h3>
+            <ol class="rule-list">
+              <li><b>只填必要的</b>：<code>align</code> 默认「跟随类型」，只有纯文本数值列才手填 <code>right</code>。</li>
+              <li><b>每列必给宽度</b>：定长列给 <code>width</code>，文本列给 <code>minWidth</code>，避免列被挤成一条线。</li>
+              <li><b>列顺序</b>：标识/名称 → 关键属性 → 状态 → 时间 → 操作；名称列放最左并 <code>fixed: left</code>。</li>
+              <li><b>默认 4~8 列</b>：只放做决策要看的列，其余放「更多展开列」，后续交给用户自定义列。</li>
+              <li><b>枚举不露码</b>：一律 <code>type: dict/map</code> + <code>valueMap</code>，有状态语义的配 <code>tagTypeMap</code>。</li>
+              <li><b>空值统一</b>：<code>emptyText: "—"</code>，不出现空白格或 <code>null</code>。</li>
+              <li><b>长文本单行</b>：<code>showOverflowTooltip: true</code>，不撑高行。</li>
+              <li><b>数值可汇总</b>：金额/数量列配 <code>renderer</code> 或 <code>aggregate</code>，等宽数字右对齐。</li>
+              <li><b>时间统一</b>：<code>type: datetime</code>，全列表同一格式、同一时区。</li>
+              <li><b>操作列固定右侧</b>：行内动作 ≤ 3 个，超出自动收进「更多」。</li>
+            </ol>
+          </div>
+          <div class="check-card">
+            <h3>组织架构页按规范对照（只需补两列）</h3>
+            <table class="spec-table" style="margin-bottom: 0">
+              <thead>
+                <tr>
+                  <th>列</th>
+                  <th>现状</th>
+                  <th>按规范</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>组织名称</td>
+                  <td class="hint">左（默认）</td>
+                  <td class="hint">左，<code>fixed: left</code>，加粗 ✓</td>
+                </tr>
+                <tr>
+                  <td>组织编码</td>
+                  <td class="hint">左（默认）</td>
+                  <td class="hint">左，等宽字体 ✓</td>
+                </tr>
+                <tr>
+                  <td>类型 / 状态</td>
+                  <td class="hint">左（没填 align）</td>
+                  <td class="hint">自动居中，无需改配置</td>
+                </tr>
+                <tr>
+                  <td>层级 / 排序</td>
+                  <td class="hint">左（没填 align）</td>
+                  <td class="hint">补 <code>"align":"right"</code></td>
+                </tr>
+                <tr>
+                  <td>备注</td>
+                  <td class="hint">左（默认）</td>
+                  <td class="hint">左，<code>showOverflowTooltip</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 3. 按钮配置规范 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>3. 按钮配置规范：位置、分组、样式三个维度分开配</h2>
+          <span class="tag">对应问题 1；新增 group / groupLabel，和 buttonType 解耦</span>
+        </div>
+        <p class="sec-note">
+          现行只有 <code>position</code>（工具栏 / 行内）+ <code>buttonType</code>（样式）两个维度，于是「放哪里」只能靠样式猜：
+          工具栏配了 <code>danger</code> 就是实心红，想收进「更多」也没地方声明。改版把按钮拆成三个正交维度：
+          <b>位置</b> <code>position</code>（工具栏 / 行内）、<b>工具栏分区</b> <code>group</code> + <code>groupLabel</code>
+          （主操作区 / 常规连体组 / 任意菜单分组）、<b>样式</b> <code>buttonType</code>（primary / default / text / danger，只表达语义）。
+          同一个按钮以后可以配「业务」「教师」等任意分组，不再只叫「更多」。
+        </p>
+
+        <div class="mini-toolbar" aria-label="工具栏分区示例">
+          <span class="zone-tag">primary 分区</span>
+          <button class="btn btn-primary" type="button">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            新增顶级组织
+          </button>
+          <button class="btn" type="button">导入组织</button>
+          <span class="zone-gap"></span>
+          <span class="zone-tag">inline 分区</span>
+          <div class="btn-group" role="group" aria-label="常规操作示例">
+            <button class="btn" type="button">新增下级</button>
+            <button class="btn" type="button">编辑</button>
+            <button class="btn btn-danger-ghost" type="button">删除</button>
+          </div>
+          <span class="zone-gap"></span>
+          <span class="zone-tag">自定义菜单分组</span>
+          <button class="btn btn-menu" type="button">
+            业务
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="btn btn-menu" type="button">
+            教师
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="btn btn-menu" type="button">
+            更多
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <p class="sec-note" style="margin-top: -8px">
+          分区示例：<b>primary 分区</b>可放多个独立按钮（不合并）；<b>inline 分区</b>的连续动作合并成一个连体按钮组；
+          其余动作按 <code>group</code> 进对应下拉分组，菜单按钮文案由 <code>groupLabel</code> 决定（没配就回退为「更多」）。
+        </p>
+
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>group（位置 / 分组）</th>
+              <th>渲染位置与形态</th>
+              <th>顺序 / 数量</th>
+              <th>什么时候用</th>
+              <th>配置写法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>primary</code></td>
+              <td>工具栏最左侧，独立按钮（不合并）</td>
+              <td>可多个，按配置顺序排；建议 ≤2 个，带图标</td>
+              <td>页面级主操作：新增、导入</td>
+              <td class="hint"><code>{"group":"primary","buttonType":"primary"}</code></td>
+            </tr>
+            <tr>
+              <td><code>inline</code>（缺省）</td>
+              <td>紧跟主操作区；连续的 inline 动作合并成连体按钮组（1px 分隔）</td>
+              <td>建议 1~4 个；每个按钮独立禁用</td>
+              <td>常规工具栏动作：新增下级、编辑、删除、导出</td>
+              <td class="hint">省略，或 <code>{"group":"inline"}</code></td>
+            </tr>
+            <tr>
+              <td>任意自定义键<br />如 <code>business</code> / <code>teacher</code> / <code>more</code></td>
+              <td>渲染为下拉菜单按钮「<code>groupLabel</code> ▾」，组内动作按配置顺序收进菜单</td>
+              <td>分组按首次出现顺序排；组内建议 ≤6 项</td>
+              <td>低频动作、按业务域归类（业务、教师…）</td>
+              <td class="hint"><code>{"group":"teacher","groupLabel":"教师"}</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>buttonType（样式）</th>
+              <th>primary 独立按钮</th>
+              <th>inline 连体组</th>
+              <th>菜单分组项</th>
+              <th>行内（position: row）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>primary</code></td>
+              <td>实心蓝</td>
+              <td>实心蓝（不推荐，留给主操作区）</td>
+              <td>主色菜单项（不推荐）</td>
+              <td>主色文字按钮</td>
+            </tr>
+            <tr>
+              <td><code>default</code></td>
+              <td>白底描边</td>
+              <td>白底描边</td>
+              <td>普通菜单项</td>
+              <td>普通文字按钮</td>
+            </tr>
+            <tr>
+              <td><code>text</code></td>
+              <td>文字按钮（不推荐）</td>
+              <td>文字按钮</td>
+              <td>普通菜单项</td>
+              <td>文字按钮（行内默认）</td>
+            </tr>
+            <tr>
+              <td><code>danger</code></td>
+              <td>实心红（仅独立危险操作）</td>
+              <td>危险文字 / 描边，悬停红底</td>
+              <td>红色菜单项</td>
+              <td>红色文字按钮</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="btn-demo" aria-label="danger 随容器自适应的四种形态">
+          <div class="demo-item">
+            <button class="btn btn-danger-solid" type="button">删除</button>
+            <small>danger · primary 独立按钮（实心红）</small>
+          </div>
+          <div class="demo-item">
+            <button class="btn btn-danger-ghost" type="button">删除</button>
+            <small>danger · inline 连体组（危险文字 / 描边）</small>
+          </div>
+          <div class="demo-item">
+            <div class="tool-menu" style="position: static; min-width: 120px; box-shadow: none">
+              <button class="is-danger" type="button">删除</button>
+            </div>
+            <small>danger · 菜单分组项（红色文字）</small>
+          </div>
+          <div class="demo-item">
+            <button class="btn btn-text is-danger" type="button">删除</button>
+            <small>danger · 行内（红色文字）</small>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="check-card">
+            <h3>actions_json 字段：三个维度各管各的</h3>
+            <table class="spec-table" style="margin-bottom: 0">
+              <thead>
+                <tr>
+                  <th>字段</th>
+                  <th style="min-width: 52px">必填</th>
+                  <th>取值 / 作用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>action</code></td>
+                  <td>是</td>
+                  <td class="hint">动作唯一键，列表内不重复</td>
+                </tr>
+                <tr>
+                  <td><code>label</code></td>
+                  <td>是</td>
+                  <td class="hint">按钮文案，动词短语 2~6 字</td>
+                </tr>
+                <tr>
+                  <td><code>position</code></td>
+                  <td>是</td>
+                  <td class="hint"><code>toolbar</code> 表格上方 / <code>row</code> 行内操作列</td>
+                </tr>
+                <tr>
+                  <td><code>group</code></td>
+                  <td>否</td>
+                  <td class="hint">
+                    <b>新增</b>：工具栏分区。缺省 <code>inline</code>；<code>primary</code> 主操作区；其他任意键 = 菜单分组；
+                    <code>position: row</code> 时忽略
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>groupLabel</code></td>
+                  <td>否</td>
+                  <td class="hint">
+                    <b>新增</b>：菜单分组显示名（如「业务」「教师」「更多」）；同组键必须一致，缺省 more →「更多」，
+                    其余回退为 group 键名
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>buttonType</code></td>
+                  <td>否</td>
+                  <td class="hint">
+                    <code>primary</code> / <code>default</code> / <code>text</code> / <code>danger</code>，只管样式；
+                    缺省工具栏 default、行内 text
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>actionType</code></td>
+                  <td>否</td>
+                  <td class="hint"><code>create</code> / <code>edit</code> / <code>delete</code> / <code>batch-delete</code> / <code>toggle-status</code> / <code>form</code> / <code>download</code> / <code>request</code> / <code>custom</code></td>
+                </tr>
+                <tr>
+                  <td><code>featureKey</code></td>
+                  <td>否</td>
+                  <td class="hint">绑定页面功能键；无权限时<b>按钮不渲染</b>（不是置灰）；留空 = 公开按钮</td>
+                </tr>
+                <tr>
+                  <td><code>selectionMode</code></td>
+                  <td>否</td>
+                  <td class="hint"><code>single</code> 单选 / <code>multi</code> 多选；只控制启用 / 禁用与原因提示，<b>不参与分组</b></td>
+                </tr>
+                <tr>
+                  <td><code>formKey</code> / <code>dialog</code> / <code>submit</code></td>
+                  <td>否</td>
+                  <td class="hint">create / edit / form 类动作的表单与提交配置</td>
+                </tr>
+                <tr>
+                  <td><code>confirmTitle</code> / <code>confirmMessage</code> / <code>successMessage</code></td>
+                  <td>否</td>
+                  <td class="hint">删除等危险动作必须配确认标题与后果说明</td>
+                </tr>
+                <tr>
+                  <td><code>visibleWhen</code> / <code>disabledWhen</code> / <code>skipWhen</code></td>
+                  <td>否</td>
+                  <td class="hint">按当前行或勾选行字段控制显隐、禁用、跳过；<code>skippedLabel</code> 为跳过时的提示文案</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="check-card">
+            <h3>组织架构页：按新字段配置（group / groupLabel 为新增）</h3>
+            <pre class="code-block">// 改版后 actions_json 示例（新增 group / groupLabel）
+[
+  {"action":"org-create-root","label":"新增顶级组织","position":"toolbar",
+   "group":"primary","buttonType":"primary","actionType":"create","formKey":"..."},
+  {"action":"org-import","label":"导入组织","position":"toolbar",
+   "group":"primary","actionType":"request",...},
+  {"action":"org-create-child","label":"新增下级","position":"toolbar",
+   "group":"inline","actionType":"create","selectionMode":"single",...},
+  {"action":"org-edit","label":"编辑","position":"toolbar",
+   "group":"inline","actionType":"edit","selectionMode":"single",...},
+  {"action":"org-delete","label":"删除","position":"toolbar",
+   "group":"inline","buttonType":"danger","actionType":"delete",
+   "selectionMode":"single","confirmTitle":"删除组织",...},
+  {"action":"org-toggle-status","label":"停用/启用","position":"toolbar",
+   "group":"business","groupLabel":"业务","actionType":"toggle-status",
+   "selectionMode":"single"},
+  {"action":"org-export","label":"导出组织","position":"toolbar",
+   "group":"business","groupLabel":"业务","actionType":"download"},
+  {"action":"org-move","label":"移动组织","position":"toolbar",
+   "group":"more","groupLabel":"更多","actionType":"request","selectionMode":"single"}
+]</pre>
+            <h3 style="margin-top: 12px">渲染规则（引擎按 group 分区，不再看 selectionMode 分组）</h3>
+            <ul class="rule-list">
+              <li><b>primary 分区</b>：最左，独立按钮按配置顺序排，可多个；样式仍由 <code>buttonType</code> 决定。</li>
+              <li><b>inline 分区</b>：连续动作自动合并成一个连体按钮组（1px 分隔）；缺省即 inline。</li>
+              <li>
+                <b>菜单分组</b>：除 primary / inline 外的任意 group 键 → 一个下拉按钮，文案取 <code>groupLabel</code>
+                （缺省 more →「更多」，其余回退为键名）；同组键的 groupLabel 必须一致，分组按首次出现顺序排。
+              </li>
+              <li>
+                <b>selectionMode 只管禁用</b>：不再参与分组；未满足勾选数量时该按钮禁用并给原因，同组其他按钮不受影响。
+              </li>
+              <li>
+                <b>样式随容器自适应</b>：buttonType 只表达语义；danger 在 inline 组是危险文字 / 描边、在菜单是红色菜单项、
+                在行内是红色文字，只有独立危险操作才是实心红。
+              </li>
+              <li><b>行内不变</b>：<code>position: row</code> 忽略 group，默认 text，≤3 个平铺，超出自动进「更多」。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="check-card" style="margin-top: 16px">
+          <h3>按钮配置规范（配置编辑器里照这个选）</h3>
+          <ol class="rule-list" style="columns: 2; column-gap: 32px">
+            <li><b>先选位置 position</b>：表格级动作放 toolbar，跟着某一行走的放 row。</li>
+            <li>
+              <b>再选分区 group</b>：页面级主操作（新增、导入）用 <code>primary</code>，最左独立排、可多个；常规动作不写或写
+              <code>inline</code>，自动合并成连体组；低频或按域归类用自定义 <code>group</code> + <code>groupLabel</code>
+              （如「业务」「教师」「更多」）。
+            </li>
+            <li>
+              <b>最后选样式 buttonType</b>：primary 给主操作；default 常规；行内默认 text；删除一律 danger
+              （不要为了变红去改位置）。
+            </li>
+            <li><b>分组名用业务语言</b>：groupLabel 2~4 字，同组一致、同页不重复；没有合适的分类名再叫「更多」。</li>
+            <li>
+              <b>工具栏顶层可见控件 ≤5 个</b>（Carbon 建议）：primary 分区 ≤2、inline 组 ≤4、菜单分组 ≤3，
+              超出的收进对应菜单分组。
+            </li>
+            <li><b>勾选类动作写 selectionMode</b>：单选 single、批量 multi；只影响启用 / 禁用与提示，不影响放哪个分区。</li>
+            <li>
+              <b>删除配确认，写操作配反馈</b>：danger + confirmTitle / confirmMessage；写操作配 successMessage；
+              featureKey 控制显隐（无权限不渲染）。
+            </li>
+            <li><b>行内动作保持轻量</b>：默认 text，最多平铺 3 个，超出进「更多」；行内删除用红色文字。</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ============ 4. 根因与改法 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>4. 三个问题的根因 → 改法</h2>
+          <span class="tag">对应你提的三点</span>
+        </div>
+        <div class="cards">
+          <div class="card">
+            <h3><span class="no">1</span> 按钮一颗一颗，分割感重</h3>
+            <dl>
+              <dt>根因</dt>
+              <dd>
+                <code>ConfigurableList</code> 把 <code>toolbarActions</code> 每个动作都渲染成独立
+                <code>el-button</code>（<code>gap: 10px</code>），位置和样式又混在 <code>buttonType</code> 里：
+                主按钮、普通按钮、实心红删除同权重排一排，想收进「更多」也没字段可配；「已选 1 行」「帮助」「刷新」
+                又各占一块，一行出现 6 个互不相连的盒子。
+              </dd>
+              <dt>改法</dt>
+              <dd>
+                新增 <code>group</code> / <code>groupLabel</code> 分区字段，和样式 <code>buttonType</code> 解耦：
+                <b>primary 分区</b>（最左、独立、可多个）→ <b>inline 连体按钮组</b>（1px 分隔）→
+                <b>自定义菜单分组</b>（业务 / 教师 / 更多…）；<code>selectionMode</code> 只管禁用不再管分组；
+                删除在组内用危险文字 / 描边，悬停才出现红底；选中态收成蓝色胶囊；帮助 / 刷新 / 列设置改成图标工具组。
+              </dd>
+              <dt>效果</dt>
+              <dd>从左到右是「主操作区 → 常规连体组 → 分类菜单 → 工具」，按钮不再一颗一颗散着，新增分组也不用改样式。</dd>
+            </dl>
+            <div class="pending">
+              已定：位置与样式分开，新增 <code>group</code> / <code>groupLabel</code>；待确认：菜单分组命名与顶层数量上限。
+            </div>
+          </div>
+
+          <div class="card">
+            <h3><span class="no">2</span> 查询区挤、不对齐、存在感低</h3>
+            <dl>
+              <dt>根因</dt>
+              <dd>
+                <code>FilterBar</code> 是「标签 + 控件」行内混排：标签宽度随字数变，控件 200px / 180px
+                混用，换行后不对齐；「查询 / 重置」被 <code>margin-left: auto</code>
+                推到最右，中间空一大截；整行没有容器与主入口，更像一条附注。
+              </dd>
+              <dt>改法</dt>
+              <dd>
+                查询区升级为独立的<b>查询面板</b>（浅底 + 细描边 + 圆角）：标签上置、字段等宽栅格；
+                关键字搜索加宽并带搜索图标，成为主入口；查询 / 重置与输入框底边对齐；
+                「更多筛选」展开后沿用同一栅格；面板头预留<b>查询方案</b>入口。
+              </dd>
+              <dt>效果</dt>
+              <dd>搜索一眼能找到，字段横竖成线；方案入口先占位，后续按用户保存不用再改版式。</dd>
+            </dl>
+            <div class="pending">
+              已定：查询面板方案通过，可以照此落地；待确认：控件高度由 28px 提到 32px（面板更舒展，纵向多约 8px）。
+            </div>
+          </div>
+
+          <div class="card">
+            <h3><span class="no">3</span> 列表和内容差一点，对齐没规则</h3>
+            <dl>
+              <dt>根因</dt>
+              <dd>
+                对齐靠每张列表配置手填 <code>align</code>，组织架构配置一个都没填 → 全部左对齐；
+                字典 / 状态列没有统一规则，再加上行高偏紧、名称列不加粗，整张表缺少层次。
+              </dd>
+              <dt>改法</dt>
+              <dd>
+                表头维持全站固定居中；数据格按列语义自动对齐（见第 2 节）；行高默认舒适 44px、
+                表头 40px 并降噪、外框圆角；名称列加粗、编码等宽、备注降一档、状态用圆点；
+                勾选行保留左侧 3px 主色条。
+              </dd>
+              <dt>效果</dt>
+              <dd>同一套规则套到组织、字典、用户等列表，看起来是同一个系统。</dd>
+            </dl>
+            <div class="pending">
+              已定：表头保持固定居中；行高默认舒适 44px。组织配置只需给「层级」「排序」补 right。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 5. 多方案欣赏与外部参考 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>5. 多方案欣赏：别人家的表格怎么做，我们还能怎么选</h2>
+          <span class="tag">参考 Pencil &amp; Paper、Setproduct、Tabulator、Carbon、SaaSUI 等公开资料</span>
+        </div>
+        <p class="sec-note">
+          先看外部成熟做法（<b>采纳</b> = 已进当前方案；<b>后续</b> = 留作二期或按页选配），
+          再看 4 套可选形态。唯一和主流文章相反的是<b>表头对齐</b>：多数建议表头跟随数据，
+          但按你的决定<b>表头固定居中</b>，本 demo 已按此执行；数据列仍按语义对齐，不影响扫读。
+        </p>
+
+        <div class="source-list">
+          <div class="source-card">
+            <h4>
+              Pencil &amp; Paper · 企业级数据表 / 筛选模式
+              <a href="https://www.pencilandpaper.io/articles/ux-pattern-analysis-enterprise-data-tables" target="_blank" rel="noreferrer">原文 ↗</a>
+            </h4>
+            <ul>
+              <li>文本左对齐、数值右对齐 + 等宽数字，日期/电话等定性数字可左对齐；避免无意义的居中。<span class="adopt">采纳·数据列</span></li>
+              <li>已选筛选条件要可见、可逐个移除、可一键清空，并显示结果数；支持保存筛选视图与用户自定义。<span class="adopt">采纳·条件 chips + 方案入口</span></li>
+              <li>筛选贴近数据、按使用频率排序：高频项前置，其余收进「更多」。<span class="adopt">采纳·关键字加宽 + 展开更多</span></li>
+            </ul>
+          </div>
+
+          <div class="source-card">
+            <h4>
+              Setproduct · Data Table UI Design（2026）
+              <a href="https://www.setproduct.com/blog/data-table-ui-design" target="_blank" rel="noreferrer">原文 ↗</a>
+            </h4>
+            <ul>
+              <li>工具栏集中搜索、筛选、列设置、主操作；只有选中行时才突出批量操作。<span class="adopt">采纳·三簇工具栏</span></li>
+              <li>密度分命名档位（compact / comfortable / spacious）并记住用户选择。<span class="adopt">采纳一半·默认舒适，偏好后续</span></li>
+              <li>单行截断 + tooltip；空 / 加载 / 错误态要有设计；默认排序要可见。<span class="adopt">采纳·overflow tooltip / emptyText</span></li>
+            </ul>
+          </div>
+
+          <div class="source-card">
+            <h4>
+              Tabulator · Data Table UI Design（15 条实践）
+              <a href="https://tabulator.info/blog/data-table-ui-design" target="_blank" rel="noreferrer">原文 ↗</a>
+            </h4>
+            <ul>
+              <li>表头短（1~2 个词）；等宽数字、同列格式统一；固定表头与关键列。<span class="adopt">采纳·名称列 fixed left</span></li>
+              <li>默认排序有方向指示；筛选贴近数据；空 / 加载 / 错误态；批量动作仅选中时启用。<span class="adopt">采纳</span></li>
+              <li>记住用户偏好，兼顾键盘与读屏可访问性。<span class="skip">后续</span></li>
+            </ul>
+          </div>
+
+          <div class="source-card">
+            <h4>
+              Carbon Design System · Data table usage
+              <a href="https://carbondesignsystem.com/components/data-table/usage/" target="_blank" rel="noreferrer">原文 ↗</a>
+            </h4>
+            <ul>
+              <li>工具栏放全局动作，primary / ghost / icon-only，最多 5 个，其余进 overflow。<span class="adopt">采纳·group 分区 + 图标工具组</span></li>
+              <li>选中后批量操作条出现在表格上方，批量态禁用行内动作。<span class="skip">方案 D · 二期</span></li>
+              <li>行内少于 3 个动作直接内联，否则进 overflow；列标题 1~2 词；加载用骨架屏。<span class="adopt">采纳·现有 MAX_INLINE_ROW_ACTIONS=3</span></li>
+            </ul>
+          </div>
+
+          <div class="source-card" style="grid-column: 1 / -1">
+            <h4>
+              SaaSUI · 真实产品表案例（Linear、Airtable、HubSpot、Attio、Notion、Amplitude）
+              <a href="https://www.saasui.design/data-table-ui-design" target="_blank" rel="noreferrer">原文 ↗</a>
+            </h4>
+            <ul>
+              <li>默认只展示 4~8 个做决策要看的列，其余交给用户加；保存视图（saved views）是高频产品的标配。<span class="adopt">采纳·列数控制 + 方案入口</span></li>
+              <li>行操作放 hover / 复选框 / 详情侧栏，点行打开侧栏保留上下文。<span class="skip">参考方案 B</span></li>
+              <li>行密度可配，空 / 加载 / 溢出状态都有明确设计；表头与内容要成体系。<span class="adopt">采纳</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout">
+          <span class="callout-mark">荐</span>
+          <div>
+            <b>推荐结论：以方案 A 为骨架，做成「融合版」（就是第 1 节现在的样子）。</b>
+            吸收 Carbon 的分区工具栏（primary / inline / 菜单分组）、Setproduct 的列设置与空状态、
+            Pencil &amp; Paper 的已选条件可见且可清空、SaaSUI 的「默认 4~8 列 + 保存视图入口」、
+            Carbon / Tabulator 的「勾选类动作仅选中时可用」。
+            <b>不直接上</b>方案 B 的详情侧栏与方案 D 的批量操作条：它们分别依赖详情字段和批量动作清单，
+            放二期按页面开启；方案 C 的查询方案表也放二期，但入口已经在查询面板预留。
+          </div>
+        </div>
+
+        <div class="scheme-grid">
+          <div class="scheme-card is-picked">
+            <h3>方案 A+ · 融合推荐版 <span class="badge ok">当前 demo · 推荐落地</span></h3>
+            <div class="thumb" aria-hidden="true">
+              <div class="thumb-bar">
+                <i class="blue"></i><i class="w34"></i><i class="w34"></i><i class="grow"></i><i class="w22"></i>
+              </div>
+              <div class="thumb-bar">
+                <i class="grow"></i><i class="w22"></i>
+              </div>
+              <div class="thumb-grid" style="grid-template-columns: repeat(6, 1fr)">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+                <span class="row sel"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+              </div>
+            </div>
+            <p>
+              第 1 节现在的样子：<code>group</code> 分区工具栏（primary 多按钮 + inline 连体组 + 业务 / 更多菜单）+
+              查询面板（条件 chips、查询方案入口）+ 列设置 + 空状态 + 语义对齐 + 表头居中。
+            </p>
+            <dl>
+              <dt>适合</dt><dd>全站存量列表统一升级；查询方案 / 批量条二期再加</dd>
+              <dt>改动</dt><dd>中：ConfigurableList / FilterBar / CSS / 列对齐推导 / actions_json 新增 group、groupLabel</dd>
+              <dt>吸收</dt><dd>Carbon 分区工具栏、Setproduct 列设置与空状态、P&amp;P 条件可见可清空、SaaSUI 列数控制与视图入口</dd>
+              <dt>结论</dt><dd><b>推荐先落地这一版</b>，风险最低、观感立刻统一</dd>
+            </dl>
+          </div>
+
+          <div class="scheme-card">
+            <h3>方案 B · 高密度工作台 <span class="badge">Linear / Attio 风</span></h3>
+            <div class="thumb" aria-hidden="true">
+              <div class="thumb-tabs"><span class="on"></span><span></span><span></span></div>
+              <div class="thumb-panel">
+                <div class="main">
+                  <div class="thumb-grid" style="grid-template-columns: repeat(4, 1fr)">
+                    <span></span><span></span><span></span><span></span>
+                    <span class="row sel"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                    <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                    <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                  </div>
+                </div>
+                <div class="side"></div>
+              </div>
+            </div>
+            <p>行高紧凑、视图标签在上方；点行从右侧滑出详情侧栏，行悬停直接出快捷操作；表头仍居中。</p>
+            <dl>
+              <dt>适合</dt><dd>教务排课、客服等每天长时间泡在列表里的角色</dd>
+              <dt>改动</dt><dd>大：详情侧栏、列设置、密度偏好持久化</dd>
+              <dt>代价</dt><dd>每个列表要配详情字段；手机窄屏需另做适配</dd>
+              <dt>结论</dt><dd>列设置已提前吸收进 A；剩下的详情侧栏与密度偏好放二期按页选配</dd>
+            </dl>
+          </div>
+
+          <div class="scheme-card">
+            <h3>方案 C · 查询方案驱动 <span class="badge">HubSpot / Airtable 风</span></h3>
+            <div class="thumb" aria-hidden="true">
+              <div class="thumb-tabs"><span class="on"></span><span></span><span></span><span></span></div>
+              <div class="thumb-bar">
+                <i class="grow"></i><i class="w22"></i><i class="w22"></i>
+              </div>
+              <div class="thumb-grid" style="grid-template-columns: repeat(6, 1fr)">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+                <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+              </div>
+            </div>
+            <p>查询面板顶部是「我的方案」标签（全部 / 我负责的 / 已停用），条件以 chips 呈现，可保存、分享、回放。</p>
+            <dl>
+              <dt>适合</dt><dd>多角色、每个人关心的字段和条件都不同</dd>
+              <dt>改动</dt><dd>大：方案表、保存/切换/分享接口、默认方案</dd>
+              <dt>代价</dt><dd>要设计私有/共享权限与方案命名</dd>
+              <dt>结论</dt><dd>二期重点；A 的查询面板已预留入口与条件 chips</dd>
+            </dl>
+          </div>
+
+          <div class="scheme-card">
+            <h3>方案 D · 批量处理台 <span class="badge">Carbon 风</span></h3>
+            <div class="thumb" aria-hidden="true">
+              <div class="thumb-bar"><i class="blue"></i><i class="grow"></i><i class="w22"></i></div>
+              <div class="thumb-batch"><span></span><span></span><span class="red"></span></div>
+              <div class="thumb-grid" style="grid-template-columns: repeat(6, 1fr)">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+                <span class="row sel"></span><span class="row sel"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+                <span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span><span class="row"></span>
+              </div>
+            </div>
+            <p>未选中只显示主操作；勾选后工具栏切换为批量条（已选 N 项 / 批量删除 / 导出 / 取消选择），批量态下行内动作禁用。</p>
+            <dl>
+              <dt>适合</dt><dd>数据量大、经常批量审核 / 停用 / 导出的管理页</dd>
+              <dt>改动</dt><dd>中：批量条组件 + 选中态切换</dd>
+              <dt>代价</dt><dd>批量动作少的页面显得重</dd>
+              <dt>结论</dt><dd>A 已吸收「勾选类动作仅选中时可用」；批量操作条本身放二期按页开启</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 6. 落地清单 ============ -->
+      <section>
+        <div class="sec-head">
+          <h2>6. 落地清单与待拍板</h2>
+          <span class="tag">本轮只出方案与 demo，未改生产代码</span>
+        </div>
+        <ul class="settled">
+          <li>✓ 表头固定居中，不改全站口径</li>
+          <li>✓ 查询面板方案通过</li>
+          <li>✓ 默认密度：舒适 44px</li>
+          <li>✓ 列对齐：数据按类型自动推导 + 显式覆盖</li>
+          <li>✓ 按钮位置与样式解耦：新增 group / groupLabel（primary / inline / 自定义菜单分组）</li>
+          <li>✓ 推荐路线：先落地方案 A+ 融合版</li>
+        </ul>
+        <div class="checklist">
+          <div class="check-card">
+            <h3>要动的地方</h3>
+            <ol>
+              <li>
+                <b>按钮字段与校验</b>：<code>ListActionConfig</code> / <code>ListConfigServiceImpl.validateActions</code> 新增
+                <code>group</code>、<code>groupLabel</code>：<code>group</code> 缺省 <code>inline</code>，保留键
+                <code>primary</code> / <code>inline</code>，其余为菜单分组；同组 <code>groupLabel</code> 必须一致（缺省 more →「更多」）；
+                <code>position: row</code> 忽略 <code>group</code>。
+              </li>
+              <li>
+                <b>工具栏</b>：<code>ConfigurableList/index.vue</code> ——
+                按 <code>group</code> 分区渲染：primary 区最左独立按钮（可多个）、inline 区合并连体组、自定义分组渲染为下拉菜单；
+                <code>danger</code> 随容器自适应（实心红 / 危险描边 / 红色菜单项）；<code>selectionMode</code> 只管禁用；
+                选中态胶囊、帮助 / 刷新 / 列设置图标化，空结果态。
+              </li>
+              <li>
+                <b>配置编辑器</b>：<code>ListConfigEditor/ActionEditor.vue</code> 增加「工具栏分区」选择（primary / inline / 自定义菜单分组）
+                与「分组显示名」输入；行内动作不显示这两项。
+              </li>
+              <li>
+                <b>查询面板（已通过）</b>：<code>FilterBar.vue</code> + <code>ConfigurableList</code> 查询区 ——
+                浅底面板、标签上置、等宽栅格、主搜索框加宽带图标、展开更多筛选沿用同一栅格；
+                预留「查询方案」入口（仅 UI 占位）。
+              </li>
+              <li>
+                <b>对齐推导</b>：<code>ConfigurableList</code> 增加
+                <code>resolveColumnAlign(column)</code>（显式 align &gt; 类型/数值 renderer 推导）；
+                <code>ListConfigEditor/ColumnEditor.vue</code> 对齐下拉改为「跟随类型（自动）」+ 强制左 / 中 / 右。
+                表头 CSS 居中规则不动。
+              </li>
+              <li>
+                <b>表格观感</b>：<code>core/src/styles/index.css</code> ——
+                行高默认舒适 44px、表头 40px、外框圆角、名称加粗、编码等宽、状态圆点。
+              </li>
+              <li>
+                <b>组织配置</b>：新增双轨迁移（core <code>V192</code> + app <code>V225</code>，内容一字不差）：
+                给现有四个动作补 <code>group</code>（新增顶级组织 → primary，其余 → inline），
+                <code>orgLevel</code> / <code>sortNo</code> 补 <code>"align":"right"</code>；
+                「业务 / 更多」菜单分组待有对应动作后再配（demo 中为演示）。
+              </li>
+              <li>
+                <b>文档</b>：改完同步 AGENTS.md「列表页与表格视图统一规范」中按钮三维度（position / group / buttonType）、
+                查询面板与列对齐口径。
+              </li>
+            </ol>
+          </div>
+
+          <div class="check-card">
+            <h3>还需要你拍板的 4 件事</h3>
+            <ul class="open-questions">
+              <li>
+                <b>字段命名</b>：工具栏分区用 <code>group</code> + <code>groupLabel</code>（保留键 primary / inline，其余自定义菜单分组，
+                如 business/teacher/more），是否认可？
+              </li>
+              <li><b>控件高度</b>：查询面板控件由 28px 提到 32px，接受多占约 8px 纵向吗？</li>
+              <li><b>组织页删除</b>：留在 inline 连体组（危险文字 / 描边），还是收进「更多」菜单？</li>
+              <li>
+                <b>方案路线</b>：先落地方案 A+ 融合版；B（详情侧栏）/ C（查询方案表）/ D（批量条）放二期按页开启，是否同意？
+              </li>
+            </ul>
+            <h3 style="margin-top: 14px">本期明确不做</h3>
+            <ul>
+              <li>
+                查询方案的后端表（如 <code>sys_user_query_scheme</code>）与保存 / 切换接口 ——
+                属于独立一期，demo 里的菜单项只是占位。
+              </li>
+              <li>不改任何存量 <code>columns_json</code> 的显式 <code>align</code> 值（只补组织两列）。</li>
+              <li>不动表头居中规则、树表排序、勾选列交互与分页器逻辑。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <script>
+      ;(function () {
+        const root = document.documentElement
+        const mockPage = document.getElementById('mockPage')
+        const orgTbody = document.getElementById('orgTbody')
+        const rows = Array.from(orgTbody.querySelectorAll('tr'))
+        const selected = new Set(['1'])
+        const collapsed = new Set()
+
+        /* ---------- 顶部切换 ---------- */
+        function bindSeg(id, attr) {
+          const seg = document.getElementById(id)
+          seg.addEventListener('click', (event) => {
+            const btn = event.target.closest('button')
+            if (!btn) return
+            const next = btn.dataset.v
+            const prev = root.getAttribute(attr)
+            if (prev === next) return
+            if (attr === 'data-mode') {
+              copyQueryValues(prev, next)
+            }
+            root.setAttribute(attr, next)
+            seg.querySelectorAll('button').forEach((item) => {
+              item.classList.toggle('on', item === btn)
+            })
+            if (attr === 'data-mode') {
+              renderRows()
+            }
+          })
+        }
+        bindSeg('seg-mode', 'data-mode')
+        bindSeg('seg-theme', 'data-theme')
+
+        /* ---------- 勾选态 ---------- */
+        function syncSelection() {
+          const count = selected.size
+          document.querySelectorAll('[data-selection-count]').forEach((el) => {
+            el.textContent = String(count)
+          })
+          document.querySelectorAll('[data-selection-pill]').forEach((el) => {
+            el.hidden = count === 0
+          })
+          document.querySelectorAll('[data-empty-hint]').forEach((el) => {
+            el.hidden = count > 0
+          })
+          document.querySelectorAll('[data-requires-selection]').forEach((btn) => {
+            btn.disabled = count !== 1
+            btn.title =
+              count === 0 ? '请先勾选一条记录' : count > 1 ? '仅支持单条记录' : ''
+          })
+          rows.forEach((tr) => {
+            const on = selected.has(tr.dataset.id)
+            tr.classList.toggle('is-selected', on)
+            const cb = tr.querySelector('.cb')
+            if (cb) cb.classList.toggle('is-checked', on)
+          })
+          const all = document.getElementById('checkAll')
+          const visibleRows = rows.filter((tr) => !tr.hidden)
+          const allChecked =
+            visibleRows.length > 0 && visibleRows.every((tr) => selected.has(tr.dataset.id))
+          if (all) all.classList.toggle('is-checked', allChecked)
+        }
+
+        function visibleRowsNow() {
+          return rows.filter((tr) => !tr.hidden)
+        }
+
+        orgTbody.addEventListener('click', (event) => {
+          const toggle = event.target.closest('.tree-toggle')
+          if (toggle) {
+            const tr = toggle.closest('tr')
+            const id = tr.dataset.id
+            if (collapsed.has(id)) collapsed.delete(id)
+            else collapsed.add(id)
+            toggle.classList.toggle('is-collapsed', collapsed.has(id))
+            renderRows()
+            return
+          }
+          const tr = event.target.closest('tr')
+          if (!tr) return
+          const id = tr.dataset.id
+          if (event.target.closest('.cb')) {
+            if (selected.has(id)) selected.delete(id)
+            else selected.add(id)
+            syncSelection()
+            return
+          }
+          // 数据格点击 = 只选这一行（替换现有勾选）
+          if (selected.size === 1 && selected.has(id)) {
+            return
+          }
+          selected.clear()
+          selected.add(id)
+          syncSelection()
+        })
+
+        document.getElementById('checkAll').addEventListener('click', () => {
+          const visible = visibleRowsNow()
+          const allChecked = visible.every((tr) => selected.has(tr.dataset.id))
+          if (allChecked) {
+            visible.forEach((tr) => selected.delete(tr.dataset.id))
+          } else {
+            visible.forEach((tr) => selected.add(tr.dataset.id))
+          }
+          syncSelection()
+        })
+
+        document.querySelectorAll('[data-clear-selection]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selected.clear()
+            syncSelection()
+          })
+        })
+
+        /* ---------- 查询 ---------- */
+        let activeQuery = { keyword: '', type: '', status: '' }
+
+        function currentScope() {
+          return root.getAttribute('data-mode') === 'old'
+            ? document.getElementById('oldFilterBar')
+            : document.getElementById('queryPanel')
+        }
+
+        function readScope(scope) {
+          return {
+            keyword: (scope.querySelector('.js-keyword')?.value || '').trim(),
+            type: scope.querySelector('.js-type')?.value || '',
+            status: scope.querySelector('.js-status')?.value || '',
+          }
+        }
+
+        function writeScope(scope, values) {
+          const keyword = scope.querySelector('.js-keyword')
+          const type = scope.querySelector('.js-type')
+          const status = scope.querySelector('.js-status')
+          if (keyword) keyword.value = values.keyword || ''
+          if (type) type.value = values.type || ''
+          if (status) status.value = values.status || ''
+        }
+
+        function copyQueryValues(fromMode, toMode) {
+          const from = fromMode === 'old' ? document.getElementById('oldFilterBar') : document.getElementById('queryPanel')
+          const to = toMode === 'old' ? document.getElementById('oldFilterBar') : document.getElementById('queryPanel')
+          writeScope(to, readScope(from))
+        }
+
+        const typeLabels = { GROUP: '集团', COMPANY: '企业', BRANCH: '分支机构' }
+        const statusLabels = { active: '启用', disabled: '停用' }
+
+        function renderChips() {
+          const box = document.getElementById('queryChips')
+          const chips = []
+          if (activeQuery.keyword) chips.push({ key: 'keyword', text: `关键字：${activeQuery.keyword}` })
+          if (activeQuery.type)
+            chips.push({ key: 'type', text: `类型：${typeLabels[activeQuery.type] || activeQuery.type}` })
+          if (activeQuery.status)
+            chips.push({ key: 'status', text: `状态：${statusLabels[activeQuery.status] || activeQuery.status}` })
+          if (!chips.length) {
+            box.hidden = true
+            box.innerHTML = ''
+            return
+          }
+          box.hidden = false
+          box.innerHTML =
+            '<span>当前条件</span>' +
+            chips
+              .map(
+                (chip) =>
+                  `<span class="chip">${chip.text}<button type="button" data-remove-chip="${chip.key}" aria-label="移除条件">×</button></span>`
+              )
+              .join('') +
+            '<button class="link-btn" type="button" data-clear-query>清空条件</button>'
+        }
+
+        document.getElementById('queryChips').addEventListener('click', (event) => {
+          const removeBtn = event.target.closest('[data-remove-chip]')
+          if (removeBtn) {
+            const key = removeBtn.dataset.removeChip
+            activeQuery[key] = ''
+            const scope = currentScope()
+            const values = readScope(scope)
+            values[key] = ''
+            writeScope(scope, values)
+            applyQuery()
+            return
+          }
+          if (event.target.closest('[data-clear-query]')) {
+            resetQuery()
+          }
+        })
+
+        function isFiltering() {
+          return Boolean(activeQuery.keyword || activeQuery.type || activeQuery.status)
+        }
+
+        function matchesQuery(tr) {
+          const keyword = activeQuery.keyword.toLowerCase()
+          if (keyword) {
+            const name = (tr.dataset.name || '').toLowerCase()
+            const code = (tr.dataset.code || '').toLowerCase()
+            if (!name.includes(keyword) && !code.includes(keyword)) return false
+          }
+          if (activeQuery.type && tr.dataset.type !== activeQuery.type) return false
+          if (activeQuery.status && tr.dataset.status !== activeQuery.status) return false
+          return true
+        }
+
+        function renderRows() {
+          const byId = new Map(rows.map((tr) => [tr.dataset.id, tr]))
+          const filtering = isFiltering()
+          let visibleCount = 0
+          rows.forEach((tr) => {
+            let visible = !filtering || matchesQuery(tr)
+            if (visible && !filtering) {
+              let parentId = tr.dataset.parent
+              while (parentId) {
+                if (collapsed.has(parentId)) {
+                  visible = false
+                  break
+                }
+                parentId = byId.get(parentId)?.dataset.parent
+              }
+            }
+            tr.hidden = !visible
+            if (visible) visibleCount++
+          })
+          const totalEl = document.getElementById('totalCount')
+          if (totalEl) totalEl.textContent = String(visibleCount)
+          const emptyEl = document.getElementById('emptyState')
+          if (emptyEl) emptyEl.hidden = visibleCount > 0
+          syncSelection()
+        }
+
+        function applyQuery() {
+          const values = readScope(currentScope())
+          activeQuery = values
+          renderChips()
+          renderRows()
+        }
+
+        function resetQuery() {
+          activeQuery = { keyword: '', type: '', status: '' }
+          writeScope(document.getElementById('queryPanel'), activeQuery)
+          writeScope(document.getElementById('oldFilterBar'), activeQuery)
+          renderChips()
+          renderRows()
+        }
+
+        document.getElementById('btnQuery').addEventListener('click', applyQuery)
+        document.getElementById('oldBtnQuery').addEventListener('click', applyQuery)
+        document.getElementById('btnReset').addEventListener('click', resetQuery)
+        document.getElementById('oldBtnReset').addEventListener('click', resetQuery)
+        document.querySelectorAll('.js-keyword').forEach((input) => {
+          input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') applyQuery()
+          })
+        })
+
+        /* ---------- 展开更多筛选 ---------- */
+        const queryPanel = document.getElementById('queryPanel')
+        const expandTrigger = document.getElementById('expandTrigger')
+        expandTrigger.addEventListener('click', () => {
+          const expanded = queryPanel.classList.toggle('is-expanded')
+          expandTrigger.innerHTML = expanded
+            ? '收起更多筛选<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            : '展开更多筛选（2）<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+          expandTrigger.querySelector('svg').style.transform = expanded ? 'rotate(180deg)' : ''
+        })
+
+        /* ---------- 查询方案（占位交互） ---------- */
+        const schemeTrigger = document.getElementById('schemeTrigger')
+        const schemeMenu = document.getElementById('schemeMenu')
+        let toastTimer = null
+        function showToast(text) {
+          const toast = document.getElementById('toast')
+          toast.textContent = text
+          toast.hidden = false
+          clearTimeout(toastTimer)
+          toastTimer = setTimeout(() => {
+            toast.hidden = true
+          }, 2400)
+        }
+        schemeTrigger.addEventListener('click', (event) => {
+          event.stopPropagation()
+          schemeMenu.hidden = !schemeMenu.hidden
+        })
+        schemeMenu.addEventListener('click', (event) => {
+          const btn = event.target.closest('button[data-scheme]')
+          if (!btn) return
+          const name = btn.dataset.scheme
+          if (name === '默认方案') {
+            schemeTrigger.firstChild.textContent = '默认方案 '
+            showToast('当前为默认方案')
+          } else {
+            showToast(`「${name}」为后续规划能力，本期只预留入口`)
+          }
+          schemeMenu.hidden = true
+        })
+        document.addEventListener('click', (event) => {
+          if (!event.target.closest('.scheme-wrap')) {
+            schemeMenu.hidden = true
+          }
+        })
+
+        /* ---------- 工具栏：菜单分组 / 列设置 / 示例动作 ---------- */
+        function closeToolMenus(except) {
+          document.querySelectorAll('[data-menu-wrap]').forEach((wrap) => {
+            if (wrap === except) return
+            wrap.classList.remove('is-open')
+            const menu = wrap.querySelector('.tool-menu')
+            if (menu) menu.hidden = true
+            const trigger = wrap.querySelector('[data-menu-trigger]')
+            if (trigger) trigger.setAttribute('aria-expanded', 'false')
+          })
+        }
+
+        document.querySelectorAll('[data-menu-trigger]').forEach((trigger) => {
+          trigger.addEventListener('click', (event) => {
+            event.stopPropagation()
+            const wrap = trigger.closest('[data-menu-wrap]')
+            const menu = wrap.querySelector('.tool-menu')
+            const willOpen = menu.hidden
+            closeToolMenus(wrap)
+            menu.hidden = !willOpen
+            wrap.classList.toggle('is-open', willOpen)
+            trigger.setAttribute('aria-expanded', String(willOpen))
+          })
+        })
+
+        const colSettingsBtn = document.getElementById('colSettingsBtn')
+        const colPop = document.getElementById('colPop')
+        colSettingsBtn.addEventListener('click', (event) => {
+          event.stopPropagation()
+          closeToolMenus()
+          colPop.hidden = !colPop.hidden
+          colSettingsBtn.setAttribute('aria-expanded', String(!colPop.hidden))
+        })
+
+        colPop.querySelectorAll('[data-col-toggle]').forEach((input) => {
+          input.addEventListener('change', () => {
+            const index = Number(input.dataset.colToggle)
+            const show = input.checked
+            const table = document.getElementById('orgTable')
+            table.querySelectorAll(`tr > :nth-child(${index + 1})`).forEach((cell) => {
+              cell.hidden = !show
+            })
+            const col = table.querySelectorAll('colgroup col')[index]
+            if (col) col.style.display = show ? '' : 'none'
+          })
+        })
+
+        document.addEventListener('click', (event) => {
+          if (!event.target.closest('[data-menu-wrap]')) {
+            closeToolMenus()
+          }
+          if (!event.target.closest('.util-wrap')) {
+            colPop.hidden = true
+            colSettingsBtn.setAttribute('aria-expanded', 'false')
+          }
+        })
+
+        document.addEventListener('click', (event) => {
+          const btn = event.target.closest('[data-demo-action]')
+          if (!btn || btn.disabled) return
+          if (btn.closest('.tool-menu')) {
+            closeToolMenus()
+          }
+          showToast(`演示动作：${btn.dataset.demoAction}（仅 mockup，不调用接口）`)
+        })
+
+        const emptyClearQuery = document.getElementById('emptyClearQuery')
+        emptyClearQuery.addEventListener('click', resetQuery)
+
+        /* ---------- 初始化 ---------- */
+        syncSelection()
+        renderChips()
+        renderRows()
+      })()
+    </script>
+  </body>
+</html>

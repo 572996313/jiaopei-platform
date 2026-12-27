@@ -277,6 +277,70 @@ class ListConfigServiceImplTest {
             "报错应指出 seedFromSelection 的值不能为空,实际:" + exception.getMessage());
     }
 
+    @Test
+    void createConfigRejectsGroupLabelWithoutGroup() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"org-export\",\"label\":\"导出\",\"position\":\"toolbar\","
+                    + "\"groupLabel\":\"业务\"}]")));
+        assertTrue(exception.getMessage().contains("groupLabel"),
+            "报错应指出配置 groupLabel 前必须配置 group,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsGroupLabelOnReservedGroup() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"org-create-root\",\"label\":\"新增顶级组织\",\"position\":\"toolbar\","
+                    + "\"group\":\"primary\",\"groupLabel\":\"主操作\"}]")));
+        assertTrue(exception.getMessage().contains("groupLabel"),
+            "报错应指出 primary/inline 不需要 groupLabel,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsInconsistentGroupLabels() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"org-a\",\"label\":\"动作A\",\"position\":\"toolbar\","
+                    + "\"group\":\"business\",\"groupLabel\":\"业务\"},"
+                    + "{\"action\":\"org-b\",\"label\":\"动作B\",\"position\":\"toolbar\","
+                    + "\"group\":\"business\",\"groupLabel\":\"教师\"}]")));
+        assertTrue(exception.getMessage().contains("groupLabel"),
+            "报错应指出同组 groupLabel 必须一致,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigAcceptsToolbarGroups() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        ListConfigServiceImpl service = service(mapper, mock(SystemMenuMapper.class));
+
+        ListConfigView view = service.createConfig(actionRequest(
+            "[{\"action\":\"org-create-root\",\"label\":\"新增顶级组织\",\"position\":\"toolbar\","
+                + "\"group\":\"primary\",\"buttonType\":\"primary\"},"
+                + "{\"action\":\"org-edit\",\"label\":\"编辑\",\"position\":\"toolbar\","
+                + "\"group\":\"inline\"},"
+                + "{\"action\":\"org-export\",\"label\":\"导出\",\"position\":\"toolbar\","
+                + "\"group\":\"business\",\"groupLabel\":\"业务\"},"
+                + "{\"action\":\"org-more\",\"label\":\"更多动作\",\"position\":\"toolbar\","
+                + "\"group\":\"more\"}]"));
+
+        assertTrue(view.actionsJson().contains("\"group\":\"primary\""));
+        assertTrue(view.actionsJson().contains("\"groupLabel\":\"业务\""));
+    }
+
     /* ---------------- 通用查询元数据 ---------------- */
 
     @Test

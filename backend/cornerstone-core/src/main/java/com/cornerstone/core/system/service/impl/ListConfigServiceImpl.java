@@ -100,6 +100,10 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /** 按钮位置:表格上方工具栏 / 行内操作列 */
     private static final Set<String> ACTION_POSITIONS = Set.of("toolbar", "row");
+    /** 工具栏分区保留键：primary=最左独立主操作区，inline=连体按钮组；其余任意键=菜单分组 */
+    private static final Set<String> ACTION_RESERVED_GROUPS = Set.of("primary", "inline");
+    private static final int ACTION_GROUP_MAX_LENGTH = 32;
+    private static final int ACTION_GROUP_LABEL_MAX_LENGTH = 16;
 
     /** 按钮样式,与 Element Plus button type 对齐 */
     private static final Set<String> ACTION_BUTTON_TYPES = Set.of("primary", "default", "text", "danger");
@@ -798,6 +802,8 @@ public class ListConfigServiceImpl implements ListConfigService {
             return;
         }
         List<Map<String, Object>> actions = parseArray(actionsJson, "按钮配置 actionsJson");
+        // 同一自定义菜单分组的显示名必须一致，避免同一 group 在渲染时出现多个叫法
+        Map<String, String> groupLabels = new LinkedHashMap<>();
         for (int i = 0; i < actions.size(); i++) {
             Map<String, Object> action = actions.get(i);
             String where = "按钮配置[" + i + "]";
@@ -812,6 +818,34 @@ public class ListConfigServiceImpl implements ListConfigService {
             if (buttonType != null && !ACTION_BUTTON_TYPES.contains(buttonType)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     where + " 的 buttonType 不支持：" + buttonType + ",可选值 " + ACTION_BUTTON_TYPES);
+            }
+            String group = optionalText(action, "group");
+            if (group != null) {
+                if (group.isBlank() || group.length() > ACTION_GROUP_MAX_LENGTH) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 group 必须是非空字符串且不超过 " + ACTION_GROUP_MAX_LENGTH + " 个字符");
+                }
+            }
+            String groupLabel = optionalText(action, "groupLabel");
+            if (groupLabel != null) {
+                if (groupLabel.isBlank() || groupLabel.length() > ACTION_GROUP_LABEL_MAX_LENGTH) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 groupLabel 必须是非空字符串且不超过 "
+                            + ACTION_GROUP_LABEL_MAX_LENGTH + " 个字符");
+                }
+                if (group == null) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 配置了 groupLabel,必须同时配置 group");
+                }
+                if (ACTION_RESERVED_GROUPS.contains(group)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 group=" + group + " 是内置分区,不需要 groupLabel");
+                }
+                String existing = groupLabels.putIfAbsent(group, groupLabel);
+                if (existing != null && !existing.equals(groupLabel)) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        where + " 的 groupLabel 与同组其它按钮不一致：同组应统一为 " + existing);
+                }
             }
             String featureKey = optionalText(action, "featureKey");
             if (featureKey != null) {

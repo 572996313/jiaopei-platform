@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, type MessageHandler } from 'element-plus'
-import { ArrowDown, Refresh } from '@element-plus/icons-vue'
+import {
+  ArrowDown,
+  Download,
+  Operation,
+  Plus,
+  QuestionFilled,
+  Refresh,
+  Search,
+} from '@element-plus/icons-vue'
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
-import FilterBar from '@cornerstone/core/components/FilterBar.vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
 import { requestGet } from '@cornerstone/core/api/request'
@@ -23,6 +30,7 @@ import {
   resolveOptionLoader,
   type RenderContext,
 } from './renderers'
+import { resolveColumnAlign } from './columnAlign'
 import type {
   ActionHandler,
   ListActionConfig,
@@ -151,6 +159,15 @@ const aggregates = ref<Record<string, number | string | null> | null>(null)
 const page = ref(1)
 const pageSize = ref(20)
 const queryModel = reactive<Record<string, string | string[] | null>>({})
+/** 最近一次真正生效（点过查询/首次加载/宿主 applyQuery）的查询值快照，用于条件 chips 展示 */
+const appliedQuery = ref<Record<string, string | string[] | null>>({})
+/** 查询面板是否展开更多筛选（字段数超过 QUERY_COLLAPSED_COUNT 时才出现展开入口） */
+const queryExpanded = ref(false)
+/** 查询面板默认直接展示的字段数，超出部分折叠进「展开更多筛选」 */
+const QUERY_COLLAPSED_COUNT = 4
+/** 列设置里被隐藏的列 prop；名称列与状态列锁定不可隐藏 */
+const hiddenColumns = ref<string[]>([])
+const columnPopVisible = ref(false)
 const tableRef = ref<{
   clearSort: () => void
   clearSelection?: () => void
@@ -397,6 +414,10 @@ async function loadConfig() {
     applyConfiguredSort(parsed)
     initQueryModel(parsed)
     applyInitialQuery()
+    appliedQuery.value = snapshotQueryModel()
+    queryExpanded.value = false
+    hiddenColumns.value = []
+    columnPopVisible.value = false
     const dictTypes = collectDictTypes(parsed)
     if (dictTypes.length) {
       await dictStore.ensureLoaded(dictTypes)
@@ -808,6 +829,7 @@ async function fetchPage() {
 }
 
 function search() {
+  appliedQuery.value = snapshotQueryModel()
   page.value = 1
   void fetchPage()
 }
@@ -852,6 +874,7 @@ function resetQuery() {
     return
   }
   initQueryModel(config.value)
+  appliedQuery.value = snapshotQueryModel()
   // 重置回到页面的基准排序(配置里有 defaultSort 就用它,否则清空走后端默认序)
   applyConfiguredSort(config.value)
   page.value = 1
@@ -881,6 +904,145 @@ function optionsFor(field: QueryFieldConfig): QueryOption[] {
 function dictQueryValue(field: QueryFieldConfig): string {
   const value = queryModel[modelKeyOf(field)]
   return typeof value === 'string' ? value : ''
+}
+
+/** 当前查询模型的浅拷贝（数组也复制一份），用于 chips 展示最近一次生效的条件 */
+function snapshotQueryModel(): Record<string, string | string[] | null> {
+  const snapshot: Record<string, string | string[] | null> = {}
+  for (const [key, value] of Object.entries(queryModel)) {
+    snapshot[key] = Array.isArray(value) ? [...value] : value
+  }
+  return snapshot
+}
+
+/** keyword 条件在查询面板里占更宽的一格并带搜索图标 */
+function isKeywordField(field: QueryFieldConfig): boolean {
+  return field.field === 'keyword' || modelKeyOf(field) === 'keyword'
+}
+
+/** 查询字段是否折叠隐藏：字段总数超过阈值时，只展示前 QUERY_COLLAPSED_COUNT 个 */
+function isQueryFieldCollapsed(index: number): boolean {
+  return index >= QUERY_COLLAPSED_COUNT && !queryExpanded.value
+}
+
+const queryHasMore = computed(
+  () => (config.value?.queryFields?.length ?? 0) > QUERY_COLLAPSED_COUNT
+)
+const queryExtraCount = computed(() =>
+  Math.max((config.value?.queryFields?.length ?? 0) - QUERY_COLLAPSED_COUNT, 0)
+)
+
+/** 查询值展示文案：下拉/字典把值翻译成选项名，其余原样 */
+function optionLabelOf(field: QueryFieldConfig, value: string): string {
+  if (field.type === 'dict-select') {
+    const hit = dictStore
+      .optionsOf(field.dictType || '')
+      .find((item) => item.itemValue === value)
+    return hit?.itemName ?? value
+  }
+  const hit = optionsFor(field).find((option) => option.value === value)
+  return hit?.label ?? value
+}
+
+interface AppliedQueryChip {
+  key: string
+  label: string
+  value: string
+}
+
+/** 已生效查询条件 chips：只展示真正参与本次取数的非空条件 */
+const appliedChips = computed<AppliedQueryChip[]>(() => {
+  const chips: AppliedQueryChip[] = []
+  for (const field of config.value?.queryFields ?? []) {
+    const key = modelKeyOf(field)
+    const value = appliedQuery.value[key]
+    if (isRangeField(field)) {
+      if (Array.isArray(value) && value[0] && value[1]) {
+        chips.push({ key, label: field.label, value: `${value[0]} ~ ${value[1]}` })
+      }
+      continue
+    }
+    if (Array.isArray(value)) {
+      if (value.length) {
+        chips.push({
+          key,
+          label: field.label,
+          value: value.map((item) => optionLabelOf(field, String(item))).join('、'),
+        })
+      }
+      continue
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const display =
+        field.type === 'select' || field.type === 'dict-select'
+          ? optionLabelOf(field, value)
+          : value
+      chips.push({ key, label: field.label, value: display })
+    }
+  }
+  return chips
+})
+
+const hasActiveQuery = computed(() => appliedChips.value.length > 0)
+
+/** 移除单个已生效条件：清掉对应模型值后重新查询，chips 同步刷新 */
+function removeQueryChip(key: string) {
+  const field = (config.value?.queryFields ?? []).find((item) => modelKeyOf(item) === key)
+  if (!field) {
+    return
+  }
+  if (isRangeField(field)) {
+    queryModel[key] = null
+  } else if (Array.isArray(queryModel[key])) {
+    queryModel[key] = []
+  } else {
+    queryModel[key] = ''
+  }
+  search()
+}
+
+/** 查询方案入口：后端自定义方案尚未接入，先保留交互入口与规划提示 */
+function onSchemeCommand(command: string) {
+  if (command === '默认方案') {
+    return
+  }
+  ElMessage.info(`「${command}」功能规划中，敬请期待`)
+}
+
+/* ===== 列设置与数据对齐 ===== */
+
+/** 按当前隐藏配置过滤后的可见列；列设置只影响本页展示，不改配置 */
+const visibleColumns = computed<ListColumnConfig[]>(() => {
+  const columns = config.value?.columns ?? []
+  if (!hiddenColumns.value.length) {
+    return columns
+  }
+  return columns.filter((column) => !hiddenColumns.value.includes(column.prop))
+})
+
+/** 首列（名称列）在表格里略加粗，读行时先看到「这行是谁」 */
+const firstVisibleColumnProp = computed(() => visibleColumns.value[0]?.prop)
+
+/** 锁定列：首列与状态列不可隐藏，保证至少留下识别行与状态 */
+function isColumnLocked(column: ListColumnConfig): boolean {
+  const first = config.value?.columns?.[0]
+  return first?.prop === column.prop || column.prop === 'status'
+}
+
+function isColumnHidden(prop: string): boolean {
+  return hiddenColumns.value.includes(prop)
+}
+
+function setColumnVisible(prop: string, visible: boolean) {
+  const column = config.value?.columns?.find((item) => item.prop === prop)
+  if (column && isColumnLocked(column) && !visible) {
+    return
+  }
+  if (visible) {
+    hiddenColumns.value = hiddenColumns.value.filter((item) => item !== prop)
+  } else if (!hiddenColumns.value.includes(prop)) {
+    hiddenColumns.value = [...hiddenColumns.value, prop]
+  }
 }
 
 /* ===== 按钮配置化渲染 ===== */
@@ -914,6 +1076,57 @@ const toolbarActions = computed(() =>
   )
 )
 const rowActions = computed(() => actionConfigs.value.filter((action) => action.position === 'row'))
+
+/** 工具栏分区：缺省 inline；primary 单独主操作；其余任意键为下拉菜单分组 */
+function toolbarGroupOf(action: ListActionConfig): string {
+  return action.group?.trim() || 'inline'
+}
+
+const toolbarPrimaryActions = computed(() =>
+  toolbarActions.value.filter((action) => toolbarGroupOf(action) === 'primary')
+)
+const toolbarInlineActions = computed(() =>
+  toolbarActions.value.filter((action) => toolbarGroupOf(action) === 'inline')
+)
+
+interface ToolbarMenuGroup {
+  key: string
+  label: string
+  actions: ListActionConfig[]
+}
+
+/** 自定义菜单分组：按首次出现顺序排，组名取组内首个 groupLabel，缺省 more→更多、其余回退键名 */
+const toolbarMenuGroups = computed<ToolbarMenuGroup[]>(() => {
+  const groups: ToolbarMenuGroup[] = []
+  for (const action of toolbarActions.value) {
+    const key = toolbarGroupOf(action)
+    if (key === 'primary' || key === 'inline') {
+      continue
+    }
+    let group = groups.find((item) => item.key === key)
+    if (!group) {
+      group = { key, label: key === 'more' ? '更多' : key, actions: [] }
+      groups.push(group)
+    }
+    group.actions.push(action)
+    const label = action.groupLabel?.trim()
+    if (label) {
+      group.label = label
+    }
+  }
+  return groups
+})
+
+/** 自定义菜单项 command 分发：兼容带 toolbarMenu 子项的动作（action::subKey） */
+function fireToolbarMenuCommand(group: ToolbarMenuGroup, command: string) {
+  const separator = command.indexOf('::')
+  const actionName = separator >= 0 ? command.slice(0, separator) : command
+  const subCommand = separator >= 0 ? command.slice(separator + 2) : undefined
+  const action = group.actions.find((item) => item.action === actionName)
+  if (action) {
+    fireAction(action, undefined, subCommand)
+  }
+}
 
 /** 行级显隐:handler.visible 返回 false 时该行不渲染这个按钮(缺省显示) */
 function actionVisible(action: ListActionConfig, row?: Record<string, any>) {
@@ -951,13 +1164,41 @@ const actionColumnWidth = computed(() => {
   return Math.round(contentWidth + moreWidth + 24)
 })
 
-/** toolbar 缺省 default;text 样式在工具栏无意义,归一到 default */
-function toolbarButtonType(action: ListActionConfig): 'primary' | 'default' | 'danger' {
+/** primary 独立按钮：primary 实心蓝 / danger 实心红 / text 文字，其余白底描边 */
+function toolbarPrimaryButtonType(action: ListActionConfig): 'primary' | 'default' | 'danger' {
   if (action.buttonType === 'primary' || action.buttonType === 'danger') {
     return action.buttonType
   }
   return 'default'
 }
+
+/** inline 连体组：danger 走危险幽灵样式（白底红字、悬停红底），其余按普通/主色描边 */
+function toolbarInlineButtonType(action: ListActionConfig): 'primary' | 'default' {
+  return action.buttonType === 'primary' ? 'primary' : 'default'
+}
+
+function toolbarIsTextButton(action: ListActionConfig): boolean {
+  return action.buttonType === 'text'
+}
+
+function toolbarIsDangerGhost(action: ListActionConfig): boolean {
+  return action.buttonType === 'danger'
+}
+
+/** primary 分区的主操作自动带图标：新增配加号、下载/导出配下载箭头 */
+function toolbarPrimaryIcon(action: ListActionConfig) {
+  if (toolbarGroupOf(action) !== 'primary') {
+    return undefined
+  }
+  if (action.actionType === 'create') {
+    return Plus
+  }
+  if (action.actionType === 'download') {
+    return Download
+  }
+  return undefined
+}
+
 
 /** row 缺省 text 样式;el-button text 模式只有 primary/默认/danger 语义,归一到这些 */
 function rowButtonType(action: ListActionConfig): 'primary' | 'default' | 'danger' | undefined {
@@ -1063,6 +1304,7 @@ defineExpose({
   /** 写入查询条件并回到第一页重查；只认已配置的字段，未配置的键忽略 */
   applyQuery: (values: Record<string, unknown>) => {
     applyQueryValues(values)
+    appliedQuery.value = snapshotQueryModel()
     page.value = 1
     return fetchPage()
   },
@@ -1104,174 +1346,461 @@ defineExpose({
         按钮行的刷新圆圈靠右,帮助入口挨着它在左侧。
       -->
       <div class="table-toolbar configurable-list-toolbar">
-        <template v-for="action in toolbarActions" :key="action.action">
-          <!-- 下拉支:启停用。el-dropdown 自身也要 disabled,否则置灰后仍能展开 -->
-          <el-dropdown
-            v-if="toolbarMenuItemsOf(action).length"
-            trigger="click"
-            :disabled="toolbarDisabledOf(action)"
-            @command="(key: string) => fireAction(action, undefined, key)"
-          >
-            <!-- 禁用且有原因时才包 DisabledActionTip:启用的按钮必须保持单元素根,el-dropdown 要往触发元素上挂事件 -->
+        <div class="configurable-list-toolbar-main">
+          <!-- primary 分区：页面级主操作，排最左，独立按钮（可多个，不合并） -->
+          <template v-for="action in toolbarPrimaryActions" :key="action.action">
+            <el-dropdown
+              v-if="toolbarMenuItemsOf(action).length"
+              trigger="click"
+              :disabled="toolbarDisabledOf(action)"
+              @command="(key: string) => fireAction(action, undefined, key)"
+            >
+              <DisabledActionTip
+                v-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+                :disabled="true"
+                :tip="toolbarDisabledTipOf(action)"
+              >
+                <el-button
+                  :type="toolbarPrimaryButtonType(action)"
+                  :text="toolbarIsTextButton(action)"
+                  disabled
+                >
+                  {{ actionLabel(action) }}
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+              </DisabledActionTip>
+              <el-button
+                v-else
+                :type="toolbarPrimaryButtonType(action)"
+                :text="toolbarIsTextButton(action)"
+                :disabled="toolbarDisabledOf(action)"
+              >
+                {{ actionLabel(action) }}
+                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="item in toolbarMenuItemsOf(action)"
+                    :key="item.key"
+                    :command="item.key"
+                  >
+                    {{ item.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <DisabledActionTip
-              v-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+              v-else-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
               :disabled="true"
               :tip="toolbarDisabledTipOf(action)"
             >
-              <el-button :type="toolbarButtonType(action)" disabled>
-                {{ action.label }}
-                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              <el-button
+                :type="toolbarPrimaryButtonType(action)"
+                :text="toolbarIsTextButton(action)"
+                disabled
+              >
+                <el-icon v-if="toolbarPrimaryIcon(action)">
+                  <component :is="toolbarPrimaryIcon(action)" />
+                </el-icon>
+                {{ actionLabel(action) }}
               </el-button>
             </DisabledActionTip>
             <el-button
               v-else
-              :type="toolbarButtonType(action)"
+              :type="toolbarPrimaryButtonType(action)"
+              :text="toolbarIsTextButton(action)"
               :disabled="toolbarDisabledOf(action)"
+              @click="fireAction(action)"
             >
-              {{ action.label }}
+              <el-icon v-if="toolbarPrimaryIcon(action)">
+                <component :is="toolbarPrimaryIcon(action)" />
+              </el-icon>
+              {{ actionLabel(action) }}
+            </el-button>
+          </template>
+
+          <!-- inline 分区：缺省分区，连续动作合并成连体按钮组（1px 分隔，各自独立禁用） -->
+          <div
+            v-if="toolbarInlineActions.length"
+            class="configurable-list-btn-group"
+            role="group"
+            aria-label="常规操作"
+          >
+            <span
+              v-for="action in toolbarInlineActions"
+              :key="action.action"
+              class="configurable-list-btn-group-item"
+            >
+              <el-dropdown
+                v-if="toolbarMenuItemsOf(action).length"
+                trigger="click"
+                :disabled="toolbarDisabledOf(action)"
+                @command="(key: string) => fireAction(action, undefined, key)"
+              >
+                <DisabledActionTip
+                  v-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+                  :disabled="true"
+                  :tip="toolbarDisabledTipOf(action)"
+                >
+                  <el-button
+                    :type="toolbarInlineButtonType(action)"
+                    :text="toolbarIsTextButton(action)"
+                    :class="{ 'is-danger-ghost': toolbarIsDangerGhost(action) }"
+                    disabled
+                  >
+                    {{ actionLabel(action) }}
+                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                </DisabledActionTip>
+                <el-button
+                  v-else
+                  :type="toolbarInlineButtonType(action)"
+                  :text="toolbarIsTextButton(action)"
+                  :class="{ 'is-danger-ghost': toolbarIsDangerGhost(action) }"
+                  :disabled="toolbarDisabledOf(action)"
+                >
+                  {{ actionLabel(action) }}
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      v-for="item in toolbarMenuItemsOf(action)"
+                      :key="item.key"
+                      :command="item.key"
+                    >
+                      {{ item.label }}
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+              <DisabledActionTip
+                v-else-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
+                :disabled="true"
+                :tip="toolbarDisabledTipOf(action)"
+              >
+                <el-button
+                  :type="toolbarInlineButtonType(action)"
+                  :text="toolbarIsTextButton(action)"
+                  :class="{ 'is-danger-ghost': toolbarIsDangerGhost(action) }"
+                  disabled
+                >
+                  {{ actionLabel(action) }}
+                </el-button>
+              </DisabledActionTip>
+              <el-button
+                v-else
+                :type="toolbarInlineButtonType(action)"
+                :text="toolbarIsTextButton(action)"
+                :class="{ 'is-danger-ghost': toolbarIsDangerGhost(action) }"
+                :disabled="toolbarDisabledOf(action)"
+                @click="fireAction(action)"
+              >
+                {{ actionLabel(action) }}
+              </el-button>
+            </span>
+          </div>
+
+          <!-- 自定义菜单分组：group 任意键 + groupLabel 显示名（业务 / 教师 / 更多…） -->
+          <el-dropdown
+            v-for="group in toolbarMenuGroups"
+            :key="group.key"
+            trigger="click"
+            @command="(command: string) => fireToolbarMenuCommand(group, command)"
+          >
+            <el-button class="configurable-list-menu-trigger">
+              {{ group.label }}
               <el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item
-                  v-for="item in toolbarMenuItemsOf(action)"
-                  :key="item.key"
-                  :command="item.key"
-                >
-                  {{ item.label }}
-                </el-dropdown-item>
+                <template v-for="action in group.actions" :key="action.action">
+                  <template v-if="toolbarMenuItemsOf(action).length">
+                    <el-dropdown-item
+                      v-for="item in toolbarMenuItemsOf(action)"
+                      :key="`${action.action}-${item.key}`"
+                      :command="`${action.action}::${item.key}`"
+                      :disabled="toolbarDisabledOf(action)"
+                      :title="toolbarDisabledOf(action) ? toolbarDisabledTipOf(action) : undefined"
+                      :style="
+                        action.buttonType === 'danger'
+                          ? { color: 'var(--soft-danger-ink)' }
+                          : undefined
+                      "
+                    >
+                      {{ actionLabel(action) }} · {{ item.label }}
+                    </el-dropdown-item>
+                  </template>
+                  <el-dropdown-item
+                    v-else
+                    :command="action.action"
+                    :disabled="toolbarDisabledOf(action)"
+                    :title="toolbarDisabledOf(action) ? toolbarDisabledTipOf(action) : undefined"
+                    :style="
+                      action.buttonType === 'danger'
+                        ? { color: 'var(--soft-danger-ink)' }
+                        : action.buttonType === 'primary'
+                          ? { color: 'var(--tint-ink)' }
+                          : undefined
+                    "
+                  >
+                    {{ actionLabel(action) }}
+                  </el-dropdown-item>
+                </template>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <!-- 普通按钮:禁用时由 DisabledActionTip 延迟悬停提示,点击立即说明原因 -->
-          <DisabledActionTip
-            v-else-if="toolbarDisabledOf(action) && toolbarDisabledTipOf(action)"
-            :disabled="true"
-            :tip="toolbarDisabledTipOf(action)"
+        </div>
+
+        <!-- 工具栏右侧工具区：勾选回显、列设置、帮助、刷新 -->
+        <div class="configurable-list-toolbar-util">
+          <span v-if="selectedRows.length" class="configurable-list-selection-pill">
+            已选 <b>{{ selectedRows.length }}</b> 行
+            <el-link type="primary" underline="never" @click="clearSelection">清空</el-link>
+          </span>
+          <span v-if="selectedRows.length" class="configurable-list-util-divider" />
+          <el-popover
+            v-model:visible="columnPopVisible"
+            placement="bottom-end"
+            :width="200"
+            trigger="click"
           >
-            <el-button :type="toolbarButtonType(action)" disabled>{{ action.label }}</el-button>
-          </DisabledActionTip>
+            <template #reference>
+              <el-button
+                class="configurable-list-icon-btn"
+                text
+                :icon="Operation"
+                title="列设置"
+                aria-label="列设置"
+              />
+            </template>
+            <div class="configurable-list-col-pop">
+              <div class="configurable-list-col-pop-title">显示列</div>
+              <el-checkbox
+                v-for="column in config.columns"
+                :key="column.prop"
+                :model-value="!isColumnHidden(column.prop)"
+                :disabled="isColumnLocked(column)"
+                @change="
+                  (checked: string | number | boolean) =>
+                    setColumnVisible(column.prop, Boolean(checked))
+                "
+              >
+                {{ column.label }}
+              </el-checkbox>
+            </div>
+          </el-popover>
           <el-button
-            v-else
-            :type="toolbarButtonType(action)"
-            :disabled="toolbarDisabledOf(action)"
-            @click="fireAction(action)"
-          >
-            {{ action.label }}
-          </el-button>
-        </template>
-        <!-- 勾选状态回显:靠右显示当前批量作用范围,并提供一键清空 -->
-        <span
-          v-if="selectedRows.length"
-          class="education-context-text configurable-list-selection"
-        >
-          已选 {{ selectedRows.length }} 行
-          <el-link type="primary" :underline="false" @click="clearSelection">清空</el-link>
-        </span>
-        <el-button v-if="note" @click="helpVisible = true">帮助</el-button>
-        <el-button :icon="Refresh" circle :loading="loading" @click="fetchPage" />
+            v-if="note"
+            class="configurable-list-icon-btn"
+            text
+            :icon="QuestionFilled"
+            title="页面帮助"
+            aria-label="页面帮助"
+            @click="helpVisible = true"
+          />
+          <el-button
+            class="configurable-list-refresh-btn"
+            :icon="Refresh"
+            circle
+            :loading="loading"
+            title="刷新"
+            aria-label="刷新"
+            @click="fetchPage"
+          />
+        </div>
       </div>
 
-      <!-- 查询区并入统一筛选栏(FilterBar):控件在左、查询/重置固定右侧,超过 4 个条件收起可展开 -->
-      <FilterBar
-        v-if="config.queryFields && config.queryFields.length"
-        :loading="loading"
-        @query="search"
-        @reset="resetQuery"
-      >
-        <span
-          v-for="field in config.queryFields"
-          :key="modelKeyOf(field)"
-          class="filter-bar-group"
-        >
-          <span class="filter-bar-group-label">{{ field.label }}</span>
-          <el-input
-            v-if="!field.type || field.type === 'input'"
-            v-model="queryModel[modelKeyOf(field)]"
-            class="configurable-list-control"
-            :placeholder="field.placeholder || `输入${field.label}`"
-            clearable
-            @keyup.enter="search"
-          />
-          <el-select
-            v-else-if="field.type === 'select'"
-            v-model="queryModel[modelKeyOf(field)]"
-            class="configurable-list-control"
-            :multiple="useQueryConditions && field.operator === 'in'"
-            :placeholder="field.placeholder || '请选择'"
-            clearable
-          >
-            <el-option
-              v-for="option in optionsFor(field)"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
-          <!-- 字典多选走页面内 el-select：共享 DictSelect 只支持单选，不改它的模型以免波及其它页面 -->
-          <el-select
-            v-else-if="
-              field.type === 'dict-select' && useQueryConditions && field.operator === 'in'
-            "
-            v-model="queryModel[modelKeyOf(field)]"
-            class="configurable-list-control"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            :placeholder="field.placeholder || '请选择'"
-            clearable
-          >
-            <el-option
-              v-for="item in dictStore.optionsOf(field.dictType || '')"
-              :key="item.itemValue"
-              :label="item.itemName"
-              :value="item.itemValue"
-            />
-          </el-select>
-          <DictSelect
-            v-else-if="field.type === 'dict-select'"
-            :model-value="dictQueryValue(field)"
-            class="configurable-list-control"
-            :type-code="field.dictType || ''"
-            :placeholder="field.placeholder || '请选择'"
-            @update:model-value="
-              (value: string | null | undefined) => {
-                queryModel[modelKeyOf(field)] = value ?? ''
-              }
-            "
-          />
-          <!-- 日期/日期时间区间：模型是 [开始, 结束]，分别发 field 与 fieldEnd -->
-          <el-date-picker
-            v-else-if="field.type === 'daterange' || field.type === 'datetimerange'"
-            v-model="queryModel[modelKeyOf(field)]"
-            :type="field.type"
-            :value-format="
-              field.valueFormat ||
-              (field.type === 'daterange' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss')
-            "
-            range-separator="至"
-            :start-placeholder="field.placeholder || (field.type === 'daterange' ? '开始日期' : '开始时间')"
-            :end-placeholder="field.type === 'daterange' ? '结束日期' : '结束时间'"
-            class="configurable-list-control configurable-list-range"
-          />
-          <el-date-picker
-            v-else-if="field.type === 'date'"
-            v-model="queryModel[modelKeyOf(field)]"
-            type="date"
-            value-format="YYYY-MM-DD"
-            class="configurable-list-control"
-            :placeholder="field.placeholder || '选择日期'"
-          />
-          <!-- type=custom:宿主按 modelKey 提供 #query-<modelKey> 插槽(远程搜索下拉等) -->
-          <slot
-            v-else
-            :name="`query-${modelKeyOf(field)}`"
-            :field="field"
-            :value="queryModel[modelKeyOf(field)]"
-            :set-value="(value: unknown) => setQueryValue(field, value)"
-          />
-        </span>
-      </FilterBar>
+      <!--
+        查询面板：单行过滤条——「查询方案」入口、字段（label 与控件同行）、查询/重置
+        依次排在同一行，放不下自动换行；超过 4 个条件可展开更多，条件 chips 可移除。
+      -->
+      <div v-if="config.queryFields && config.queryFields.length" class="configurable-list-query">
+        <div class="configurable-list-query-body">
+          <div class="configurable-list-query-fields">
+            <div class="configurable-list-scheme-wrap">
+              <span class="configurable-list-scheme-label">查询方案</span>
+              <el-dropdown trigger="click" @command="onSchemeCommand">
+                <el-button class="configurable-list-scheme-trigger" text>
+                  默认方案
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="默认方案">
+                      默认方案
+                      <span class="configurable-list-scheme-current">当前</span>
+                    </el-dropdown-item>
+                    <el-dropdown-item command="我的常用方案">
+                      我的常用方案
+                      <span class="configurable-list-scheme-plan">规划中</span>
+                    </el-dropdown-item>
+                    <el-dropdown-item divided command="保存当前条件为方案…">
+                      保存当前条件为方案…
+                      <span class="configurable-list-scheme-plan">规划中</span>
+                    </el-dropdown-item>
+                    <el-dropdown-item command="管理我的方案…">
+                      管理我的方案…
+                      <span class="configurable-list-scheme-plan">规划中</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+            <div
+              v-for="(field, index) in config.queryFields"
+              v-show="!isQueryFieldCollapsed(index)"
+              :key="modelKeyOf(field)"
+              class="configurable-list-q-field"
+              :class="{
+                'is-keyword': isKeywordField(field),
+                'is-range': isRangeField(field),
+                'is-custom': field.type === 'custom',
+              }"
+            >
+              <label class="configurable-list-q-label" :title="field.label">
+                {{ field.label }}
+              </label>
+              <el-input
+                v-if="!field.type || field.type === 'input'"
+                v-model="queryModel[modelKeyOf(field)]"
+                class="configurable-list-q-control"
+                :placeholder="field.placeholder || `请输入${field.label}`"
+                :prefix-icon="isKeywordField(field) ? Search : undefined"
+                clearable
+                @keyup.enter="search"
+              />
+              <el-select
+                v-else-if="field.type === 'select'"
+                v-model="queryModel[modelKeyOf(field)]"
+                class="configurable-list-q-control"
+                :multiple="useQueryConditions && field.operator === 'in'"
+                :placeholder="field.placeholder || '请选择'"
+                clearable
+              >
+                <el-option
+                  v-for="option in optionsFor(field)"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+              <!-- 字典多选走页面内 el-select：共享 DictSelect 只支持单选，不改它的模型以免波及其它页面 -->
+              <el-select
+                v-else-if="
+                  field.type === 'dict-select' && useQueryConditions && field.operator === 'in'
+                "
+                v-model="queryModel[modelKeyOf(field)]"
+                class="configurable-list-q-control"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                :placeholder="field.placeholder || '请选择'"
+                clearable
+              >
+                <el-option
+                  v-for="item in dictStore.optionsOf(field.dictType || '')"
+                  :key="item.itemValue"
+                  :label="item.itemName"
+                  :value="item.itemValue"
+                />
+              </el-select>
+              <DictSelect
+                v-else-if="field.type === 'dict-select'"
+                :model-value="dictQueryValue(field)"
+                class="configurable-list-q-control"
+                :type-code="field.dictType || ''"
+                :placeholder="field.placeholder || '请选择'"
+                @update:model-value="
+                  (value: string | null | undefined) => {
+                    queryModel[modelKeyOf(field)] = value ?? ''
+                  }
+                "
+              />
+              <!-- 日期/日期时间区间：模型是 [开始, 结束]，分别发 field 与 fieldEnd -->
+              <el-date-picker
+                v-else-if="field.type === 'daterange' || field.type === 'datetimerange'"
+                v-model="queryModel[modelKeyOf(field)]"
+                :type="field.type"
+                :value-format="
+                  field.valueFormat ||
+                  (field.type === 'daterange' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss')
+                "
+                range-separator="至"
+                :start-placeholder="
+                  field.placeholder || (field.type === 'daterange' ? '开始日期' : '开始时间')
+                "
+                :end-placeholder="field.type === 'daterange' ? '结束日期' : '结束时间'"
+                class="configurable-list-q-control"
+              />
+              <el-date-picker
+                v-else-if="field.type === 'date'"
+                v-model="queryModel[modelKeyOf(field)]"
+                type="date"
+                value-format="YYYY-MM-DD"
+                class="configurable-list-q-control"
+                :placeholder="field.placeholder || '选择日期'"
+              />
+              <!-- type=custom:宿主按 modelKey 提供 #query-<modelKey> 插槽(远程搜索下拉等) -->
+              <slot
+                v-else
+                :name="`query-${modelKeyOf(field)}`"
+                :field="field"
+                :value="queryModel[modelKeyOf(field)]"
+                :set-value="(value: unknown) => setQueryValue(field, value)"
+              />
+            </div>
+          </div>
+          <div class="configurable-list-q-actions">
+            <el-button
+              type="primary"
+              :icon="Search"
+              :loading="loading"
+              class="configurable-list-q-submit"
+              @click="search"
+            >
+              查询
+            </el-button>
+            <el-button :disabled="loading" @click="resetQuery">重置</el-button>
+            <template v-if="queryHasMore">
+              <span class="configurable-list-q-actions-divider" aria-hidden="true" />
+              <el-button
+                link
+                type="primary"
+                class="configurable-list-expand-trigger"
+                @click="queryExpanded = !queryExpanded"
+              >
+                {{ queryExpanded ? '收起筛选' : `展开更多筛选（${queryExtraCount}）` }}
+                <el-icon
+                  class="configurable-list-expand-icon"
+                  :class="{ 'is-up': queryExpanded }"
+                >
+                  <ArrowDown />
+                </el-icon>
+              </el-button>
+            </template>
+          </div>
+        </div>
+
+        <div v-if="appliedChips.length" class="configurable-list-query-chips">
+          <span class="configurable-list-chips-label">已选条件</span>
+          <span v-for="chip in appliedChips" :key="chip.key" class="configurable-list-chip">
+            <span class="configurable-list-chip-text">{{ chip.label }}：{{ chip.value }}</span>
+            <button
+              type="button"
+              class="configurable-list-chip-close"
+              :aria-label="`移除${chip.label}条件`"
+              @click="removeQueryChip(chip.key)"
+            >
+              ×
+            </button>
+          </span>
+          <el-button link type="primary" class="configurable-list-chips-clear" @click="resetQuery">
+            清空全部
+          </el-button>
+        </div>
+      </div>
 
       <TableFillBox v-slot="{ height }">
         <el-table
@@ -1300,7 +1829,12 @@ defineExpose({
           @row-click="handleRowClick"
         >
           <template #empty>
-            <el-empty :description="props.emptyText" :image-size="70" />
+            <el-empty
+              :description="hasActiveQuery ? '没有符合条件的数据' : props.emptyText"
+              :image-size="70"
+            >
+              <el-button v-if="hasActiveQuery" @click="resetQuery">清空筛选条件</el-button>
+            </el-empty>
           </template>
           <!-- 多选勾选框:page_json.selectable=true 才渲染;行能否勾选由宿主给出(复用单删的 visible/disabled) -->
           <el-table-column
@@ -1311,14 +1845,17 @@ defineExpose({
             :selectable="rowSelectable"
           />
           <el-table-column
-            v-for="column in config.columns"
+            v-for="column in visibleColumns"
             :key="column.prop"
             :prop="column.prop"
             :label="column.label"
             :width="column.width"
             :min-width="column.minWidth"
             :fixed="column.fixed"
-            :align="column.align"
+            :align="resolveColumnAlign(column)"
+            :class-name="
+              column.prop === firstVisibleColumnProp ? 'configurable-list-primary-col' : ''
+            "
             :sortable="column.sortable && !isTree ? 'custom' : false"
             :show-overflow-tooltip="column.showOverflowTooltip !== false"
           >
@@ -1333,6 +1870,7 @@ defineExpose({
             label="操作"
             :width="actionColumnWidth"
             fixed="right"
+            align="center"
           >
             <template #default="{ row }">
               <div class="system-operation-group">
@@ -1391,6 +1929,7 @@ defineExpose({
             label="操作"
             :width="actionsWidth"
             fixed="right"
+            align="center"
           >
             <template #default="{ row }">
               <div class="system-operation-group">
@@ -1428,34 +1967,416 @@ defineExpose({
   min-height: 0;
 }
 
+/* ---------- 工具栏：左侧主操作/连体组/菜单分组，右侧勾选回显与工具图标 ---------- */
 .configurable-list-toolbar {
   display: flex;
-  justify-content: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.configurable-list-toolbar-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.configurable-list-toolbar-util {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* 工具栏与查询面板统一 32px 控件高度（高于全局 .table-toolbar 的 28px 紧凑档） */
+.configurable-list-toolbar :deep(.el-button),
+.configurable-list-query :deep(.el-button) {
+  height: 32px;
+  padding: 0 12px;
+}
+
+.configurable-list-toolbar :deep(.el-button.is-circle) {
+  width: 32px;
+  padding: 0;
+}
+
+.configurable-list-toolbar :deep(.el-button.configurable-list-icon-btn) {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 16px;
+  color: var(--text-secondary);
+}
+
+.configurable-list-toolbar :deep(.el-button.configurable-list-icon-btn:hover) {
+  color: var(--tint-ink);
+  background: var(--tint-bg);
+}
+
+/* inline 连体按钮组：相邻按钮只隔 1px，首尾保留圆角 */
+.configurable-list-btn-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.configurable-list-btn-group-item {
+  display: inline-flex;
+}
+
+.configurable-list-btn-group-item + .configurable-list-btn-group-item {
+  margin-left: -1px;
+}
+
+.configurable-list-btn-group-item :deep(.el-button) {
+  position: relative;
+  border-radius: 0;
+}
+
+.configurable-list-btn-group-item:first-child :deep(.el-button) {
+  border-radius: 8px 0 0 8px;
+}
+
+.configurable-list-btn-group-item:last-child :deep(.el-button) {
+  border-radius: 0 8px 8px 0;
+}
+
+/* 只有一个 inline 按钮时首尾是同一条，四个角都保留圆角 */
+.configurable-list-btn-group-item:first-child:last-child :deep(.el-button) {
+  border-radius: 8px;
+}
+
+.configurable-list-btn-group-item :deep(.el-button:hover:not(.is-disabled)) {
+  z-index: 1;
+}
+
+/* danger 在连体组里自适应成危险幽灵按钮：白底红字、悬停红底红描边 */
+.configurable-list-btn-group-item :deep(.el-button.is-danger-ghost:not(.is-disabled)) {
+  color: var(--soft-danger-ink);
+}
+
+.configurable-list-btn-group-item :deep(.el-button.is-danger-ghost:not(.is-disabled):hover),
+.configurable-list-btn-group-item :deep(.el-button.is-danger-ghost:not(.is-disabled):focus-visible) {
+  color: var(--soft-danger-ink);
+  background-color: var(--soft-danger-bg);
+  border-color: var(--soft-danger-ink);
+}
+
+.configurable-list-toolbar :deep(.el-button.configurable-list-menu-trigger) {
+  color: var(--text-strong);
+}
+
+/* 勾选状态回显：胶囊展示当前批量作用范围，并提供一键清空 */
+.configurable-list-selection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--tint-ink);
+  background: var(--tint-bg);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.configurable-list-selection-pill b {
+  font-variant-numeric: tabular-nums;
+}
+
+.configurable-list-selection-pill :deep(.el-link) {
+  font-size: 12.5px;
+}
+
+.configurable-list-util-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+/* 列设置浮层 */
+.configurable-list-col-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.configurable-list-col-pop-title {
+  padding: 2px 6px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.configurable-list-col-pop :deep(.el-checkbox) {
+  height: 30px;
+  margin-right: 0;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.configurable-list-col-pop :deep(.el-checkbox:hover) {
+  background: var(--hover-bg);
+}
+
+/* ---------- 查询面板：单行过滤条，label 与控件同行、放不下自动换行 ---------- */
+.configurable-list-query {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  margin-bottom: 4px;
+  padding: 10px 12px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-block);
+  flex-shrink: 0;
 }
 
-.configurable-list-control {
-  width: 200px;
+.configurable-list-query-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
 }
 
-/* 区间控件要放下两个日期 + 分隔符，200px 会把结束值挤没 */
-.configurable-list-range {
-  width: 360px;
+/* 「查询方案」入口：过滤条最左，与字段区留一段呼吸空隙（不用竖线，字段换行时不留孤立的分隔线） */
+.configurable-list-scheme-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+.configurable-list-scheme-label {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.configurable-list-query :deep(.el-button.configurable-list-scheme-trigger) {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text-strong);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.configurable-list-query :deep(.el-button.configurable-list-scheme-trigger:hover) {
+  color: var(--tint-ink);
+  border-color: var(--hover-line);
+  background: var(--card-bg);
+}
+
+.configurable-list-scheme-current,
+.configurable-list-scheme-plan {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.configurable-list-query :deep(.el-button.configurable-list-chips-clear) {
+  height: 24px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.configurable-list-expand-icon {
+  margin-left: 2px;
+  transition: transform 0.2s;
+}
+
+.configurable-list-expand-icon.is-up {
+  transform: rotate(180deg);
+}
+
+.configurable-list-query-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.configurable-list-q-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.configurable-list-q-label {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 控件定宽（label 占多少不挤压控件）：普通 160 / 关键字 280 / 区间 300 / 自定义插槽 220 */
+.configurable-list-q-control {
+  width: 160px;
+}
+
+.configurable-list-q-field.is-keyword .configurable-list-q-control {
+  width: 280px;
+}
+
+.configurable-list-q-field.is-range .configurable-list-q-control {
+  width: 300px;
+}
+
+/* 自定义查询控件（档案选择器等）：插槽内容来自宿主组件、不带本组件样式类，
+   用 :deep 直接约束字段内非 label 子项宽度，压过宿主自带的 width（如 .archive-select 的 100%） */
+.configurable-list-q-field.is-custom > :deep(*:not(.configurable-list-q-label)) {
+  width: 220px;
+}
+
+.configurable-list-q-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  /* 同行时贴右；字段放不下、按钮换行独占一行时也保持右对齐 */
+  margin-left: auto;
+}
+
+.configurable-list-q-submit {
+  min-width: 84px;
+  font-weight: 500;
+}
+
+.configurable-list-q-actions-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+.configurable-list-query :deep(.el-button.configurable-list-expand-trigger) {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.configurable-list-query :deep(.el-input),
+.configurable-list-query :deep(.el-select) {
+  --el-input-height: 32px;
+}
+
+.configurable-list-query :deep(.el-input__wrapper) {
+  min-height: 32px;
+  padding: 1px 10px;
+}
+
+.configurable-list-query :deep(.el-select__wrapper) {
+  min-height: 32px;
+  padding: 2px 10px;
+  font-size: 13px;
+}
+
+.configurable-list-query :deep(.el-date-editor) {
+  width: 100%;
+  --el-input-height: 32px;
+}
+
+.configurable-list-query :deep(.el-date-editor .el-input__wrapper) {
+  min-height: 32px;
+}
+
+.configurable-list-query-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.configurable-list-chips-label {
+  color: var(--text-faint);
+}
+
+.configurable-list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  color: var(--tint-ink);
+  background: var(--tint-bg);
+  border-radius: 999px;
+}
+
+.configurable-list-chip-text {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.configurable-list-chip-close {
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.configurable-list-chip-close:hover {
+  opacity: 0.75;
+}
+
+/* ---------- 表格：舒适行高 44px / 表头 40px，首列略加粗，圆角描边 ---------- */
+.configurable-list :deep(.el-table) {
+  border-radius: var(--radius-block);
+}
+
+.configurable-list :deep(.el-table th.el-table__cell) {
+  height: 40px;
+  padding: 0;
+}
+
+.configurable-list :deep(.el-table td.el-table__cell) {
+  height: 44px;
+  padding: 0;
+}
+
+.configurable-list :deep(.el-table .cell) {
+  padding: 0 12px;
+  line-height: 22px;
+}
+
+.configurable-list :deep(.el-table .el-table-column--selection .cell) {
+  padding: 0;
+}
+
+.configurable-list :deep(.el-table td.configurable-list-primary-col .cell) {
+  font-weight: 500;
+}
+
+.configurable-list :deep(.el-table__empty-text) {
+  line-height: 1.5;
+}
+
+.configurable-list :deep(.el-empty) {
+  padding: 16px 0;
 }
 
 /* 开了多选后整行可点:给手型光标;禁选行保持默认,避免点了没反应像坏了 */
 .configurable-list-selectable :deep(.el-table__row) {
   cursor: pointer;
-}
-
-/* 勾选状态回显:靠右,与工具栏按钮同行;「清空」只清勾选,不重新取数 */
-.configurable-list-selection {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  white-space: nowrap;
 }
 
 /* 搜索命中等跨表定位的行淡底标出;优先级低于悬停/当前行,鼠标经过仍能看清 */
@@ -1470,5 +2391,6 @@ defineExpose({
 .configurable-list-pagination {
   margin-top: 14px;
   justify-content: flex-end;
+  flex-shrink: 0;
 }
 </style>

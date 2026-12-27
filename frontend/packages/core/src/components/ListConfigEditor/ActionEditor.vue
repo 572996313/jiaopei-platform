@@ -101,6 +101,44 @@
               </template>
             </el-table-column>
 
+            <el-table-column label="分区 group" width="142">
+              <template #default="{ row }">
+                <el-select
+                  :model-value="row.position === 'row' ? '' : row.group || ''"
+                  size="small"
+                  clearable
+                  filterable
+                  allow-create
+                  default-first-option
+                  :disabled="row.position === 'row'"
+                  :placeholder="row.position === 'row' ? '行内不适用' : 'inline（默认）'"
+                  @update:model-value="(value: string) => setGroup(row, value)"
+                >
+                  <el-option
+                    v-for="opt in ACTION_GROUP_OPTIONS"
+                    :key="opt.value"
+                    :label="opt.label"
+                    :value="opt.value"
+                  />
+                </el-select>
+              </template>
+            </el-table-column>
+
+            <el-table-column label="菜单名 groupLabel" width="132">
+              <template #default="{ row }">
+                <el-input
+                  v-model="row.groupLabel"
+                  size="small"
+                  :disabled="!isCustomGroup(row)"
+                  :placeholder="
+                    isCustomGroup(row)
+                      ? `如 ${defaultGroupLabel(row.group?.trim() || '')}`
+                      : '仅菜单分组'
+                  "
+                />
+              </template>
+            </el-table-column>
+
             <el-table-column label="点击行为" width="124">
               <template #default="{ row }">
                 <el-select
@@ -239,6 +277,52 @@
             </div>
 
             <div class="action-insp-note">{{ typeHint(inspectorRow) }}</div>
+
+            <!-- 工具栏分区：主操作 / 连体组 / 自定义菜单分组 -->
+            <div v-if="inspectorRow.position !== 'row'" class="action-insp-section">
+              <div class="action-insp-sec-head">
+                <span class="action-insp-sec-title">工具栏分区</span>
+              </div>
+              <div class="action-insp-grid">
+                <label class="action-fld">
+                  <span class="action-fld-label">分区 group</span>
+                  <el-select
+                    :model-value="inspectorRow.group || ''"
+                    size="small"
+                    clearable
+                    filterable
+                    allow-create
+                    default-first-option
+                    placeholder="inline（默认）"
+                    @update:model-value="setInspectorGroup"
+                  >
+                    <el-option
+                      v-for="opt in ACTION_GROUP_OPTIONS"
+                      :key="opt.value"
+                      :label="opt.label"
+                      :value="opt.value"
+                    />
+                  </el-select>
+                </label>
+                <label class="action-fld">
+                  <span class="action-fld-label">菜单名 groupLabel</span>
+                  <el-input
+                    v-model="inspectorRow.groupLabel"
+                    size="small"
+                    :disabled="!isCustomGroup(inspectorRow)"
+                    :placeholder="
+                      isCustomGroup(inspectorRow)
+                        ? `如 ${defaultGroupLabel(inspectorRow.group?.trim() || '')}`
+                        : '仅菜单分组可填'
+                    "
+                  />
+                </label>
+              </div>
+              <div class="field-hint">
+                primary = 最左侧独立主操作（可多个）；inline（默认）= 连体按钮组；其他任意键 =
+                下拉菜单分组，菜单名取 groupLabel，留空回退 more→「更多」、其余回退键名。
+              </div>
+            </div>
 
             <!-- create / edit：弹窗与表单 -->
             <div v-if="needsDialogForm(inspectorRow)" class="action-insp-section">
@@ -703,14 +787,51 @@
             <div class="action-preview-buttons">
               <template v-if="toolbarActions.length">
                 <el-button
-                  v-for="row in toolbarActions"
+                  v-for="row in toolbarPrimaryActions"
                   :key="rowKeyOf(row)"
                   size="small"
-                  :type="toolbarPreviewType(row)"
+                  :type="primaryZonePreviewType(row)"
                   @click="selectRow(row)"
                 >
                   {{ row.label || '未命名' }}
                 </el-button>
+                <el-button-group v-if="toolbarInlineActions.length">
+                  <el-button
+                    v-for="row in toolbarInlineActions"
+                    :key="rowKeyOf(row)"
+                    size="small"
+                    :type="inlineZonePreviewType(row)"
+                    @click="selectRow(row)"
+                  >
+                    {{ row.label || '未命名' }}
+                  </el-button>
+                </el-button-group>
+                <el-dropdown
+                  v-for="group in toolbarMenuGroups"
+                  :key="group.key"
+                  trigger="click"
+                >
+                  <el-button size="small">
+                    {{ group.label }}
+                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="row in group.actions"
+                        :key="rowKeyOf(row)"
+                        :style="
+                          row.buttonType === 'danger'
+                            ? { color: 'var(--soft-danger-ink)' }
+                            : undefined
+                        "
+                        @click="selectRow(row)"
+                      >
+                        {{ row.label || '未命名' }}
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
               <span v-else class="action-preview-empty">暂无工具栏按钮</span>
             </div>
@@ -745,15 +866,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowRight, CopyDocument, Delete, WarningFilled } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, CopyDocument, Delete, WarningFilled } from '@element-plus/icons-vue'
 import { fetchFormConfigOptions } from '@cornerstone/core/api/system'
 import type { FormConfigOption } from '@cornerstone/core/api/system'
 import ActionRuleEditor from './ActionRuleEditor.vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 import {
   ACTION_BUTTON_TYPE_OPTIONS,
+  ACTION_GROUP_OPTIONS,
   ACTION_POSITION_OPTIONS,
+  ACTION_RESERVED_GROUPS,
   ACTION_TYPE_OPTIONS,
+  defaultGroupLabel,
   type ActionRow,
   type ActionRuleRow,
   type CrudState,
@@ -791,15 +915,37 @@ type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
 /** 常用动作预设：点一下生成一行完整按钮，再改文案/选表单 */
 const ACTION_PRESETS = [
-  { type: 'create', label: '新增', actionBase: 'create', buttonLabel: '新增', position: 'toolbar' },
-  { type: 'edit', label: '编辑', actionBase: 'edit', buttonLabel: '编辑', position: 'row' },
-  { type: 'delete', label: '删除', actionBase: 'delete', buttonLabel: '删除', position: 'row' },
+  {
+    type: 'create',
+    label: '新增',
+    actionBase: 'create',
+    buttonLabel: '新增',
+    position: 'toolbar',
+    group: 'primary',
+  },
+  {
+    type: 'edit',
+    label: '编辑',
+    actionBase: 'edit',
+    buttonLabel: '编辑',
+    position: 'row',
+    group: '',
+  },
+  {
+    type: 'delete',
+    label: '删除',
+    actionBase: 'delete',
+    buttonLabel: '删除',
+    position: 'row',
+    group: '',
+  },
   {
     type: 'batch-delete',
     label: '批量删除',
     actionBase: 'batch-delete',
     buttonLabel: '批量删除',
     position: 'toolbar',
+    group: 'inline',
   },
   {
     type: 'toggle-status',
@@ -807,14 +953,23 @@ const ACTION_PRESETS = [
     actionBase: 'toggle-status',
     buttonLabel: '启用/停用',
     position: 'row',
+    group: '',
   },
-  { type: 'form', label: '独立表单', actionBase: 'form', buttonLabel: '打开表单', position: 'row' },
+  {
+    type: 'form',
+    label: '独立表单',
+    actionBase: 'form',
+    buttonLabel: '打开表单',
+    position: 'row',
+    group: '',
+  },
   {
     type: 'download',
     label: '下载/导出',
     actionBase: 'download',
     buttonLabel: '下载',
     position: 'row',
+    group: '',
   },
   {
     type: 'request',
@@ -822,6 +977,7 @@ const ACTION_PRESETS = [
     actionBase: 'request',
     buttonLabel: '执行操作',
     position: 'toolbar',
+    group: 'inline',
   },
 ]
 
@@ -1177,6 +1333,61 @@ const rowActions = computed(() => actions.value.filter((row) => row.position ===
 const toolbarCount = computed(() => toolbarActions.value.length)
 const rowCount = computed(() => rowActions.value.length)
 
+/** 工具栏分区：缺省 inline；primary 单独主操作；其余键按首次出现顺序归并为菜单分组 */
+function effectiveGroup(row: ActionRow): string {
+  return row.group?.trim() || 'inline'
+}
+
+function isCustomGroup(row: ActionRow): boolean {
+  const group = row.group?.trim()
+  return Boolean(group) && !ACTION_RESERVED_GROUPS.includes(group!)
+}
+
+/** 切换分区：内置分区清掉菜单名；清空分区回到缺省 inline */
+function setGroup(row: ActionRow, value: string | undefined) {
+  const group = (value ?? '').trim()
+  row.group = group || undefined
+  if (!group || ACTION_RESERVED_GROUPS.includes(group)) {
+    row.groupLabel = undefined
+  }
+}
+
+/** 右侧详情里切换当前选中按钮的分区 */
+function setInspectorGroup(value: string | undefined) {
+  if (inspectorRow.value) {
+    setGroup(inspectorRow.value, value)
+  }
+}
+
+const toolbarPrimaryActions = computed(() =>
+  toolbarActions.value.filter((row) => effectiveGroup(row) === 'primary')
+)
+const toolbarInlineActions = computed(() =>
+  toolbarActions.value.filter((row) => effectiveGroup(row) === 'inline')
+)
+const toolbarMenuGroups = computed(() => {
+  const groups: Array<{ key: string; label: string; actions: ActionRow[] }> = []
+  for (const row of toolbarActions.value) {
+    const group = effectiveGroup(row)
+    if (ACTION_RESERVED_GROUPS.includes(group)) {
+      continue
+    }
+    let item = groups.find((entry) => entry.key === group)
+    if (!item) {
+      item = { key: group, label: defaultGroupLabel(group), actions: [] }
+      groups.push(item)
+    }
+    item.actions.push(row)
+    if (!item.label || item.label === defaultGroupLabel(group)) {
+      const label = row.groupLabel?.trim()
+      if (label) {
+        item.label = label
+      }
+    }
+  }
+  return groups
+})
+
 /** 与 ConfigurableList 的 MAX_INLINE_ROW_ACTIONS 保持一致 */
 const MAX_INLINE_ROW_ACTIONS = 3
 const inlineRowActions = computed(() => rowActions.value.slice(0, MAX_INLINE_ROW_ACTIONS))
@@ -1186,11 +1397,20 @@ const overflowRowTip = computed(
     `收进「更多」：${overflowRowActions.value.map((row) => row.label || '未命名').join('、')}`
 )
 
-/** 工具栏样式：primary/danger 原样，其余（含 text）归一到 default */
-function toolbarPreviewType(row: ActionRow): 'primary' | 'default' | 'danger' {
-  return row.buttonType === 'primary' || row.buttonType === 'danger'
-    ? row.buttonType
-    : 'default'
+/** primary 独立按钮：primary 实心蓝 / danger 实心红 / text 文字，其余白底描边 */
+function primaryZonePreviewType(row: ActionRow): 'primary' | 'default' | 'danger' {
+  if (row.buttonType === 'primary' || row.buttonType === 'danger') {
+    return row.buttonType
+  }
+  return 'default'
+}
+
+/** inline 连体组：primary 实心蓝 / danger 危险 / 其余描边 */
+function inlineZonePreviewType(row: ActionRow): 'primary' | 'default' | 'danger' {
+  if (row.buttonType === 'primary' || row.buttonType === 'danger') {
+    return row.buttonType
+  }
+  return 'default'
 }
 
 /** 行内样式：primary/danger 原样，其余归一到默认文字按钮 */
@@ -1312,6 +1532,21 @@ function issuesOf(row: ActionRow): string[] {
   const modeWarning = formModeWarning(row)
   if (modeWarning) {
     issues.push(modeWarning)
+  }
+  if (row.position !== 'row') {
+    const group = row.group?.trim()
+    if (group && group.length > 32) {
+      issues.push('分区 group 不能超过 32 个字符')
+    }
+    if (row.groupLabel?.trim()) {
+      if (!group) {
+        issues.push('填了菜单名 groupLabel 但未选分区 group')
+      } else if (ACTION_RESERVED_GROUPS.includes(group)) {
+        issues.push('primary / inline 是内置分区，不需要菜单名 groupLabel')
+      } else if (row.groupLabel.trim().length > 16) {
+        issues.push('菜单名 groupLabel 不能超过 16 个字符')
+      }
+    }
   }
   return issues
 }
@@ -1499,6 +1734,9 @@ function addPreset(preset: (typeof ACTION_PRESETS)[number]) {
     label: preset.buttonLabel,
     position: preset.position,
     actionType: preset.type,
+  }
+  if (preset.position !== 'row' && preset.group) {
+    row.group = preset.group
   }
   actions.value.push(row)
   // 预设按钮通常还要选表单/填接口，添加后直接选中，右侧即可继续配置

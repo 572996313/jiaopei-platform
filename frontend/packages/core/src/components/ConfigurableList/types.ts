@@ -86,7 +86,18 @@ export interface ListActionConfig {
   label: string
   /** 渲染位置,每个按钮独立配置,toolbar=表格上方工具栏,row=行内操作列 */
   position: ListActionPosition
-  /** 按钮样式,toolbar 缺省 default,row 缺省 text */
+  /**
+   * 工具栏分区(仅 position=toolbar 生效,行内忽略):
+   * - primary:工具栏最左侧独立主操作按钮,可多个,不合并;
+   * - inline(缺省):连续动作合并成连体按钮组;
+   * - 其他任意键:下拉菜单分组,菜单名取 groupLabel,缺省 more→更多、其余回退键名。
+   */
+  group?: string
+  /** 自定义菜单分组的显示名(如「业务」「教师」「更多」);primary/inline 不使用 */
+  groupLabel?: string
+  /** 点击行为类型(create/edit/delete/...);配置化按钮渲染图标与宿主动作分发时使用 */
+  actionType?: string
+  /** 按钮样式,只管外观不管位置;toolbar 缺省 default,row 缺省 text */
   buttonType?: ListButtonType
   /** 按钮可见所需页面功能键，当前用户无该功能时按钮隐藏（不渲染）；留空=公开按钮 */
   featureKey?: string

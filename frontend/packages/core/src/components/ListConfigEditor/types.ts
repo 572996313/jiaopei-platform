@@ -88,6 +88,10 @@ export interface ActionRow {
   action: string
   label: string
   position: string
+  /** 工具栏分区：primary 主操作 / inline 连体组(缺省) / 其他键为菜单分组；position=row 时忽略 */
+  group?: string
+  /** 自定义菜单分组的显示名，如 业务 / 教师 / 更多 */
+  groupLabel?: string
   buttonType?: string
   /** 按钮显隐按页面功能授权：功能键属于本列表页面，空=跟随页面（公开） */
   featureKey?: string
@@ -311,13 +315,14 @@ export const COLUMN_FIXED_OPTIONS = [
 
 /**
  * 数据单元格对齐:表头固定居中不受此项影响,所以这里只说数据格。
- * 判据是"这列的数是不是拿来比大小/求和的"——人数、时长、容量、排序号、金额选 right,
- * id / 手机号 / 编码这类标识符保持 left(要抄下来拨出去的字符串右对齐反而难核对)。
+ * 默认「跟随类型（自动）」：dict/map/boolean/tags/datetime 居中，数值类 renderer 右对齐，其余左对齐；
+ * 只有纯文本数值列（如层级、排序号）才需要显式选右对齐覆盖。
  */
 export const COLUMN_ALIGN_OPTIONS = [
-  { value: '', label: '左对齐(默认)' },
-  { value: 'center', label: '居中' },
-  { value: 'right', label: '右对齐' },
+  { value: '', label: '跟随类型（自动）' },
+  { value: 'left', label: '左对齐 left' },
+  { value: 'center', label: '居中 center' },
+  { value: 'right', label: '右对齐 right' },
 ]
 
 /**
@@ -376,13 +381,30 @@ export const ACTION_POSITION_OPTIONS = [
   { value: 'row', label: '行内' },
 ]
 
-/** 按钮样式:表格里下拉较窄,中文在前、英文枚举值跟在后面 */
+/** 按钮样式:只管外观不管位置;中文在前、英文枚举值跟在后面 */
 export const ACTION_BUTTON_TYPE_OPTIONS = [
   { value: 'primary', label: '主色 primary' },
   { value: 'default', label: '普通 default' },
   { value: 'text', label: '文字 text' },
   { value: 'danger', label: '危险 danger' },
 ]
+
+/** 工具栏分区：primary 最左独立主操作 / inline 连体按钮组 / 自定义键=下拉菜单分组 */
+export const ACTION_GROUP_OPTIONS = [
+  { value: 'primary', label: '主操作区 primary' },
+  { value: 'inline', label: '连体按钮组 inline' },
+  { value: 'business', label: '业务菜单 business' },
+  { value: 'teacher', label: '教师菜单 teacher' },
+  { value: 'more', label: '更多菜单 more' },
+]
+
+/** 内置分区：不需要 groupLabel */
+export const ACTION_RESERVED_GROUPS = ['primary', 'inline']
+
+/** 自定义分组的缺省菜单名（与 ConfigurableList 渲染口径一致） */
+export function defaultGroupLabel(group: string): string {
+  return group === 'more' ? '更多' : group
+}
 
 /** 点击行为:分组说明只在文档/帮助里展开,表格下拉用短文案 */
 export const ACTION_TYPE_OPTIONS = [
@@ -755,6 +777,8 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         action: obj.action ? String(obj.action) : '',
         label: obj.label ? String(obj.label) : '',
         position: typeof obj.position === 'string' ? obj.position : 'toolbar',
+        group: readString(obj, 'group'),
+        groupLabel: readString(obj, 'groupLabel'),
         buttonType: readString(obj, 'buttonType'),
         featureKey: readString(obj, 'featureKey'),
         // 缺省即 custom：运行时不再按动作名推断，编辑区直接把缺省值显示成已选中，
@@ -807,6 +831,14 @@ export function actionsToJson(rows: ActionRow[]): string | null {
           // position 是后端保存校验的必填字段(toolbar/row),toolbar 也不能省,
           // 省掉会被 ListConfigServiceImpl 的结构校验以"缺少必填字段 position"拒掉。
           position: row.position === 'row' ? 'row' : 'toolbar',
+        }
+        // 工具栏分区只对 toolbar 生效：行内忽略 group/groupLabel；内置分区不写 groupLabel
+        const group = row.position === 'row' ? '' : row.group?.trim()
+        if (group) {
+          item.group = group
+          if (!ACTION_RESERVED_GROUPS.includes(group) && row.groupLabel?.trim()) {
+            item.groupLabel = row.groupLabel.trim()
+          }
         }
         if (row.buttonType && row.buttonType.trim()) {
           item.buttonType = row.buttonType.trim()

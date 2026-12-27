@@ -87,7 +87,7 @@
 
       <el-table-column label="对齐 align" width="124">
         <template #default="{ row }">
-          <el-select v-model="row.align" size="small" placeholder="左对齐(默认)">
+          <el-select v-model="row.align" size="small" placeholder="跟随类型（自动）">
             <el-option
               v-for="opt in COLUMN_ALIGN_OPTIONS"
               :key="opt.value"
@@ -336,8 +336,8 @@
                   v-for="item in previewItems"
                   :key="item.key"
                   :class="[
-                    item.column.align === 'center' ? 'is-center' : '',
-                    item.column.align === 'right' ? 'is-right' : '',
+                    item.align === 'center' ? 'is-center' : '',
+                    item.align === 'right' ? 'is-right' : '',
                     item.column.showOverflowTooltip ? 'is-ellipsis' : '',
                   ]"
                 >
@@ -369,6 +369,7 @@ import { computed, defineComponent, ref, watch, type PropType } from 'vue'
 import { ArrowRight, WarningFilled } from '@element-plus/icons-vue'
 import DictTypePicker from '@cornerstone/core/components/DictTypePicker.vue'
 import { renderCell } from '@cornerstone/core/components/ConfigurableList/renderers'
+import { resolveColumnAlign } from '@cornerstone/core/components/ConfigurableList/columnAlign'
 import type {
   ListColumnConfig,
   ListColumnType,
@@ -496,12 +497,17 @@ function previewWidthOf(column: ColumnRow) {
 }
 
 const previewItems = computed(() =>
-  modelValue.value.map((column) => ({
-    key: rowKeyOf(column),
-    column,
-    config: toPreviewConfig(column),
-    width: previewWidthOf(column),
-  }))
+  modelValue.value.map((column) => {
+    const config = toPreviewConfig(column)
+    return {
+      key: rowKeyOf(column),
+      column,
+      config,
+      // 预览与真实列表同口径：显式 align 优先，否则按类型/数值 renderer 自动推导
+      align: resolveColumnAlign(config),
+      width: previewWidthOf(column),
+    }
+  })
 )
 
 const previewTableWidth = computed(() => {
