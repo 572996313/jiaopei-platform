@@ -10,6 +10,7 @@ import com.cornerstone.core.system.dto.ListConfigMenuCatalogView;
 import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigPageQuery;
+import com.cornerstone.core.system.dto.ListConfigReferenceView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.service.ListConfigService;
@@ -77,6 +78,14 @@ public class ListConfigController {
             + "未挂菜单与状态筛选;表头排序字段见各列说明")
     public ApiResponse<PageResult<ListConfigView>> page(@Valid @ParameterObject ListConfigPageQuery query) {
         return ApiResponse.success("列表配置已加载", listConfigService.pageConfigs(query));
+    }
+
+    @GetMapping("/{resourceCode}/references")
+    @Operation(summary = "查询列表配置被哪些菜单引用",
+        description = "现场扫描菜单 props_json 派生引用关系(不维护登记表),"
+            + "供配置维护页展示影响面与保存前确认;仅需登录,不要求配置管理权限")
+    public ApiResponse<List<ListConfigReferenceView>> references(@PathVariable String resourceCode) {
+        return ApiResponse.success("引用方已加载", listConfigService.findReferences(resourceCode));
     }
 
     @GetMapping("/{id}")

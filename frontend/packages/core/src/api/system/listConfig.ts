@@ -10,6 +10,40 @@ export interface ListConfigOption {
   resourceName: string
   menuCode?: string | null
   status?: string | null
+  /**
+   * 页面壳的 paged 标记：显式 paged=false（全量列表）才允许当左树；
+   * true=显式分页，null=未配置（按默认分页渲染）或 page_json 非法。
+   */
+  paged?: boolean | null
+}
+
+/** 列表配置被菜单引用的一条记录（引用关系从菜单 props_json 现场派生，后端不维护登记表） */
+export interface ListConfigReference {
+  menuId: string
+  menuCode: string
+  menuName: string
+  path?: string | null
+  /** 前端组件注册键（如 tree-list） */
+  component?: string | null
+  /** 引用本配置的组件参数键：resourceCode=主列表 / treeResourceCode=左树列表 */
+  propKeys: string[]
+}
+
+/**
+ * 参数键 → 维护提示里的角色文案。只翻译当前注册表在用的两个键，
+ * 未来模板新增引用键时这里会原样显示键名——宁可不翻译也别维护一份会漂移的键表。
+ */
+export function describeListConfigReferenceRole(propKeys: string[]): string {
+  const labels = propKeys.map((key) => {
+    if (key === 'resourceCode') {
+      return '主列表'
+    }
+    if (key === 'treeResourceCode') {
+      return '左树列表'
+    }
+    return key
+  })
+  return labels.join('、')
 }
 
 export interface ListConfigSummary {
@@ -112,6 +146,16 @@ export function fetchListConfigOptions() {
   return requestGet<ListConfigOption[]>('/system/list-configs/options').then((items) =>
     items.map((item) => ({ ...item, id: String(item.id) }))
   )
+}
+
+/**
+ * 查询一份列表配置被哪些菜单引用（主列表/左树等）。配置维护页用它展示影响面，
+ * 并在保存前向维护者确认「这次改动会影响谁」。
+ */
+export function fetchListConfigReferences(resourceCode: string) {
+  return requestGet<ListConfigReference[]>(
+    `/system/list-configs/${encodeURIComponent(resourceCode)}/references`
+  ).then((items) => items.map((item) => ({ ...item, menuId: String(item.menuId) })))
 }
 
 /** 配置详情(含 JSON)：编辑/复制需要完整配置，列表分页只回当前页 */

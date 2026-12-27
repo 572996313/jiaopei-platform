@@ -18,6 +18,7 @@ import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigPageQuery;
+import com.cornerstone.core.system.dto.ListConfigReferenceView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
@@ -46,6 +47,13 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /** 可关联的菜单节点类型:只有页面节点(menu)能挂列表配置,目录与按钮不承载列表 */
     private static final String MENU_TYPE_PAGE = "menu";
+
+    /**
+     * tree-list 模板把左树配置声明在菜单 props_json 的这个键上。
+     * 该键的引用是强契约:被引用配置必须显式 paged=false(见 requireFullListForTreeReferences),
+     * 键名改动时这里与前端组件注册表要同步。
+     */
+    private static final String PROP_KEY_TREE_RESOURCE_CODE = "treeResourceCode";
 
     /** 归类树的菜单范围:与 SystemMenuServiceImpl.listConfigMenuOptions 同口径(后台端目录+页面) */
     private static final String PORTAL_ADMIN = "admin";
@@ -205,16 +213,104 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     @Override
     public List<ListConfigOptionView> listOptions() {
-        // 只查下拉需要的几列：菜单编辑器不需要列表配置的 JSON 大字段
+        // 只查下拉需要的几列：菜单编辑器不需要列/表单这类 JSON 大字段;
+        // page_json 是几百字节的小壳,带上它才能给「左树列表配置」标记 paged,前端只列全量配置
         return listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
                 .select(ListConfigEntity::getId, ListConfigEntity::getResourceCode,
                     ListConfigEntity::getResourceName, ListConfigEntity::getMenuCode,
-                    ListConfigEntity::getStatus)
+                    ListConfigEntity::getStatus, ListConfigEntity::getPageJson)
                 .orderByAsc(ListConfigEntity::getResourceCode))
             .stream()
             .map(entity -> new ListConfigOptionView(entity.getId(), entity.getResourceCode(),
-                entity.getResourceName(), entity.getMenuCode(), entity.getStatus()))
+                entity.getResourceName(), entity.getMenuCode(), entity.getStatus(),
+                resolvePagedFlag(entity.getPageJson())))
             .toList();
+    }
+
+    /**
+     * page_json 里显式配置的 paged 标记;未配置(前端按默认分页渲染)或 JSON 非法都返回 null。
+     * 只有明确 paged=false 的配置才允许当左树(见 requireFullListForTreeReferences)。
+     */
+    private Boolean resolvePagedFlag(String pageJson) {
+        if (!StringUtils.hasText(pageJson)) {
+            return null;
+        }
+        try {
+            Map<String, Object> page = objectMapper.readValue(pageJson,
+                new TypeReference<Map<String, Object>>() {
+                });
+            return page.get("paged") instanceof Boolean paged ? paged : null;
+        } catch (JsonProcessingException exception) {
+            return null;
+        }
+    }
+
+    @Override
+    public List<ListConfigReferenceView> findReferences(String resourceCode) {
+        if (!StringUtils.hasText(resourceCode)) {
+            return List.of();
+        }
+        // 引用关系从菜单行现场派生,不维护登记表:登记表本身要人维护,会成为新的漂移源。
+        // props_json 用 LIKE 预筛(菜单表只有几百行),Java 侧再按「值恰等于资源编码」精确匹配,
+        // 避免备注/路径等子串误报。
+        List<SystemMenuEntity> candidates = systemMenuMapper.selectList(
+            new LambdaQueryWrapper<SystemMenuEntity>()
+                .like(SystemMenuEntity::getPropsJson, resourceCode));
+        List<ListConfigReferenceView> references = new ArrayList<>();
+        for (SystemMenuEntity menu : candidates) {
+            List<String> propKeys = matchedPropKeys(menu.getPropsJson(), resourceCode);
+            if (!propKeys.isEmpty()) {
+                references.add(new ListConfigReferenceView(menu.getId(), menu.getMenuCode(),
+                    menu.getMenuName(), menu.getPath(), menu.getComponent(), propKeys));
+            }
+        }
+        return references;
+    }
+
+    /** props_json 里值恰为 resourceCode 的键集;JSON 非法/非对象返回空集(历史脏数据不误报) */
+    private List<String> matchedPropKeys(String propsJson, String resourceCode) {
+        if (!StringUtils.hasText(propsJson)) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> props = objectMapper.readValue(propsJson,
+                new TypeReference<Map<String, Object>>() {
+                });
+            List<String> keys = new ArrayList<>();
+            for (Map.Entry<String, Object> entry : props.entrySet()) {
+                if (resourceCode.equals(entry.getValue())) {
+                    keys.add(entry.getKey());
+                }
+            }
+            return keys;
+        } catch (JsonProcessingException exception) {
+            return List.of();
+        }
+    }
+
+    /**
+     * 左树引用契约:被 tree-list 模板菜单(props_json.treeResourceCode)引用的配置必须显式
+     * paged=false——分页端点只回第一页,左树会缺节点、父子断裂后孤儿节点还会被错误提升成顶级,
+     * 这类「看起来正常」的坏树比直接报错更难排查,所以保存时就拦下。
+     * 前端 TreeListPage 的运行时提示是同一契约的兜底,两处文案口径一致。
+     */
+    private void requireFullListForTreeReferences(String resourceCode, String pageJson) {
+        List<String> treeMenuLabels = findReferences(resourceCode).stream()
+            .filter(reference -> reference.propKeys().contains(PROP_KEY_TREE_RESOURCE_CODE))
+            .map(reference -> reference.menuName() + "(" + reference.menuCode() + ")")
+            .toList();
+        if (treeMenuLabels.isEmpty()) {
+            return;
+        }
+        // pageJson 的结构合法性已由 validatePageShell 校验,这里只取 paged 标记
+        Object rawPaged = StringUtils.hasText(pageJson)
+            ? parseObject(pageJson, "页面壳配置 pageJson").get("paged")
+            : null;
+        if (!Boolean.FALSE.equals(rawPaged)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "本配置被菜单 " + String.join("、", treeMenuLabels)
+                    + " 当作左树引用,左树必须全量取数,请在「页面设置」里保持关闭分页(paged=false)后再保存");
+        }
     }
 
     @Override
@@ -259,6 +355,8 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateActions(request.actionsJson(), menuCode);
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
+        // 菜单可能已把该资源编码当左树引用(配置删过又重建的场景),分页壳在保存时就拦下
+        requireFullListForTreeReferences(request.resourceCode(), request.pageJson());
         validateDialogShell(request.dialogJson());
         validateCrud(request.crudJson());
         assertUniqueResourceCode(request.resourceCode());
@@ -310,6 +408,9 @@ public class ListConfigServiceImpl implements ListConfigService {
         validateActions(request.actionsJson(), menuCode);
         validateForm(request.formJson());
         validatePageShell(request.pageJson(), request.columnsJson());
+        // 更新不改资源编码,按既有编码查引用方;page_json 为空表示清空壳,前端按默认分页渲染,
+        // 对左树引用方同样是破坏,一并拦下
+        requireFullListForTreeReferences(entity.getResourceCode(), request.pageJson());
         validateDialogShell(request.dialogJson());
         validateCrud(request.crudJson());
         // 菜单没变就不复查存在性:菜单被删后,其余字段仍应能保存(界面会提示该菜单已不存在)
@@ -345,6 +446,15 @@ public class ListConfigServiceImpl implements ListConfigService {
         // 种子配置(id 1-3)允许编辑但不允许删除,避免误删导致系统设置三个列表页不可用
         if (entity.getId() != null && entity.getId() <= 3) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "内置列表配置不允许删除,可改为停用");
+        }
+        // 删掉被引用的配置,引用它的页面会直接打不开(404/组件降级),必须先改绑再删
+        List<String> referencingMenus = findReferences(entity.getResourceCode()).stream()
+            .map(reference -> reference.menuName() + "(" + reference.menuCode() + ")")
+            .toList();
+        if (!referencingMenus.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "列表配置被菜单引用，不允许删除：" + String.join("、", referencingMenus)
+                    + "；请先到「菜单管理」把这些页面改绑其它配置，或改用停用");
         }
         listConfigMapper.physicalDeleteById(entity.getId());
     }

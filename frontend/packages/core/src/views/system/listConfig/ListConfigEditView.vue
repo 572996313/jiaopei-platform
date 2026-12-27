@@ -27,6 +27,19 @@
           class="education-alert"
         />
 
+        <!-- 引用方提示：共享配置的改动会影响所有引用它的页面，改之前让维护者看得见影响面 -->
+        <el-alert
+          v-if="references.length"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="education-alert"
+        >
+          <template #title>
+            该配置被 {{ references.length }} 个菜单引用，保存后这些页面立即按新配置渲染：{{ referenceSummary }}
+          </template>
+        </el-alert>
+
         <!-- 从现有配置复制(仅新增模式) -->
         <div v-if="mode === 'create'" class="copy-source">
           <span class="copy-source-label">从现有配置复制(推荐新手直接复制改):</span>
@@ -359,13 +372,20 @@ import {
 } from '@cornerstone/core/components/ListConfigEditor/types'
 import {
   createListConfig,
+  describeListConfigReferenceRole,
   fetchFeaturePages,
   fetchListConfigDetail,
   fetchListConfigMenuCatalog,
   fetchListConfigOptions,
+  fetchListConfigReferences,
   updateListConfig,
 } from '@cornerstone/core/api/system'
-import type { FeaturePage, ListConfigOption, ListConfigSummary } from '@cornerstone/core/api/system'
+import type {
+  FeaturePage,
+  ListConfigOption,
+  ListConfigReference,
+  ListConfigSummary,
+} from '@cornerstone/core/api/system'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useTabsStore } from '@cornerstone/core/stores/tabs'
@@ -430,6 +450,18 @@ const presetMenuCode = ref('')
 
 const formError = ref('')
 const submitting = ref(false)
+
+/**
+ * 引用方（哪些菜单把本配置当主列表/左树）。编辑态进页面就拉，常驻展示影响面：
+ * 项目上的人不知道哪些页面在引用这份配置，程序必须替他看见（引用关系由后端现场派生）。
+ * 拉取失败不阻断编辑，按「无引用方」处理——保存时的后端护栏仍然兜底。
+ */
+const references = ref<ListConfigReference[]>([])
+const referenceSummary = computed(() =>
+  references.value
+    .map((item) => `${item.menuName}（${describeListConfigReferenceRole(item.propKeys)}）`)
+    .join('、')
+)
 
 /** 顶级编辑分区:表格列 / 查询条件 / 页面设置 / 通用查询 / 操作 / JSON */
 type EditTab = 'columns' | 'query' | 'page' | 'genericQuery' | 'operations' | 'json'
@@ -620,6 +652,7 @@ function applyEditRow(row: ListConfigSummary) {
 function resetBlank(menuCode: string) {
   sourceRow.value = null
   formError.value = ''
+  references.value = []
   listConfigForm.resourceCode = ''
   listConfigForm.resourceName = ''
   listConfigForm.menuCode = menuCode
@@ -666,6 +699,13 @@ async function initialize() {
       const row = await fetchListConfigDetail(editingId.value)
       applyEditRow(row)
       updateTabTitle(`编辑：${row.resourceName || row.resourceCode}`)
+      void fetchListConfigReferences(row.resourceCode)
+        .then((items) => {
+          references.value = items
+        })
+        .catch(() => {
+          references.value = []
+        })
     } else {
       presetMenuCode.value = typeof route.query.menuCode === 'string' ? route.query.menuCode : ''
       resetBlank(presetMenuCode.value)
@@ -912,6 +952,21 @@ async function submit() {
   } catch (error) {
     formError.value = toMessage(error, 'JSON 校验失败')
     return
+  }
+
+  // 引用方确认:共享配置不只有本页面在用,改之前让维护者显式选择一次。
+  // 这只是软提示(后端另有左树契约/删除引用的硬校验),新增态不存在引用方,不打扰。
+  if (mode.value === 'edit' && references.value.length) {
+    try {
+      await ElMessageBox.confirm(
+        `该配置被 ${references.value.length} 个菜单引用（${referenceSummary.value}），`
+          + '保存后这些页面立即按新配置渲染。确定保存吗？',
+        '保存会影响引用方',
+        { confirmButtonText: '仍要保存', cancelButtonText: '再检查一下', type: 'warning' }
+      )
+    } catch {
+      return
+    }
   }
 
   submitting.value = true

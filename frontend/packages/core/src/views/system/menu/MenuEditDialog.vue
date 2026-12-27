@@ -120,7 +120,7 @@
             @focus="ensureListConfigOptions"
           >
             <el-option
-              v-for="item in listConfigOptions"
+              v-for="item in listConfigOptionsFor(prop)"
               :key="item.resourceCode"
               :label="`${item.resourceCode}（${item.resourceName}）`"
               :value="item.resourceCode"
@@ -133,6 +133,9 @@
           />
           <div class="menu-component-hint">
             保存后由页面组件作为参数接收；参数键由前端组件注册表定义，后端只校验 JSON 格式。
+          </div>
+          <div v-if="prop.fullListOnly" class="menu-component-hint">
+            左树必须全量取数：这里只列出已关闭分页（paged=false）的配置，选了分页配置页面会拒绝加载。
           </div>
         </el-form-item>
         <el-form-item label="图标">
@@ -388,6 +391,21 @@ const componentHint = computed(() => {
 const listConfigOptions = ref<ListConfigOption[]>([])
 const listConfigOptionsLoading = ref(false)
 const listConfigOptionsLoaded = ref(false)
+
+/**
+ * 按参数声明过滤下拉项：fullListOnly（左树这类必须全量取数的参数）
+ * 只列显式 paged=false 的配置，把「选了分页配置」的组合在选的时候就排除掉；
+ * 历史值不在过滤结果里时 el-select 会回显裸编码，维护者看到自然会改绑。
+ */
+function listConfigOptionsFor(prop: { source?: string; fullListOnly?: boolean }) {
+  if (prop.source !== 'list-config') {
+    return []
+  }
+  if (prop.fullListOnly) {
+    return listConfigOptions.value.filter((item) => item.paged === false)
+  }
+  return listConfigOptions.value
+}
 
 /** 列表配置下拉登录即可读，失败不阻断保存，仍可手输资源编码 */
 async function ensureListConfigOptions() {

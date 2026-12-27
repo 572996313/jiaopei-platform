@@ -23,6 +23,12 @@ export interface PageComponentPropDefinition {
   required?: boolean
   /** 选项来源：list-config = 启用中的列表配置下拉；缺省为普通文本输入 */
   source?: 'list-config'
+  /**
+   * list-config 下拉只列全量列表（显式 paged=false）的配置。
+   * 左树这类必须全量取数的参数用它，把「选了分页配置」这类组合在选的时候就排除掉；
+   * 仍允许手输（allow-create），运行时 TreeListPage 的维护提示是同一契约的兜底。
+   */
+  fullListOnly?: boolean
   placeholder?: string
 }
 
@@ -77,6 +83,7 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
         label: '左树列表配置',
         required: true,
         source: 'list-config',
+        fullListOnly: true,
         placeholder: '选择作为左树的全量列表配置（行带 id/parentId）',
       },
       {

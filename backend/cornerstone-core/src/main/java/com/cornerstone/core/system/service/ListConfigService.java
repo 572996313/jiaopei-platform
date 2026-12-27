@@ -5,6 +5,7 @@ import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigPageQuery;
+import com.cornerstone.core.system.dto.ListConfigReferenceView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 
@@ -25,8 +26,17 @@ public interface ListConfigService {
 
     /**
      * 菜单编辑器里的列表配置下拉：只返回下拉需要的字段，登录即可读。
+     * 附带 page_json 的 paged 标记，供「左树列表配置」这类必须全量取数的参数只列全量配置。
      */
     List<ListConfigOptionView> listOptions();
+
+    /**
+     * 查询一份列表配置被哪些菜单引用(主列表/左树等)。
+     * 引用关系不维护登记表,现场扫描菜单 props_json 派生——登记表本身要人维护,
+     * 会变成新的漂移源;菜单表只有几百行,扫描开销可忽略。
+     * 供配置维护页展示影响面,以及保存/删除时的引用方护栏。
+     */
+    List<ListConfigReferenceView> findReferences(String resourceCode);
 
     /**
      * 按接口路径反查启用的列表配置资源编码，供旧版列表接口复用同一套敏感展示口径。

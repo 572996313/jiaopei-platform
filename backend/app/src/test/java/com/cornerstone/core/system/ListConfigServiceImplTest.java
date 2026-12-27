@@ -10,6 +10,8 @@ import com.cornerstone.core.system.domain.entity.ListConfigEntity;
 import com.cornerstone.core.system.dto.ListConfigCreateRequest;
 import com.cornerstone.core.system.dto.ListConfigMenuCountsView;
 import com.cornerstone.core.system.dto.ListConfigPageQuery;
+import com.cornerstone.core.system.dto.ListConfigReferenceView;
+import com.cornerstone.core.system.dto.ListConfigOptionView;
 import com.cornerstone.core.system.dto.ListConfigUpdateRequest;
 import com.cornerstone.core.system.dto.ListConfigView;
 import com.cornerstone.core.system.mapper.ListConfigMapper;
@@ -26,10 +28,12 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -570,6 +574,201 @@ class ListConfigServiceImplTest {
                                           SystemMenuMapper systemMenuMapper) {
         return new ListConfigServiceImpl(listConfigMapper, systemMenuMapper,
             mock(SystemFeatureMapper.class), new ObjectMapper());
+    }
+
+    /* ---------------- 引用方派生与左树引用契约 ---------------- */
+
+    @Test
+    void findReferencesMatchesPropValuesExactly() {
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        // LIKE 预筛会带出子串命中行,Java 侧按「值恰等于资源编码」精确匹配:
+        // 部门管理经 treeResourceCode 命中、组织架构经 resourceCode 自引用命中,
+        // 非法 JSON 与"前缀-编码-后缀"这类子串值都不得算引用
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"resourceCode\":\"system-departments\",\"treeResourceCode\":\"system-organizations\"}"),
+            menuWithProps(12L, "system-organizations", "组织架构",
+                "{\"resourceCode\":\"system-organizations\"}"),
+            menuWithProps(13L, "legacy", "历史页", "不是JSON"),
+            menuWithProps(14L, "substring", "子串页", "{\"remark\":\"前缀-system-organizations-后缀\"}")));
+
+        List<ListConfigReferenceView> references = service(
+            mock(ListConfigMapper.class), systemMenuMapper).findReferences("system-organizations");
+
+        assertEquals(2, references.size());
+        assertEquals("system-departments", references.get(0).menuCode());
+        assertEquals(List.of("treeResourceCode"), references.get(0).propKeys());
+        assertEquals("system-organizations", references.get(1).menuCode());
+        assertEquals(List.of("resourceCode"), references.get(1).propKeys());
+    }
+
+    @Test
+    void findReferencesReturnsEmptyForBlankCode() {
+        assertTrue(service(mock(ListConfigMapper.class), mock(SystemMenuMapper.class))
+            .findReferences(" ").isEmpty());
+    }
+
+    @Test
+    void createConfigRejectsPagedConfigReferencedAsTree() {
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"test-page\"}")));
+        ListConfigServiceImpl service = service(mock(ListConfigMapper.class), systemMenuMapper);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(pageRequest("{\"paged\":true}")));
+        assertTrue(exception.getMessage().contains("左树"),
+            "被左树引用的配置不允许开分页,实际:" + exception.getMessage());
+        assertTrue(exception.getMessage().contains("部门管理"),
+            "报错应列出引用菜单,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigAcceptsFullListReferencedAsTree() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        when(mapper.selectCount(any())).thenReturn(0L);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"test-page\"}")));
+
+        ListConfigView view = service(mapper, systemMenuMapper)
+            .createConfig(pageRequest("{\"paged\":false}"));
+
+        assertEquals("{\"paged\":false}", view.pageJson());
+    }
+
+    @Test
+    void updateConfigRejectsTurningPagedOnWhileReferencedAsTree() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(mapper.selectById(5L)).thenReturn(entityWithCode(5L, "test-page"));
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"test-page\"}")));
+        ListConfigServiceImpl service = service(mapper, systemMenuMapper);
+        ListConfigUpdateRequest request = new ListConfigUpdateRequest(
+            "改名", null, "/system/test/page", 20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null,
+            "{\"paged\":true}", null, null, "active", null);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.updateConfig(5L, request));
+        assertTrue(exception.getMessage().contains("paged=false"),
+            "左树引用方要求显式关闭分页,实际:" + exception.getMessage());
+        verify(mapper, never()).updateById(any(ListConfigEntity.class));
+    }
+
+    @Test
+    void updateConfigRejectsBlankPageShellWhileReferencedAsTree() {
+        // page_json 清空后前端按默认分页渲染,对左树引用方同样是破坏
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(mapper.selectById(5L)).thenReturn(entityWithCode(5L, "test-page"));
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"test-page\"}")));
+        ListConfigServiceImpl service = service(mapper, systemMenuMapper);
+        ListConfigUpdateRequest request = new ListConfigUpdateRequest(
+            "改名", null, "/system/test/page", 20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null,
+            null, null, null, "active", null);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.updateConfig(5L, request));
+        assertTrue(exception.getMessage().contains("左树"),
+            "清空 page_json 也应被左树契约拦截,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void updateConfigAllowsFullListWhileReferencedAsTree() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(mapper.selectById(5L)).thenReturn(entityWithCode(5L, "test-page"));
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"test-page\"}")));
+        ListConfigServiceImpl service = service(mapper, systemMenuMapper);
+        ListConfigUpdateRequest request = new ListConfigUpdateRequest(
+            "改名", null, "/system/test/page", 20,
+            "[{\"prop\":\"id\",\"label\":\"ID\"}]", "[]", null, null,
+            "{\"paged\":false}", null, null, "active", null);
+
+        service.updateConfig(5L, request);
+
+        verify(mapper).updateById(any(ListConfigEntity.class));
+    }
+
+    @Test
+    void deleteConfigRejectsReferencedConfig() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(mapper.selectById(9L)).thenReturn(entityWithCode(9L, "system-organizations"));
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of(
+            menuWithProps(11L, "system-departments", "部门管理",
+                "{\"treeResourceCode\":\"system-organizations\"}")));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service(mapper, systemMenuMapper).deleteConfig(9L));
+        assertTrue(exception.getMessage().contains("不允许删除"),
+            "被引用的配置不允许删除,实际:" + exception.getMessage());
+        verify(mapper, never()).physicalDeleteById(any());
+    }
+
+    @Test
+    void deleteConfigAllowsUnreferencedConfig() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        SystemMenuMapper systemMenuMapper = mock(SystemMenuMapper.class);
+        when(mapper.selectById(9L)).thenReturn(entityWithCode(9L, "no-ref"));
+        when(systemMenuMapper.selectList(any())).thenReturn(List.of());
+
+        service(mapper, systemMenuMapper).deleteConfig(9L);
+
+        verify(mapper).physicalDeleteById(9L);
+    }
+
+    @Test
+    void listOptionsExposesPagedFlagFromPageShell() {
+        ListConfigMapper mapper = mock(ListConfigMapper.class);
+        when(mapper.selectList(any())).thenReturn(List.of(
+            configRowWithPage("a-full", "{\"paged\":false}"),
+            configRowWithPage("a-paged", "{\"paged\":true}"),
+            configRowWithPage("a-default", null),
+            configRowWithPage("a-broken", "{oops")));
+
+        List<ListConfigOptionView> options =
+            service(mapper, mock(SystemMenuMapper.class)).listOptions();
+
+        assertEquals(Boolean.FALSE, options.get(0).paged());
+        assertEquals(Boolean.TRUE, options.get(1).paged());
+        assertNull(options.get(2).paged());
+        assertNull(options.get(3).paged());
+    }
+
+    /** 构造带 props_json 的页面菜单节点 */
+    private SystemMenuEntity menuWithProps(Long id, String menuCode, String menuName,
+                                           String propsJson) {
+        SystemMenuEntity entity = menuNode(id, null, menuCode, menuName, "menu");
+        entity.setPropsJson(propsJson);
+        return entity;
+    }
+
+    private ListConfigEntity entityWithCode(Long id, String resourceCode) {
+        ListConfigEntity entity = new ListConfigEntity();
+        entity.setId(id);
+        entity.setResourceCode(resourceCode);
+        entity.setResourceName("配置" + id);
+        entity.setEndpoint("/system/test/page");
+        return entity;
+    }
+
+    private ListConfigEntity configRowWithPage(String resourceCode, String pageJson) {
+        ListConfigEntity entity = new ListConfigEntity();
+        entity.setResourceCode(resourceCode);
+        entity.setResourceName(resourceCode + "-名称");
+        entity.setPageJson(pageJson);
+        return entity;
     }
 
     private void stubEmptyPage(ListConfigMapper listConfigMapper) {
