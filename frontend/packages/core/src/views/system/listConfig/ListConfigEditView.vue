@@ -172,7 +172,7 @@
                 </EditorPaneHelp>
               </div>
               <div class="pane-scroll">
-                <QueryEditor v-model="formState.query" />
+                <QueryEditor v-model="formState.query" :columns="formState.columns" />
               </div>
             </div>
           </el-tab-pane>

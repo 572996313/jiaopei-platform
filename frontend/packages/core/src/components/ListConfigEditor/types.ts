@@ -68,6 +68,12 @@ export interface QueryRow {
   valueFormat?: string
   options?: KeyValuePair[]
   optionsLoader?: string
+  /**
+   * 选项来源模式（仅编辑器内存态，不落盘到 queryJson）：
+   * 「手填选项」与「数据源」二选一不能靠 options 有没有数据推断——
+   * 刚点「手填选项」还没填任何行时推断会跳回数据源，表现为点了没反应。
+   */
+  optionsMode?: 'options' | 'loader'
 }
 
 /** 声明式行规则(actions[].visibleWhen/disabledWhen/skipWhen) */
@@ -645,6 +651,7 @@ export function parseQuery(json: string): QueryRow[] {
     }
     return list.map((item) => {
       const obj = isRecord(item) ? item : {}
+      const options = readOptionPairs(obj.options)
       return {
         field: obj.field ? String(obj.field) : '',
         modelKey: readString(obj, 'modelKey'),
@@ -657,8 +664,10 @@ export function parseQuery(json: string): QueryRow[] {
         dictType: readString(obj, 'dictType'),
         fieldEnd: readString(obj, 'fieldEnd'),
         valueFormat: readString(obj, 'valueFormat'),
-        options: readOptionPairs(obj.options),
+        options,
         optionsLoader: readString(obj, 'optionsLoader'),
+        // 存量配置按数据推断初始模式:已配手填选项的仍显示手填,其余等用户点选后再落显式标记
+        optionsMode: options?.length ? 'options' : undefined,
       }
     })
   } catch {
