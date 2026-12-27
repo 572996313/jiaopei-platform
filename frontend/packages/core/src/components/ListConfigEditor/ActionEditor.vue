@@ -115,7 +115,7 @@
                   @update:model-value="(value: string) => setGroup(row, value)"
                 >
                   <el-option
-                    v-for="opt in ACTION_GROUP_OPTIONS"
+                    v-for="opt in groupOptions"
                     :key="opt.value"
                     :label="opt.label"
                     :value="opt.value"
@@ -132,7 +132,7 @@
                   :disabled="!isCustomGroup(row)"
                   :placeholder="
                     isCustomGroup(row)
-                      ? `如 ${defaultGroupLabel(row.group?.trim() || '')}`
+                      ? `如 ${defaultGroupLabel(row.group?.trim() || '', dictGroupLabels)}`
                       : '仅菜单分组'
                   "
                 />
@@ -297,7 +297,7 @@
                     @update:model-value="setInspectorGroup"
                   >
                     <el-option
-                      v-for="opt in ACTION_GROUP_OPTIONS"
+                      v-for="opt in groupOptions"
                       :key="opt.value"
                       :label="opt.label"
                       :value="opt.value"
@@ -312,7 +312,7 @@
                     :disabled="!isCustomGroup(inspectorRow)"
                     :placeholder="
                       isCustomGroup(inspectorRow)
-                        ? `如 ${defaultGroupLabel(inspectorRow.group?.trim() || '')}`
+                        ? `如 ${defaultGroupLabel(inspectorRow.group?.trim() || '', dictGroupLabels)}`
                         : '仅菜单分组可填'
                     "
                   />
@@ -320,7 +320,7 @@
               </div>
               <div class="field-hint">
                 primary = 最左侧独立主操作（可多个）；inline（默认）= 连体按钮组；其他任意键 =
-                下拉菜单分组，菜单名取 groupLabel，留空回退 more→「更多」、其余回退键名。
+                下拉菜单分组（候选在字典「列表按钮菜单分组」里维护），菜单名取 groupLabel，留空回退字典名/「更多」/键名。
               </div>
             </div>
 
@@ -872,20 +872,45 @@ import type { FormConfigOption } from '@cornerstone/core/api/system'
 import ActionRuleEditor from './ActionRuleEditor.vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 import {
-  ACTION_BUTTON_TYPE_OPTIONS,
-  ACTION_GROUP_OPTIONS,
-  ACTION_POSITION_OPTIONS,
+  ACTION_GROUP_DICT_TYPE,
+  ACTION_RESERVED_GROUP_OPTIONS,
   ACTION_RESERVED_GROUPS,
-  ACTION_TYPE_OPTIONS,
   defaultGroupLabel,
+} from '../ConfigurableList/actionGroups'
+import {
+  ACTION_BUTTON_TYPE_OPTIONS,
+  ACTION_POSITION_OPTIONS,
+  ACTION_TYPE_OPTIONS,
   type ActionRow,
   type ActionRuleRow,
   type CrudState,
   type DialogShellState,
 } from './types'
+import { useDictStore } from '@cornerstone/core/stores/dict'
 
 const actions = defineModel<ActionRow[]>({ required: true })
 const crud = defineModel<CrudState>('crud', { required: true })
+
+/**
+ * 分区候选 = 内置分区（primary/inline，引擎语义）+ 字典 list_action_group 的条目。
+ * 字典在「字典管理」按项目业务维护（条目名=菜单名、条目值=分组键），编辑器不再写死业务分组。
+ */
+const dictStore = useDictStore()
+void dictStore.ensureLoaded([ACTION_GROUP_DICT_TYPE])
+
+const groupOptions = computed(() => [
+  ...ACTION_RESERVED_GROUP_OPTIONS,
+  ...dictStore
+    .optionsOf(ACTION_GROUP_DICT_TYPE)
+    .map((item) => ({ value: item.itemValue, label: `${item.itemName} ${item.itemValue}` })),
+])
+
+/** 字典键 → 中文菜单名映射：缺省菜单名与预览用它兜底 */
+const dictGroupLabels = computed<Record<string, string>>(() =>
+  Object.fromEntries(
+    dictStore.optionsOf(ACTION_GROUP_DICT_TYPE).map((item) => [item.itemValue, item.itemName])
+  )
+)
 
 /** 按钮预览折叠条：默认收起，想看再展开（每页签实例各自记状态） */
 const previewOpen = ref(false)
@@ -1374,11 +1399,11 @@ const toolbarMenuGroups = computed(() => {
     }
     let item = groups.find((entry) => entry.key === group)
     if (!item) {
-      item = { key: group, label: defaultGroupLabel(group), actions: [] }
+      item = { key: group, label: defaultGroupLabel(group, dictGroupLabels.value), actions: [] }
       groups.push(item)
     }
     item.actions.push(row)
-    if (!item.label || item.label === defaultGroupLabel(group)) {
+    if (!item.label || item.label === defaultGroupLabel(group, dictGroupLabels.value)) {
       const label = row.groupLabel?.trim()
       if (label) {
         item.label = label

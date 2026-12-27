@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, type MessageHandler } from 'element-plus'
 import {
   ArrowDown,
@@ -33,6 +33,11 @@ import {
   type RenderContext,
 } from './renderers'
 import { resolveColumnAlign } from './columnAlign'
+import {
+  ACTION_GROUP_DICT_TYPE,
+  ACTION_RESERVED_GROUPS,
+  defaultGroupLabel,
+} from './actionGroups'
 import type {
   ActionHandler,
   ListActionConfig,
@@ -163,10 +168,26 @@ const pageSize = ref(20)
 const queryModel = reactive<Record<string, string | string[] | null>>({})
 /** 最近一次真正生效（点过查询/首次加载/宿主 applyQuery）的查询值快照，用于条件 chips 展示 */
 const appliedQuery = ref<Record<string, string | string[] | null>>({})
-/** 查询面板是否展开更多筛选（字段数超过 QUERY_COLLAPSED_COUNT 时才出现展开入口） */
+/** 查询面板是否展开更多筛选（自适应展示条数放不下全部字段时才出现展开入口） */
 const queryExpanded = ref(false)
-/** 查询面板默认直接展示的字段数，超出部分折叠进「展开更多筛选」 */
-const QUERY_COLLAPSED_COUNT = 4
+/**
+ * 查询面板的自适应展示：先量「方案入口 + 查询/重置按钮组」的实际占用，
+ * 剩余宽度逐个累加字段宽（label 实测 + 控件定宽），放不下的收进「展开更多筛选」。
+ * 控件统一宽度，关键字不再加宽；区间控件要放下两个日期才例外。
+ */
+const QUERY_CONTROL_WIDTH = 200
+const QUERY_RANGE_WIDTH = 320
+/** label 与控件的间距 / 字段之间的横向间距 / 取整安全余量，须与样式保持一致 */
+const QUERY_LABEL_GAP = 8
+const QUERY_FIELDS_GAP = 16
+const QUERY_FIT_SLACK = 6
+/** 量不到尺寸时的兜底展示条数 */
+const QUERY_FALLBACK_COUNT = 4
+const queryBodyRef = ref<HTMLElement | null>(null)
+const querySchemeRef = ref<HTMLElement | null>(null)
+const queryActionsRef = ref<HTMLElement | null>(null)
+/** 当前一行能放下的字段数；随面板宽度实时重算 */
+const queryVisibleCount = ref(QUERY_FALLBACK_COUNT)
 /** 列设置里被隐藏的列 prop；名称列与状态列锁定不可隐藏 */
 const hiddenColumns = ref<string[]>([])
 const columnPopVisible = ref(false)
@@ -420,7 +441,23 @@ async function loadConfig() {
     queryExpanded.value = false
     hiddenColumns.value = []
     columnPopVisible.value = false
+    // 字段集变了，渲染后按新宽度重算一行能放几个（ResizeObserver 只在尺寸变化时触发）
+    void nextTick(recomputeQueryVisibleCount)
     const dictTypes = collectDictTypes(parsed)
+    // 工具栏配置了自定义菜单分组时,顺带加载分组字典(list_action_group)——
+    // 菜单名缺省回退要用字典条目名,字典没有该键时仍回退 more→更多/键名
+    const usesMenuGroups = (parsed.actions ?? []).some((action) => {
+      const group = action.group?.trim()
+      return (
+        action.position !== 'row' &&
+        group !== undefined &&
+        group !== '' &&
+        !ACTION_RESERVED_GROUPS.includes(group)
+      )
+    })
+    if (usesMenuGroups && !dictTypes.includes(ACTION_GROUP_DICT_TYPE)) {
+      dictTypes.push(ACTION_GROUP_DICT_TYPE)
+    }
     if (dictTypes.length) {
       await dictStore.ensureLoaded(dictTypes)
     }
@@ -917,22 +954,87 @@ function snapshotQueryModel(): Record<string, string | string[] | null> {
   return snapshot
 }
 
-/** keyword 条件在查询面板里占更宽的一格并带搜索图标 */
+/** keyword 条件带搜索图标（宽度已与其他控件统一，不再加宽） */
 function isKeywordField(field: QueryFieldConfig): boolean {
   return field.field === 'keyword' || modelKeyOf(field) === 'keyword'
 }
 
-/** 查询字段是否折叠隐藏：字段总数超过阈值时，只展示前 QUERY_COLLAPSED_COUNT 个 */
+/** 查询字段是否折叠隐藏：超出「当前宽度能放下的条数」且用户未点展开 */
 function isQueryFieldCollapsed(index: number): boolean {
-  return index >= QUERY_COLLAPSED_COUNT && !queryExpanded.value
+  return index >= queryVisibleCount.value && !queryExpanded.value
 }
 
 const queryHasMore = computed(
-  () => (config.value?.queryFields?.length ?? 0) > QUERY_COLLAPSED_COUNT
+  () => (config.value?.queryFields?.length ?? 0) > queryVisibleCount.value
 )
 const queryExtraCount = computed(() =>
-  Math.max((config.value?.queryFields?.length ?? 0) - QUERY_COLLAPSED_COUNT, 0)
+  Math.max((config.value?.queryFields?.length ?? 0) - queryVisibleCount.value, 0)
 )
+
+let labelFontCache = ''
+/** 用 canvas 量 label 文本宽（与样式同字号），字段宽 = label + 间距 + 控件定宽 */
+function measureLabelWidth(text: string): number {
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (!ctx) {
+    return text.length * 13
+  }
+  if (!labelFontCache) {
+    const label = queryBodyRef.value?.querySelector('.configurable-list-q-label')
+    labelFontCache = label ? getComputedStyle(label).font : ''
+  }
+  ctx.font = labelFontCache || '13px sans-serif'
+  return ctx.measureText(text).width
+}
+
+function queryFieldWidth(field: QueryFieldConfig): number {
+  const control = isRangeField(field) ? QUERY_RANGE_WIDTH : QUERY_CONTROL_WIDTH
+  return Math.ceil(measureLabelWidth(field.label)) + QUERY_LABEL_GAP + control
+}
+
+/** 量「方案入口 + 按钮组(含展开入口)」实占，剩余宽度逐个累加字段宽，得出本行能放几个 */
+function recomputeQueryVisibleCount() {
+  const body = queryBodyRef.value
+  const scheme = querySchemeRef.value
+  const actions = queryActionsRef.value
+  const fields = config.value?.queryFields ?? []
+  if (!body || !scheme || !actions || fields.length === 0) {
+    return
+  }
+  // 字段区可用宽 = 一行总宽 - 按钮组实宽 - 与按钮组的间距(12)；再扣方案入口及其右间距(4)
+  const fieldsAreaWidth = body.clientWidth - actions.offsetWidth - 12
+  let remaining = fieldsAreaWidth - scheme.offsetWidth - 4 - QUERY_FIT_SLACK
+  let count = 0
+  for (const field of fields) {
+    const cost = queryFieldWidth(field) + (count > 0 ? QUERY_FIELDS_GAP : 0)
+    if (count > 0 && remaining - cost < 0) {
+      break
+    }
+    remaining -= cost
+    count += 1
+  }
+  queryVisibleCount.value = Math.max(count, 1)
+}
+
+/** 面板宽度变化（窗口/侧栏/分栏拖动）时实时重算展示条数 */
+let queryResizeObserver: ResizeObserver | null = null
+watch(queryBodyRef, (el) => {
+  queryResizeObserver?.disconnect()
+  queryResizeObserver = null
+  if (!el || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  queryResizeObserver = new ResizeObserver(() => recomputeQueryVisibleCount())
+  queryResizeObserver.observe(el)
+  recomputeQueryVisibleCount()
+})
+
+/** 展开/收起后展开入口文字宽度变化，按钮组实占随之变化，再算一次 */
+function toggleQueryExpanded() {
+  queryExpanded.value = !queryExpanded.value
+  void nextTick(recomputeQueryVisibleCount)
+}
+
+/** 展开更多筛选（N） */
 
 /** 查询值展示文案：下拉/字典把值翻译成选项名，其余原样 */
 function optionLabelOf(field: QueryFieldConfig, value: string): string {
@@ -1097,17 +1199,20 @@ interface ToolbarMenuGroup {
   actions: ListActionConfig[]
 }
 
-/** 自定义菜单分组：按首次出现顺序排，组名取组内首个 groupLabel，缺省 more→更多、其余回退键名 */
+/** 自定义菜单分组：按首次出现顺序排；菜单名 = 按钮显式 groupLabel > 字典条目名 > more→更多 > 键名 */
 const toolbarMenuGroups = computed<ToolbarMenuGroup[]>(() => {
+  const groupDictLabels: Record<string, string> = Object.fromEntries(
+    dictStore.optionsOf(ACTION_GROUP_DICT_TYPE).map((item) => [item.itemValue, item.itemName])
+  )
   const groups: ToolbarMenuGroup[] = []
   for (const action of toolbarActions.value) {
     const key = toolbarGroupOf(action)
-    if (key === 'primary' || key === 'inline') {
+    if (ACTION_RESERVED_GROUPS.includes(key)) {
       continue
     }
     let group = groups.find((item) => item.key === key)
     if (!group) {
-      group = { key, label: key === 'more' ? '更多' : key, actions: [] }
+      group = { key, label: defaultGroupLabel(key, groupDictLabels), actions: [] }
       groups.push(group)
     }
     group.actions.push(action)
@@ -1657,9 +1762,9 @@ defineExpose({
         依次排在同一行，放不下自动换行；超过 4 个条件可展开更多，条件 chips 可移除。
       -->
       <div v-if="config.queryFields && config.queryFields.length" class="configurable-list-query">
-        <div class="configurable-list-query-body">
+        <div ref="queryBodyRef" class="configurable-list-query-body">
           <div class="configurable-list-query-fields">
-            <div class="configurable-list-scheme-wrap">
+            <div ref="querySchemeRef" class="configurable-list-scheme-wrap">
               <span class="configurable-list-scheme-label">查询方案</span>
               <el-dropdown trigger="click" @command="onSchemeCommand">
                 <el-button class="configurable-list-scheme-trigger" text>
@@ -1792,24 +1897,30 @@ defineExpose({
               />
             </div>
           </div>
-          <div class="configurable-list-q-actions">
+          <!-- 查询/重置：纯图标按钮（图标通用认知），固定 32px 方形，title 提示含义 -->
+          <div ref="queryActionsRef" class="configurable-list-q-actions">
             <el-button
               type="primary"
               :icon="Search"
               :loading="loading"
-              class="configurable-list-q-submit"
+              title="查询"
+              aria-label="查询"
               @click="search"
-            >
-              查询
-            </el-button>
-            <el-button :disabled="loading" @click="resetQuery">重置</el-button>
+            />
+            <el-button
+              :icon="Refresh"
+              :disabled="loading"
+              title="重置"
+              aria-label="重置"
+              @click="resetQuery"
+            />
             <template v-if="queryHasMore">
               <span class="configurable-list-q-actions-divider" aria-hidden="true" />
               <el-button
                 link
                 type="primary"
                 class="configurable-list-expand-trigger"
-                @click="queryExpanded = !queryExpanded"
+                @click="toggleQueryExpanded"
               >
                 {{ queryExpanded ? '收起筛选' : `展开更多筛选（${queryExtraCount}）` }}
                 <el-icon
@@ -2261,23 +2372,19 @@ defineExpose({
   flex-shrink: 0;
 }
 
-/* 控件定宽（label 占多少不挤压控件）：普通 160 / 关键字 280 / 区间 300 / 自定义插槽 220 */
+/* 控件统一 200px（关键字不再加宽）；区间控件要放下两个日期才放宽到 320 */
 .configurable-list-q-control {
-  width: 160px;
-}
-
-.configurable-list-q-field.is-keyword .configurable-list-q-control {
-  width: 280px;
+  width: 200px;
 }
 
 .configurable-list-q-field.is-range .configurable-list-q-control {
-  width: 300px;
+  width: 320px;
 }
 
 /* 自定义查询控件（档案选择器等）：插槽内容来自宿主组件、不带本组件样式类，
    用 :deep 直接约束字段内非 label 子项宽度，压过宿主自带的 width（如 .archive-select 的 100%） */
 .configurable-list-q-field.is-custom > :deep(*:not(.configurable-list-q-label)) {
-  width: 220px;
+  width: 200px;
 }
 
 .configurable-list-q-actions {
@@ -2289,9 +2396,11 @@ defineExpose({
   margin-left: auto;
 }
 
-.configurable-list-q-submit {
-  min-width: 84px;
-  font-weight: 500;
+/* 查询/重置为 32px 方形图标按钮（非 link 的才收方块），radius 与工具栏一致 */
+.configurable-list-q-actions :deep(.el-button:not(.is-link)) {
+  width: 32px;
+  padding: 0;
+  border-radius: 6px;
 }
 
 .configurable-list-q-actions-divider {

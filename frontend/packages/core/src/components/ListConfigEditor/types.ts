@@ -1,4 +1,5 @@
 import { listRendererChoices } from '@cornerstone/core/extension/module-extensions'
+import { ACTION_RESERVED_GROUPS } from '../ConfigurableList/actionGroups'
 
 /**
  * 列表配置可视化编辑器 —— 类型定义与 JSON↔可视化状态双向转换。
@@ -390,21 +391,8 @@ export const ACTION_BUTTON_TYPE_OPTIONS = [
 ]
 
 /** 工具栏分区：primary 最左独立主操作 / inline 连体按钮组 / 自定义键=下拉菜单分组 */
-export const ACTION_GROUP_OPTIONS = [
-  { value: 'primary', label: '主操作区 primary' },
-  { value: 'inline', label: '连体按钮组 inline' },
-  { value: 'business', label: '业务菜单 business' },
-  { value: 'teacher', label: '教师菜单 teacher' },
-  { value: 'more', label: '更多菜单 more' },
-]
-
-/** 内置分区：不需要 groupLabel */
-export const ACTION_RESERVED_GROUPS = ['primary', 'inline']
-
-/** 自定义分组的缺省菜单名（与 ConfigurableList 渲染口径一致） */
-export function defaultGroupLabel(group: string): string {
-  return group === 'more' ? '更多' : group
-}
+// 分区键与菜单名的口径收在 ../ConfigurableList/actionGroups.ts（内置分区 + 字典 list_action_group），
+// 自定义分组的下拉候选由 ActionEditor 按字典动态给出，不再写死业务选项。
 
 /** 点击行为:分组说明只在文档/帮助里展开,表格下拉用短文案 */
 export const ACTION_TYPE_OPTIONS = [
