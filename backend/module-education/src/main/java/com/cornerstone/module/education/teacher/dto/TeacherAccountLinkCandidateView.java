@@ -1,5 +1,7 @@
 package com.cornerstone.module.education.teacher.dto;
 
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -13,7 +15,9 @@ public record TeacherAccountLinkCandidateView(
     @Schema(description = "教师档案ID") Long teacherId,
     @Schema(description = "教师编码") String teacherCode,
     @Schema(description = "教师姓名") String teacherName,
-    @Schema(description = "教师档案上的手机号") String phone,
+    @Schema(description = "教师档案上的手机号")
+    @SensitiveField(type = SensitiveType.PHONE, display = SensitiveField.Display.PLAIN)
+    String phone,
     @Schema(description = "候选登录账号ID,未命中为 null") Long userId,
     @Schema(description = "候选登录账号") String username,
     @Schema(description = "账号显示名称") String displayName,

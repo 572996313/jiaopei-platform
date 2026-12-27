@@ -234,7 +234,7 @@ class GenericListServiceTest {
         TestRowMapper freshMapper = mock(TestRowMapper.class);
         service = new GenericListService(listConfigService,
             new ListQueryEntityRegistry(List.<BaseMapper<?>>of(freshMapper)),
-            dataScopeApplier, List.of(empty), new ObjectMapper());
+            dataScopeApplier, List.of(empty), new ObjectMapper(), null, List.of(), null);
 
         PageResult<Object> result = service.page("blocked", new GenericListPageQuery());
 
@@ -316,7 +316,7 @@ class GenericListServiceTest {
         ListQueryEntityRegistry registry =
             new ListQueryEntityRegistry(List.<BaseMapper<?>>of(mapper));
         return new GenericListService(listConfigService, registry, dataScopeApplier,
-            List.of(guards), new ObjectMapper());
+            List.of(guards), new ObjectMapper(), null, List.of(), null);
     }
 
     private static ListConfigView config(String resourceCode, String pageJson, String queryMetaJson) {

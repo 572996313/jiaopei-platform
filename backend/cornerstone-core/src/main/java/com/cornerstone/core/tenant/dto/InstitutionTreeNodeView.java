@@ -1,5 +1,7 @@
 package com.cornerstone.core.tenant.dto;
 
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveType;
 import java.util.List;
 
 /**
@@ -16,6 +18,7 @@ public record InstitutionTreeNodeView(
     Integer sortNo,
     String status,
     String contactName,
+    @SensitiveField(type = SensitiveType.PHONE, display = SensitiveField.Display.PLAIN)
     String contactPhone,
     String address,
     String remark,

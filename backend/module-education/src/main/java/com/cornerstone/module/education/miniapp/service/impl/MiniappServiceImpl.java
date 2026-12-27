@@ -602,8 +602,11 @@ public class MiniappServiceImpl implements MiniappService {
                 throw new BusinessException(ResultCode.BAD_REQUEST, "手机号不能为空");
             }
             // 先按手机号查家长关系,再按姓名过滤:一个手机号可能关联多个孩子,姓名能精确锁定目标
+            // 手机号列是确定性加密存储,等值条件必须传密文
+            String encryptedPhone = com.cornerstone.core.common.security.SensitiveCipher.current()
+                .encryptDeterministic(phone);
             List<StudentParentEntity> parents = studentParentMapper.selectList(new LambdaQueryWrapper<StudentParentEntity>()
-                .eq(StudentParentEntity::getParentPhone, phone));
+                .eq(StudentParentEntity::getParentPhone, encryptedPhone));
             if (parents.isEmpty()) {
                 throw new BusinessException(ResultCode.BAD_REQUEST, "未找到该手机号对应学员,请核对手机号与学员姓名");
             }

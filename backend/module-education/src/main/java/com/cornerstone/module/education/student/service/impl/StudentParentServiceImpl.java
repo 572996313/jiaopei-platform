@@ -8,6 +8,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.domain.entity.StudentParentEntity;
@@ -165,7 +166,11 @@ public class StudentParentServiceImpl implements StudentParentService {
         requireInstitution(request.institutionId());
         StudentEntity student = requireStudentInInstitution(request.studentId(), request.institutionId());
 
+        StudentParentEntity existing = id == null ? null : requireStudentParent(id);
         String parentPhone = normalizeToNull(request.parentPhone());
+        if (existing != null && DataMasking.isMasked(parentPhone)) {
+            parentPhone = existing.getParentPhone();
+        }
         if (parentPhone != null) {
             assertUniqueParentPhone(request.studentId(), parentPhone, id);
         }
@@ -173,7 +178,7 @@ public class StudentParentServiceImpl implements StudentParentService {
             demoteOtherPrimaryParents(request.studentId(), id);
         }
 
-        StudentParentEntity entity = id == null ? new StudentParentEntity() : requireStudentParent(id);
+        StudentParentEntity entity = existing == null ? new StudentParentEntity() : existing;
         entity.setId(id);
         entity.setInstitutionId(request.institutionId());
         entity.setStudentId(request.studentId());
@@ -181,7 +186,11 @@ public class StudentParentServiceImpl implements StudentParentService {
         entity.setRelationType(dictValueValidator.validate("parent_relation", "家长关系", request.relationType()));
         entity.setParentPhone(parentPhone);
         entity.setWechatNo(normalizeToNull(request.wechatNo()));
-        entity.setAlipayPhone(normalizeToNull(request.alipayPhone()));
+        String alipayPhone = normalizeToNull(request.alipayPhone());
+        if (existing != null && DataMasking.isMasked(alipayPhone)) {
+            alipayPhone = existing.getAlipayPhone();
+        }
+        entity.setAlipayPhone(alipayPhone);
         entity.setIsPrimary(Boolean.TRUE.equals(request.isPrimary()));
         entity.setIsEmergencyContact(Boolean.TRUE.equals(request.isEmergencyContact()));
         // 状态走基座 CommonStatus 的启停两档口径（后端只收 active/disabled，留空按启用）；非法值报错，不再放行
@@ -236,9 +245,11 @@ public class StudentParentServiceImpl implements StudentParentService {
     }
 
     private void assertUniqueParentPhone(Long studentId, String parentPhone, Long excludeId) {
+        String encryptedPhone = com.cornerstone.core.common.security.SensitiveCipher.current()
+            .encryptDeterministic(parentPhone);
         LambdaQueryWrapper<StudentParentEntity> wrapper = new LambdaQueryWrapper<StudentParentEntity>()
             .eq(StudentParentEntity::getStudentId, studentId)
-            .eq(StudentParentEntity::getParentPhone, parentPhone);
+            .eq(StudentParentEntity::getParentPhone, encryptedPhone);
         if (excludeId != null) {
             wrapper.ne(StudentParentEntity::getId, excludeId);
         }

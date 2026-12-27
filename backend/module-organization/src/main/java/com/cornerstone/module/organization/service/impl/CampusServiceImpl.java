@@ -10,6 +10,7 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
@@ -150,7 +151,11 @@ public class CampusServiceImpl implements CampusService {
             existing.setCampusType(campusType);
         }
         if (request.phone() != null) {
-            existing.setPhone(normalizeToNull(request.phone()));
+            String phone = normalizeToNull(request.phone());
+            // 列表掩码回填时保留原电话，避免把掩码文本写进库
+            if (!DataMasking.isMasked(phone)) {
+                existing.setPhone(phone);
+            }
         }
         if (request.principalName() != null) {
             existing.setPrincipalName(normalizeToNull(request.principalName()));

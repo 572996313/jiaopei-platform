@@ -1,9 +1,12 @@
 package com.cornerstone.module.education.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.cornerstone.core.common.security.SensitiveStringTypeHandler;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Result;
+import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -38,6 +41,13 @@ public interface TeacherMapper extends BaseMapper<TeacherEntity> {
      */
     @Select("SELECT id, institution_id, teacher_code, phone "
         + "FROM jp_teacher WHERE institution_id = #{institutionId} AND deleted = 0")
+    @Results({
+        @Result(column = "id", property = "id"),
+        @Result(column = "institution_id", property = "institutionId"),
+        @Result(column = "teacher_code", property = "teacherCode"),
+        // 自定义 @Select 不走实体 autoResultMap，手机号需显式挂 TypeHandler 才能解密
+        @Result(column = "phone", property = "phone", typeHandler = SensitiveStringTypeHandler.class)
+    })
     List<TeacherEntity> selectOccupations(@Param("institutionId") Long institutionId);
 
     /**

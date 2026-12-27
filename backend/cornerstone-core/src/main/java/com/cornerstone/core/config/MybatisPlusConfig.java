@@ -2,11 +2,13 @@ package com.cornerstone.core.config;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.cornerstone.core.auth.scope.DataScopePermissionHandler;
+import com.cornerstone.core.common.security.SensitiveFieldMetaObjectHandler;
 import com.cornerstone.core.config.properties.CornerstoneProperties;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -104,6 +106,10 @@ public class MybatisPlusConfig {
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         factory.setConfiguration(configuration);
+        // 敏感字段模糊搜索伴生令牌填充：随实体写入自动维护 xxx_search 列
+        GlobalConfig globalConfig = new GlobalConfig();
+        globalConfig.setMetaObjectHandler(new SensitiveFieldMetaObjectHandler());
+        factory.setGlobalConfig(globalConfig);
         factory.setPlugins(mybatisPlusInterceptor());
         factory.afterPropertiesSet();
         return factory.getObject();

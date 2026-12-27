@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
+import com.cornerstone.core.common.security.SensitiveCipher;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * 分页列表的可配置查询条件执行器。
@@ -90,30 +92,53 @@ public final class QueryConditionSupport {
      * @param operators  该字段允许的操作符
      * @param valueType  值类型
      * @param custom     自定义条件（联表、子查询），仅 Lambda 查询支持；非 null 时忽略 column 与内置操作符实现
+     * @param encrypted  是否确定性加密存储（等值/多选查询前把值翻译为密文）
+     * @param searchTokenColumn 模糊搜索令牌伴生列名（加密字段的 contains 走 JSON_CONTAINS）；非加密为 null
+     * @param valueEncoder 明文 → 存入列的值（加密字段为确定性加密，非加密为 null）
+     * @param tokenEncoder 查询文本 → 搜索令牌（非加密为 null）
      */
     public record FieldSpec<T>(SFunction<T, ?> column,
                                String columnName,
                                Set<String> operators,
                                ValueType valueType,
-                               BiConsumer<LambdaQueryWrapper<T>, Condition> custom) {
+                               BiConsumer<LambdaQueryWrapper<T>, Condition> custom,
+                               boolean encrypted,
+                               String searchTokenColumn,
+                               Function<String, Object> valueEncoder,
+                               Function<String, String> tokenEncoder) {
 
         /** 同表列字段（Lambda 版） */
         public static <T> FieldSpec<T> column(SFunction<T, ?> column, ValueType valueType,
                                               String... operators) {
-            return new FieldSpec<>(column, null, Set.of(operators), valueType, null);
+            return new FieldSpec<>(column, null, Set.of(operators), valueType, null,
+                false, null, null, null);
         }
 
         /** 同表列字段（字符串列名版，供注解驱动的 QueryDefinition 使用） */
         public static <T> FieldSpec<T> column(String columnName, ValueType valueType,
                                               String... operators) {
-            return new FieldSpec<>(null, columnName, Set.of(operators), valueType, null);
+            return new FieldSpec<>(null, columnName, Set.of(operators), valueType, null,
+                false, null, null, null);
+        }
+
+        /**
+         * 确定性加密列（字符串列名版）：eq/ne/in 用确定性加密值，contains 用 HMAC 子串令牌。
+         * 加解密器在运行期经 {@link SensitiveCipher#current()} 取用，构建期不触碰密钥。
+         */
+        public static <T> FieldSpec<T> encryptedColumn(String columnName, String searchTokenColumn,
+                                                       ValueType valueType, String... operators) {
+            return new FieldSpec<>(null, columnName, Set.of(operators), valueType, null,
+                true, searchTokenColumn,
+                value -> SensitiveCipher.current().encryptDeterministic(value),
+                value -> SensitiveCipher.current().searchToken(value));
         }
 
         /** 联表/子查询字段：SQL 片段写死在服务端，值用 {0}/{1} 绑定 */
         public static <T> FieldSpec<T> custom(ValueType valueType,
                                               BiConsumer<LambdaQueryWrapper<T>, Condition> custom,
                                               String... operators) {
-            return new FieldSpec<>(null, null, Set.of(operators), valueType, custom);
+            return new FieldSpec<>(null, null, Set.of(operators), valueType, custom,
+                false, null, null, null);
         }
     }
 
@@ -154,7 +179,7 @@ public final class QueryConditionSupport {
             if (spec.custom() != null || spec.columnName() == null) {
                 throw new IllegalStateException("字符串列查询不接受 custom 条件：" + condition.field());
             }
-            applyBuiltIn(wrapper, spec.columnName(), condition, spec.valueType());
+            applyBuiltIn(wrapper, spec, condition);
         }
     }
 
@@ -312,11 +337,19 @@ public final class QueryConditionSupport {
         }
     }
 
-    private static <T> void applyBuiltIn(QueryWrapper<T> wrapper, String column,
-                                         Condition condition, ValueType valueType) {
+    private static <T> void applyBuiltIn(QueryWrapper<T> wrapper, FieldSpec<T> spec,
+                                         Condition condition) {
+        String column = spec.columnName();
+        ValueType valueType = spec.valueType();
         String op = condition.op();
         if ("in".equals(op)) {
-            wrapper.in(column, typedValues(condition.values(), valueType));
+            List<?> values = typedValues(condition.values(), valueType);
+            if (spec.encrypted()) {
+                values = values.stream()
+                    .map(value -> spec.valueEncoder().apply(String.valueOf(value)))
+                    .toList();
+            }
+            wrapper.in(column, values);
             return;
         }
         if (OP_IS_NULL.equals(op)) {
@@ -327,7 +360,20 @@ public final class QueryConditionSupport {
             wrapper.isNotNull(column);
             return;
         }
+        if ("contains".equals(op) && spec.encrypted()) {
+            if (spec.searchTokenColumn() == null || spec.tokenEncoder() == null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "字段 " + condition.field() + " 未启用模糊搜索");
+            }
+            // 加密字段的 contains 走 JSON_CONTAINS(令牌列, HMAC(查询值))，不比对密文也不暴露明文
+            wrapper.apply("JSON_CONTAINS(" + spec.searchTokenColumn() + ", JSON_QUOTE({0}))",
+                spec.tokenEncoder().apply(condition.value()));
+            return;
+        }
         Object value = typedValue(condition.value(), valueType);
+        if (spec.encrypted() && ("eq".equals(op) || "ne".equals(op))) {
+            value = spec.valueEncoder().apply(String.valueOf(value));
+        }
         switch (op) {
             case "eq" -> wrapper.eq(column, value);
             case "ne" -> wrapper.ne(column, value);

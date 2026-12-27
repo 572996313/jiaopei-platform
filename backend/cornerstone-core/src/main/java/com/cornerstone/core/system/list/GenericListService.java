@@ -3,6 +3,8 @@ package com.cornerstone.core.system.list;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cornerstone.core.auth.context.AuthContext;
+import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.auth.scope.OrgScopeSupport;
 import com.cornerstone.core.common.api.PageResult;
@@ -11,13 +13,23 @@ import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.ListQuery;
 import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.security.SensitiveCipher;
+import com.cornerstone.core.common.security.SensitiveDisplayContext;
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveRevealSupport;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.core.system.dto.GenericListConditionQuery;
 import com.cornerstone.core.system.dto.GenericListPageQuery;
+import com.cornerstone.core.system.dto.GenericListRevealRequest;
+import com.cornerstone.core.system.dto.GenericListRevealResult;
 import com.cornerstone.core.system.dto.ListConfigView;
+import com.cornerstone.core.system.feature.FeatureEndpointCatalog;
+import com.cornerstone.core.system.feature.FeaturePermissionCache;
+import com.cornerstone.core.system.feature.GenericListHandlers;
 import com.cornerstone.core.system.service.ListConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,16 +54,25 @@ public class GenericListService {
     private final DataScopeApplier dataScopeApplier;
     private final Map<String, ListQueryGuard> guards;
     private final ObjectMapper objectMapper;
+    private final FeaturePermissionCache permissionCache;
+    private final List<LegacyListRevealProvider> legacyRevealProviders;
+    private final FeatureEndpointCatalog endpointCatalog;
 
     public GenericListService(ListConfigService listConfigService,
                               ListQueryEntityRegistry entityRegistry,
                               DataScopeApplier dataScopeApplier,
                               List<ListQueryGuard> guardList,
-                              ObjectMapper objectMapper) {
+                              ObjectMapper objectMapper,
+                              FeaturePermissionCache permissionCache,
+                              List<LegacyListRevealProvider> legacyRevealProviders,
+                              FeatureEndpointCatalog endpointCatalog) {
         this.listConfigService = listConfigService;
         this.entityRegistry = entityRegistry;
         this.dataScopeApplier = dataScopeApplier;
         this.objectMapper = objectMapper;
+        this.permissionCache = permissionCache;
+        this.legacyRevealProviders = legacyRevealProviders == null ? List.of() : List.copyOf(legacyRevealProviders);
+        this.endpointCatalog = endpointCatalog;
         Map<String, ListQueryGuard> merged = new LinkedHashMap<>();
         if (guardList != null) {
             for (ListQueryGuard guard : guardList) {
@@ -122,6 +143,220 @@ public class GenericListService {
         return resource.mapper().selectList(wrapper);
     }
 
+    /**
+     * 查看某行某敏感字段的明文（小眼睛）。访问控制三层：
+     * <ol>
+     *   <li>必须具备 sensitive-reveal 系统能力（平台管理员直通）；</li>
+     *   <li>必须仍有该列表资源的页面功能访问权，不能借查看接口越权读别的列表；</li>
+     *   <li>取行时复用与列表相同的固定过滤、前置校验与数据范围，且只返回声明了加密存储的字段。</li>
+     * </ol>
+     */
+    public GenericListRevealResult reveal(String resourceCode, GenericListRevealRequest request,
+                                          Map<String, String> requestParams) {
+        if (!SensitiveRevealSupport.canRevealCurrentUser()) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "未授权查看敏感字段明文");
+        }
+        // 明文查看接口不是列表取数，不能沿用同请求里（若有）的展示覆盖
+        SensitiveDisplayContext.setOverrides(Map.of());
+        if (request == null || !StringUtils.hasText(request.field())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "要查看的字段名不能为空");
+        }
+        if (!StringUtils.hasText(resourceCode)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "列表资源编码不能为空");
+        }
+        ListConfigView config = listConfigService.getByResourceCode(resourceCode.trim());
+        if (config == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND,
+                "列表资源不存在或已停用：" + resourceCode);
+        }
+        SensitiveDisplayContext.markResourceResolved(config.resourceCode());
+        String fieldName = request.field().trim();
+        if (!StringUtils.hasText(config.queryTable())) {
+            return revealLegacy(config, fieldName, request, requestParams);
+        }
+        Resource resource = resolve(resourceCode);
+        // 查看明文不是列表取数，不让 resolve 挂上的展示覆盖残留
+        SensitiveDisplayContext.setOverrides(Map.of());
+        assertListAccess(resource.config().resourceCode().trim(), resource.paged());
+        Field field = findField(resource.definition().entityType(), fieldName);
+        SensitiveField sensitive = field == null ? null : field.getAnnotation(SensitiveField.class);
+        if (sensitive == null || sensitive.storage() != SensitiveField.Storage.ENCRYPT) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "字段不支持查看明文：" + fieldName);
+        }
+        Long id = ExternalIdParser.parseRequired(request.id(), "id");
+        Map<String, String> params = mergeRevealParams(request, requestParams);
+        QueryParams queryParams = new QueryParams(new GenericListPageQuery(),
+            params, null, null, null);
+        QueryWrapper<Object> wrapper = buildBase(resource, queryParams);
+        if (wrapper == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在或不在当前列表可见范围内");
+        }
+        wrapper.eq(resource.definition().column("id"), id);
+        Object row = resource.mapper().selectOne(wrapper);
+        if (row == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在或不在当前列表可见范围内");
+        }
+        return readRevealValue(field, fieldName, row);
+    }
+
+    /** 旧版列表资源（未配置通用查询表）的查看明文：由模块提供者按相同范围约束取行。 */
+    private GenericListRevealResult revealLegacy(ListConfigView config, String fieldName,
+                                                 GenericListRevealRequest request,
+                                                 Map<String, String> requestParams) {
+        String resourceCode = config.resourceCode().trim();
+        LegacyListRevealProvider provider = legacyRevealProviders.stream()
+            .filter(item -> item.supports(resourceCode))
+            .findFirst()
+            .orElseThrow(() -> new BusinessException(ResultCode.BAD_REQUEST,
+                "列表资源暂不支持查看明文：" + resourceCode));
+        assertLegacyListAccess(config);
+        Field field = findField(provider.entityType(resourceCode), fieldName);
+        SensitiveField sensitive = field == null ? null : field.getAnnotation(SensitiveField.class);
+        if (sensitive == null || sensitive.storage() != SensitiveField.Storage.ENCRYPT) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "字段不支持查看明文：" + fieldName);
+        }
+        Long id = ExternalIdParser.parseRequired(request.id(), "id");
+        Map<String, String> params = mergeRevealParams(request, requestParams);
+        Object row = provider.loadVisibleRow(resourceCode, id, params);
+        if (row == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在或不在当前列表可见范围内");
+        }
+        return readRevealValue(field, fieldName, row);
+    }
+
+    private GenericListRevealResult readRevealValue(Field field, String fieldName, Object row) {
+        try {
+            field.setAccessible(true);
+            Object raw = field.get(row);
+            String value = raw == null ? null : SensitiveCipher.current().decrypt(raw.toString());
+            return new GenericListRevealResult(fieldName, value);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException("读取敏感字段失败：" + fieldName, exception);
+        }
+    }
+
+    /** 旧版列表资源的访问权：按配置 endpoint 找到对应 GET 接口绑定的页面功能，与列表接口同口径。 */
+    private void assertLegacyListAccess(ListConfigView config) {
+        AuthenticatedUser user = AuthContext.currentUser()
+            .orElseThrow(() -> new BusinessException(ResultCode.FORBIDDEN, "未获取到登录认证信息"));
+        if (SensitiveRevealSupport.isPlatformAdmin(user.roles())) {
+            return;
+        }
+        if (user.featureIds() == null) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "登录会话早于页面功能上线，请重新登录后再操作");
+        }
+        String endpoint = config.endpoint();
+        String path = endpoint == null ? null
+            : (endpoint.startsWith("/api/") ? endpoint : "/api/" + endpoint);
+        Set<String> handlerKeys = endpointCatalog == null || path == null
+            ? Set.of() : endpointCatalog.handlerKeysForPath("GET", path);
+        Set<Long> bound = new LinkedHashSet<>();
+        if (permissionCache != null) {
+            for (String handlerKey : handlerKeys) {
+                bound.addAll(permissionCache.boundFeatureIds(handlerKey));
+            }
+        }
+        if (bound.isEmpty()) {
+            throw new BusinessException(ResultCode.FORBIDDEN,
+                "该列表资源尚未绑定页面功能，请联系管理员在「页面功能」中配置接口绑定");
+        }
+        if (user.featureIds().stream().noneMatch(bound::contains)) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "未授权访问该列表资源");
+        }
+    }
+
+    private Map<String, String> mergeRevealParams(GenericListRevealRequest reveal,
+                                                  Map<String, String> requestParams) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        if (reveal.params() != null) {
+            reveal.params().forEach((name, value) -> {
+                if (StringUtils.hasText(name) && value != null) {
+                    merged.put(name.trim(), value);
+                }
+            });
+        }
+        if (requestParams != null) {
+            requestParams.forEach((name, value) -> {
+                if (StringUtils.hasText(name) && value != null) {
+                    merged.put(name, value);
+                }
+            });
+        }
+        if (StringUtils.hasText(reveal.institutionId())) {
+            merged.put("institutionId", reveal.institutionId());
+        }
+        if (StringUtils.hasText(reveal.status())) {
+            merged.put("status", reveal.status());
+        }
+        return merged;
+    }
+
+    private void assertListAccess(String resourceCode, boolean paged) {
+        AuthenticatedUser user = AuthContext.currentUser()
+            .orElseThrow(() -> new BusinessException(ResultCode.FORBIDDEN, "未获取到登录认证信息"));
+        if (SensitiveRevealSupport.isPlatformAdmin(user.roles())) {
+            return;
+        }
+        if (user.featureIds() == null) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "登录会话早于页面功能上线，请重新登录后再操作");
+        }
+        String handlerKey = paged ? GenericListHandlers.PAGE_HANDLER_KEY : GenericListHandlers.LIST_HANDLER_KEY;
+        Set<Long> bound = permissionCache == null
+            ? Set.of() : permissionCache.boundFeatureIds(handlerKey, resourceCode);
+        if (bound.isEmpty()) {
+            throw new BusinessException(ResultCode.FORBIDDEN,
+                "该列表资源尚未绑定页面功能，请联系管理员在「页面功能」中配置列表资源绑定");
+        }
+        if (user.featureIds().stream().noneMatch(bound::contains)) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "未授权访问该列表资源");
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) {
+        for (Class<?> current = type; current != null && current != Object.class;
+             current = current.getSuperclass()) {
+            try {
+                return current.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                // 继续向父类查找
+            }
+        }
+        return null;
+    }
+
+    /** 解析列表配置里的敏感展示覆盖；供旧版列表接口按同一口径复用。 */
+    public static Map<String, SensitiveField.Display> parseSensitiveDisplayOverrides(
+            String columnsJson, ObjectMapper objectMapper) {
+        Map<String, SensitiveField.Display> overrides = new LinkedHashMap<>();
+        if (StringUtils.hasText(columnsJson)) {
+            try {
+                JsonNode columns = objectMapper.readTree(columnsJson);
+                if (columns != null && columns.isArray()) {
+                    for (JsonNode column : columns) {
+                        if (column == null || !column.isObject()) {
+                            continue;
+                        }
+                        String prop = column.path("prop").asText("");
+                        String display = column.path("sensitiveDisplay").asText("");
+                        if (prop.isBlank() || display.isBlank()) {
+                            continue;
+                        }
+                        try {
+                            overrides.put(prop.trim(),
+                                SensitiveField.Display.valueOf(display.trim().toUpperCase(java.util.Locale.ROOT)));
+                        } catch (IllegalArgumentException ignored) {
+                            // 非法值由保存校验拦截；历史脏数据按未配置处理
+                        }
+                    }
+                }
+            } catch (Exception exception) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "列表配置 columns_json 不是合法的 JSON：" + exception.getMessage());
+            }
+        }
+        return overrides;
+    }
+
     private Resource resolve(String resourceCode) {
         if (!StringUtils.hasText(resourceCode)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "列表资源编码不能为空");
@@ -135,6 +370,9 @@ public class GenericListService {
             throw new BusinessException(ResultCode.BAD_REQUEST,
                 "列表资源未配置通用查询表：" + resourceCode);
         }
+        SensitiveDisplayContext.markResourceResolved(config.resourceCode());
+        SensitiveDisplayContext.setOverrides(
+            parseSensitiveDisplayOverrides(config.columnsJson(), objectMapper));
         ListQueryEntityRegistry.Entry entry = entityRegistry.require(config.queryTable().trim());
         QueryDefinition<Object> definition = QueryDefinition.open(entry.entityType());
         ListQueryMeta meta = ListQueryMeta.parse(config.queryMetaJson(), objectMapper);

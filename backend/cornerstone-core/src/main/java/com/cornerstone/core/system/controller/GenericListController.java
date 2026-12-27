@@ -5,6 +5,10 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.RequestParamSupport;
 import com.cornerstone.core.system.dto.GenericListConditionQuery;
 import com.cornerstone.core.system.dto.GenericListPageQuery;
+import com.cornerstone.core.system.dto.GenericListRevealRequest;
+import com.cornerstone.core.system.dto.GenericListRevealResult;
+import com.cornerstone.core.common.security.SensitiveRevealSupport;
+import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.system.feature.ListResourceEndpoint;
 import com.cornerstone.core.system.list.GenericListService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,6 +16,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,5 +60,16 @@ public class GenericListController {
                                           GenericListConditionQuery query) {
         return ApiResponse.success("列表数据已加载",
             genericListService.list(resourceCode, query, RequestParamSupport.currentParams()));
+    }
+
+    @PostMapping("/{resourceCode}/reveal")
+    @FeatureApi(SensitiveRevealSupport.FEATURE_KEY)
+    @Operation(summary = "查看敏感字段明文",
+        description = "按行ID与字段名查看脱敏字段的明文；需具备 sensitive-reveal 系统能力（平台管理员直通），"
+            + "并校验当前用户仍可访问该列表资源；查看范围与列表查询的固定过滤/数据范围一致")
+    public ApiResponse<GenericListRevealResult> reveal(@PathVariable String resourceCode,
+                                                       @RequestBody GenericListRevealRequest request) {
+        return ApiResponse.success("敏感字段明文已加载",
+            genericListService.reveal(resourceCode, request, RequestParamSupport.currentParams()));
     }
 }

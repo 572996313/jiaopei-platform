@@ -1,8 +1,11 @@
-import { defineComponent, h, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, h, ref, watch, type PropType, type VNode } from 'vue'
 import { ElButton, ElIcon, ElMessage, ElTag, ElTooltip } from 'element-plus'
-import { Document, InfoFilled } from '@element-plus/icons-vue'
+import { Document, Hide, InfoFilled, View } from '@element-plus/icons-vue'
 import FileImage from '@cornerstone/core/components/FileImage.vue'
+import { requestPost } from '@cornerstone/core/api/request'
+import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useDictStore } from '@cornerstone/core/stores/dict'
+import { toMessage } from '@cornerstone/core/utils/error'
 import { useDataSourceStore } from '@cornerstone/core/stores/dataSource'
 import { getListRenderer } from '@cornerstone/core/extension/module-extensions'
 import { formatFileSize, isImageFile } from '@cornerstone/core/utils/file'
@@ -23,6 +26,14 @@ export interface RenderContext {
   statusOptions?: QueryOption[]
   /** 部门下拉选项(optionsLoader=departments,按当前表单机构由宿主刷新) */
   departmentOptions?: QueryOption[]
+  /** 当前列表资源编码(敏感字段查看明文时用于定位列表接口) */
+  resourceCode?: string
+  /** 列表页固定请求参数(查看明文时随请求透传,用于复算列表固定范围) */
+  revealParams?: Record<string, unknown>
+  /** 行主键属性名(缺省 id,查看明文时取行主键) */
+  rowKey?: string
+  /** 列表取数版本号:每次刷新/翻页递增,用于收起已展开的敏感明文 */
+  revealEpoch?: number
 }
 
 type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
@@ -409,7 +420,119 @@ export const ConfigurableCell = defineComponent({
     context: { type: Object as PropType<RenderContext | undefined>, default: undefined },
   },
   setup(cellProps) {
-    return () => renderCell(cellProps.column, cellProps.row, cellProps.context)
+    const auth = useAuthStore()
+    const revealed = ref<string | null>(null)
+    const revealing = ref(false)
+    /** 列配置为脱敏展示且当前用户有查看明文能力时才出现小眼睛 */
+    const canReveal = computed(
+      () =>
+        auth.hasFeature('sensitive-reveal') ||
+        (auth.currentUser?.roles ?? []).includes('PLATFORM_ADMIN')
+    )
+    // 换行、刷新、翻页、换列表后收起已展开的明文，避免旧明文残留到新数据上
+    watch(
+      () => [
+        cellProps.row?.[cellProps.context?.rowKey || 'id'],
+        cellProps.row?.[cellProps.column.prop],
+        cellProps.context?.resourceCode,
+        cellProps.context?.revealEpoch,
+      ],
+      () => {
+        revealed.value = null
+      }
+    )
+    async function toggleReveal() {
+      if (revealing.value) {
+        return
+      }
+      if (revealed.value !== null) {
+        revealed.value = null
+        return
+      }
+      const resourceCode = cellProps.context?.resourceCode
+      if (!resourceCode || !canReveal.value) {
+        return
+      }
+      const params: Record<string, string> = {}
+      for (const [key, value] of Object.entries(cellProps.context?.revealParams ?? {})) {
+        if (value !== null && value !== undefined) {
+          params[key] = String(value)
+        }
+      }
+      // 固定参数没带机构/状态时用行上的值兜底，保证查看接口与列表行范围一致
+      const rowInstitutionId = cellProps.row?.institutionId
+      if (!params.institutionId && rowInstitutionId !== null && rowInstitutionId !== undefined) {
+        params.institutionId = String(rowInstitutionId)
+      }
+      const rowStatus = cellProps.row?.status
+      if (!params.status && rowStatus !== null && rowStatus !== undefined) {
+        params.status = String(rowStatus)
+      }
+      const rowKey = cellProps.context?.rowKey || 'id'
+      revealing.value = true
+      try {
+        const result = await requestPost<{ field: string; value: string | null }>(
+          `/system/lists/${encodeURIComponent(resourceCode)}/reveal`,
+          {
+            id: String(cellProps.row[rowKey] ?? ''),
+            field: cellProps.column.prop,
+            institutionId: params.institutionId,
+            status: params.status,
+            params,
+          }
+        )
+        revealed.value = result?.value ?? ''
+      } catch (error) {
+        ElMessage.error(toMessage(error, '查看明文失败'))
+      } finally {
+        revealing.value = false
+      }
+    }
+    return () => {
+      const rendered = renderCell(cellProps.column, cellProps.row, cellProps.context)
+      if (cellProps.column.sensitiveDisplay !== 'MASK') {
+        return rendered
+      }
+      const raw = cellProps.row?.[cellProps.column.prop]
+      if (isBlankValue(raw)) {
+        return rendered
+      }
+      const content: VNode[] = [
+        h('span', { class: 'sensitive-cell-text' }, revealed.value !== null ? revealed.value || '-' : String(raw)),
+      ]
+      if (canReveal.value) {
+        content.push(
+          h(
+            ElTooltip,
+            { content: revealed.value !== null ? '隐藏明文' : '查看明文', placement: 'top' },
+            {
+              default: () =>
+                h(
+                  ElButton,
+                  {
+                    link: true,
+                    type: 'primary',
+                    size: 'small',
+                    loading: revealing.value,
+                    class: 'sensitive-reveal-btn',
+                    'aria-label': revealed.value !== null ? '隐藏明文' : '查看明文',
+                    onClick: toggleReveal,
+                  },
+                  {
+                    default: () =>
+                      h(ElIcon, null, () => h(revealed.value !== null ? Hide : View)),
+                  }
+                ),
+            }
+          )
+        )
+      }
+      return h(
+        'span',
+        { class: 'sensitive-cell', style: 'display:inline-flex;align-items:center;gap:4px;min-width:0' },
+        content
+      )
+    }
   },
 })
 

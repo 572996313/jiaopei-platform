@@ -12,6 +12,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -306,7 +307,8 @@ public class TeacherServiceImpl implements TeacherService {
         if (request.teacherName() != null && !request.teacherName().isBlank()) {
             existing.setTeacherName(normalize(request.teacherName()));
         }
-        if (request.phone() != null && !request.phone().isBlank()) {
+        if (request.phone() != null && !request.phone().isBlank()
+            && !DataMasking.isMasked(request.phone())) {
             String phone = normalizeToNull(request.phone());
             if (!Objects.equals(existing.getPhone(), phone)) {
                 assertUniqueTeacherPhone(existing.getInstitutionId(), phone, id);
@@ -391,13 +393,11 @@ public class TeacherServiceImpl implements TeacherService {
     }
 
     private void assertUniqueTeacherPhone(Long institutionId, String phone, Long excludeId) {
-        LambdaQueryWrapper<TeacherEntity> wrapper = new LambdaQueryWrapper<TeacherEntity>()
+        Long count = teacherMapper.selectCount(new LambdaQueryWrapper<TeacherEntity>()
             .eq(TeacherEntity::getInstitutionId, institutionId)
-            .eq(TeacherEntity::getPhone, phone);
-        if (excludeId != null) {
-            wrapper.ne(TeacherEntity::getId, excludeId);
-        }
-        Long count = teacherMapper.selectCount(wrapper);
+            .eq(TeacherEntity::getPhone,
+                com.cornerstone.core.common.security.SensitiveCipher.current().encryptDeterministic(phone))
+            .ne(excludeId != null, TeacherEntity::getId, excludeId));
         if (count != null && count > 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "该机构下教师手机号已存在：" + phone);
         }

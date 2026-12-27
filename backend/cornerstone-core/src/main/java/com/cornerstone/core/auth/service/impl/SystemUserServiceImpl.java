@@ -26,6 +26,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.tenant.domain.DepartmentEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.mapper.DepartmentMapper;
@@ -174,7 +175,11 @@ public class SystemUserServiceImpl implements SystemUserService {
         entity.setUsername(normalize(request.username()));
         entity.setPasswordHash(passwordEncoder.encode(initialPassword(request.initialPassword())));
         entity.setDisplayName(normalize(request.displayName()));
-        entity.setPhone(normalize(request.phone()));
+        String phone = normalize(request.phone());
+        // 列表掩码回填时保留原手机号，避免把 138****5678 写进库
+        if (!DataMasking.isMasked(phone)) {
+            entity.setPhone(phone);
+        }
         entity.setStatus(CommonStatus.requireValidOrDefault("用户状态", request.status()));
         entity.setPasswordResetRequired(Boolean.TRUE);
         entity.setForceChangePassword(Boolean.TRUE);

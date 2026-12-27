@@ -72,6 +72,26 @@ public class FeatureEndpointCatalog {
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    /** 按 HTTP 方法与请求路径反查处理器键，供旧版列表资源查看明文时复用同一套接口授权口径。 */
+    public Set<String> handlerKeysForPath(String httpMethod, String path) {
+        if (httpMethod == null || path == null || path.isBlank()) {
+            return Set.of();
+        }
+        String expectedMethod = httpMethod.trim().toUpperCase(java.util.Locale.ROOT);
+        String expectedPath = path.trim();
+        return list().stream()
+            .filter(descriptor -> descriptor.httpMethod() != null
+                && (descriptor.httpMethod().equals(expectedMethod)
+                    || "ANY".equals(descriptor.httpMethod())
+                    || descriptor.httpMethod().contains(expectedMethod)))
+            .filter(descriptor -> descriptor.path() != null
+                && Arrays.stream(descriptor.path().split("、"))
+                    .map(String::trim)
+                    .anyMatch(expectedPath::equals))
+            .map(FeatureEndpointDescriptor::handlerKey)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     private FeatureEndpointDescriptor describe(RequestMappingInfo mapping, HandlerMethod handlerMethod) {
         Class<?> controllerClass = ClassUtils.getUserClass(handlerMethod.getBeanType());
         if (controllerClass.getName().startsWith("org.springframework.")) {

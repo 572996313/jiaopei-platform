@@ -85,9 +85,15 @@ function sanitizeParams(params?: Record<string, unknown>) {
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
-export async function requestGet<T>(url: string, params?: Record<string, unknown>): Promise<T> {
+export async function requestGet<T>(
+  url: string,
+  params?: Record<string, unknown>,
+  headers?: Record<string, string>
+): Promise<T> {
   try {
-    return unwrap(await http.get<ApiResponse<T>>(url, { params: sanitizeParams(params) }))
+    return unwrap(
+      await http.get<ApiResponse<T>>(url, { params: sanitizeParams(params), headers })
+    )
   } catch (error) {
     throw normalizeError(error)
   }

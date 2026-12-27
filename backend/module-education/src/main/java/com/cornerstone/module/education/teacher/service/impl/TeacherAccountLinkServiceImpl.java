@@ -211,10 +211,14 @@ public class TeacherAccountLinkServiceImpl implements TeacherAccountLinkService 
         if (phones.isEmpty()) {
             return Map.of();
         }
+        List<String> encryptedPhones = phones.stream()
+            .map(value -> com.cornerstone.core.common.security.SensitiveCipher.current()
+                .encryptDeterministic(value))
+            .toList();
         Map<String, List<UserAccountEntity>> grouped = new LinkedHashMap<>();
         userAccountMapper.selectList(new LambdaQueryWrapper<UserAccountEntity>()
                 .eq(UserAccountEntity::getInstitutionId, institutionId)
-                .in(UserAccountEntity::getPhone, phones))
+                .in(UserAccountEntity::getPhone, encryptedPhones))
             .forEach(account -> grouped
                 .computeIfAbsent(account.getPhone(), key -> new ArrayList<>())
                 .add(account));

@@ -71,6 +71,7 @@ public class FeatureBootstrap implements ApplicationRunner {
     static {
         CAPABILITY_FEATURES.put("miniapp-access", "小程序端访问");
         CAPABILITY_FEATURES.put("file-upload", "文件上传");
+        CAPABILITY_FEATURES.put("sensitive-reveal", "敏感字段查看明文");
     }
 
     private final SystemFeatureMapper featureMapper;

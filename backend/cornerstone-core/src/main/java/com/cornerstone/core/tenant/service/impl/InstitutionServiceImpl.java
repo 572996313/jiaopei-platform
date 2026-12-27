@@ -6,6 +6,7 @@ import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.core.tenant.dto.InstitutionCreateRequest;
@@ -281,7 +282,11 @@ public class InstitutionServiceImpl implements InstitutionService {
             entity.setStatus(CommonStatus.requireValidIfPresent("组织状态", request.status()));
         }
         entity.setContactName(normalizeToNull(request.contactName()));
-        entity.setContactPhone(normalizeToNull(request.contactPhone()));
+        String contactPhone = normalizeToNull(request.contactPhone());
+        // 列表掩码回填时保留原联系电话，避免把掩码文本写进库
+        if (!DataMasking.isMasked(contactPhone)) {
+            entity.setContactPhone(contactPhone);
+        }
         entity.setAddress(normalizeToNull(request.address()));
         entity.setRemark(normalizeToNull(request.remark()));
         entity.setOrgLevel(newLevel);

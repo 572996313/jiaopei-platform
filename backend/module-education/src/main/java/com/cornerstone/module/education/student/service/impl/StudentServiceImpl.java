@@ -7,6 +7,7 @@ import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryDefinition;
+import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
@@ -212,7 +213,11 @@ public class StudentServiceImpl implements StudentService {
         existing.setGender(dictValueValidator.validate("gender", "性别", request.gender()));
         existing.setBirthday(request.birthday());
         existing.setGuardianName(normalizeToNull(request.guardianName()));
-        existing.setGuardianPhone(normalizeToNull(request.guardianPhone()));
+        String guardianPhone = normalizeToNull(request.guardianPhone());
+        // 列表掩码回填时保留原监护人电话，避免把 138****5678 写进库
+        if (!DataMasking.isMasked(guardianPhone)) {
+            existing.setGuardianPhone(guardianPhone);
+        }
         String status = dictValueValidator.validate("student_status", "学员状态", request.status());
         existing.setStatus(status == null ? existing.getStatus() : status);
         existing.setEnrolledAt(request.enrolledAt());

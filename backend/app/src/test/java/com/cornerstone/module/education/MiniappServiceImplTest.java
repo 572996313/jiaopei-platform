@@ -77,6 +77,7 @@ class MiniappServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        com.cornerstone.support.SensitiveCipherTestSupport.install();
         service = new MiniappServiceImpl(relMapper, studentMapper, parentMapper, classStudentMapper,
             classMapper, lessonMapper, courseMapper, classroomMapper, teacherMapper, systemConfigService,
             dictValueValidator, authApplicationService, CodeRuleTestSupport.unconfiguredRules(),

@@ -174,6 +174,26 @@
             </span>
           </el-form-item>
 
+          <el-form-item label="敏感展示 sensitiveDisplay">
+            <el-select
+              v-model="row.sensitiveDisplay"
+              size="small"
+              clearable
+              placeholder="按实体默认"
+            >
+              <el-option
+                v-for="opt in COLUMN_SENSITIVE_DISPLAY_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <span class="field-hint">
+              仅对实体标了 @SensitiveField 的字段生效；MASK 后端脱敏输出，持
+              sensitive-reveal 能力的用户可点小眼睛查看明文。
+            </span>
+          </el-form-item>
+
           <el-form-item label="自定义渲染器 renderer" class="full-span">
             <el-select
               v-model="row.renderer"
@@ -361,6 +381,7 @@ import {
   COLUMN_AGGREGATE_OPTIONS,
   COLUMN_ALIGN_OPTIONS,
   COLUMN_FIXED_OPTIONS,
+  COLUMN_SENSITIVE_DISPLAY_OPTIONS,
   COLUMN_TYPE_OPTIONS,
   TAG_COLOR_OPTIONS,
   rendererChoices,
@@ -625,6 +646,9 @@ function advancedCount(column: ColumnRow) {
     count++
   }
   if (column.aggregate) {
+    count++
+  }
+  if (column.sensitiveDisplay?.trim()) {
     count++
   }
   if (column.renderer?.trim()) {

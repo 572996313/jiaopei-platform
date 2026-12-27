@@ -40,6 +40,11 @@ class QueryDefinitionTest {
     private static final QueryDefinition<OperLogEntity> OPER_LOG_QUERY =
         QueryDefinition.of(OperLogEntity.class);
 
+    @org.junit.jupiter.api.BeforeAll
+    static void initSensitiveCipher() {
+        com.cornerstone.support.SensitiveCipherTestSupport.install();
+    }
+
     @Test
     void 注解推导列名与可查可排能力() {
         assertEquals("created_at", OPER_LOG_QUERY.column("createdAt"));
@@ -751,5 +756,57 @@ class QueryDefinitionTest {
         private Boolean deleted;
 
         private List<String> tags;
+    }
+
+    @Test
+    void 加密字段等值查询翻译为确定性密文() {
+        QueryDefinition<com.cornerstone.module.organization.domain.entity.CampusEntity> definition =
+            QueryDefinition.open(com.cornerstone.module.organization.domain.entity.CampusEntity.class);
+        QueryWrapper<com.cornerstone.module.organization.domain.entity.CampusEntity> wrapper =
+            definition.newWrapper();
+        definition.apply(wrapper, query(
+            "[{\"field\":\"phone\",\"op\":\"eq\",\"value\":\"13800138000\"}]"));
+
+        String expected = com.cornerstone.core.common.security.SensitiveCipher.current()
+            .encryptDeterministic("13800138000");
+        assertTrue(wrapper.getSqlSegment().contains("phone ="), wrapper.getSqlSegment());
+        assertTrue(wrapper.getParamNameValuePairs().values().contains(expected));
+        assertFalse(wrapper.getParamNameValuePairs().values().contains("13800138000"));
+        // 伴生搜索列只供内部翻译，不暴露为可查询/可排序字段
+        assertFalse(definition.conditionSpecs().containsKey("phoneSearch"));
+        assertFalse(definition.sortableColumns().containsKey("phoneSearch"));
+    }
+
+    @Test
+    void 加密字段包含查询翻译为令牌JSON_CONTAINS() {
+        QueryDefinition<StudentParentEntity> definition =
+            QueryDefinition.open(StudentParentEntity.class);
+        QueryWrapper<StudentParentEntity> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query(
+            "[{\"field\":\"alipayPhone\",\"op\":\"contains\",\"value\":\"8000\"}]"));
+
+        String token = com.cornerstone.core.common.security.SensitiveCipher.current()
+            .searchToken("8000");
+        assertTrue(wrapper.getSqlSegment().contains("JSON_CONTAINS(alipay_phone_search"),
+            wrapper.getSqlSegment());
+        assertTrue(wrapper.getParamNameValuePairs().values().contains(token));
+        assertFalse(wrapper.getParamNameValuePairs().values().contains("8000"));
+    }
+
+    @Test
+    void 加密字段关键字搜索混用令牌与明文LIKE() {
+        QueryDefinition<TeacherEntity> definition = QueryDefinition.open(TeacherEntity.class);
+        QueryWrapper<TeacherEntity> wrapper = definition.newWrapper();
+
+        assertTrue(definition.applyKeyword(wrapper, "8000", null));
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("JSON_CONTAINS(phone_search"), sql);
+        assertTrue(sql.contains("teacher_code LIKE"), sql);
+        assertTrue(sql.contains("teacher_name LIKE"), sql);
+        String token = com.cornerstone.core.common.security.SensitiveCipher.current()
+            .searchToken("8000");
+        assertTrue(wrapper.getParamNameValuePairs().values().contains(token));
+        assertTrue(wrapper.getParamNameValuePairs().values().contains("%8000%"));
+        assertFalse(wrapper.getParamNameValuePairs().values().contains("8000"));
     }
 }

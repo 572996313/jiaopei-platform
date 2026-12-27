@@ -142,6 +142,9 @@ const helpTitle = computed(() =>
 )
 const loading = ref(false)
 const rows = ref<Record<string, any>[]>([])
+
+/** 列表取数版本号：每次取数后递增，通知单元格收起已展开的敏感明文 */
+const revealEpoch = ref(0)
 const total = ref(0)
 /** 表尾统计结果(键为列 prop);null=本次未请求聚合或接口未返回,不画表尾 */
 const aggregates = ref<Record<string, number | string | null> | null>(null)
@@ -747,6 +750,15 @@ function clearSelection() {
   tableRef.value?.clearSelection?.()
 }
 
+/** 单元格渲染上下文：宿主上下文 + 列表级敏感字段查看明文所需信息 */
+const cellContext = computed<RenderContext>(() => ({
+  ...props.context,
+  resourceCode: props.resourceCode,
+  revealParams: props.fixedParams,
+  rowKey: props.rowKey,
+  revealEpoch: revealEpoch.value,
+}))
+
 async function fetchPage() {
   const current = config.value
   if (!current) {
@@ -760,7 +772,10 @@ async function fetchPage() {
     // 全量模式接口直接返回数组,分页模式返回 PageResult;两种响应都在这里归一
     const result = await requestGet<PageResult<Record<string, any>> | Record<string, any>[]>(
       current.endpoint,
-      buildQueryParams()
+      buildQueryParams(),
+      // 旧版列表接口多个资源可能共用同一 endpoint（如后台账号/小程序账号），
+      // 带上资源编码让后端按当前列表配置决定敏感字段展示方式
+      { 'X-List-Resource-Code': props.resourceCode }
     )
     if (token !== fetchToken) {
       return
@@ -774,6 +789,7 @@ async function fetchPage() {
       total.value = result.total || 0
       aggregates.value = result.aggregates ?? null
     }
+    revealEpoch.value += 1
     emit('loaded', { total: total.value, records: rows.value, aggregates: aggregates.value })
   } catch (error) {
     if (token !== fetchToken) {
@@ -1271,7 +1287,7 @@ defineExpose({
             :show-overflow-tooltip="column.showOverflowTooltip !== false"
           >
             <template #default="{ row }">
-              <ConfigurableCell :column="column" :row="row" :context="context" />
+              <ConfigurableCell :column="column" :row="row" :context="cellContext" />
             </template>
           </el-table-column>
           <!-- 配置模式:按 actions 渲染行按钮(超过 3 个收进「更多」);未配置时回退 #actions 插槽。

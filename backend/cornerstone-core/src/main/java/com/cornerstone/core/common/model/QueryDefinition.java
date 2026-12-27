@@ -8,6 +8,7 @@ import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport.FieldSpec;
 import com.cornerstone.core.common.model.QueryConditionSupport.ValueType;
+import com.cornerstone.core.common.security.SensitiveField;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Field;
@@ -111,8 +112,8 @@ public final class QueryDefinition<T> {
     private final Map<String, FieldMeta> byRequestName;
     private final Map<String, FieldSpec<T>> conditionSpecs;
     private final Map<String, String> sortableColumns;
-    /** 参与缺省关键字模糊搜索的字段（前端字段名 → 列名），来自 @QueryField(keyword=true) */
-    private final Map<String, String> keywordColumns;
+    /** 参与缺省关键字模糊搜索的字段（前端字段名 → 普通列或加密令牌列） */
+    private final Map<String, KeywordTarget> keywordTargets;
     /** 主键列（表无 @TableId 时为 null），作为动态排序的稳定兜底列 */
     private final String idColumn;
     /** 默认序（有序多列）与稳定列只在派生副本上赋值，缓存的基实例保持构建期推导值 */
@@ -124,7 +125,7 @@ public final class QueryDefinition<T> {
                             Map<String, FieldMeta> byRequestName,
                             Map<String, FieldSpec<T>> conditionSpecs,
                             Map<String, String> sortableColumns,
-                            Map<String, String> keywordColumns,
+                            Map<String, KeywordTarget> keywordTargets,
                             String idColumn,
                             List<SortKey> defaultSorts) {
         this.entityType = entityType;
@@ -132,7 +133,7 @@ public final class QueryDefinition<T> {
         this.byRequestName = Collections.unmodifiableMap(byRequestName);
         this.conditionSpecs = Collections.unmodifiableMap(conditionSpecs);
         this.sortableColumns = Collections.unmodifiableMap(sortableColumns);
-        this.keywordColumns = Collections.unmodifiableMap(keywordColumns);
+        this.keywordTargets = Collections.unmodifiableMap(keywordTargets);
         this.idColumn = idColumn;
         this.defaultSorts = defaultSorts;
         this.stableColumn = idColumn;
@@ -144,7 +145,7 @@ public final class QueryDefinition<T> {
         this.byRequestName = source.byRequestName;
         this.conditionSpecs = source.conditionSpecs;
         this.sortableColumns = source.sortableColumns;
-        this.keywordColumns = source.keywordColumns;
+        this.keywordTargets = source.keywordTargets;
         this.idColumn = source.idColumn;
         this.defaultSorts = source.defaultSorts;
         this.stableColumn = source.stableColumn;
@@ -285,44 +286,57 @@ public final class QueryDefinition<T> {
      * @return true 表示已追加 OR LIKE 条件；false 表示没有关键字或本实体未声明候选字段
      */
     public boolean applyKeyword(QueryWrapper<T> wrapper, String keyword, String keywordFieldsJson) {
-        if (keyword == null || keyword.isBlank() || keywordColumns.isEmpty()) {
+        if (keyword == null || keyword.isBlank() || keywordTargets.isEmpty()) {
             return false;
         }
-        Map<String, String> selected = selectKeywordColumns(keywordFieldsJson);
+        Map<String, KeywordTarget> selected = selectKeywordColumns(keywordFieldsJson);
         if (selected.isEmpty()) {
             return false;
         }
-        // 与 conditions 的 contains 同一口径：先转义通配符，再交给 MP 的 like 包 %…%
-        String escaped = QueryConditionSupport.escapeLike(keyword.trim());
+        String trimmed = keyword.trim();
+        // 与 conditions 的 contains 同一口径：普通列先转义通配符再 LIKE；加密列走令牌 JSON_CONTAINS
+        String escaped = QueryConditionSupport.escapeLike(trimmed);
+        String token = null;
+        if (selected.values().stream().anyMatch(KeywordTarget::encrypted)) {
+            token = com.cornerstone.core.common.security.SensitiveCipher.current().searchToken(trimmed);
+        }
+        final String searchToken = token;
         wrapper.and(w -> {
             boolean first = true;
-            for (String column : selected.values()) {
-                if (first) {
-                    w.like(column, escaped);
-                    first = false;
+            for (KeywordTarget target : selected.values()) {
+                if (target.encrypted()) {
+                    String sql = "JSON_CONTAINS(" + target.tokenColumn() + ", JSON_QUOTE({0}))";
+                    if (first) {
+                        w.apply(sql, searchToken);
+                    } else {
+                        w.or().apply(sql, searchToken);
+                    }
+                } else if (first) {
+                    w.like(target.column(), escaped);
                 } else {
-                    w.or().like(column, escaped);
+                    w.or().like(target.column(), escaped);
                 }
+                first = false;
             }
         });
         return true;
     }
 
     /** 解析并校验客户端传入的关键字字段子集；null 表示未传，使用全部候选字段 */
-    private Map<String, String> selectKeywordColumns(String keywordFieldsJson) {
+    private Map<String, KeywordTarget> selectKeywordColumns(String keywordFieldsJson) {
         if (keywordFieldsJson == null || keywordFieldsJson.isBlank()) {
-            return keywordColumns;
+            return keywordTargets;
         }
         List<String> requested = parseKeywordFields(keywordFieldsJson);
-        Map<String, String> selected = new LinkedHashMap<>();
+        Map<String, KeywordTarget> selected = new LinkedHashMap<>();
         for (String field : requested) {
-            String column = keywordColumns.get(field);
-            if (column == null) {
+            KeywordTarget target = keywordTargets.get(field);
+            if (target == null) {
                 throw new BusinessException(ResultCode.BAD_REQUEST,
                     "不支持的关键字匹配字段：" + field + "，可选值："
-                        + String.join("、", new TreeSet<>(keywordColumns.keySet())));
+                        + String.join("、", new TreeSet<>(keywordTargets.keySet())));
             }
-            selected.put(field, column);
+            selected.put(field, target);
         }
         return selected;
     }
@@ -497,7 +511,9 @@ public final class QueryDefinition<T> {
 
     /** 可参与关键字模糊搜索的字段（前端字段名 → 列名），供能力接口与测试读取 */
     public Map<String, String> keywordColumns() {
-        return keywordColumns;
+        Map<String, String> columns = new LinkedHashMap<>();
+        keywordTargets.forEach((key, target) -> columns.put(key, target.column()));
+        return Collections.unmodifiableMap(columns);
     }
 
     public Class<T> entityType() {
@@ -518,7 +534,7 @@ public final class QueryDefinition<T> {
         Map<String, FieldMeta> byRequestName = new LinkedHashMap<>();
         Map<String, FieldSpec<T>> conditionSpecs = new LinkedHashMap<>();
         Map<String, String> sortableColumns = new LinkedHashMap<>();
-        Map<String, String> keywordColumns = new LinkedHashMap<>();
+        Map<String, KeywordTarget> keywordTargets = new LinkedHashMap<>();
         String idColumn = null;
         List<SortKey> defaultSorts = new ArrayList<>();
         String defaultSortField = null;
@@ -560,6 +576,35 @@ public final class QueryDefinition<T> {
                 }
                 Set<String> operators = resolveOperators(entityType, field, annotation, valueType, open);
                 validateOperators(entityType, field, operators, valueType);
+                SensitiveField sensitive = field.getAnnotation(SensitiveField.class);
+                boolean encrypted = sensitive != null
+                    && sensitive.storage() == SensitiveField.Storage.ENCRYPT;
+                String searchTokenColumn = null;
+                if (encrypted) {
+                    boolean explicitOperators = annotation != null
+                        && (annotation.keyword() || annotation.preset() != QueryField.OpsPreset.NONE
+                            || annotation.ops().length > 0);
+                    if (!sensitive.fuzzySearch() && operators.contains("contains")) {
+                        if (explicitOperators) {
+                            throw new IllegalStateException("实体 " + entityType.getSimpleName()
+                                + " 加密字段 " + field.getName()
+                                + " 声明了 contains，必须同时 fuzzySearch=true");
+                        }
+                        // 整表开放按字符串推断出的默认 contains：未声明令牌列时静默收窄
+                        operators = new LinkedHashSet<>(operators);
+                        operators.remove("contains");
+                    }
+                    validateEncryptedField(entityType, field, sensitive, operators, valueType);
+                    if (sensitive.fuzzySearch()) {
+                        Field searchField = findField(entityType, field.getName() + "Search");
+                        if (searchField == null) {
+                            throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 加密字段 "
+                                + field.getName() + " 标记了 fuzzySearch=true，但缺少伴生属性 "
+                                + field.getName() + "Search");
+                        }
+                        searchTokenColumn = resolveColumn(searchField);
+                    }
+                }
                 boolean sortable = annotation == null || annotation.sortable();
                 String requestName = annotation == null || annotation.value().isBlank()
                     ? field.getName() : annotation.value();
@@ -581,18 +626,21 @@ public final class QueryDefinition<T> {
                     throw new IllegalStateException("实体 " + entityType.getSimpleName()
                         + " 的查询字段名重复：" + requestName);
                 }
-                conditionSpecs.put(requestName,
-                    FieldSpec.column(column, valueType, operators.toArray(String[]::new)));
+                conditionSpecs.put(requestName, encrypted
+                    ? FieldSpec.encryptedColumn(column, searchTokenColumn, valueType,
+                        operators.toArray(String[]::new))
+                    : FieldSpec.column(column, valueType, operators.toArray(String[]::new)));
                 if (sortable) {
                     sortableColumns.put(requestName, column);
                 }
                 if (annotation != null && annotation.keyword()) {
-                    // 关键字靠 LIKE 实现，没有 contains 的字段标 keyword=true 属于配置错误
+                    // 关键字靠 LIKE/令牌包含实现，没有 contains 的字段标 keyword=true 属于配置错误
                     if (!operators.contains("contains")) {
                         throw new IllegalStateException("实体 " + entityType.getSimpleName() + " 字段 "
                             + field.getName() + " 标记了 keyword=true，但操作符不含 contains");
                     }
-                    keywordColumns.put(requestName, column);
+                    keywordTargets.put(requestName,
+                        new KeywordTarget(column, searchTokenColumn, encrypted));
                 }
             }
         }
@@ -606,7 +654,7 @@ public final class QueryDefinition<T> {
             }
         }
         return new QueryDefinition<>(entityType, allColumns, byRequestName, conditionSpecs,
-            sortableColumns, keywordColumns, idColumn, List.copyOf(defaultSorts));
+            sortableColumns, keywordTargets, idColumn, List.copyOf(defaultSorts));
     }
 
     /** 整表开放模式的字段排除：逻辑删除列、固定排除列、敏感命名（ignore 在调用方先处理） */
@@ -678,6 +726,36 @@ public final class QueryDefinition<T> {
         operators.add("isnull");
         operators.add("isnotnull");
         return operators;
+    }
+
+    /**
+     * 加密字段的查询约束：只支持等值/多选/空值/包含（包含需 fuzzySearch=true 的令牌列），
+     * 不支持大小比较（确定性密文无保序语义）。
+     */
+    private static void validateEncryptedField(Class<?> entityType, Field field,
+                                               SensitiveField sensitive, Set<String> operators,
+                                               ValueType valueType) {
+        String where = "实体 " + entityType.getSimpleName() + " 加密字段 " + field.getName();
+        if (valueType != ValueType.STRING) {
+            throw new IllegalStateException(where + " 只支持字符串类型");
+        }
+        for (String op : operators) {
+            if (Set.of("gt", "gte", "lt", "lte").contains(op)) {
+                throw new IllegalStateException(where + " 不支持大小比较查询：" + op);
+            }
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) {
+        for (Class<?> current = type; current != null && current != Object.class;
+             current = current.getSuperclass()) {
+            try {
+                return current.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                // 继续向父类查找
+            }
+        }
+        return null;
     }
 
     private static void validateOperators(Class<?> entityType, Field field, Set<String> operators,
@@ -769,5 +847,9 @@ public final class QueryDefinition<T> {
 
     private record FieldMeta(String property, String column, ValueType valueType,
                              Set<String> operators, boolean sortable) {
+    }
+
+    /** 关键字搜索目标：普通列走 LIKE；加密列走令牌列 JSON_CONTAINS(token_column, JSON_QUOTE(?)) */
+    private record KeywordTarget(String column, String tokenColumn, boolean encrypted) {
     }
 }

@@ -1,15 +1,21 @@
 package com.cornerstone.module.education.domain.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
 import com.cornerstone.core.common.model.QueryField;
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveStringTypeHandler;
+import com.cornerstone.core.common.security.SensitiveType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("jp_student_parent")
+@TableName(value = "jp_student_parent", autoResultMap = true)
 @Schema(description = "学员家长关系")
 public class StudentParentEntity extends BaseEntity {
 
@@ -30,16 +36,32 @@ public class StudentParentEntity extends BaseEntity {
     @QueryField(preset = QueryField.OpsPreset.ENUM)
     private String relationType;
 
-    @Schema(description = "家长联系电话")
+    @Schema(description = "家长联系电话(加密存储,支持模糊搜索)")
     @QueryField(preset = QueryField.OpsPreset.KEYWORD)
+    @SensitiveField(type = SensitiveType.PHONE, storage = SensitiveField.Storage.ENCRYPT,
+        display = SensitiveField.Display.PLAIN, fuzzySearch = true)
+    @TableField(value = "parent_phone", typeHandler = SensitiveStringTypeHandler.class)
     private String parentPhone;
+
+    @JsonIgnore
+    @QueryField(ignore = true)
+    @TableField(value = "parent_phone_search", fill = FieldFill.INSERT_UPDATE)
+    private String parentPhoneSearch;
 
     @Schema(description = "微信号")
     @QueryField(preset = QueryField.OpsPreset.KEYWORD)
     private String wechatNo;
 
-    @Schema(description = "支付宝绑定电话")
+    @Schema(description = "支付宝绑定电话(加密存储,支持模糊搜索)")
+    @SensitiveField(type = SensitiveType.PHONE, storage = SensitiveField.Storage.ENCRYPT,
+        display = SensitiveField.Display.PLAIN, fuzzySearch = true)
+    @TableField(value = "alipay_phone", typeHandler = SensitiveStringTypeHandler.class)
     private String alipayPhone;
+
+    @JsonIgnore
+    @QueryField(ignore = true)
+    @TableField(value = "alipay_phone_search", fill = FieldFill.INSERT_UPDATE)
+    private String alipayPhoneSearch;
 
     @Schema(description = "是否主联系人")
     @QueryField(preset = QueryField.OpsPreset.EXACT)

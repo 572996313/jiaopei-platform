@@ -29,6 +29,11 @@ public interface ListConfigService {
     List<ListConfigOptionView> listOptions();
 
     /**
+     * 按接口路径反查启用的列表配置资源编码，供旧版列表接口复用同一套敏感展示口径。
+     */
+    String findResourceCodeByEndpoint(String endpoint);
+
+    /**
      * 按资源编码取启用的列表配置,供通用列表组件消费;未配置或已停用返回 null。
      */
     ListConfigView getByResourceCode(String resourceCode);

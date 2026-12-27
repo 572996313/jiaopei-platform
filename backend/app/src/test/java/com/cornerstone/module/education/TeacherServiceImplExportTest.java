@@ -60,6 +60,7 @@ class TeacherServiceImplExportTest {
 
     @BeforeEach
     void setUp() {
+        com.cornerstone.support.SensitiveCipherTestSupport.install();
         service = new TeacherServiceImpl(teacherMapper, institutionMapper, campusMapper,
             userAccountMapper, dictValueValidator, CodeRuleTestSupport.unconfiguredRules(),
             DataScopeTestSupport.applier());

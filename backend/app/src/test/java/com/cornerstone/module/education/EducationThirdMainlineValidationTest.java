@@ -87,6 +87,7 @@ class EducationThirdMainlineValidationTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfoHelper.initTableInfo(assistant, TeachingClassEntity.class);
         TableInfoHelper.initTableInfo(assistant, ClassTeacherEntity.class);
+        com.cornerstone.support.SensitiveCipherTestSupport.install();
     }
 
     @Mock

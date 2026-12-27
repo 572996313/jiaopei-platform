@@ -1,10 +1,15 @@
 package com.cornerstone.module.education.domain.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
 import com.cornerstone.core.common.model.QueryField;
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveStringTypeHandler;
+import com.cornerstone.core.common.security.SensitiveType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import lombok.Data;
@@ -12,7 +17,7 @@ import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("jp_teacher")
+@TableName(value = "jp_teacher", autoResultMap = true)
 @Schema(description = "教师")
 public class TeacherEntity extends BaseEntity {
 
@@ -34,9 +39,17 @@ public class TeacherEntity extends BaseEntity {
     @QueryField(preset = QueryField.OpsPreset.TEXT, keyword = true)
     private String teacherName;
 
-    @Schema(description = "联系电话")
+    @Schema(description = "联系电话(加密存储,支持模糊搜索)")
     @QueryField(preset = QueryField.OpsPreset.KEYWORD, keyword = true)
+    @SensitiveField(type = SensitiveType.PHONE, storage = SensitiveField.Storage.ENCRYPT,
+        display = SensitiveField.Display.PLAIN, fuzzySearch = true)
+    @TableField(value = "phone", typeHandler = SensitiveStringTypeHandler.class)
     private String phone;
+
+    @JsonIgnore
+    @QueryField(ignore = true)
+    @TableField(value = "phone_search", fill = FieldFill.INSERT_UPDATE)
+    private String phoneSearch;
 
     @Schema(description = "性别字典(gender:male=男,female=女,unknown=未知)", allowableValues = {"male", "female", "unknown"})
     @QueryField(preset = QueryField.OpsPreset.ENUM)

@@ -49,6 +49,12 @@ export interface ListColumnConfig {
    * 字段必须是后端实体属性,配错时接口返回中文 400;只有支持 aggregates 的接口生效。
    */
   aggregate?: 'sum' | 'avg'
+  /**
+   * 敏感字段展示方式(字段须在后端实体标 @SensitiveField):
+   * 留空=按实体默认;MASK=脱敏展示并显示小眼睛(需 sensitive-reveal 能力);
+   * PLAIN=明文(无查看能力时后端仍退回脱敏);NEVER=不展示(输出 null)。
+   */
+  sensitiveDisplay?: 'MASK' | 'PLAIN' | 'NEVER'
 }
 
 export type ListQueryFieldType =

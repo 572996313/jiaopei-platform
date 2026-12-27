@@ -1,5 +1,7 @@
 package com.cornerstone.core.auth.dto;
 
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveType;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -9,6 +11,7 @@ public record UserView(
     Long departmentId,
     String username,
     String displayName,
+    @SensitiveField(type = SensitiveType.PHONE, display = SensitiveField.Display.PLAIN)
     String phone,
     String status,
     Boolean passwordResetRequired,

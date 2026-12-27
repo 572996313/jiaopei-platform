@@ -67,6 +67,9 @@ public class ListConfigServiceImpl implements ListConfigService {
     /** 数据单元格对齐(表头不受影响,前端全站固定居中),缺省 left */
     private static final Set<String> COLUMN_ALIGNMENTS = Set.of("left", "center", "right");
 
+    /** 敏感字段展示方式:缺省按实体注解;MASK=脱敏+小眼睛,PLAIN=明文(需查看能力),NEVER=不展示 */
+    private static final Set<String> COLUMN_SENSITIVE_DISPLAYS = Set.of("MASK", "PLAIN", "NEVER");
+
     /**
      * 列底栏统计方式:sum=合计、avg=平均值,缺省不统计。
      * 只校验拼写;字段本身是否可统计(数字列)由取数时后端决定——MySQL 对非数字列
@@ -208,6 +211,19 @@ public class ListConfigServiceImpl implements ListConfigService {
             .map(entity -> new ListConfigOptionView(entity.getId(), entity.getResourceCode(),
                 entity.getResourceName(), entity.getMenuCode(), entity.getStatus()))
             .toList();
+    }
+
+    @Override
+    public String findResourceCodeByEndpoint(String endpoint) {
+        if (!StringUtils.hasText(endpoint)) {
+            return null;
+        }
+        List<ListConfigEntity> rows = listConfigMapper.selectList(new LambdaQueryWrapper<ListConfigEntity>()
+            .select(ListConfigEntity::getResourceCode, ListConfigEntity::getEndpoint)
+            .eq(ListConfigEntity::getEndpoint, endpoint.trim())
+            .eq(ListConfigEntity::getStatus, CommonStatus.ACTIVE)
+            .orderByAsc(ListConfigEntity::getId));
+        return rows.isEmpty() ? null : rows.get(0).getResourceCode();
     }
 
     @Override
@@ -578,6 +594,17 @@ public class ListConfigServiceImpl implements ListConfigService {
         Object sortable = column.get("sortable");
         if (sortable != null && !(sortable instanceof Boolean)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, where + " 的 sortable 只能是 true 或 false");
+        }
+        Object sensitiveDisplay = column.get("sensitiveDisplay");
+        if (sensitiveDisplay != null) {
+            if (!(sensitiveDisplay instanceof String display)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 sensitiveDisplay 只能是字符串 MASK/PLAIN/NEVER");
+            }
+            if (!COLUMN_SENSITIVE_DISPLAYS.contains(display)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    where + " 的 sensitiveDisplay 不支持：" + display + "，可选值 MASK、PLAIN、NEVER");
+            }
         }
         String aggregate = optionalText(column, "aggregate");
         if (aggregate != null && !aggregate.isBlank() && !COLUMN_AGGREGATES.contains(aggregate)) {

@@ -1,5 +1,7 @@
 package com.cornerstone.module.education.teacher.dto;
 
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -13,7 +15,9 @@ public record TeacherImportRowView(
     @Schema(description = "Excel 行号") Integer rowNum,
     @Schema(description = "教师编码") String teacherCode,
     @Schema(description = "教师姓名") String teacherName,
-    @Schema(description = "手机号") String phone,
+    @Schema(description = "手机号")
+    @SensitiveField(type = SensitiveType.PHONE, display = SensitiveField.Display.PLAIN)
+    String phone,
     @Schema(description = "校区编码") String campusCode,
     @Schema(description = "性别字典值") String gender,
     @Schema(description = "用工类型字典值") String employmentType,

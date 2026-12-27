@@ -102,6 +102,7 @@ import { ElMessage } from 'element-plus'
 import ConfigurableList from '@cornerstone/core/components/ConfigurableList/index.vue'
 import ConfigurableForm from '@cornerstone/core/components/ConfigurableForm/index.vue'
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
+import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useListConfigStore } from '@cornerstone/core/stores/listConfig'
 import { useFormConfigStore } from '@cornerstone/core/stores/formConfig'
 import { useFormSurfaceStore } from '@cornerstone/core/stores/formSurface'
@@ -156,6 +157,7 @@ const bare = computed(() => props.bare === true)
 const initialQuery = computed<Record<string, unknown>>(() => props.initialQuery ?? {})
 
 const listConfigStore = useListConfigStore()
+const authStore = useAuthStore()
 const formConfigStore = useFormConfigStore()
 const formSurface = useFormSurfaceStore()
 const slots = useSlots()
@@ -530,6 +532,54 @@ const modal = useCrudModal(() => ({
 /** 解构为顶层 ref,模板可直接使用并自动解包 */
 const { dialogVisible, mode, submitting, formError } = modal
 
+/**
+ * 打开编辑弹窗前，把列表里被脱敏的敏感列换成明文回填。
+ * 有查看明文权限时，编辑框拿到的是真实手机号；没有权限或查看失败时保留掩码，
+ * 后端更新接口会忽略掩码文本，不会把 138****5678 写回库。
+ */
+async function openEditWithReveal(row: Record<string, any>) {
+  let target = row
+  const canReveal =
+    authStore.hasFeature('sensitive-reveal') ||
+    (authStore.currentUser?.roles ?? []).includes('PLATFORM_ADMIN')
+  const maskedFields = (config.value?.list.columns ?? [])
+    .filter((column) => column.sensitiveDisplay === 'MASK' && column.prop)
+    .map((column) => String(column.prop))
+  const id = String(row?.[effectiveRowKey.value] ?? '')
+  if (canReveal && maskedFields.length > 0 && id) {
+    const patch: Record<string, any> = {}
+    await Promise.all(
+      maskedFields.map(async (field) => {
+        const raw = row?.[field]
+        if (raw === null || raw === undefined || raw === '') {
+          return
+        }
+        try {
+          const result = await requestPost<{ field: string; value: string | null }>(
+            `/system/lists/${encodeURIComponent(props.resourceCode)}/reveal`,
+            {
+              id,
+              field,
+              institutionId: row?.institutionId != null ? String(row.institutionId) : undefined,
+              status: row?.status ?? undefined,
+              params: activeCrud.value?.fixedParams ?? {},
+            }
+          )
+          if (result && typeof result.value === 'string') {
+            patch[field] = result.value
+          }
+        } catch {
+          // 查看失败时保留掩码值，提交时由后端忽略掩码文本
+        }
+      })
+    )
+    if (Object.keys(patch).length > 0) {
+      target = { ...row, ...patch }
+    }
+  }
+  await modal.openEdit(target)
+}
+
 function cancel() {
   dialogVisible.value = false
 }
@@ -680,7 +730,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
                 return
               }
               activeOperation.value = action
-              void modal.openEdit(selected[0])
+              void openEditWithReveal(selected[0])
             },
             toolbarDisabled: (rows) => rows.length !== 1,
             toolbarDisabledTip: (rows) =>
@@ -690,7 +740,7 @@ const resolvedActions = computed<Record<string, ActionHandler>>(() => {
           result[name] = {
             handler: (row) => {
               activeOperation.value = action
-              void modal.openEdit(row ?? {})
+              void openEditWithReveal(row ?? {})
             },
           }
         }

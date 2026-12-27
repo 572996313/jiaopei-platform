@@ -47,6 +47,7 @@ class TeacherAccountLinkServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        com.cornerstone.support.SensitiveCipherTestSupport.install();
         service = new TeacherAccountLinkServiceImpl(teacherMapper, userAccountMapper,
             com.cornerstone.support.DataScopeTestSupport.applier());
         authenticate();

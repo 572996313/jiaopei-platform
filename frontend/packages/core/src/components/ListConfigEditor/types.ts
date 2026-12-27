@@ -44,6 +44,8 @@ export interface ColumnRow {
    * 只有后端接口支持 aggregates 参数时才会返回结果。
    */
   aggregate?: string
+  /** 敏感字段展示方式:留空按实体默认 / MASK 脱敏+小眼睛 / PLAIN 明文 / NEVER 不展示 */
+  sensitiveDisplay?: string
 }
 
 /** 查询条件(queryJson 每项) */
@@ -322,6 +324,14 @@ export const COLUMN_AGGREGATE_OPTIONS = [
   { value: 'avg', label: 'avg(平均值)' },
 ]
 
+/** 敏感字段展示方式(与后端 ListConfigServiceImpl 校验集对齐) */
+export const COLUMN_SENSITIVE_DISPLAY_OPTIONS = [
+  { value: '', label: '按实体默认' },
+  { value: 'MASK', label: 'MASK(脱敏) - 可点小眼睛查看明文' },
+  { value: 'PLAIN', label: 'PLAIN(明文) - 仅查看能力用户生效' },
+  { value: 'NEVER', label: 'NEVER(不展示)' },
+]
+
 /** 标签颜色候选（dict/map 列的 tagTypeMap 值） */
 export const TAG_COLOR_OPTIONS = [
   { value: 'primary', label: 'primary(蓝色)' },
@@ -553,6 +563,7 @@ export function parseColumns(json: string): ColumnRow[] {
         emptyText: readString(obj, 'emptyText'),
         renderer: readString(obj, 'renderer'),
         aggregate: readString(obj, 'aggregate'),
+        sensitiveDisplay: readString(obj, 'sensitiveDisplay'),
       }
     })
   } catch {
@@ -615,6 +626,9 @@ export function columnsToJson(rows: ColumnRow[]): string {
       // 未选统计方式不落键,旧配置形状保持不变
       if (row.aggregate && row.aggregate.trim()) {
         item.aggregate = row.aggregate.trim()
+      }
+      if (row.sensitiveDisplay && row.sensitiveDisplay.trim()) {
+        item.sensitiveDisplay = row.sensitiveDisplay.trim()
       }
       return item
     })

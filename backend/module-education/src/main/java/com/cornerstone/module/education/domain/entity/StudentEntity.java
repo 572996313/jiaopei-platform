@@ -1,10 +1,15 @@
 package com.cornerstone.module.education.domain.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cornerstone.core.common.model.BaseEntity;
 import com.cornerstone.core.common.model.QueryField;
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveStringTypeHandler;
+import com.cornerstone.core.common.security.SensitiveType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import lombok.Data;
@@ -12,7 +17,7 @@ import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("jp_student")
+@TableName(value = "jp_student", autoResultMap = true)
 @Schema(description = "学员")
 public class StudentEntity extends BaseEntity {
 
@@ -46,10 +51,18 @@ public class StudentEntity extends BaseEntity {
     @QueryField(preset = QueryField.OpsPreset.KEYWORD)
     private String guardianName;
 
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    @Schema(description = "监护人联系电话")
-    @QueryField(preset = QueryField.OpsPreset.KEYWORD)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS, value = "guardian_phone",
+        typeHandler = SensitiveStringTypeHandler.class)
+    @Schema(description = "监护人联系电话(加密存储,支持模糊搜索)")
+    @QueryField(preset = QueryField.OpsPreset.KEYWORD, keyword = true)
+    @SensitiveField(type = SensitiveType.PHONE, storage = SensitiveField.Storage.ENCRYPT,
+        display = SensitiveField.Display.PLAIN, fuzzySearch = true)
     private String guardianPhone;
+
+    @JsonIgnore
+    @QueryField(ignore = true)
+    @TableField(value = "guardian_phone_search", updateStrategy = FieldStrategy.ALWAYS, fill = FieldFill.INSERT_UPDATE)
+    private String guardianPhoneSearch;
 
     @Schema(description = "学员状态字典(student_status:studying=在读,suspended=停课,graduated=已结业,withdrawn=已退学)", allowableValues = {"studying", "suspended", "graduated", "withdrawn"})
     @QueryField(preset = QueryField.OpsPreset.ENUM)

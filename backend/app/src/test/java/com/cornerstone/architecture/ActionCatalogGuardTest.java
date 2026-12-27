@@ -52,6 +52,7 @@ class ActionCatalogGuardTest {
         "system_config",
         "system_file",
         "file-upload",
+        "sensitive-reveal",
         "system_department",
         "system_organization",
         "system_document_lineage",

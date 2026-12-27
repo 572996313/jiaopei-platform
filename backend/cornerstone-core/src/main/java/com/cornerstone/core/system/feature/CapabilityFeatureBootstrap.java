@@ -1,8 +1,10 @@
 package com.cornerstone.core.system.feature;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cornerstone.core.system.domain.SystemFeatureApiEntity;
 import com.cornerstone.core.system.domain.SystemFeatureEntity;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
+import com.cornerstone.core.system.mapper.SystemFeatureApiMapper;
 import com.cornerstone.core.system.mapper.SystemFeatureMapper;
 import com.cornerstone.core.system.mapper.SystemMenuMapper;
 import java.util.LinkedHashMap;
@@ -36,17 +38,27 @@ public class CapabilityFeatureBootstrap implements ApplicationRunner {
     static {
         CAPABILITIES.put("miniapp-access", "小程序端访问");
         CAPABILITIES.put("file-upload", "文件上传");
+        CAPABILITIES.put("sensitive-reveal", "敏感字段查看明文");
     }
 
     private final SystemFeatureMapper featureMapper;
     private final SystemMenuMapper menuMapper;
+    private final SystemFeatureApiMapper featureApiMapper;
+    private final FeatureEndpointCatalog endpointCatalog;
+    private final FeaturePermissionCache permissionCache;
     private final TransactionTemplate transactionTemplate;
 
     public CapabilityFeatureBootstrap(SystemFeatureMapper featureMapper,
                                       SystemMenuMapper menuMapper,
+                                      SystemFeatureApiMapper featureApiMapper,
+                                      FeatureEndpointCatalog endpointCatalog,
+                                      FeaturePermissionCache permissionCache,
                                       TransactionTemplate transactionTemplate) {
         this.featureMapper = featureMapper;
         this.menuMapper = menuMapper;
+        this.featureApiMapper = featureApiMapper;
+        this.endpointCatalog = endpointCatalog;
+        this.permissionCache = permissionCache;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -62,10 +74,64 @@ public class CapabilityFeatureBootstrap implements ApplicationRunner {
             log.warn("系统能力页未找到（{}），跳过跨页面能力兜底", CAPABILITY_PAGE_CODE);
             return;
         }
-        Integer changed = transactionTemplate.execute(status -> migrate(page));
+        Integer changed = transactionTemplate.execute(status -> {
+            int count = migrate(page);
+            count += bindCapabilityEndpoints();
+            return count;
+        });
         if (changed != null && changed > 0) {
-            log.info("跨页面能力兜底完成：{} 条功能已补种/换页", changed);
+            // 能力功能可能是本次启动刚补种的：必须同周期刷新绑定缓存并补绑接口，否则要等第二次重启才生效
+            permissionCache.refresh();
+            log.info("跨页面能力兜底完成：{} 条功能/绑定已补种、换页或补绑", changed);
         }
+    }
+
+    /**
+     * 能力功能补种后为 {@code @FeatureApi} 声明的接口补绑（含已被管理员软删的绑定不复活）。
+     * 与 FeatureBootstrap.bindDeclaredEndpoints 同口径，但专门兜底「功能刚创建、上一引导器已跑完」的时序差。
+     */
+    private int bindCapabilityEndpoints() {
+        Map<String, Long> featureIdByKey = new java.util.HashMap<>();
+        for (String key : CAPABILITIES.keySet()) {
+            featureMapper.selectList(new LambdaQueryWrapper<SystemFeatureEntity>()
+                    .eq(SystemFeatureEntity::getFeatureKey, key))
+                .stream()
+                .findFirst()
+                .ifPresent(feature -> featureIdByKey.put(key, feature.getId()));
+        }
+        if (featureIdByKey.isEmpty()) {
+            return 0;
+        }
+        java.util.Set<String> everBound = new java.util.HashSet<>();
+        for (String key : featureIdByKey.keySet()) {
+            Long featureId = featureIdByKey.get(key);
+            // 含软删行：出现过即视为曾经绑定过，避免管理员解绑后被启动任务复活
+            featureApiMapper.selectList(new LambdaQueryWrapper<SystemFeatureApiEntity>()
+                    .eq(SystemFeatureApiEntity::getFeatureId, featureId))
+                .forEach(api -> everBound.add(featureId + "|" + api.getHandlerKey()
+                    + "|" + (api.getResourceCode() == null ? "" : api.getResourceCode().trim())));
+        }
+        int count = 0;
+        for (FeatureEndpointDescriptor descriptor : endpointCatalog.list()) {
+            for (String key : descriptor.featureKeys()) {
+                Long featureId = featureIdByKey.get(key);
+                if (featureId == null) {
+                    continue;
+                }
+                String identity = featureId + "|" + descriptor.handlerKey() + "|";
+                if (!everBound.add(identity)) {
+                    continue;
+                }
+                SystemFeatureApiEntity api = new SystemFeatureApiEntity();
+                api.setFeatureId(featureId);
+                api.setHandlerKey(descriptor.handlerKey());
+                api.setResourceCode("");
+                api.setDeleted(Boolean.FALSE);
+                featureApiMapper.insert(api);
+                count++;
+            }
+        }
+        return count;
     }
 
     private int migrate(SystemMenuEntity page) {

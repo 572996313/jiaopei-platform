@@ -1,5 +1,7 @@
 package com.cornerstone.core.auth.dto;
 
+import com.cornerstone.core.common.security.SensitiveField;
+import com.cornerstone.core.common.security.SensitiveType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -12,7 +14,9 @@ public record UserAccountImportRowView(
     @Schema(description = "Excel 行号,含表头偏移,便于客户回到原文件定位") Integer rowNum,
     @Schema(description = "登录账号") String username,
     @Schema(description = "显示名称") String displayName,
-    @Schema(description = "手机号") String phone,
+    @Schema(description = "手机号")
+    @SensitiveField(type = SensitiveType.PHONE, display = SensitiveField.Display.PLAIN)
+    String phone,
     @Schema(description = "角色编码,原样回显") String roleCodes,
     @Schema(description = "状态,留空回显为 active") String status,
     @Schema(description = "本行是否校验通过") boolean valid,

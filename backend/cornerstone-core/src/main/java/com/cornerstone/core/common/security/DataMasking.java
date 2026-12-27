@@ -21,6 +21,16 @@ public final class DataMasking {
     private DataMasking() {
     }
 
+    /**
+     * 判断入参是否已经是脱敏掩码文本（含星号）。
+     *
+     * <p>编辑弹窗若拿不到明文会把列表里的掩码值原样回填，更新接口据此保留原值，
+     * 避免把 {@code 138****5678} 当成新手机号写库。</p>
+     */
+    public static boolean isMasked(String value) {
+        return value != null && value.indexOf(MASK_CHAR) >= 0;
+    }
+
     /** 按类型打码;OTHER 且无长度信息时全量打码。 */
     public static String mask(String value, SensitiveType type) {
         if (value == null) {
