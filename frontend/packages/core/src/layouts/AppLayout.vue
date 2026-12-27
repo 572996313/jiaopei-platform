@@ -247,7 +247,7 @@
           </el-tooltip>
         </div>
 
-        <nav class="rail-nav" @scroll.passive="railMenu = null">
+        <nav class="rail-nav">
           <div
             v-if="recentRailPages.length"
             ref="recentGroupRef"
@@ -267,7 +267,7 @@
                 class="rail-trigger"
                 :class="{ 'is-active': isPagePathActive(page.to) }"
                 :aria-label="page.label"
-                @contextmenu.prevent="openRailMenu($event, page, 'recent')"
+                @contextmenu="openRailMenu($event, page, 'recent')"
               >
                 <el-icon class="rail-icon"><component :is="page.icon || Document" /></el-icon>
                 <span v-if="railDisplay === 'label'" class="rail-label">{{ page.label }}</span>
@@ -330,7 +330,7 @@
                   :class="{ 'is-active': isPagePathActive(page.to) }"
                   :aria-label="page.label"
                   draggable="false"
-                  @contextmenu.prevent="openRailMenu($event, page, 'favorite')"
+                  @contextmenu="openRailMenu($event, page, 'favorite')"
                 >
                   <el-icon class="rail-icon"><component :is="page.icon || Document" /></el-icon>
                   <span v-if="railDisplay === 'label'" class="rail-label">{{ page.label }}</span>
@@ -396,7 +396,7 @@
 
         <!-- 内容卡里第一行是页签:标题在横幅上,页签只负责"开着哪几页"和切换 -->
         <div class="app-tabbar">
-          <nav ref="tabStripRef" class="app-tab-strip" @scroll="tabMenu = null">
+          <nav ref="tabStripRef" class="app-tab-strip">
             <div
               v-for="(tab, index) in tabs.tabs"
               :key="tab.path"
@@ -409,7 +409,7 @@
               :draggable="tabs.isPined(tab.path) ? 'false' : 'true'"
               @click="activateTab(tab.path)"
               @auxclick="onTabAuxClick(tab.path, $event)"
-              @contextmenu.prevent="openTabMenu(tab, $event)"
+              @contextmenu="openTabMenu(tab, $event)"
               @dragstart="onTabDragStart(index, $event)"
               @dragover.prevent
               @drop.prevent="onTabDrop(index)"
@@ -433,7 +433,7 @@
             ref="historyButtonRef"
             type="button"
             class="app-tab-history"
-            :class="{ 'is-open': !!historyMenu }"
+            :class="{ 'is-open': ctxMenuState?.menuId === 'history' }"
             title="最近查看的页面"
             @click="toggleHistoryMenu"
           >
@@ -459,78 +459,12 @@
     <!-- ============ 横幅全局搜索 ============ -->
     <NavSearchPalette v-model="searchOpen" :items="searchablePages" />
 
-    <!-- ============ 页签右键菜单 ============ -->
-    <div
-      v-if="tabMenu"
-      class="tab-context-menu"
-      :style="{ left: `${tabMenu.x}px`, top: `${tabMenu.y}px` }"
-    >
-      <button
-        v-for="item in tabMenuActions"
-        :key="item.action"
-        type="button"
-        class="tab-context-item"
-        :class="{ 'is-divided': item.action === 'single' }"
-        :disabled="!item.enabled"
-        @click="runTabMenu(item.action)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
-
-    <!-- ============ 最近查看 ============ -->
-    <div
-      v-if="historyMenu"
-      class="tab-context-menu app-history-menu"
-      :style="{ left: `${historyMenu.x}px`, top: `${historyMenu.y}px` }"
-    >
-      <button
-        v-for="item in tabs.history"
-        :key="item.path"
-        type="button"
-        class="tab-context-item app-history-item"
-        :class="{ 'is-opened': openedPaths.has(item.path) }"
-        :title="item.fullPath"
-        @click="goVisited(item)"
-      >
-        {{ item.label || item.path }}
-      </button>
-      <div v-if="!tabs.history.length" class="app-history-empty">还没有访问记录</div>
-    </div>
-
-    <!-- ============ 窄栏图标右键菜单：常用里收藏、收藏里取消/上移/下移 ============ -->
-    <div
-      v-if="railMenu"
-      class="tab-context-menu rail-context-menu"
-      :style="{ left: `${railMenu.x}px`, top: `${railMenu.y}px` }"
-    >
-      <div class="rail-context-title">{{ railMenu.page.label }}</div>
-      <button type="button" class="tab-context-item" @click="runRailMenuAction">
-        {{ railMenuActionLabel }}
-      </button>
-      <!--
-        收藏可拖动排序，这里补一条不依赖拖拽的路径：触控板不好拖、键盘用户用不了拖拽。
-        菜单不自动关，连点可以一格一格挪。
-      -->
-      <template v-if="railMenu.kind === 'favorite'">
-        <button
-          type="button"
-          class="tab-context-item"
-          :disabled="railFavoriteIndex <= 0"
-          @click="moveRailFavorite(-1)"
-        >
-          上移
-        </button>
-        <button
-          type="button"
-          class="tab-context-item"
-          :disabled="railFavoriteIndex < 0 || railFavoriteIndex >= favoriteRailPages.length - 1"
-          @click="moveRailFavorite(1)"
-        >
-          下移
-        </button>
-      </template>
-    </div>
+    <!--
+      ============ 全站右键/锚定菜单（全局单例） ============
+      页签右键、窄栏收藏右键、最近查看都走 service.openContextMenu 在这里渲染；
+      空白处的兜底菜单与全站拦截开关由本组件经 installCtxInterceptor 提供。
+    -->
+    <ContextMenuPanel />
 
     <!-- ============ 界面偏好：导航 / 横幅 / 主题 / 组展开策略 ============ -->
     <el-dialog v-model="preferencesVisible" title="界面偏好" width="460px">
@@ -579,6 +513,19 @@
           <el-radio value="manual">手动：仅点击展开，不自动展开</el-radio>
         </el-radio-group>
       </div>
+      <div class="menu-pref-group">
+        <div class="menu-pref-label">右键菜单</div>
+        <el-radio-group
+          :model-value="ctxInterceptEnabled"
+          class="menu-pref-options"
+          @update:model-value="setCtxInterceptEnabled($event === true)"
+        >
+          <el-radio :value="true"
+            >自定义菜单：右键全站接管，空白处弹当前页签动作（刷新/收藏/关闭）</el-radio
+          >
+          <el-radio :value="false">浏览器默认：右键恢复原生菜单，仅列表行等位置弹自定义菜单</el-radio>
+        </el-radio-group>
+      </div>
       <template #footer>
         <el-button @click="preferencesVisible = false">关闭</el-button>
       </template>
@@ -622,6 +569,18 @@ import {
 } from '@element-plus/icons-vue'
 import AllPagesDialog from './AllPagesDialog.vue'
 import NavSearchPalette from './NavSearchPalette.vue'
+import ContextMenuPanel from '@cornerstone/core/components/ContextMenu/ContextMenuPanel.vue'
+import {
+  closeContextMenu,
+  ctxInterceptEnabled,
+  ctxMenuState,
+  installCtxInterceptor,
+  openContextMenu,
+  setCtxInterceptEnabled,
+  toggleContextMenu,
+  uninstallCtxInterceptor,
+} from '@cornerstone/core/components/ContextMenu/service'
+import type { ContextMenuItem } from '@cornerstone/core/components/ContextMenu/types'
 import ConfigurableFormSurfaceHost from '@cornerstone/core/components/ConfigurableFormSurface/index.vue'
 import UserAvatar from '@cornerstone/core/components/UserAvatar.vue'
 import UserProfileDialog from '@cornerstone/core/components/UserProfileDialog.vue'
@@ -649,7 +608,6 @@ import {
   useTabsStore,
   type PageTab,
   type TabCloseMode,
-  type VisitedPage,
 } from '@cornerstone/core/stores/tabs'
 
 const route = useRoute()
@@ -1029,55 +987,7 @@ function onTabAuxClick(path: string, event: MouseEvent) {
 /** 菜单里的动作:刷新不改页签列表,其余四种是按被右键页签算的关闭范围 */
 type TabMenuAction = 'refresh' | TabCloseMode
 
-const TAB_MENU_WIDTH = 152
-const TAB_MENU_HEIGHT = 172
-
-const tabMenu = ref<{ path: string; x: number; y: number } | null>(null)
-
-/** 被右键页签的位置:左侧/右侧两项的可用范围按它算 */
-const tabMenuIndex = computed(() =>
-  tabMenu.value ? tabs.tabs.findIndex((item) => item.path === tabMenu.value?.path) : -1
-)
-
-const tabMenuActions = computed<Array<{ label: string; action: TabMenuAction; enabled: boolean }>>(
-  () => {
-    const index = tabMenuIndex.value
-    const total = tabs.tabs.length
-    const targetPined = tabMenu.value ? tabs.isPined(tabMenu.value.path) : false
-    /** 可关闭的普通页签（固定页签任何模式都关不掉，不能为它点亮菜单项） */
-    const closableOther = (from: number, to: number): boolean =>
-      tabs.tabs.slice(from, to).some((item) => !tabs.isPined(item.path))
-    const closableExceptTarget = tabs.tabs.some(
-      (item) => item.path !== tabMenu.value?.path && !tabs.isPined(item.path)
-    )
-    return [
-      { label: '刷新页面', action: 'refresh', enabled: true },
-      { label: '关闭当前', action: 'single', enabled: total > 1 && !targetPined },
-      { label: '关闭其他', action: 'others', enabled: closableExceptTarget },
-      { label: '关闭左侧', action: 'left', enabled: index > 0 && closableOther(0, index) },
-      {
-        label: '关闭右侧',
-        action: 'right',
-        enabled: index >= 0 && index < total - 1 && closableOther(index + 1, total),
-      },
-    ]
-  }
-)
-
-function openTabMenu(tab: PageTab, event: MouseEvent) {
-  tabMenu.value = {
-    path: tab.path,
-    x: Math.max(8, Math.min(event.clientX, window.innerWidth - TAB_MENU_WIDTH - 8)),
-    y: Math.max(8, Math.min(event.clientY, window.innerHeight - TAB_MENU_HEIGHT - 8)),
-  }
-}
-
-async function runTabMenu(action: TabMenuAction) {
-  const target = tabMenu.value
-  tabMenu.value = null
-  if (!target) {
-    return
-  }
+async function runTabMenu(action: TabMenuAction, target: PageTab) {
   if (action === 'refresh') {
     // 刷新是重挂页面，未保存的编辑草稿会丢：先过一遍该页签的关闭前守卫
     if (!(await tabs.confirmClose(target.path))) {
@@ -1087,6 +997,52 @@ async function runTabMenu(action: TabMenuAction) {
     return
   }
   await closeTabs(action, target.path)
+}
+
+/** 被右键页签的动作清单:enabled 按右键那一刻的页签状态算(固定页签任何模式都关不掉) */
+function tabMenuItemsFor(tab: PageTab): ContextMenuItem[] {
+  const index = tabs.tabs.findIndex((item) => item.path === tab.path)
+  const total = tabs.tabs.length
+  const targetPined = tabs.isPined(tab.path)
+  /** 范围内可关闭的普通页签:一个都找不到就不点亮该项 */
+  const closableOther = (from: number, to: number): boolean =>
+    tabs.tabs.slice(from, to).some((item) => !tabs.isPined(item.path))
+  const closableExceptTarget = tabs.tabs.some(
+    (item) => item.path !== tab.path && !tabs.isPined(item.path)
+  )
+  return [
+    { key: 'refresh', label: '刷新页面', onClick: () => runTabMenu('refresh', tab) },
+    {
+      // 刷新与"关闭 ×"是两类动作,中间断一道线
+      key: 'single',
+      label: '关闭当前',
+      divided: true,
+      disabled: total <= 1 || targetPined,
+      onClick: () => runTabMenu('single', tab),
+    },
+    {
+      key: 'others',
+      label: '关闭其他',
+      disabled: !closableExceptTarget,
+      onClick: () => runTabMenu('others', tab),
+    },
+    {
+      key: 'left',
+      label: '关闭左侧',
+      disabled: index <= 0 || !closableOther(0, index),
+      onClick: () => runTabMenu('left', tab),
+    },
+    {
+      key: 'right',
+      label: '关闭右侧',
+      disabled: index < 0 || index >= total - 1 || !closableOther(index + 1, total),
+      onClick: () => runTabMenu('right', tab),
+    },
+  ]
+}
+
+function openTabMenu(tab: PageTab, event: MouseEvent) {
+  openContextMenu({ event, items: tabMenuItemsFor(tab) })
 }
 
 /** ================= 页签拖拽排序 ================= */
@@ -1115,38 +1071,36 @@ function onTabDrop(index: number) {
 
 /** ================= 最近查看 ================= */
 
-/** 行尾那个入口的位置;菜单是右对齐挂在入口下面的 */
-const HISTORY_MENU_WIDTH = 220
-
 const historyButtonRef = ref<HTMLElement | null>(null)
-const historyMenu = ref<{ x: number; y: number } | null>(null)
 
 /** 已经开着的历史记录只是切过去,不另开页签,所以给个区别标记 */
 const openedPaths = computed(() => new Set(tabs.tabs.map((tab) => tab.path)))
 
 function toggleHistoryMenu() {
-  if (historyMenu.value) {
-    historyMenu.value = null
+  const anchor = historyButtonRef.value
+  if (!anchor) {
     return
   }
-  const rect = historyButtonRef.value?.getBoundingClientRect()
-  if (!rect) {
-    return
-  }
-  tabMenu.value = null
-  historyMenu.value = {
-    x: Math.max(8, rect.right - HISTORY_MENU_WIDTH),
-    y: rect.bottom + 6,
-  }
-}
-
-/** 点历史记录:没开过就等于新开一页,开过就是切回它最近那次的位置 */
-function goVisited(page: VisitedPage) {
-  historyMenu.value = null
-  if (page.path === route.path) {
-    return
-  }
-  router.push(page.fullPath)
+  // 菜单右对齐挂在入口下;入口按钮那一击传给 ignoreClickWithin,否则点开的菜单会被同一次点击关掉
+  toggleContextMenu({
+    anchor,
+    menuId: 'history',
+    placement: 'bottom-end',
+    ignoreClickWithin: anchor,
+    items: tabs.history.map(
+      (page): ContextMenuItem => ({
+        key: page.path,
+        label: page.label || page.path,
+        marked: openedPaths.value.has(page.path),
+        onClick: () => {
+          // 点历史记录:没开过就等于新开一页,开过就是切回它最近那次的位置
+          if (page.path !== route.path) {
+            router.push(page.fullPath)
+          }
+        },
+      })
+    ),
+  })
 }
 
 /** 页签多到溢出时,切过去的页签要自己滚进可视区(block: nearest 避免顺带把页面滚走) */
@@ -1668,7 +1622,7 @@ const RAIL_TIP = {
   enterable: false,
 }
 
-const { favoritePaths, toggleFavorite, moveFavorite } = useFavoritePages()
+const { favoritePaths, isFavorite, toggleFavorite, moveFavorite } = useFavoritePages()
 
 /**
  * 常用栏的位置存本机：只存"图标按什么顺序排"，名称与图标仍从菜单树实时取。
@@ -1821,68 +1775,48 @@ function isPagePathActive(path: string) {
  * 而且拖拽没有键盘路径；右键菜单是这个后台既有的一套交互（页签、最近查看都用它），
  * 客户不用重新学。发现成本靠「全部功能」面板顶部那句提示补上。
  */
-/** 与 `.rail-context-menu` 的 width 保持一致，钳制右边界时按它算 */
-const RAIL_MENU_WIDTH = 168
-
-const railMenu = ref<{
-  x: number
-  y: number
-  page: SearchablePage
-  kind: 'recent' | 'favorite'
-} | null>(null)
-
 function openRailMenu(event: MouseEvent, page: SearchablePage, kind: 'recent' | 'favorite') {
-  railMenu.value = {
-    x: Math.max(8, Math.min(event.clientX, window.innerWidth - RAIL_MENU_WIDTH - 8)),
-    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 96)),
-    page,
-    kind,
+  // items 用 getter：上移/下移是 keepOpen 连点，挪一格后 disabled 与位置要按最新收藏序重算
+  const items = (): ContextMenuItem[] => {
+    /** 该页当前排在第几位：按路径实时算，拖动过、或别处删过收藏也能跟上 */
+    const favoriteIndex =
+      kind === 'favorite' ? favoriteRailPages.value.findIndex((item) => item.to === page.to) : -1
+    /** `to` 是插入位，往下挪一档等于插到下一项的后面 */
+    const move = (offset: -1 | 1) => {
+      if (favoriteIndex < 0) {
+        return
+      }
+      moveFavorite(favoriteIndex, offset < 0 ? favoriteIndex - 1 : favoriteIndex + 2)
+    }
+    return [
+      {
+        key: 'favorite',
+        label: kind === 'favorite' ? '取消收藏' : '收进收藏',
+        onClick: () => {
+          toggleFavorite(page.to)
+        },
+      },
+      ...(kind === 'favorite'
+        ? [
+            // 收藏可拖动排序，这里补一条不依赖拖拽的路径：触控板不好拖、键盘用户用不了拖拽
+            { key: 'up', label: '上移', keepOpen: true, disabled: favoriteIndex <= 0, onClick: () => move(-1) },
+            {
+              key: 'down',
+              label: '下移',
+              keepOpen: true,
+              disabled: favoriteIndex < 0 || favoriteIndex >= favoriteRailPages.value.length - 1,
+              onClick: () => move(1),
+            },
+          ]
+        : []),
+    ]
   }
+  openContextMenu({ event, title: page.label, items })
 }
 
-/** 菜单里那一条动作的文案：常用里是收藏，收藏里是取消 */
-const railMenuActionLabel = computed(() =>
-  railMenu.value?.kind === 'favorite' ? '取消收藏' : '收进收藏'
-)
-
-/** 右键的收藏项当前排在第几位：按路径实时算，拖动过、或别处删过收藏也能跟上 */
-const railFavoriteIndex = computed(() =>
-  railMenu.value?.kind === 'favorite'
-    ? favoriteRailPages.value.findIndex((page) => page.to === railMenu.value?.page.to)
-    : -1
-)
-
-/** 菜单里的上移/下移：`to` 是插入位，往下挪一档等于插到下一项的后面 */
-function moveRailFavorite(offset: -1 | 1) {
-  const index = railFavoriteIndex.value
-  if (index < 0) {
-    return
-  }
-  moveFavorite(index, offset < 0 ? index - 1 : index + 2)
-}
-
-function runRailMenuAction() {
-  if (!railMenu.value) {
-    return
-  }
-  toggleFavorite(railMenu.value.page.to)
-  railMenu.value = null
-}
-
-/** 点击侧边栏之外的区域:收起 smart 模式下展开的组,以及页签右键菜单 */
+/** 点击侧边栏之外的区域:收起 smart 模式下展开的组(右键菜单的关闭由 ContextMenuPanel 自理) */
 function handleDocumentClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
-  if (tabMenu.value && !target?.closest('.tab-context-menu')) {
-    tabMenu.value = null
-  }
-  // 入口自身那一击交给 toggleHistoryMenu 处理,否则点了打不开
-  if (historyMenu.value && !target?.closest('.app-history-menu, .app-tab-history')) {
-    historyMenu.value = null
-  }
-  // 窄栏图标的右键菜单：点菜单本身要能执行动作，点别处才收起
-  if (railMenu.value && !target?.closest('.rail-context-menu')) {
-    railMenu.value = null
-  }
   const insideNav = !!target?.closest('.app-nav')
   if (menuPreferences.value.groupExpand === 'smart' && !insideNav && openGroups.value.size) {
     openGroups.value = new Set()
@@ -1891,29 +1825,58 @@ function handleDocumentClick(event: MouseEvent) {
 
 function handleDocumentKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
-    tabMenu.value = null
-    historyMenu.value = null
-    railMenu.value = null
     searchOpen.value = false
     return
   }
   // Ctrl/⌘+K：不打开「全部功能」面板也能直接跳页，习惯键盘的人不必点两次
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    tabMenu.value = null
-    historyMenu.value = null
+    closeContextMenu()
     searchOpen.value = !searchOpen.value
   }
+}
+
+/** 空白处右键的兜底菜单:当前页签的三个常用动作(「界面偏好」里切回浏览器原生时不弹) */
+function defaultCtxItems(): ContextMenuItem[] {
+  const path = route.path
+  return [
+    {
+      key: 'refresh',
+      label: '刷新页面',
+      onClick: async () => {
+        if (await tabs.confirmClose(path)) {
+          tabs.refresh(path)
+        }
+      },
+    },
+    {
+      key: 'favorite',
+      label: isFavorite(path) ? '取消收藏当前页' : '收藏当前页',
+      onClick: () => {
+        toggleFavorite(path)
+      },
+    },
+    {
+      key: 'close',
+      label: '关闭页签',
+      divided: true,
+      disabled: tabs.tabs.length <= 1 || tabs.isPined(path),
+      onClick: () => void closeTabs('single', path),
+    },
+  ]
 }
 
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleDocumentKeydown)
+  // 全站右键兜底拦截:注册区域(表格行/页签/收藏)自己 open,空白处走这份默认菜单
+  installCtxInterceptor(defaultCtxItems)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleDocumentKeydown)
+  uninstallCtxInterceptor()
   // 拖动中切走页面时 window 上的监听要一并摘掉，否则会一直跟着指针改列宽/常用高度
   onRailResizeEnd()
   onRecentResizeEnd()

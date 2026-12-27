@@ -648,6 +648,7 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
   - **没有 `useOptionalCode` 这个判据了，别把它加回来**：显隐只有一个来源 `useAutoCode(resource)`（`composables/use-code-rules.ts`）——它同时决定"打开时预填"和"要不要显示「重新生成」"。
   - **启用集合是模块级单例，一次请求喂全站**（口径同 `composables/use-branding.ts`）：拉不到就按"全没启用"处理、不重试不弹错——这颗按钮与这条预填都只是快捷入口，没有它页面照样能用；但**绝不能默认全开**，没启用的资源点了必报"XX未启用自动编号"。编号规则维护页保存成功后要调 `invalidateEnabledCodeResources()`，否则各新增页的按钮显隐要重进页面才跟上。
   - **新增带编号的档案页**：前端挂 `CodeInput`（打开即预填、保存前必填）+ 后端 Service 走 `resolveForCreate`，创建 DTO **不要写 `@NotBlank`**（守护：`CodeRuleWiringTest#每个登记资源的创建请求都不许再挂非空校验`；校验落 Service 才能让小程序/批量入口与 PC 入口各走各的判空）。例外是查找键（小程序绑号 `studentNo`）与"编码由别处给定"的入口（时间段模板、教师批量导入），它们不经引擎。
+- **右键菜单全站一个原语（2026-12-27，`packages/core/src/components/ContextMenu/`）**：菜单渲染只有全局单例 `ContextMenuPanel`（AppLayout 挂载，Teleport 到 body），接入只有两种写法——数据驱动的动态区域直接调 `openContextMenu({ event, items })`（**表格行已内置**：`ConfigurableList` 行右键镜像 `actions_json` 行动作，同一套 featureKey/visible/disabled 口径、不受"最多平铺 3 个"折叠约束，无可见动作时放行原生）；静态挂点用 `v-ctx="{ items: () => [...] }"` 指令。不要再手写绝对定位弹层菜单——页签/窄栏收藏/最近查看三处旧弹层已迁入并删除。拦截口径：**注册区域才拦**（组件 handler 自己 preventDefault，AppLayout 的 document 冒泡兜底监听见 `defaultPrevented` 即跳过，所以 Element Plus 组件内部的 contextmenu 行为不被误杀）；嵌套区域内层完全替换外层、不做合并；输入框只拦不弹（复制粘贴/撤销靠键盘快捷键）；「界面偏好」里有开关（`localStorage: cornerstone-ctx-menu`）可全站切回浏览器原生，关掉后注册区域的自定义菜单仍生效。items 支持 getter 形式（keepOpen 连点期间 disabled 实时重算）；右键是瞬时意图，**不改勾选与 current-row**。
 
 ### 滚动与铺满：外层不滚、铺满优先、区域自滚（必填，2026-12-26 定稿）
 

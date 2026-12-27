@@ -13,6 +13,8 @@ import {
 import DictSelect from '@cornerstone/core/components/DictSelect.vue'
 import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import DisabledActionTip from '@cornerstone/core/components/DisabledActionTip.vue'
+import { openContextMenu } from '@cornerstone/core/components/ContextMenu/service'
+import type { ContextMenuItem } from '@cornerstone/core/components/ContextMenu/types'
 import { requestGet } from '@cornerstone/core/api/request'
 import type { PageResult } from '@cornerstone/core/api/common'
 import type { ListConfigSummary } from '@cornerstone/core/api/system'
@@ -1273,6 +1275,44 @@ function fireActionByName(name: string, row?: Record<string, any>) {
   }
 }
 
+/** 危险动作(删除/下线一类)在右键菜单里标红,并在第一组危险项前断一道线 */
+function isDangerRowAction(action: ListActionConfig): boolean {
+  return action.buttonType === 'danger' || action.actionType === 'delete'
+}
+
+/**
+ * 行右键菜单:镜像操作列的动作全集(featureKey、行谓词同一套口径),只是不受
+ * 「最多平铺 3 个」的宽度约束——右键没有宽度压力,折叠进「更多」的动作在这里全铺开。
+ * 右键是瞬时意图,不改勾选与 current-row;行上没有可见动作时放行原生菜单。
+ */
+function handleRowContextMenu(row: Record<string, any>, _column: unknown, event: MouseEvent) {
+  const actions = rowActionsFor(row)
+  if (!actions.length) {
+    return
+  }
+  let dangerStarted = false
+  openContextMenu({
+    event,
+    items: actions.map((action): ContextMenuItem => {
+      const danger = isDangerRowAction(action)
+      const divided = danger && !dangerStarted
+      if (danger) {
+        dangerStarted = true
+      }
+      const tip = actionDisabledTip(action, row)
+      return {
+        key: action.action,
+        label: actionLabel(action, row),
+        disabled: actionDisabled(action, row),
+        disabledTip: tip || undefined,
+        danger,
+        divided,
+        onClick: () => fireAction(action, row),
+      }
+    }),
+  })
+}
+
 watch(
   () => props.resourceCode,
   () => {
@@ -1827,6 +1867,7 @@ defineExpose({
           @selection-change="handleSelectionChange"
           @current-change="handleCurrentChange"
           @row-click="handleRowClick"
+          @row-contextmenu="handleRowContextMenu"
         >
           <template #empty>
             <el-empty

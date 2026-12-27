@@ -8,6 +8,7 @@ import { router } from './router'
 import { store } from '@cornerstone/core/stores'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { featureDirective } from '@cornerstone/core/directives/feature'
+import { ctxDirective } from '@cornerstone/core/directives/ctx'
 import { installDialogResize } from '@cornerstone/core/utils/dialog-resize'
 // 只为副作用 import:模块加载即把 html.dark 类刷上,首帧外观就正确,不等 AppLayout onMounted
 import '@cornerstone/core/composables/use-theme'
@@ -22,6 +23,8 @@ async function bootstrap() {
   // 右下角拖拽改尺寸（Element Plus 无此能力，见 utils/dialog-resize.ts）
   installDialogResize()
   app.directive('feature', featureDirective)
+  // v-ctx:声明式右键菜单区域(渲染由 AppLayout 挂的全局单例 ContextMenuPanel 负责)
+  app.directive('ctx', ctxDirective)
 
   const auth = useAuthStore(store)
   await auth.bootstrap()
