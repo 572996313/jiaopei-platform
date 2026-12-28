@@ -180,6 +180,7 @@ class SystemMenuServiceImplTest {
         assertTrue(wrapper.getSqlSegment().contains("id IN"),
             "目录节点应展开成 id IN 条件,实际:" + wrapper.getSqlSegment());
         Collection<Object> params = wrapper.getParamNameValuePairs().values();
+        // 目录自身要在列表里：用户已经点到了这个目录，编辑它不该再回上级找
         assertTrue(params.contains(1L) && params.contains(2L), "范围应含目录自身与后代页面");
         assertFalse(params.contains(3L), "范围外的节点不应进入查询");
     }

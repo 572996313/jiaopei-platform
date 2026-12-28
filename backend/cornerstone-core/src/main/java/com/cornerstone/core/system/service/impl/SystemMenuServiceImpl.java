@@ -112,8 +112,10 @@ public class SystemMenuServiceImpl implements SystemMenuService {
             }
             wrapper.in(SystemMenuEntity::getId, scopeIds);
         }
-        // 与树内同级顺序（menuComparator）保持一致：排序号升序、菜单编码升序
-        wrapper.orderByAsc(SystemMenuEntity::getSortNo)
+        // 目录排在前、页面排在后（menu_type 字典序 catalog < menu 天然满足），
+        // 组内再按排序号、菜单编码升序，与树内同级顺序（menuComparator）保持一致
+        wrapper.orderByAsc(SystemMenuEntity::getMenuType)
+            .orderByAsc(SystemMenuEntity::getSortNo)
             .orderByAsc(SystemMenuEntity::getMenuCode);
         Page<SystemMenuEntity> page = menuMapper.selectPage(query.toPage(), wrapper);
         return PageResult.of(page, menu -> toView(menu, List.of()));

@@ -48,7 +48,7 @@ public class SystemMenuController {
     }
 
     @Operation(summary = "菜单分页列表",
-        description = "支持左树范围筛选(menuId 选目录时包含其下所有后代节点,选页面节点只匹配自身);"
+        description = "支持左树范围筛选(menuId 选目录时含自身与全部后代节点,选页面节点只匹配自身);"
             + "平铺返回,默认按排序号、菜单编码升序")
     @GetMapping("/menus/page")
     public ApiResponse<PageResult<MenuView>> page(@Valid @ParameterObject MenuPageQuery query) {
