@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.auth.service.SystemUserService;
@@ -59,6 +60,15 @@ public class SystemUserController {
     @PutMapping("/{id}")
     public ApiResponse<UserView> update(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest request) {
         return ApiResponse.success("用户已更新", systemUserService.updateUser(id, request));
+    }
+
+    @FeatureApi("user-toggle-status")
+    @Operation(summary = "启用或停用用户账号",
+            description = "只切换状态，不重写资料字段；停用同时让该账号的会话失效")
+    @PutMapping("/{id}/status")
+    public ApiResponse<UserView> updateStatus(@PathVariable Long id,
+                                              @Valid @RequestBody UserStatusUpdateRequest request) {
+        return ApiResponse.success("用户状态已更新", systemUserService.updateUserStatus(id, request));
     }
 
     @Operation(summary = "重置用户密码")

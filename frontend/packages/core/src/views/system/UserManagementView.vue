@@ -95,10 +95,8 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import {
-  createSystemUser,
   fetchSystemRoles,
   resetSystemUserPassword,
-  updateSystemUser,
   updateSystemUserRoles,
 } from '@cornerstone/core/api/system'
 import type { SystemRoleSummary, SystemUserSummary } from '@cornerstone/core/api/system'
@@ -118,7 +116,6 @@ import {
   deregisterUserWithConfirm,
   ensureStatusDictLoaded,
   toMessage,
-  trimToUndefined,
   useInstitutionDisplay,
   useStatusOptions,
 } from './shared'
@@ -430,38 +427,18 @@ const backendCrud = computed<CrudPageOptions>(() => ({
       remark: '',
     }
   },
-  buildCreatePayload: (form) => ({
-    institutionId: String(form.institutionId ?? '').trim(),
-    departmentId: trimToUndefined(form.departmentId),
-    username: String(form.username ?? '').trim(),
-    displayName: String(form.displayName ?? '').trim(),
-    phone: trimToUndefined(form.phone),
-    initialPassword: trimToUndefined(form.initialPassword),
-    status: form.status || 'active',
-    remark: trimToUndefined(form.remark),
-  }),
-  buildUpdatePayload: (form) => ({
-    institutionId: String(form.institutionId ?? '').trim(),
-    // 显式带上部门（空值即解绑），避免只改其他字段时把部门清掉
-    departmentId: trimToUndefined(form.departmentId) ?? null,
-    displayName: String(form.displayName ?? '').trim(),
-    phone: trimToUndefined(form.phone),
-    status: form.status || 'active',
-    remark: trimToUndefined(form.remark),
-  }),
-  createApi: (payload) => createSystemUser(payload),
-  updateApi: (id, payload) => updateSystemUser(id, payload),
-  // 工具栏下拉会明确给「启用/停用」目标;行内点击不传,按当前状态翻转
-  toggleStatusApi: (row, targetStatus) =>
-    updateSystemUser(row.id, {
-      institutionId: row.institutionId,
-      // 停用/启用只翻状态，部门必须原样带回，否则会被当成解绑
-      departmentId: row.departmentId ?? null,
-      displayName: row.displayName,
-      phone: row.phone || undefined,
-      status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
-      remark: row.remark || undefined,
-    }),
+  // 新增/编辑/启停的接口与 payload 由 system-users 的 crud_json 驱动（V233/V200），
+  // 宿主不再手写 buildXxxPayload / createApi / updateApi / toggleStatusApi；
+  // 导入/重置密码/分配角色/注销是配置装不下的业务动作，仍走 extraActions。
+  actionExtras: {
+    toggleStatus: {
+      // 停用自己会把当前登录会话踢掉（后端启停接口无“不能停自己”守卫，
+      // 与注销不同），前端先挡一层
+      disabled: (row) =>
+        String((row as SystemUserSummary | undefined)?.id ?? '') ===
+        String(auth.currentUser?.userId ?? ''),
+    },
+  },
   extraActions: {
     'user-import': {
       handler: () => {

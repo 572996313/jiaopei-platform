@@ -12,6 +12,7 @@ import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.auth.event.UserAccountDeregisteredEvent;
@@ -214,6 +215,31 @@ public class SystemUserServiceImpl implements SystemUserService {
             authApplicationService.invalidateUserSessions(id);
         }
 
+        return toView(entity);
+    }
+
+    @Override
+    @Transactional
+    public UserView updateUserStatus(Long id, UserStatusUpdateRequest request) {
+        AuthenticatedUser current = AuthContext.requireUser();
+        UserAccountEntity entity = requireUser(id);
+        // 启停虽不像注销那样不可逆，但也属于账号管理写操作，机构比对与注销同口径：
+        // 非平台管理员只能动本机构的账号，不能拿 id 直改他机构
+        assertSameInstitutionUnlessPlatformAdmin(current, entity);
+
+        String target = CommonStatus.requireValidIfPresent("用户状态", request.status());
+        if (target == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "状态不能为空");
+        }
+        String oldStatus = entity.getStatus();
+        if (!target.equals(oldStatus)) {
+            entity.setStatus(target);
+            userAccountMapper.updateById(entity);
+            if (CommonStatus.ACTIVE.equals(oldStatus)) {
+                // 启用→停用必须踢会话：权限快照在 JWT 里，不清则停用账号在令牌过期前还能用
+                authApplicationService.invalidateUserSessions(id);
+            }
+        }
         return toView(entity);
     }
 

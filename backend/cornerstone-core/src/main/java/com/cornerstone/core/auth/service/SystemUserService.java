@@ -4,6 +4,7 @@ import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.common.api.PageResult;
@@ -18,6 +19,12 @@ public interface SystemUserService {
     UserView createUser(UserCreateRequest request);
 
     UserView updateUser(Long id, UserUpdateRequest request);
+
+    /**
+     * 只切换账号启用/停用状态：不重写资料字段，停用同时让该账号的会话失效。
+     * 与全量更新接口共用「启用→停用踢会话」的口径，供列表页启停按钮直调。
+     */
+    UserView updateUserStatus(Long id, UserStatusUpdateRequest request);
 
     ResetPasswordResponse resetPassword(Long id);
 
