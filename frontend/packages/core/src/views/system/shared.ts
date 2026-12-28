@@ -1,9 +1,11 @@
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useDictStore } from '@cornerstone/core/stores/dict'
-import { fetchSystemDictItems } from '@cornerstone/core/api/system'
-import type { DictItemSummary, DictTagType } from '@cornerstone/core/api/system'
+import { deregisterSystemUser, fetchSystemDictItems } from '@cornerstone/core/api/system'
+import type { DictItemSummary, DictTagType, SystemUserSummary } from '@cornerstone/core/api/system'
+import { toMessage } from '@cornerstone/core/utils/error'
 
 /**
  * 系统设置各模块页的共享工具与状态字典。
@@ -13,7 +15,7 @@ import type { DictItemSummary, DictTagType } from '@cornerstone/core/api/system'
  */
 
 // 错误文案与文本归一都收口在 core 公共工具，本文件只转出，不再各写一份
-export { toMessage } from '@cornerstone/core/utils/error'
+export { toMessage }
 export { trimToUndefined } from '@cornerstone/core/utils/text'
 
 /** 状态字典加载失败或尚未加载时的兜底选项(与后端 common_status 一致) */
@@ -203,4 +205,35 @@ export function useInstitutionDisplay() {
   }
 
   return { institutionMap, formatInstitution }
+}
+
+/**
+ * 注销账号(用户管理页与小程序账号页共用):启用中的账号先停用才能注销,
+ * 确认文案交代不可恢复与连带后果。成功后由调用方刷新列表。
+ */
+export async function deregisterUserWithConfirm(user: SystemUserSummary, reload: () => void) {
+  if (user.status === 'active') {
+    ElMessage.warning('该账号仍在启用中，请先停用再注销')
+    return
+  }
+
+  const name = user.displayName || user.username
+  try {
+    await ElMessageBox.confirm(
+      `确定注销账号「${name}（${user.username}）」吗?账号、角色分配与注册凭证会被删除且不可恢复;` +
+        '该账号绑定的教师/学员档案保留,但会解除归属,微信绑定需重新注册。',
+      '注销确认',
+      { type: 'warning', confirmButtonText: '确认注销', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+
+  try {
+    await deregisterSystemUser(user.id)
+    ElMessage.success('账号已注销')
+    reload()
+  } catch (error) {
+    ElMessage.error(toMessage(error, '注销失败'))
+  }
 }

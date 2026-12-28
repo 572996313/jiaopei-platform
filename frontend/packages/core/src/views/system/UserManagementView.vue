@@ -1,14 +1,14 @@
 <template>
   <section class="education-page user-page">
     <!--
-      页面级帮助（两个页签 + 左树 + 注销后果）写在 system-users 的 page_json.description，
-      由 ConfigurableCrudPage 自动收进「帮助」弹窗；小程序账号那份自带说明，
-      两个页签各自只有一个帮助入口。
+      页面级帮助（左树 + 注销后果）写在 system-users 的 page_json.description，
+      由 ConfigurableCrudPage 自动收进「帮助」弹窗；小程序账号已拆到独立页面
+      （MiniappUserManagementView，帮助说明在 system-users-miniapp 自己的配置里）。
     -->
 
-    <div class="department-layout" :class="{ 'is-single': activeTab !== 'backend' }">
-      <!-- 左树只服务「后台账号」：小程序账号按注册来源收窄，与组织/部门无关 -->
-      <aside v-if="activeTab === 'backend'" class="panel-card department-tree-panel">
+    <div class="department-layout">
+      <!-- 左树按组织/部门收窄本页账号；小程序自助注册的账号与组织无关，不进本页口径 -->
+      <aside class="panel-card department-tree-panel">
         <div class="department-tree-head">
           <span class="panel-title">组织 / 部门</span>
           <el-tag v-if="treeData.length" size="small" type="info" effect="plain">
@@ -42,29 +42,15 @@
       </aside>
 
       <article class="panel-card education-panel department-main">
-        <el-tabs v-model="activeTab" class="user-tabs">
-          <el-tab-pane label="后台账号" name="backend">
-            <ConfigurableCrudPage
-              ref="backendCrudRef"
-              resource-code="system-users"
-              bare
-              :list-context="listRenderContext"
-              :form-context="userFormContext"
-              :on-field-change="userFieldHooks"
-              :crud="backendCrud"
-            />
-          </el-tab-pane>
-          <!-- 小程序账号首屏通常不看，懒挂载省一次配置与取数 -->
-          <el-tab-pane label="小程序账号" name="miniapp" :lazy="true">
-            <ConfigurableCrudPage
-              ref="miniappCrudRef"
-              resource-code="system-users-miniapp"
-              bare
-              :form-context="miniappFormContext"
-              :crud="miniappCrud"
-            />
-          </el-tab-pane>
-        </el-tabs>
+        <ConfigurableCrudPage
+          ref="backendCrudRef"
+          resource-code="system-users"
+          bare
+          :list-context="listRenderContext"
+          :form-context="userFormContext"
+          :on-field-change="userFieldHooks"
+          :crud="backendCrud"
+        />
       </article>
     </div>
 
@@ -110,7 +96,6 @@ import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import {
   createSystemUser,
-  deregisterSystemUser,
   fetchSystemRoles,
   resetSystemUserPassword,
   updateSystemUser,
@@ -130,6 +115,7 @@ import type { RenderContext } from '@cornerstone/core/components/ConfigurableLis
 import type { QueryOption } from '@cornerstone/core/components/ConfigurableList/types'
 import {
   defaultStatusValue,
+  deregisterUserWithConfirm,
   ensureStatusDictLoaded,
   toMessage,
   trimToUndefined,
@@ -144,14 +130,10 @@ const { institutionMap, formatInstitution } = useInstitutionDisplay()
 const statusOptions = useStatusOptions()
 
 const backendCrudRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
-const miniappCrudRef = ref<InstanceType<typeof ConfigurableCrudPage> | null>(null)
 const institutions = ref<InstitutionSummary[]>([])
 const roles = ref<SystemRoleSummary[]>([])
 /** 当前表单机构下的部门下拉选项(机构切换时由字段钩子刷新) */
 const departmentOptions = ref<QueryOption[]>([])
-
-/** 页签:backend=后台账号(带左树), miniapp=小程序账号(按注册来源收窄) */
-const activeTab = ref<'backend' | 'miniapp'>('backend')
 
 /** 批量导入账号向导开关 */
 const importDialogVisible = ref(false)
@@ -191,10 +173,7 @@ const userFormContext = computed<RenderContext>(() => ({
   departmentOptions: departmentOptions.value,
 }))
 
-/** 小程序账号表单只有状态一个下拉,不需要机构/部门 */
-const miniappFormContext = computed<RenderContext>(() => ({
-  statusOptions: statusOptions.value,
-}))
+/** 小程序账号已拆到独立页面(MiniappUserManagementView)，本页只剩后台账号一套表单 */
 
 // ---------------------------------------------------------------- 左树
 
@@ -497,7 +476,10 @@ const backendCrud = computed<CrudPageOptions>(() => ({
     },
     'user-deregister': {
       handler: (row) =>
-        void handleDeregister(row as SystemUserSummary, () => backendCrudRef.value?.reload()),
+        void deregisterUserWithConfirm(
+          row as SystemUserSummary,
+          () => backendCrudRef.value?.reload()
+        ),
       // 注销当前登录账号等于把自己关在门外,后端同样会拒绝
       disabled: (row) =>
         String((row as SystemUserSummary | undefined)?.id ?? '') ===
@@ -506,83 +488,8 @@ const backendCrud = computed<CrudPageOptions>(() => ({
   },
 }))
 
-// ---------------------------------------------------------------- 小程序账号 CRUD
-
-/**
- * 小程序账号由微信端自助注册,没有后台口令:
- * 不提供新增/导入/重置密码/分配角色——重置密码会凭空给它发一个口令。
- * 列表接口与后台账号同一个(/system/users/page),靠 fixedParams 固定注册来源。
- */
-const miniappCrud: CrudPageOptions = {
-  resourceName: '小程序账号',
-  fixedParams: { registerSource: 'WECHAT_MINIAPP' },
-  buildInitial: (mode, row) => {
-    if (mode === 'edit' && row) {
-      return {
-        displayName: row.displayName ?? '',
-        phone: row.phone ?? '',
-        status: row.status ?? 'active',
-        remark: row.remark ?? '',
-      }
-    }
-    return { displayName: '', phone: '', status: 'active', remark: '' }
-  },
-  // 编辑接口要求机构必填、部门按下发值整体覆盖,表单里没有这两个字段,只能从原行带回
-  buildUpdatePayload: (form, row) => ({
-    institutionId: String(row.institutionId ?? ''),
-    departmentId: row.departmentId ?? null,
-    displayName: String(form.displayName ?? '').trim(),
-    phone: trimToUndefined(form.phone),
-    status: form.status || 'active',
-    remark: trimToUndefined(form.remark),
-  }),
-  updateApi: (id, payload) => updateSystemUser(id, payload),
-  toggleStatusApi: (row, targetStatus) =>
-    updateSystemUser(row.id, {
-      institutionId: row.institutionId,
-      departmentId: row.departmentId ?? null,
-      displayName: row.displayName,
-      phone: row.phone || undefined,
-      status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
-      remark: row.remark || undefined,
-    }),
-  extraActions: {
-    'miniapp-deregister': {
-      handler: (row) =>
-        void handleDeregister(row as SystemUserSummary, () => miniappCrudRef.value?.reload()),
-    },
-  },
-}
-
 // ---------------------------------------------------------------- 业务动作
 
-/** 注销确认文案要点:不可恢复 + 会连带清掉什么 + 档案怎么处置 */
-async function handleDeregister(user: SystemUserSummary, reload: () => void) {
-  if (user.status === 'active') {
-    ElMessage.warning('该账号仍在启用中，请先停用再注销')
-    return
-  }
-
-  const name = user.displayName || user.username
-  try {
-    await ElMessageBox.confirm(
-      `确定注销账号「${name}（${user.username}）」吗?账号、角色分配与注册凭证会被删除且不可恢复;` +
-        '该账号绑定的教师/学员档案保留,但会解除归属,微信绑定需重新注册。',
-      '注销确认',
-      { type: 'warning', confirmButtonText: '确认注销', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
-  }
-
-  try {
-    await deregisterSystemUser(user.id)
-    ElMessage.success('账号已注销')
-    reload()
-  } catch (error) {
-    ElMessage.error(toMessage(error, '注销失败'))
-  }
-}
 
 async function handleResetPassword(user: SystemUserSummary) {
   try {
@@ -679,11 +586,6 @@ onMounted(async () => {
   min-height: 320px;
 }
 
-/* 小程序账号页签没有左树，主面板独占整行 */
-.department-layout.is-single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .department-tree-panel {
   display: flex;
   flex-direction: column;
@@ -733,10 +635,6 @@ onMounted(async () => {
 @media (max-width: 1280px) {
   .department-layout {
     grid-template-columns: 260px minmax(0, 1fr);
-  }
-
-  .department-layout.is-single {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -75,6 +75,14 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/UserManagementView.vue'),
   },
   {
+    // 小程序账号：从用户管理页拆出的独立页面（菜单 system_users_miniapp，迁移 V232/V199）。
+    // path 故意不嵌套在 /system/users 下——导航高亮与页签标题按路径段前缀匹配，
+    // 嵌套路径会让两个入口同时高亮、标题被「用户管理」抢占。
+    path: 'system/miniapp-users',
+    name: 'system-miniapp-users',
+    component: () => import('@cornerstone/core/views/system/MiniappUserManagementView.vue'),
+  },
+  {
     path: 'system/roles',
     name: 'system-roles',
     component: () => import('@cornerstone/core/views/system/RoleManagementView.vue'),

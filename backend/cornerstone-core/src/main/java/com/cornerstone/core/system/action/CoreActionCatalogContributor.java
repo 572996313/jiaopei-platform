@@ -29,6 +29,16 @@ public class CoreActionCatalogContributor implements ActionCatalogContributor {
             sensitive("system_users", "user-import", "批量导入账号", "按模板整批新建登录账号", 60),
             sensitive("system_users", "user-deregister", "注销账号", "物理删除账号并解除业务档案归属，不可恢复", 70),
 
+            // 小程序账号：用户管理拆页后的独立页面（system_users_miniapp）。
+            // 文案须与 MiniappUserFeatureRegistrar.FEATURES 保持一致——全新库由这里播种，
+            // 存量库由引导器建档，两边不一致会造成同键两副面孔。
+            linked("system_users_miniapp", "miniapp-edit", "编辑小程序账号",
+                "修改小程序账号的显示名称、手机号、状态与备注；接口未按注册来源收窄，作用于全部账号", 20),
+            linked("system_users_miniapp", "miniapp-toggle-status", "停用 / 启用",
+                "停用后该账号立即无法登录；接口未按注册来源收窄，作用于全部账号", 30),
+            sensitive("system_users_miniapp", "miniapp-deregister", "注销小程序账号",
+                "物理删除账号并解除业务档案归属，不可恢复；接口未按注册来源收窄，作用于全部账号", 70),
+
             // 角色管理
             linked("system_roles", "role-create", "新增角色", "创建角色并配置授权", 10),
             linked("system_roles", "role-edit", "编辑角色", "修改角色名称、状态与备注", 20),
