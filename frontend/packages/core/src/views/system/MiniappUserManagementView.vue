@@ -14,7 +14,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { updateSystemUser } from '@cornerstone/core/api/system'
 import type { SystemUserSummary } from '@cornerstone/core/api/system'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
@@ -38,23 +37,17 @@ const miniappFormContext = computed<RenderContext>(() => ({
 /**
  * 小程序账号由微信端自助注册,没有后台口令:
  * 不提供新增/导入/重置密码/分配角色——重置密码会凭空给它发一个口令。
- * 列表接口与后台账号同一个(/system/users/page),靠 fixedParams 固定注册来源。
+ *
+ * 低代码切分(V234/V201):列表取数已切通用接口 /system/lists/system-users-miniapp/page,
+ * 注册来源由后端 preGuard(MINIAPP_USER_SCOPE_GUARD)权威收窄,不再靠前端传参;
+ * 编辑/启停接口走 crud_json(update PUT /{id}、启停 PUT /{id}/status 只切状态踢会话)。
+ * 宿主只剩一件事:编辑 payload 带回 institutionId/departmentId——这两个键不在弹窗
+ * 表单里(form_json 没有 hidden 字段类型),只能从原行取;宿主 buildUpdatePayload
+ * 整体盖过 crud_json 的裁剪规则,所以 trim/空串转 undefined 在这里自己完成,
+ * 与旧宿主逐字段等价。
  */
 const miniappCrud: CrudPageOptions = {
   resourceName: '小程序账号',
-  fixedParams: { registerSource: 'WECHAT_MINIAPP' },
-  buildInitial: (mode, row) => {
-    if (mode === 'edit' && row) {
-      return {
-        displayName: row.displayName ?? '',
-        phone: row.phone ?? '',
-        status: row.status ?? 'active',
-        remark: row.remark ?? '',
-      }
-    }
-    return { displayName: '', phone: '', status: 'active', remark: '' }
-  },
-  // 编辑接口要求机构必填、部门按下发值整体覆盖,表单里没有这两个字段,只能从原行带回
   buildUpdatePayload: (form, row) => ({
     institutionId: String(row.institutionId ?? ''),
     departmentId: row.departmentId ?? null,
@@ -63,16 +56,6 @@ const miniappCrud: CrudPageOptions = {
     status: form.status || 'active',
     remark: trimToUndefined(form.remark),
   }),
-  updateApi: (id, payload) => updateSystemUser(id, payload),
-  toggleStatusApi: (row, targetStatus) =>
-    updateSystemUser(row.id, {
-      institutionId: row.institutionId,
-      departmentId: row.departmentId ?? null,
-      displayName: row.displayName,
-      phone: row.phone || undefined,
-      status: targetStatus || (row.status === 'active' ? 'disabled' : 'active'),
-      remark: row.remark || undefined,
-    }),
   extraActions: {
     'miniapp-deregister': {
       handler: (row) =>
