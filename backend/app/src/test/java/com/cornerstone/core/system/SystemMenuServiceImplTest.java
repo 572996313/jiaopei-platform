@@ -1,14 +1,21 @@
 package com.cornerstone.core.system;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.service.AuthApplicationService;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
+import com.cornerstone.core.system.dto.MenuPageQuery;
+import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
 import com.cornerstone.core.system.feature.FeatureGrantService;
@@ -22,17 +29,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,6 +51,13 @@ import static org.mockito.Mockito.when;
 import org.mockito.ArgumentCaptor;
 
 class SystemMenuServiceImplTest {
+
+    /** 单独跑本测试时没有 Spring 上下文，lambda 列名缓存要手动初始化，否则构建 Wrapper 直接抛错 */
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+            SystemMenuEntity.class);
+    }
 
     @Test
     void updateRoleMenusUsesPhysicalDeleteBeforeInsert() {
@@ -132,6 +150,113 @@ class SystemMenuServiceImplTest {
 
         assertEquals(1, service.tree().size());
         assertEquals(1, service.tree().getFirst().children().size());
+    }
+
+    @Test
+    void pageMenusExpandsCatalogScopeToDescendants() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+        SystemMenuEntity catalog = menu(1L, null, "system", 1);
+        catalog.setMenuType("catalog");
+        SystemMenuEntity page = menu(2L, 1L, "system_users", 2);
+        SystemMenuEntity other = menu(3L, null, "other", 3);
+        when(menuMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(catalog, page, other));
+        when(menuMapper.selectPage(any(), any())).thenAnswer(invocation -> {
+            Page<SystemMenuEntity> requested = invocation.getArgument(0);
+            requested.setRecords(List.of(catalog, page));
+            requested.setTotal(2);
+            return requested;
+        });
+
+        MenuPageQuery query = new MenuPageQuery();
+        query.setMenuId(1L);
+        PageResult<MenuView> result = service.pageMenus(query);
+
+        assertEquals(2, result.total());
+        assertEquals(List.of("system", "system_users"),
+            result.records().stream().map(MenuView::menuCode).toList());
+        LambdaQueryWrapper<SystemMenuEntity> wrapper = capturedWrapper(menuMapper);
+        assertTrue(wrapper.getSqlSegment().contains("id IN"),
+            "目录节点应展开成 id IN 条件,实际:" + wrapper.getSqlSegment());
+        Collection<Object> params = wrapper.getParamNameValuePairs().values();
+        assertTrue(params.contains(1L) && params.contains(2L), "范围应含目录自身与后代页面");
+        assertFalse(params.contains(3L), "范围外的节点不应进入查询");
+    }
+
+    @Test
+    void pageMenusPageScopeMatchesOnlyItself() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+        SystemMenuEntity catalog = menu(1L, null, "system", 1);
+        catalog.setMenuType("catalog");
+        SystemMenuEntity page = menu(2L, 1L, "system_users", 2);
+        when(menuMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(catalog, page));
+        when(menuMapper.selectPage(any(), any())).thenAnswer(invocation -> {
+            Page<SystemMenuEntity> requested = invocation.getArgument(0);
+            requested.setRecords(List.of(page));
+            requested.setTotal(1);
+            return requested;
+        });
+
+        MenuPageQuery query = new MenuPageQuery();
+        query.setMenuId(2L);
+        service.pageMenus(query);
+
+        LambdaQueryWrapper<SystemMenuEntity> wrapper = capturedWrapper(menuMapper);
+        assertTrue(wrapper.getSqlSegment().contains("id IN"),
+            "页面节点应只查自身,实际:" + wrapper.getSqlSegment());
+        assertEquals(List.of(2L), List.copyOf(wrapper.getParamNameValuePairs().values()),
+            "页面节点只应匹配自身");
+    }
+
+    @Test
+    void pageMenusWithoutScopePagesAllMenus() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+        SystemMenuEntity catalog = menu(1L, null, "system", 1);
+        catalog.setMenuType("catalog");
+        SystemMenuEntity page = menu(2L, 1L, "system_users", 2);
+        when(menuMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(catalog, page));
+        when(menuMapper.selectPage(any(), any())).thenAnswer(invocation -> {
+            Page<SystemMenuEntity> requested = invocation.getArgument(0);
+            requested.setRecords(List.of(catalog, page));
+            requested.setTotal(2);
+            return requested;
+        });
+
+        PageResult<MenuView> result = service.pageMenus(new MenuPageQuery());
+
+        assertEquals(2, result.total());
+        LambdaQueryWrapper<SystemMenuEntity> wrapper = capturedWrapper(menuMapper);
+        assertFalse(wrapper.getSqlSegment().contains("id IN"),
+            "未选范围时不应附加范围条件,实际:" + wrapper.getSqlSegment());
+        assertTrue(wrapper.getParamNameValuePairs().isEmpty(), "未选范围时不应附加范围条件");
+    }
+
+    @Test
+    void pageMenusMissingScopeReturnsEmptyPage() {
+        SystemMenuMapper menuMapper = mock(SystemMenuMapper.class);
+        SystemMenuServiceImpl service = newMenuService(menuMapper);
+        when(menuMapper.selectList(any(LambdaQueryWrapper.class)))
+            .thenReturn(List.of(menu(1L, null, "root", 1)));
+
+        MenuPageQuery query = new MenuPageQuery();
+        query.setMenuId(999L);
+        PageResult<MenuView> result = service.pageMenus(query);
+
+        assertEquals(0, result.total());
+        assertTrue(result.records().isEmpty());
+        verify(menuMapper, never()).selectPage(any(), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private LambdaQueryWrapper<SystemMenuEntity> capturedWrapper(SystemMenuMapper menuMapper) {
+        ArgumentCaptor<Wrapper<SystemMenuEntity>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(menuMapper).selectPage(any(), captor.capture());
+        return (LambdaQueryWrapper<SystemMenuEntity>) captor.getValue();
     }
 
     @Test

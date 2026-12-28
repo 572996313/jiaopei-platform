@@ -1,18 +1,21 @@
 package com.cornerstone.core.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.auth.context.AuthenticatedUser;
 import com.cornerstone.core.auth.domain.RoleEntity;
 import com.cornerstone.core.auth.mapper.RoleMapper;
 import com.cornerstone.core.auth.scope.RoleSchemeResolution;
 import com.cornerstone.core.auth.service.AuthApplicationService;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.domain.SystemMenuEntity;
 import com.cornerstone.core.system.domain.SystemRoleMenuEntity;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
+import com.cornerstone.core.system.dto.MenuPageQuery;
 import com.cornerstone.core.system.dto.MenuUpdateRequest;
 import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
@@ -26,8 +29,11 @@ import com.cornerstone.core.system.service.SystemMenuService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +98,53 @@ public class SystemMenuServiceImpl implements SystemMenuService {
         return listMenuEntities().stream()
             .map(menu -> toView(menu, List.of()))
             .toList();
+    }
+
+    @Override
+    public PageResult<MenuView> pageMenus(MenuPageQuery query) {
+        LambdaQueryWrapper<SystemMenuEntity> wrapper = new LambdaQueryWrapper<>();
+        Long scopeId = query.getMenuId();
+        if (scopeId != null) {
+            Set<Long> scopeIds = collectSubtreeIds(listMenuEntities(), scopeId);
+            if (scopeIds.isEmpty()) {
+                // 选中节点已不存在（菜单被删）：没有可匹配的节点，直接空页
+                return new PageResult<>(List.of(), 0, query.getPage(), query.getPageSize());
+            }
+            wrapper.in(SystemMenuEntity::getId, scopeIds);
+        }
+        // 与树内同级顺序（menuComparator）保持一致：排序号升序、菜单编码升序
+        wrapper.orderByAsc(SystemMenuEntity::getSortNo)
+            .orderByAsc(SystemMenuEntity::getMenuCode);
+        Page<SystemMenuEntity> page = menuMapper.selectPage(query.toPage(), wrapper);
+        return PageResult.of(page, menu -> toView(menu, List.of()));
+    }
+
+    /** 选中节点 id → 它自己及其全部后代节点 id；节点不存在返回空集 */
+    private Set<Long> collectSubtreeIds(List<SystemMenuEntity> menus, Long rootId) {
+        boolean rootExists = menus.stream().anyMatch(menu -> rootId.equals(menu.getId()));
+        if (!rootExists) {
+            return Set.of();
+        }
+        Map<Long, List<SystemMenuEntity>> childrenByParent = new LinkedHashMap<>();
+        for (SystemMenuEntity menu : menus) {
+            if (menu.getParentId() != null) {
+                childrenByParent.computeIfAbsent(menu.getParentId(), key -> new ArrayList<>())
+                    .add(menu);
+            }
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        Deque<Long> queue = new ArrayDeque<>();
+        queue.add(rootId);
+        while (!queue.isEmpty()) {
+            Long id = queue.poll();
+            if (!ids.add(id)) {
+                continue;
+            }
+            for (SystemMenuEntity child : childrenByParent.getOrDefault(id, List.of())) {
+                queue.add(child.getId());
+            }
+        }
+        return ids;
     }
 
     @Override

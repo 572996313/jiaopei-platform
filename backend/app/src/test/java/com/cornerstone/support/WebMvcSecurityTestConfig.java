@@ -147,6 +147,12 @@ public class WebMvcSecurityTestConfig {
             }
 
             @Override
+            public com.cornerstone.core.common.api.PageResult<MenuView> pageMenus(
+                com.cornerstone.core.system.dto.MenuPageQuery query) {
+                return new com.cornerstone.core.common.api.PageResult<>(List.of(), 0, query.getPage(), query.getPageSize());
+            }
+
+            @Override
             public List<MenuView> listConfigMenuOptions() {
                 return List.of();
             }

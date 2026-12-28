@@ -52,7 +52,7 @@
           <div class="menu-mgmt-scope-bar">
             <span class="menu-mgmt-scope-title">{{ selectedScopeTitle }}</span>
             <span class="education-context-text"
-              >{{ scopeNodeCount }} 个节点{{ selectedScopeHint }}</span
+              >共 {{ menuPageTotal }} 个节点{{ selectedScopeHint }}</span
             >
           </div>
           <div class="table-toolbar">
@@ -63,18 +63,21 @@
               >新增菜单</el-button
             >
             <el-button @click="helpVisible = true">帮助</el-button>
-            <el-button :icon="Refresh" circle :loading="menuTreeLoading" @click="loadMenuTree" />
+            <el-button
+              :icon="Refresh"
+              circle
+              :loading="menuTreeLoading || menuPageLoading"
+              @click="refreshMenuData"
+            />
           </div>
 
-          <TableFillBox v-slot="{ height }">
+          <TableFillBox v-if="menuRecords.length" v-slot="{ height }">
             <el-table
-              :data="scopedMenus"
+              :data="menuRecords"
               border
               row-key="id"
               highlight-current-row
-              :tree-props="{ children: 'children' }"
-              :expand-row-keys="expandedTableRowKeys"
-              v-loading="menuTreeLoading"
+              v-loading="menuPageLoading"
               :height="height"
               :empty-text="scopeEmptyText"
             >
@@ -85,6 +88,12 @@
                 show-overflow-tooltip
                 fixed="left"
               />
+              <el-table-column label="上级菜单" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span v-if="menuParentName(row)">{{ menuParentName(row) }}</span>
+                  <span v-else class="education-context-text">顶级</span>
+                </template>
+              </el-table-column>
               <el-table-column prop="menuCode" label="编码" width="180" />
               <el-table-column label="类型" width="90">
                 <template #default="{ row }">{{ menuTypeLabel(row.menuType) }}</template>
@@ -128,6 +137,19 @@
               </el-table-column>
             </el-table>
           </TableFillBox>
+          <div v-else class="menu-mgmt-scope-empty">
+            <el-empty :description="scopeEmptyText" :image-size="80" />
+          </div>
+          <el-pagination
+            v-if="menuPageTotal > 0"
+            v-model:current-page="menuPage"
+            v-model:page-size="menuPageSize"
+            :total="menuPageTotal"
+            :page-sizes="[20, 50, 100, 200]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @current-change="handlePageChange"
+            @size-change="handlePageSizeChange"
+          />
         </template>
       </article>
     </div>
@@ -153,7 +175,11 @@ import PageHelpDialog from '@cornerstone/core/components/PageHelpDialog.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { useAuthStore } from '@cornerstone/core/stores/auth'
-import { deleteSystemMenu, fetchSystemMenusTree } from '@cornerstone/core/api/system'
+import {
+  deleteSystemMenu,
+  fetchSystemMenuPage,
+  fetchSystemMenusTree,
+} from '@cornerstone/core/api/system'
 import type { SystemMenuTreeNode } from '@cornerstone/core/api/system'
 import {
   ensureStatusDictLoaded,
@@ -168,9 +194,9 @@ import MenuEditDialog from './menu/MenuEditDialog.vue'
 import {
   ALL_SCOPE_KEY,
   buildExpandedScopeKeys,
+  buildMenuNameById,
   buildMenuScopeTree,
   countMenuPages,
-  countTreeNodes,
   findMenuNodeById,
   findScopeNode,
   resolveFallbackScopeKey,
@@ -178,10 +204,11 @@ import {
 } from './menu/menuScopeTree'
 
 /**
- * 菜单管理页：左树（目录/页面两层的作用范围树）+ 右侧菜单表格。
+ * 菜单管理页：左树（目录/页面两层的作用范围树）+ 右侧菜单分页表格。
  *
- * <p>菜单节点编辑弹窗在 menu/MenuEditDialog.vue，范围树构建与查找等纯逻辑在
- * menu/menuScopeTree.ts。本文件负责菜单树加载、范围选择与删除兜底。</p>
+ * <p>交互与列表配置页一致：左树只负责选范围，点左树带范围参数重新查询右表第一页；
+ * 右表平铺分页（层级用「上级菜单」列体现），不再一次铺开整棵树。菜单节点编辑弹窗在
+ * menu/MenuEditDialog.vue，范围树构建与查找等纯逻辑在 menu/menuScopeTree.ts。</p>
  */
 
 const auth = useAuthStore()
@@ -189,6 +216,7 @@ const permissions = useSystemPermissions()
 const statusLabelMap = useStatusLabelMap()
 
 const menuTreeLoading = ref(false)
+const menuPageLoading = ref(false)
 
 /** 页面帮助：把原常驻说明收进弹窗，用户用熟后不必每天看 */
 const helpVisible = ref(false)
@@ -225,46 +253,25 @@ const menuStats = computed(() => ({ pages: countMenuPages(menuTree.value) }))
 /** 左树数据：只保留目录与页面 */
 const menuScopeTree = computed<MenuScopeNode[]>(() => buildMenuScopeTree(menuTree.value))
 
+/** 菜单 id → 菜单名，右表「上级菜单」列使用 */
+const menuNameById = computed(() => buildMenuNameById(menuTree.value))
+
 /** 菜单树异步加载，default-expand-all 只在挂载时生效，用响应式展开键才能在数据晚到时展开 */
 const expandedScopeKeys = computed(() => buildExpandedScopeKeys(menuTree.value))
 
 const selectedScopeNode = computed(() => findScopeNode(menuScopeTree.value, selectedScopeKey.value))
 
-/** 右侧数据：选“全部”给整棵树，选目录/页面只给该节点自身与其后代 */
-const scopedMenus = computed<SystemMenuTreeNode[]>(() => {
-  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
-    return menuTree.value
-  }
-  const menuId = selectedScopeNode.value?.menuId
-  if (!menuId) {
-    return menuTree.value
-  }
-  const node = findMenuNodeById(menuTree.value, menuId)
-  return node ? [node] : menuTree.value
-})
-
-const scopeNodeCount = computed(() => countTreeNodes(scopedMenus.value))
+/* ---------------- 右表分页 ---------------- */
 
 /**
- * 选了目录/页面就把整个范围展开（范围本身很小）；
- * 看“全部菜单”时保持折叠，避免一屏铺满几百行。
+ * 菜单数量会持续增长，进页面只取第一页；左树点击时带着范围参数重新查询。
+ * 与列表配置页同款：连续切左树/翻页时用请求令牌只认最后一次响应。
  */
-const expandedTableRowKeys = computed(() => {
-  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
-    return []
-  }
-  const keys: string[] = []
-  const walk = (nodes: SystemMenuTreeNode[]) => {
-    for (const node of nodes) {
-      if (node.children?.length) {
-        keys.push(node.id)
-        walk(node.children)
-      }
-    }
-  }
-  walk(scopedMenus.value)
-  return keys
-})
+const menuPage = ref(1)
+const menuPageSize = ref(20)
+const menuPageTotal = ref(0)
+const menuRecords = ref<SystemMenuTreeNode[]>([])
+let menuPageFetchToken = 0
 
 const selectedScopeTitle = computed(() =>
   selectedScopeKey.value === ALL_SCOPE_KEY ? '全部菜单' : (selectedScopeNode.value?.name ?? '菜单')
@@ -277,9 +284,19 @@ const selectedScopeHint = computed(() => {
   return ''
 })
 
-const scopeEmptyText = computed(() =>
-  selectedScopeNode.value?.nodeType === 'menu' ? '该页面暂无内容' : '该目录下暂无节点'
-)
+const scopeEmptyText = computed(() => {
+  if (selectedScopeKey.value === ALL_SCOPE_KEY) {
+    return '暂无菜单节点'
+  }
+  return selectedScopeNode.value?.nodeType === 'menu' ? '该页面暂无内容' : '该目录下暂无节点'
+})
+
+function menuParentName(row: SystemMenuTreeNode) {
+  if (!row.parentId) {
+    return ''
+  }
+  return menuNameById.value.get(row.parentId) ?? ''
+}
 
 function filterScopeNode(value: string, data: MenuScopeNode) {
   // 合成节点（全部菜单）始终保留，避免筛选后没有回到全局的入口
@@ -287,7 +304,22 @@ function filterScopeNode(value: string, data: MenuScopeNode) {
 }
 
 function handleScopeClick(data: MenuScopeNode) {
+  if (selectedScopeKey.value === data.key) {
+    return
+  }
   selectedScopeKey.value = data.key
+  // 换范围回到第一页并重新查询：目录节点由后端展开后代节点，前端只传节点 id
+  menuPage.value = 1
+  void loadMenuPage()
+}
+
+function handlePageChange() {
+  void loadMenuPage()
+}
+
+function handlePageSizeChange() {
+  menuPage.value = 1
+  void loadMenuPage()
 }
 
 async function syncScopeCurrentKey() {
@@ -327,9 +359,58 @@ async function loadMenuTree() {
     await syncScopeCurrentKey()
   } catch (error) {
     menuTree.value = []
+    menuRecords.value = []
+    menuPageTotal.value = 0
     menuSectionError.value = toMessage(error, '菜单树加载失败')
   } finally {
     menuTreeLoading.value = false
+  }
+}
+
+/**
+ * 按当前左树范围 + 分页取一页。左树点击、翻页、保存/删除后都走它；
+ * 删除最后一页的最后一条时会自动回退一页，避免停在空白页。
+ * 连续点左树时用 fetchToken 丢弃晚到的旧响应，避免范围和列表错位。
+ */
+async function loadMenuPage() {
+  const token = ++menuPageFetchToken
+  menuPageLoading.value = true
+  try {
+    const result = await fetchSystemMenuPage({
+      page: menuPage.value,
+      pageSize: menuPageSize.value,
+      menuId:
+        selectedScopeKey.value === ALL_SCOPE_KEY ? undefined : selectedScopeNode.value?.menuId,
+    })
+    if (token !== menuPageFetchToken) {
+      return
+    }
+    menuRecords.value = result.records
+    menuPageTotal.value = result.total
+    if (!result.records.length && result.total > 0 && menuPage.value > 1) {
+      menuPage.value = Math.max(1, Math.ceil(result.total / menuPageSize.value))
+      await loadMenuPage()
+      return
+    }
+  } catch (error) {
+    if (token !== menuPageFetchToken) {
+      return
+    }
+    menuRecords.value = []
+    menuPageTotal.value = 0
+    ElMessage.error(toMessage(error, '菜单列表加载失败'))
+  } finally {
+    if (token === menuPageFetchToken) {
+      menuPageLoading.value = false
+    }
+  }
+}
+
+/** 工具栏刷新：菜单结构（左树徽标/计数）和右表一起刷；先刷树再刷表，范围以最新菜单结构为准 */
+async function refreshMenuData() {
+  await loadMenuTree()
+  if (!menuSectionError.value) {
+    await loadMenuPage()
   }
 }
 
@@ -340,6 +421,7 @@ async function reloadMenuTree(fallbackKey?: string) {
     selectedScopeKey.value = fallbackKey
   }
   await syncScopeCurrentKey()
+  await loadMenuPage()
 }
 
 async function onMenuSaved() {
@@ -374,7 +456,7 @@ async function handleDeleteMenu(node: SystemMenuTreeNode) {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([ensureStatusDictLoaded(), loadMenuTree()])
+  await Promise.allSettled([ensureStatusDictLoaded(), refreshMenuData()])
 })
 </script>
 
@@ -473,6 +555,14 @@ onMounted(async () => {
 .menu-mgmt-scope-title {
   font-size: 14px;
   font-weight: 600;
+}
+
+.menu-mgmt-scope-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (max-width: 1280px) {

@@ -1,6 +1,8 @@
 package com.cornerstone.core.system.service;
 
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
+import com.cornerstone.core.system.dto.MenuPageQuery;
 import com.cornerstone.core.system.dto.MenuUpdateRequest;
 import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleAuthorizationView;
@@ -13,6 +15,12 @@ public interface SystemMenuService {
     List<MenuView> tree();
 
     List<MenuView> listMenus();
+
+    /**
+     * 菜单管理页右表分页：按左树范围（{@code menuId}，目录含全部后代）过滤，平铺返回。
+     * 默认按排序号、菜单编码升序，与树内同级顺序一致。
+     */
+    PageResult<MenuView> pageMenus(MenuPageQuery query);
 
     /**
      * 列表配置页的菜单目录：仅后台端(portal=admin)的目录与页面节点（菜单已无按钮类型）。

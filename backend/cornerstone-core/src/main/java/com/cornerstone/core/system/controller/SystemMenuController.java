@@ -2,7 +2,9 @@ package com.cornerstone.core.system.controller;
 
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
+import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.system.dto.MenuCreateRequest;
+import com.cornerstone.core.system.dto.MenuPageQuery;
 import com.cornerstone.core.system.dto.MenuUpdateRequest;
 import com.cornerstone.core.system.dto.MenuView;
 import com.cornerstone.core.system.dto.RoleMenuUpdateRequest;
@@ -11,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +45,14 @@ public class SystemMenuController {
     @GetMapping("/menus")
     public ApiResponse<List<MenuView>> list() {
         return ApiResponse.success("菜单列表已加载", systemMenuService.listMenus());
+    }
+
+    @Operation(summary = "菜单分页列表",
+        description = "支持左树范围筛选(menuId 选目录时包含其下所有后代节点,选页面节点只匹配自身);"
+            + "平铺返回,默认按排序号、菜单编码升序")
+    @GetMapping("/menus/page")
+    public ApiResponse<PageResult<MenuView>> page(@Valid @ParameterObject MenuPageQuery query) {
+        return ApiResponse.success("菜单列表已加载", systemMenuService.pageMenus(query));
     }
 
     @Operation(summary = "创建菜单")

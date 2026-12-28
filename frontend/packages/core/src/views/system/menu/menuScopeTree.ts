@@ -80,6 +80,21 @@ export function buildParentTreeData(tree: SystemMenuTreeNode[]): SystemMenuTreeN
   return prune(tree)
 }
 
+/** 菜单 id → 菜单名，右表「上级菜单」列与左树共用 */
+export function buildMenuNameById(tree: SystemMenuTreeNode[]): Map<string, string> {
+  const names = new Map<string, string>()
+  const walk = (nodes: SystemMenuTreeNode[]) => {
+    for (const node of nodes) {
+      names.set(node.id, node.menuName)
+      if (node.children?.length) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(tree)
+  return names
+}
+
 /** 菜单树异步加载，default-expand-all 只在挂载时生效，用响应式展开键才能在数据晚到时展开 */
 export function buildExpandedScopeKeys(tree: SystemMenuTreeNode[]): string[] {
   const keys: string[] = []
@@ -125,17 +140,6 @@ export function findMenuNodeById(
     }
   }
   return null
-}
-
-export function countTreeNodes(nodes: SystemMenuTreeNode[]): number {
-  let count = 0
-  for (const node of nodes) {
-    count += 1
-    if (node.children?.length) {
-      count += countTreeNodes(node.children)
-    }
-  }
-  return count
 }
 
 /** 选中节点被删除时退回父节点；父节点也不在了就回「全部菜单」 */

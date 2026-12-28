@@ -1,4 +1,5 @@
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
+import type { PageParams, PageResult } from '@cornerstone/core/api/common'
 
 /** 后台菜单树节点（管理端目录/页面统一结构；按钮不进前端导航） */
 export interface SystemMenuTreeNode {
@@ -67,6 +68,21 @@ export function normalizeMenu(node: SystemMenuTreeNode): SystemMenuTreeNode {
 export function fetchSystemMenusTree() {
   return requestGet<SystemMenuTreeNode[]>('/system/menus/tree').then((items) =>
     items.map(normalizeMenu)
+  )
+}
+
+export interface SystemMenuPageParams extends PageParams {
+  /** 左树选中的节点 id；目录节点包含其下所有后代节点，页面节点只匹配自身 */
+  menuId?: string
+}
+
+/** 菜单管理页右表分页：平铺返回，默认按排序号、菜单编码升序 */
+export function fetchSystemMenuPage(params: SystemMenuPageParams) {
+  return requestGet<PageResult<SystemMenuTreeNode>>('/system/menus/page', { ...params }).then(
+    (result) => ({
+      ...result,
+      records: (result.records || []).map(normalizeMenu),
+    })
   )
 }
 
