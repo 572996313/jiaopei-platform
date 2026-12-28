@@ -77,8 +77,25 @@ export interface SystemUserPageParams extends PageParams {
   departmentId?: string
   /** 只看未分配部门的账号；与 departmentId 互斥，优先级更高 */
   unassignedDepartment?: boolean
+  /** 左树复合节点键(inst:{id}/dept:{id}/unassigned:{id})，与平铺参数并存、有值时优先 */
+  scopeKey?: string
   /** 注册来源：小程序账号页固定传 WECHAT_MINIAPP */
   registerSource?: string
+}
+
+/** 用户范围树节点：机构+部门后端一次合成，id 是复合键兼 scopeKey 回传值 */
+export interface UserScopeTreeNode {
+  id: string
+  parentId: string | null
+  label: string
+  nodeType: 'institution' | 'department' | 'unassigned'
+  /** 节点所属机构 ID；新建用户的默认归属取它 */
+  institutionId: string
+}
+
+/** 左树数据一次取全；组树由前端按 id/parentId 完成，虚拟「未分配部门」节点后端已合成 */
+export function fetchUserScopeTree() {
+  return requestGet<UserScopeTreeNode[]>('/system/users/scope-tree')
 }
 
 export function fetchSystemUserPage(params: SystemUserPageParams) {

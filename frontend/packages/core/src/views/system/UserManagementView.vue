@@ -21,7 +21,7 @@
             ref="orgTreeRef"
             class="department-org-tree"
             :data="treeData"
-            node-key="key"
+            node-key="id"
             :props="{ label: 'label', children: 'children' }"
             default-expand-all
             highlight-current
@@ -96,16 +96,17 @@ import { useAuthStore } from '@cornerstone/core/stores/auth'
 import { useInstitutionStore } from '@cornerstone/core/stores/institution'
 import {
   fetchSystemRoles,
+  fetchUserScopeTree,
   resetSystemUserPassword,
   updateSystemUserRoles,
 } from '@cornerstone/core/api/system'
-import type { SystemRoleSummary, SystemUserSummary } from '@cornerstone/core/api/system'
-import { fetchDepartmentTree, fetchInstitutionTree } from '@cornerstone/core/api/tenant'
 import type {
-  DepartmentTreeNode,
-  InstitutionSummary,
-  InstitutionTreeNode,
-} from '@cornerstone/core/api/tenant'
+  SystemRoleSummary,
+  SystemUserSummary,
+  UserScopeTreeNode,
+} from '@cornerstone/core/api/system'
+import { fetchDepartmentTree } from '@cornerstone/core/api/tenant'
+import type { DepartmentTreeNode, InstitutionSummary } from '@cornerstone/core/api/tenant'
 import ConfigurableCrudPage from '@cornerstone/core/components/ConfigurableCrudPage/index.vue'
 import UserAccountImportDialog from '@cornerstone/core/views/system/UserAccountImportDialog.vue'
 import type { CrudPageOptions } from '@cornerstone/core/components/ConfigurableCrudPage/types'
@@ -174,15 +175,12 @@ const userFormContext = computed<RenderContext>(() => ({
 
 // ---------------------------------------------------------------- 左树
 
-/** 树节点:组织与部门两套 ID 空间共用一棵树,key 必须带前缀,否则会串号 */
-interface UserTreeItem {
-  key: string
-  label: string
-  kind: 'institution' | 'department' | 'unassigned'
-  institutionId: string
-  departmentId?: string
-  children?: UserTreeItem[]
-}
+/**
+ * 树节点直接消费后端 scope-tree 的平铺行：id 是复合键（inst:/dept:/unassigned:），
+ * 兼作分页接口 scopeKey 参数的原样回传值；「未分配部门」虚拟节点后端已合成。
+ * 组树按 id/parentId 在前端完成，与组织架构页同一套路。
+ */
+type UserTreeItem = UserScopeTreeNode & { children?: UserTreeItem[] }
 
 const treeData = ref<UserTreeItem[]>([])
 const treeLoading = ref(false)
@@ -196,7 +194,7 @@ const selectedNode = computed<UserTreeItem | null>(() =>
 
 function findTreeNode(nodes: UserTreeItem[], key: string): UserTreeItem | null {
   for (const node of nodes) {
-    if (node.key === key) {
+    if (node.id === key) {
       return node
     }
     const found = node.children?.length ? findTreeNode(node.children, key) : null
@@ -207,69 +205,34 @@ function findTreeNode(nodes: UserTreeItem[], key: string): UserTreeItem | null {
   return null
 }
 
-function toDepartmentNodes(nodes: DepartmentTreeNode[]): UserTreeItem[] {
-  return nodes.map((node) => ({
-    key: `dept-${node.id}`,
-    label: node.deptName || node.deptCode || `部门 #${node.id}`,
-    kind: 'department' as const,
-    institutionId: String(node.institutionId),
-    departmentId: String(node.id),
-    children: node.children?.length ? toDepartmentNodes(node.children) : undefined,
-  }))
-}
-
-/** 部门树是辅助数据:没有 tenant:read 会 403,静默降级成「无部门」而不是整页报错 */
-async function loadDepartmentNodes(institutionId: string): Promise<UserTreeItem[]> {
-  try {
-    return toDepartmentNodes(await fetchDepartmentTree(institutionId))
-  } catch {
-    return []
+/** 平铺行按 id/parentId 组树；父节点缺失（不可见机构）的行丢弃，避免悬挂节点 */
+function buildTree(flat: UserScopeTreeNode[]): UserTreeItem[] {
+  const byId = new Map<string, UserTreeItem>()
+  for (const node of flat) {
+    byId.set(node.id, { ...node })
   }
-}
-
-/**
- * 组织树 + 各部门子树拼成一棵可点的树。
- * 每个组织节点下依次是:下级组织 → 本组织部门 → 「未分配部门」。
- * 每次都返回全新数组:el-tree 的 setData 用引用比较,复用旧数组不会刷新。
- */
-async function composeTree(nodes: InstitutionTreeNode[]): Promise<UserTreeItem[]> {
-  return Promise.all(
-    nodes.map(async (node) => {
-      const institutionId = String(node.id)
-      const [subOrgs, departments] = await Promise.all([
-        node.children?.length ? composeTree(node.children) : Promise.resolve([]),
-        loadDepartmentNodes(institutionId),
-      ])
-      return {
-        key: `inst-${institutionId}`,
-        label: node.orgName || node.shortName || node.orgCode || `机构 #${institutionId}`,
-        kind: 'institution' as const,
-        institutionId,
-        children: [
-          ...subOrgs,
-          ...departments,
-          {
-            key: `unassigned-${institutionId}`,
-            label: '未分配部门',
-            kind: 'unassigned' as const,
-            institutionId,
-          },
-        ],
-      }
-    })
-  )
+  const roots: UserTreeItem[] = []
+  for (const node of byId.values()) {
+    const parent = node.parentId ? byId.get(node.parentId) : undefined
+    if (parent) {
+      parent.children = parent.children ?? []
+      parent.children.push(node)
+    } else if (!node.parentId) {
+      roots.push(node)
+    }
+  }
+  return roots
 }
 
 async function loadTree() {
   treeLoading.value = true
   treeHint.value = '暂无组织'
   try {
-    const orgTree = await fetchInstitutionTree()
-    treeData.value = await composeTree(orgTree)
+    treeData.value = buildTree(await fetchUserScopeTree())
   } catch {
-    // 没有 tenant:read 的账号会 403；左树只是筛选辅助，降级成提示即可
+    // 树接口按登录人收窄且登录即可读；失败时左树降级成提示，列表按兜底机构收窄
     treeData.value = []
-    treeHint.value = '组织树加载失败或无权限查看'
+    treeHint.value = '范围树加载失败或无权限查看'
     return
   } finally {
     treeLoading.value = false
@@ -282,9 +245,7 @@ async function loadTree() {
   if (!selectedNode.value) {
     const target = institutionStore.currentInstitutionId
     const key =
-      target && findTreeNode(treeData.value, `inst-${target}`)
-        ? `inst-${target}`
-        : treeData.value[0].key
+      target && findTreeNode(treeData.value, `inst:${target}`) ? `inst:${target}` : treeData.value[0].id
     selectNode(key)
   }
 }
@@ -300,10 +261,10 @@ function selectNode(key: string) {
 }
 
 function handleNodeClick(data: UserTreeItem) {
-  if (data.key === selectedKey.value) {
+  if (data.id === selectedKey.value) {
     return
   }
-  selectNode(data.key)
+  selectNode(data.id)
 }
 
 /** 未选节点时的兜底机构:顶栏机构,再退回登录账号所属机构 */
@@ -314,21 +275,16 @@ const fallbackInstitutionId = computed(
 /**
  * 左树选择 → 后台账号列表的固定筛选参数(固定参数优先于查询区,不会被同名条件覆盖)。
  *
- * 树还没加载完、或账号没有 tenant:read 拿不到树时,这里仍要给出机构:
+ * 选中节点只下发 scopeKey 复合键,机构/部门/未分配三种收窄全由后端解析;
+ * 树还没加载完或加载失败时,这里仍要给出兜底机构:
  * 否则首屏会先发一次未收窄的查询,且无树账号会一直看到全量列表。
  */
 const backendFixedParams = computed<Record<string, unknown>>(() => {
   const node = selectedNode.value
-  if (!node) {
-    return fallbackInstitutionId.value ? { institutionId: fallbackInstitutionId.value } : {}
+  if (node) {
+    return { scopeKey: node.id }
   }
-  const params: Record<string, unknown> = { institutionId: node.institutionId }
-  if (node.kind === 'department' && node.departmentId) {
-    params.departmentId = node.departmentId
-  } else if (node.kind === 'unassigned') {
-    params.unassignedDepartment = true
-  }
-  return params
+  return fallbackInstitutionId.value ? { institutionId: fallbackInstitutionId.value } : {}
 })
 
 // ---------------------------------------------------------------- 表单联动
@@ -412,7 +368,7 @@ const backendCrud = computed<CrudPageOptions>(() => ({
       }
     }
     return {
-      // 新建默认落在左树当前选中的组织,没有选中时才退回登录账号所属机构
+      // 新建默认落在左树当前选中的节点所属机构,没有选中时才退回登录账号所属机构
       institutionId:
         selectedNode.value?.institutionId ||
         auth.currentUser?.institutionId ||
@@ -529,7 +485,7 @@ watch(
     if (!id || !treeData.value.length) {
       return
     }
-    const key = `inst-${id}`
+    const key = `inst:${id}`
     if (findTreeNode(treeData.value, key) && key !== selectedKey.value) {
       selectNode(key)
     }

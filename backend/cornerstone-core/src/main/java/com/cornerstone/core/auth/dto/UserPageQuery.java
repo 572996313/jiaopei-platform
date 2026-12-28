@@ -31,6 +31,16 @@ public class UserPageQuery extends PageQuery {
     @Schema(description = "只看未分配部门的账号")
     private Boolean unassignedDepartment;
 
+    /**
+     * 左树复合节点键,格式 inst:{机构ID} / dept:{部门ID} / unassigned:{机构ID}。
+     *
+     * <p>scope-tree 端点的选中节点原样回传,服务端解析成机构/部门/未分配三种收窄;
+     * 与 institutionId/departmentId/unassignedDepartment 平铺参数并存,后者保留供
+     * 旧调用方与小程序账号页使用。scopeKey 有值时优先于平铺参数。</p>
+     */
+    @Schema(description = "左树复合节点键(inst:{id}/dept:{id}/unassigned:{id})")
+    private String scopeKey;
+
     /** 注册来源(ADMIN/WECHAT_MINIAPP/INVITATION_CODE),小程序账号页固定传 WECHAT_MINIAPP */
     @Schema(description = "注册来源", allowableValues = {"ADMIN", "WECHAT_MINIAPP", "INVITATION_CODE"})
     private String registerSource;
@@ -73,6 +83,14 @@ public class UserPageQuery extends PageQuery {
 
     public void setUnassignedDepartment(Boolean unassignedDepartment) {
         this.unassignedDepartment = unassignedDepartment;
+    }
+
+    public String getScopeKey() {
+        return scopeKey;
+    }
+
+    public void setScopeKey(String scopeKey) {
+        this.scopeKey = scopeKey;
     }
 
     public String getRegisterSource() {

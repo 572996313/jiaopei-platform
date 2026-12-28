@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
 import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
+import com.cornerstone.core.auth.dto.UserScopeTreeNode;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
 import com.cornerstone.core.common.api.PageResult;
@@ -13,6 +14,16 @@ import java.util.List;
 public interface SystemUserService {
 
     List<UserView> listUsers();
+
+    /**
+     * 用户管理左树的完整数据：机构树 + 各机构部门子树 + 「未分配部门」虚拟节点，
+     * 一次请求合成平铺行（前端按 id/parentId 组树）。
+     *
+     * <p>可见范围与组织架构页同口径：平台管理员全量，其他账号只看自己所在机构节点
+     * 及其子树（org_path 前缀）。机构与部门两套 ID 空间的复合键见
+     * {@link UserScopeTreeNode}。</p>
+     */
+    List<UserScopeTreeNode> scopeTree();
 
     PageResult<UserView> pageUsers(UserPageQuery query);
 

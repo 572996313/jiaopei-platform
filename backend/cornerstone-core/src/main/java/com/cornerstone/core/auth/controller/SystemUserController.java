@@ -5,6 +5,7 @@ import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserScopeTreeNode;
 import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
@@ -44,10 +45,20 @@ public class SystemUserController {
     }
 
     @Operation(summary = "用户分页列表",
-            description = "支持关键字(账号/显示名称/手机号)、状态、机构、部门(含下级)与注册来源筛选")
+            description = "支持关键字(账号/显示名称/手机号)、状态、机构、部门(含下级)与注册来源筛选;"
+                + "左树选中节点经 scopeKey 复合键(inst:{id}/dept:{id}/unassigned:{id})收窄")
     @GetMapping("/page")
     public ApiResponse<PageResult<UserView>> page(@Valid @ParameterObject UserPageQuery query) {
         return ApiResponse.success("用户分页列表已加载", systemUserService.pageUsers(query));
+    }
+
+    @Operation(summary = "用户范围树",
+            description = "用户管理左树:机构树+部门子树+未分配部门虚拟节点一次合成平铺行,"
+                + "前端按 id/parentId 组树;可见范围平台管理员全量、其他账号本机构子树;"
+                + "节点 id 是复合键,选中后原样作为分页接口 scopeKey 参数回传")
+    @GetMapping("/scope-tree")
+    public ApiResponse<List<UserScopeTreeNode>> scopeTree() {
+        return ApiResponse.success("用户范围树已加载", systemUserService.scopeTree());
     }
 
     @Operation(summary = "创建用户")

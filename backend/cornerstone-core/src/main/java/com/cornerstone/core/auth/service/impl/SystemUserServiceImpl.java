@@ -12,6 +12,7 @@ import com.cornerstone.core.auth.dto.ResetPasswordResponse;
 import com.cornerstone.core.auth.dto.UserCreateRequest;
 import com.cornerstone.core.auth.dto.UserPageQuery;
 import com.cornerstone.core.auth.dto.UserRoleUpdateRequest;
+import com.cornerstone.core.auth.dto.UserScopeTreeNode;
 import com.cornerstone.core.auth.dto.UserStatusUpdateRequest;
 import com.cornerstone.core.auth.dto.UserUpdateRequest;
 import com.cornerstone.core.auth.dto.UserView;
@@ -35,6 +36,7 @@ import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.core.tenant.service.support.DepartmentScopeGuard;
 import com.cornerstone.core.tenant.service.support.OrgScopeGuard;
 import com.cornerstone.core.tenant.service.support.TenantTreeSql;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +98,92 @@ public class SystemUserServiceImpl implements SystemUserService {
     }
 
     @Override
+    public List<UserScopeTreeNode> scopeTree() {
+        AuthenticatedUser current = AuthContext.requireUser();
+        // 可见范围与组织架构页同口径（INSTITUTION_TREE_GUARD）：平台管理员全量，
+        // 其他账号只看自己所在机构节点及其子树（org_path 前缀）
+        List<InstitutionEntity> institutions;
+        if (isPlatformAdmin(current)) {
+            institutions = institutionMapper.selectList(new LambdaQueryWrapper<InstitutionEntity>()
+                .orderByAsc(InstitutionEntity::getSortNo)
+                .orderByAsc(InstitutionEntity::getOrgCode));
+        } else {
+            if (current.orgId() == null) {
+                return List.of();
+            }
+            InstitutionEntity self = institutionMapper.selectById(current.orgId());
+            if (self == null || Boolean.TRUE.equals(self.getDeleted())) {
+                return List.of();
+            }
+            String selfPath = self.getOrgPath();
+            LambdaQueryWrapper<InstitutionEntity> wrapper = new LambdaQueryWrapper<InstitutionEntity>()
+                .orderByAsc(InstitutionEntity::getSortNo)
+                .orderByAsc(InstitutionEntity::getOrgCode);
+            if (selfPath == null || selfPath.isBlank()) {
+                // 存量行路径缺失时兜底只返回自己一行，避免 likeRight(null) 放宽成全表
+                wrapper.eq(InstitutionEntity::getId, current.orgId());
+            } else {
+                wrapper.likeRight(InstitutionEntity::getOrgPath, selfPath);
+            }
+            institutions = institutionMapper.selectList(wrapper);
+        }
+
+        List<DepartmentEntity> departments = departmentMapper.selectList(
+            new LambdaQueryWrapper<DepartmentEntity>()
+                .orderByAsc(DepartmentEntity::getDeptLevel)
+                .orderByAsc(DepartmentEntity::getSortNo)
+                .orderByAsc(DepartmentEntity::getDeptCode));
+
+        // 部门按 institutionId 分桶挂到组织节点下；挂在不可见机构上的部门自然不进树
+        Map<Long, List<DepartmentEntity>> byInstitution = departments.stream()
+            .filter(dept -> dept.getInstitutionId() != null)
+            .collect(Collectors.groupingBy(DepartmentEntity::getInstitutionId));
+
+        List<UserScopeTreeNode> nodes = new ArrayList<>();
+        for (InstitutionEntity institution : institutions) {
+            String instKey = UserScopeTreeNode.institutionKey(institution.getId());
+            String institutionId = String.valueOf(institution.getId());
+            nodes.add(new UserScopeTreeNode(instKey, null,
+                institutionDisplayName(institution), UserScopeTreeNode.TYPE_INSTITUTION,
+                institutionId));
+            for (DepartmentEntity dept : byInstitution.getOrDefault(institution.getId(), List.of())) {
+                nodes.add(new UserScopeTreeNode(UserScopeTreeNode.departmentKey(dept.getId()),
+                    instKey, departmentDisplayName(dept), UserScopeTreeNode.TYPE_DEPARTMENT,
+                    institutionId));
+            }
+            nodes.add(new UserScopeTreeNode(
+                UserScopeTreeNode.unassignedKey(institution.getId()), instKey,
+                "未分配部门", UserScopeTreeNode.TYPE_UNASSIGNED, institutionId));
+        }
+        return nodes;
+    }
+
+    private boolean isPlatformAdmin(AuthenticatedUser user) {
+        return user.roles() != null && user.roles().contains(PLATFORM_ADMIN_ROLE);
+    }
+
+    private String institutionDisplayName(InstitutionEntity institution) {
+        if (institution.getOrgName() != null && !institution.getOrgName().isBlank()) {
+            return institution.getOrgName();
+        }
+        if (institution.getShortName() != null && !institution.getShortName().isBlank()) {
+            return institution.getShortName();
+        }
+        return institution.getOrgCode() != null && !institution.getOrgCode().isBlank()
+            ? institution.getOrgCode()
+            : "机构 #" + institution.getId();
+    }
+
+    private String departmentDisplayName(DepartmentEntity department) {
+        if (department.getDeptName() != null && !department.getDeptName().isBlank()) {
+            return department.getDeptName();
+        }
+        return department.getDeptCode() != null && !department.getDeptCode().isBlank()
+            ? department.getDeptCode()
+            : "部门 #" + department.getId();
+    }
+
+    @Override
     public PageResult<UserView> pageUsers(UserPageQuery query) {
         QueryWrapper<UserAccountEntity> wrapper = QUERY.newWrapper();
         // 关键字候选字段由实体 keyword=true 声明，列表配置只能在其中收窄
@@ -109,7 +197,9 @@ public class SystemUserServiceImpl implements SystemUserService {
             OrgScopeGuard.assertFilterable(query.getInstitutionId(), "用户");
             wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
         }
-        applyDepartmentFilter(wrapper, query);
+        if (!applyScopeKey(wrapper, query.getScopeKey())) {
+            applyDepartmentFilter(wrapper, query);
+        }
         String registerSource = normalize(query.getRegisterSource());
         if (registerSource != null && !registerSource.isBlank()) {
             wrapper.eq(QUERY.column("registerSource"), registerSource.toUpperCase());
@@ -139,6 +229,58 @@ public class SystemUserServiceImpl implements SystemUserService {
         if (query.getDepartmentId() != null) {
             wrapper.inSql(QUERY.column("departmentId"),
                 TenantTreeSql.departmentSubtreeSql(query.getDepartmentId()));
+        }
+    }
+
+    /**
+     * 左树复合节点键的解析口径（scope-tree 端点的选中节点原样回传）。
+     *
+     * <p>inst:{id} 与 unassigned:{id} 先按机构收窄再叠加部门条件——范围外的机构直接 403，
+     * 与平铺 institutionId 参数同口径；dept:{id} 沿用部门子树语义（含下级部门，按
+     * dept_path 前缀展开），选了范围外的部门只会得到空结果，失败方向是收紧。
+     * 返回 false 表示 scopeKey 为空或格式不识别，回落到平铺参数的部门筛选；
+     * 键格式错乱（前缀认识、ID 解析失败）按中文 400 处理，避免静默放大成全量。</p>
+     */
+    private boolean applyScopeKey(QueryWrapper<UserAccountEntity> wrapper, String scopeKey) {
+        String key = normalize(scopeKey);
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        if (key.startsWith("inst:")) {
+            Long institutionId = parseScopeId(key.substring("inst:".length()), key);
+            OrgScopeGuard.assertFilterable(institutionId, "用户");
+            wrapper.eq(QUERY.column("institutionId"), institutionId);
+            return true;
+        }
+        if (key.startsWith("unassigned:")) {
+            Long institutionId = parseScopeId(key.substring("unassigned:".length()), key);
+            OrgScopeGuard.assertFilterable(institutionId, "用户");
+            wrapper.eq(QUERY.column("institutionId"), institutionId);
+            wrapper.isNull(QUERY.column("departmentId"));
+            return true;
+        }
+        if (key.startsWith("dept:")) {
+            Long departmentId = parseScopeId(key.substring("dept:".length()), key);
+            DepartmentEntity department = departmentMapper.selectById(departmentId);
+            if (department == null || Boolean.TRUE.equals(department.getDeleted())) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "部门不存在：" + departmentId);
+            }
+            wrapper.inSql(QUERY.column("departmentId"),
+                TenantTreeSql.departmentSubtreeSql(departmentId));
+            return true;
+        }
+        return false;
+    }
+
+    private Long parseScopeId(String raw, String fullKey) {
+        try {
+            Long value = Long.valueOf(raw.trim());
+            if (value <= 0) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "左树节点键格式无效：" + fullKey);
         }
     }
 
