@@ -540,15 +540,13 @@ function buildQueryParams(): Record<string, unknown> {
     }
     // 发给后端的列名始终是 field,modelKey 只用于前端取值
     const backendField = field?.field ?? key
-    // keyword 是多个字段的 OR 匹配组,不并入 conditions(conditions 是 AND);
-    // 始终平铺发 keyword,配置了候选字段子集时再带 keywordFields。
+    // keyword 是多个字段的 OR 匹配组,不并入 conditions(conditions 是 AND)。
+    // 匹配字段由列表配置 query_json 的 keywordFields 声明(配置即事实源),后端自取;
+    // 这里只平铺发 keyword,不再传运行期 keywordFields。
     if (backendField === 'keyword') {
       const flatKeyword = Array.isArray(value) ? value.join(',') : value
       if (flatKeyword !== '' && flatKeyword !== null && flatKeyword !== undefined) {
         params.keyword = flatKeyword
-        if (field?.keywordFields?.length) {
-          params.keywordFields = JSON.stringify(field.keywordFields)
-        }
       }
       continue
     }

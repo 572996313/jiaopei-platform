@@ -773,8 +773,9 @@ public class ListConfigServiceImpl implements ListConfigService {
 
     /**
      * 关键字匹配字段只允许配在 field=keyword 的输入框上：
-     * 服务端实体用 @QueryField(keyword=true) 声明候选集，配置只能在其中选子集，
-     * 字段是否存在由运行期校验（保存时拿不到资源与实体的映射）。
+     * 配置即事实源——配了什么字段就匹配什么字段，代码只做明确禁止
+     * （列不存在/非字符串列/加密未开模糊搜索/不开放列在查询期返回中文 400，
+     * 这里只校验结构：数组、非空、上限、字符串项、无重复）。
      */
     private void validateKeywordFields(Map<String, Object> field, String type, String where) {
         Object raw = field.get("keywordFields");

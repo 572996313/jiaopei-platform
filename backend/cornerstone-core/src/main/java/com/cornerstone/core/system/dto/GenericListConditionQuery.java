@@ -16,11 +16,8 @@ public class GenericListConditionQuery extends ConditionQuery {
     @Schema(description = "状态；固定过滤含 PARAM_EQ(status) 时使用")
     private String status;
 
-    @Schema(description = "关键字模糊搜索，候选字段由实体 @QueryField(keyword=true) 声明")
+    @Schema(description = "关键字模糊搜索，匹配字段由列表配置 query_json 的 keywordFields 声明")
     private String keyword;
-
-    @Schema(description = "关键字匹配字段(JSON 数组字符串)，仅实体标注了 keyword=true 的字段可选")
-    private String keywordFields;
 
     public String getInstitutionId() {
         return institutionId;
@@ -44,13 +41,5 @@ public class GenericListConditionQuery extends ConditionQuery {
 
     public void setKeyword(String keyword) {
         this.keyword = keyword;
-    }
-
-    public String getKeywordFields() {
-        return keywordFields;
-    }
-
-    public void setKeywordFields(String keywordFields) {
-        this.keywordFields = keywordFields;
     }
 }

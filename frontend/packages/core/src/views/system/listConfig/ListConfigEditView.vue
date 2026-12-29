@@ -158,7 +158,8 @@
                   <p>
                     field 必须是后端分页接口支持的查询参数,否则填了不生效。
                     field=keyword 的输入框可配 keywordFields(如 configKey,displayName,description),
-                    只能选后端实体声明 keyword=true 的字段;留空则匹配后端声明的全部候选字段。
+                    配置了什么字段就匹配什么字段(配置即事实源);留空则该页关键字不生效。
+                    配了不支持的字段查询时会返回中文 400 并列出可选值。
                   </p>
                   <p>
                     操作符缺省「等于」；in(多选)/contains(包含)/gt、gte、lt、lte(日期区间)/isNull、isNotNull(为空、

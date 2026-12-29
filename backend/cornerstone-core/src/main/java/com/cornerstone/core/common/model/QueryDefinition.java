@@ -277,11 +277,12 @@ public final class QueryDefinition<T> {
     }
 
     /**
-     * 应用关键字模糊搜索：默认匹配实体上所有 {@code @QueryField(keyword=true)} 的字段，
+     * 应用关键字模糊搜索（注解候选集模式）：默认匹配实体上所有 {@code @QueryField(keyword=true)} 的字段，
      * 客户端可用 {@code keywordFields}（JSON 数组字符串）收窄到其中若干字段。
      *
-     * <p>配置只能从服务端声明的候选集里选，字段名不会拼进 SQL；候选集为空或关键字为空时
-     * 不追加任何条件。未知字段、空数组、重复字段一律中文 400，并把可选值列出来。</p>
+     * <p>这是 {@code of()} 白名单模式的语义：候选集由实体注解声明，配置/请求只能收窄。
+     * 通用列表（配置驱动）不走本方法，改用 {@link #applyConfiguredKeyword}——配置里写了什么
+     * 就匹配什么，代码只做明确禁止。未知字段、空数组、重复字段一律中文 400。</p>
      *
      * @return true 表示已追加 OR LIKE 条件；false 表示没有关键字或本实体未声明候选字段
      */
@@ -290,6 +291,79 @@ public final class QueryDefinition<T> {
             return false;
         }
         Map<String, KeywordTarget> selected = selectKeywordColumns(keywordFieldsJson);
+        return applyKeywordTargets(wrapper, keyword, selected);
+    }
+
+    /**
+     * 应用关键字模糊搜索（配置驱动模式）：匹配字段由列表配置显式声明（{@code query_json}
+     * 里 {@code field=keyword} 控件的 {@code keywordFields}），配置了什么就匹配什么，
+     * 代码只做明确禁止校验，不再由 {@code @QueryField(keyword=true)} 声明候选集。
+     *
+     * <p>禁止清单（全部中文 400 并列出可配字段全集）：字段不存在；机构/审计/逻辑删除/
+     * {@code ignore=true}/敏感命名等不开放列；非字符串列（关键字是 LIKE 语义）；
+     * 加密字段未开启模糊搜索（缺令牌伴生列）。护栏保留：最多 {@value #MAX_KEYWORD_FIELDS}
+     * 个字段、重复字段拒绝——这是防配置错误，不是缩小范围。</p>
+     *
+     * @param fields 配置声明的关键字匹配字段（实体属性名/前端字段名）；空列表表示该页未配置关键字
+     * @return true 表示已追加 OR LIKE 条件；false 表示没有关键字或配置未声明字段
+     */
+    public boolean applyConfiguredKeyword(QueryWrapper<T> wrapper, String keyword, List<String> fields) {
+        if (keyword == null || keyword.isBlank() || fields == null || fields.isEmpty()) {
+            return false;
+        }
+        return applyKeywordTargets(wrapper, keyword, resolveKeywordTargets(fields));
+    }
+
+    /** 按禁止清单校验配置声明的字段，并解析成关键字匹配目标。 */
+    private Map<String, KeywordTarget> resolveKeywordTargets(List<String> fields) {
+        if (fields.size() > MAX_KEYWORD_FIELDS) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "关键字匹配字段最多 " + MAX_KEYWORD_FIELDS + " 个，当前 " + fields.size() + " 个");
+        }
+        Map<String, KeywordTarget> selected = new LinkedHashMap<>();
+        for (String field : fields) {
+            String name = field == null ? "" : field.trim();
+            if (name.isEmpty()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "关键字匹配字段不能为空字符串");
+            }
+            if (selected.containsKey(name)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "关键字匹配字段重复：" + name);
+            }
+            FieldSpec<T> spec = conditionSpecs.get(name);
+            if (spec == null) {
+                boolean knownColumn = allColumns.containsKey(name) || byRequestName.containsKey(name);
+                if (knownColumn) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "关键字匹配字段不开放：" + name
+                            + "（机构范围/审计/敏感等列不参与关键字匹配），可选值："
+                            + String.join("、", new TreeSet<>(conditionSpecs.keySet())));
+                }
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "不支持的关键字匹配字段：" + name + "，可选值："
+                        + String.join("、", new TreeSet<>(conditionSpecs.keySet())));
+            }
+            if (spec.valueType() != ValueType.STRING) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "关键字匹配字段必须是字符串列：" + name);
+            }
+            if (spec.encrypted()) {
+                if (spec.searchTokenColumn() == null) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST,
+                        "加密字段未开启模糊搜索，不能参与关键字匹配：" + name);
+                }
+                selected.put(name, new KeywordTarget(spec.columnName(), spec.searchTokenColumn(), true));
+            } else {
+                selected.put(name, new KeywordTarget(spec.columnName(), null, false));
+            }
+        }
+        return selected;
+    }
+
+    /** 关键字 OR 组的统一拼装：普通列 LIKE、加密列令牌 JSON_CONTAINS，两模式共用 */
+    private boolean applyKeywordTargets(QueryWrapper<T> wrapper, String keyword,
+                                        Map<String, KeywordTarget> selected) {
         if (selected.isEmpty()) {
             return false;
         }

@@ -229,8 +229,10 @@ export interface QueryFieldConfig {
   operator?: Operator
   /**
    * keyword 输入框参与模糊匹配的字段,如 ["configKey","displayName"]。
-   * 只能在后端实体声明了 keyword=true 的字段里选;缺省匹配全部候选字段。
-   * 与其他字段不同,keyword 始终走平铺参数 keyword + keywordFields,不并入 conditions(OR 组)。
+   * 配置即事实源:写了什么就匹配什么,未配置则关键字不生效;
+   * 字段合法性由后端按禁止清单校验(列不存在/非字符串列/加密未开模糊搜索/不开放列 400)。
+   * 与其他字段不同,keyword 始终走平铺参数 keyword,不并入 conditions(OR 组);
+   * 匹配字段由后端从配置自取,请求不再传 keywordFields。
    */
   keywordFields?: string[]
   /** type=dict-select 时的字典类型编码 */

@@ -635,6 +635,71 @@ class QueryDefinitionTest {
         return query;
     }
 
+    /**
+     * 配置驱动关键字：配置了什么字段就匹配什么，不再要求实体标 keyword=true；
+     * 未配置（空列表）时关键字不生效——显式优先，没有注解候选集回退。
+     */
+    @Test
+    void 配置驱动关键字按声明字段匹配() {
+        QueryDefinition<OpenTableEntity> definition = QueryDefinition.open(OpenTableEntity.class);
+        QueryWrapper<OpenTableEntity> wrapper = definition.newWrapper();
+
+        // 实体没标 keyword=true，配置驱动照样可用；未标注解的普通字符串列也在可选范围
+        assertTrue(definition.applyConfiguredKeyword(wrapper, " 张三 ", List.of("name", "remark")));
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("name LIKE"), sql);
+        assertTrue(sql.contains("remark LIKE"), sql);
+        assertTrue(sql.contains("OR"), sql);
+        assertTrue(wrapper.getParamNameValuePairs().values().contains("%张三%"));
+    }
+
+    @Test
+    void 配置驱动关键字未配置时不生效() {
+        QueryDefinition<OpenTableEntity> definition = QueryDefinition.open(OpenTableEntity.class);
+        QueryWrapper<OpenTableEntity> wrapper = definition.newWrapper();
+
+        // 配置即事实源：没配 keywordFields 就是关键字不生效，不回退注解候选集
+        assertFalse(definition.applyConfiguredKeyword(wrapper, "abc", List.of()));
+        assertFalse(definition.applyConfiguredKeyword(wrapper, "abc", null));
+        assertFalse(definition.applyConfiguredKeyword(wrapper, null, List.of("name")));
+        assertEquals("", wrapper.getSqlSegment());
+    }
+
+    @Test
+    void 配置驱动关键字禁止清单() {
+        QueryDefinition<OpenTableEntity> definition = QueryDefinition.open(OpenTableEntity.class);
+
+        // 不存在的字段：列出可选值
+        BusinessException unknown = assertThrows(BusinessException.class,
+            () -> definition.applyConfiguredKeyword(definition.newWrapper(), "abc", List.of("nope")));
+        assertEquals(ResultCode.BAD_REQUEST, unknown.getResultCode());
+        assertTrue(unknown.getMessage().contains("不支持的关键字匹配字段：nope"), unknown.getMessage());
+        assertTrue(unknown.getMessage().contains("remark"), unknown.getMessage());
+
+        // 不开放列（敏感命名/ignore/逻辑删除/主键）：区分提示
+        for (String column : List.of("passwordHash", "internalNote", "deleted", "id")) {
+            BusinessException excluded = assertThrows(BusinessException.class,
+                () -> definition.applyConfiguredKeyword(definition.newWrapper(), "abc", List.of(column)),
+                "列 " + column + " 应被禁止");
+            assertEquals(ResultCode.BAD_REQUEST, excluded.getResultCode());
+            assertTrue(excluded.getMessage().contains("不开放"), excluded.getMessage());
+        }
+
+        // 非字符串列（weekday 等数字/时间列在别的实体；本实体用 tags 不可推断列同样不在规格里）
+        QueryDefinition<com.cornerstone.module.organization.domain.entity.TimeSlotEntity> slots =
+            QueryDefinition.open(com.cornerstone.module.organization.domain.entity.TimeSlotEntity.class);
+        BusinessException notString = assertThrows(BusinessException.class,
+            () -> slots.applyConfiguredKeyword(slots.newWrapper(), "abc", List.of("weekday")));
+        assertEquals(ResultCode.BAD_REQUEST, notString.getResultCode());
+        assertTrue(notString.getMessage().contains("必须是字符串列"), notString.getMessage());
+
+        // 护栏：重复字段拒绝（防配置错误，不是缩小范围）
+        BusinessException duplicated = assertThrows(BusinessException.class,
+            () -> definition.applyConfiguredKeyword(definition.newWrapper(), "abc", List.of("name", "name")));
+        assertEquals(ResultCode.BAD_REQUEST, duplicated.getResultCode());
+        assertTrue(duplicated.getMessage().contains("重复"), duplicated.getMessage());
+    }
+
     private static String orderBySql(QueryWrapper<?> wrapper) {
         return wrapper.getExpression().getOrderBy().stream()
             .map(segment -> segment.getSqlSegment())

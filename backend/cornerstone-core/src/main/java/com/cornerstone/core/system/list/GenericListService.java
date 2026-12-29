@@ -44,7 +44,8 @@ import org.springframework.util.StringUtils;
  *
  * <p>能力边界由实体 {@code QueryDefinition.open} 决定：客户端字段名只当白名单键，
  * 列名永远由实体元数据推导；固定过滤、数据范围与前置校验 hook 先于客户端 conditions
- * 生效，conditions 只能收窄。复杂联表/聚合语义不强行配置化，继续留在业务接口里。</p>
+ * 生效，conditions 只能收窄。关键字匹配字段由列表配置显式声明（配置即事实源，
+ * 代码只做明确禁止），复杂联表/聚合语义不强行配置化，继续留在业务接口里。</p>
  */
 @Service
 public class GenericListService {
@@ -107,7 +108,7 @@ public class GenericListService {
         }
         QueryParams params = new QueryParams(effective,
             mergeParams(requestParams, effective.getInstitutionId(), effective.getStatus()),
-            effective.getKeyword(), effective.getKeywordFields(), effective.getAggregates());
+            effective.getKeyword(), effective.getAggregates());
         QueryWrapper<Object> wrapper = buildBase(resource, params);
         if (wrapper == null) {
             return new PageResult<>(List.of(), 0, effective.getPage(), effective.getPageSize(), null);
@@ -134,7 +135,7 @@ public class GenericListService {
         }
         QueryParams params = new QueryParams(effective,
             mergeParams(requestParams, effective.getInstitutionId(), effective.getStatus()),
-            effective.getKeyword(), effective.getKeywordFields(), null);
+            effective.getKeyword(), null);
         QueryWrapper<Object> wrapper = buildBase(resource, params);
         if (wrapper == null) {
             return List.of();
@@ -186,7 +187,7 @@ public class GenericListService {
         Long id = ExternalIdParser.parseRequired(request.id(), "id");
         Map<String, String> params = mergeRevealParams(request, requestParams);
         QueryParams queryParams = new QueryParams(new GenericListPageQuery(),
-            params, null, null, null);
+            params, null, null);
         QueryWrapper<Object> wrapper = buildBase(resource, queryParams);
         if (wrapper == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "记录不存在或不在当前列表可见范围内");
@@ -382,7 +383,47 @@ public class GenericListService {
                 .toArray(QueryDefinition.SortKey[]::new);
             definition = definition.defaultSorts(keys);
         }
-        return new Resource(config, meta, definition, entry.mapper(), parsePaged(config.pageJson()));
+        return new Resource(config, meta, definition, entry.mapper(), parsePaged(config.pageJson()),
+            parseConfiguredKeywordFields(config.queryJson(), objectMapper));
+    }
+
+    /**
+     * 从列表配置 {@code query_json} 里解析 {@code field=keyword} 控件声明的关键字匹配字段
+     * （{@code keywordFields} 数组）。配置即事实源：没配就是空列表，关键字不生效；
+     * 字段合法性由 {@link QueryDefinition#applyConfiguredKeyword} 按禁止清单在查询期校验。
+     */
+    private static List<String> parseConfiguredKeywordFields(String queryJson, ObjectMapper mapper) {
+        if (!StringUtils.hasText(queryJson)) {
+            return List.of();
+        }
+        JsonNode root;
+        try {
+            root = mapper.readTree(queryJson);
+        } catch (Exception exception) {
+            // 与历史口径一致：query_json 结构问题在保存时已拦，运行期按空配置处理不拖垮列表
+            return List.of();
+        }
+        if (root == null || !root.isArray()) {
+            return List.of();
+        }
+        for (JsonNode item : root) {
+            if (item == null || !item.isObject()
+                || !"keyword".equals(item.path("field").asText(""))) {
+                continue;
+            }
+            JsonNode fields = item.get("keywordFields");
+            if (fields == null || !fields.isArray() || fields.isEmpty()) {
+                return List.of();
+            }
+            List<String> result = new java.util.ArrayList<>(fields.size());
+            for (JsonNode field : fields) {
+                if (field != null && field.isTextual() && !field.asText().isBlank()) {
+                    result.add(field.asText().trim());
+                }
+            }
+            return result;
+        }
+        return List.of();
     }
 
     /**
@@ -412,7 +453,11 @@ public class GenericListService {
         if (StringUtils.hasText(resource.config().dataScopeResourceKey())) {
             dataScopeApplier.apply(wrapper, resource.config().dataScopeResourceKey().trim());
         }
-        definition.applyKeyword(wrapper, params.keyword(), params.keywordFields());
+        // 关键字是配置驱动的：query_json 里 field=keyword 控件的 keywordFields 声明匹配字段，
+        // 配置了什么就匹配什么，代码只做明确禁止（见 QueryDefinition.applyConfiguredKeyword）；
+        // 配置未声明 keywordFields 时关键字不生效，请求参数不再参与匹配字段的选择
+        definition.applyConfiguredKeyword(wrapper, params.keyword(),
+            resource.configuredKeywordFields());
         return wrapper;
     }
 
@@ -519,13 +564,13 @@ public class GenericListService {
                             ListQueryMeta meta,
                             QueryDefinition<Object> definition,
                             BaseMapper<Object> mapper,
-                            boolean paged) {
+                            boolean paged,
+                            List<String> configuredKeywordFields) {
     }
 
     private record QueryParams(ListQuery query,
                                Map<String, String> params,
                                String keyword,
-                               String keywordFields,
                                String aggregates) {
     }
 }

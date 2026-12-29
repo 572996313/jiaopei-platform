@@ -64,11 +64,15 @@ public @interface QueryField {
     /**
      * 是否参与缺省关键字模糊搜索，缺省不参与。
      *
-     * <p>标了本属性的字段组成服务端的关键字候选集：Service 调
-     * {@link QueryDefinition#applyKeyword} 时，未传 {@code keywordFields} 就匹配全部候选字段；
-     * 列表配置的 {@code query_json} 可用 {@code keywordFields} 选其中若干列，配置只能收窄、
-     * 不能新增。字段必须支持 {@code contains}（即 {@code preset=TEXT/KEYWORD} 或 ops 里含
-     * contains），否则启动期报错。</p>
+     * <p>仅 {@code of()} 白名单模式消费本属性：标了它的字段组成服务端的关键字候选集，
+     * Service 调 {@link QueryDefinition#applyKeyword} 时未传 {@code keywordFields} 就匹配
+     * 全部候选字段，配置/请求可用 {@code keywordFields} 选子集。字段必须支持
+     * {@code contains}（即 {@code preset=TEXT/KEYWORD} 或 ops 里含 contains），否则启动期报错。</p>
+     *
+     * <p><b>通用列表（{@code QueryDefinition.open} 配置驱动链路）不读本属性</b>：
+     * 关键字匹配字段由列表配置 {@code query_json} 的 {@code field=keyword} 控件用
+     * {@code keywordFields} 显式声明——配置即事实源，配了什么就匹配什么，未配置则关键字
+     * 不生效；代码只做明确禁止校验（{@link QueryDefinition#applyConfiguredKeyword}）。</p>
      */
     boolean keyword() default false;
 

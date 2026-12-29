@@ -131,6 +131,51 @@ class GenericListServiceTest {
         assertThat(aggregate.getExpression().getOrderBy()).isEmpty();
     }
 
+    /**
+     * 关键字配置驱动：query_json 里 field=keyword 控件的 keywordFields 声明匹配字段，
+     * 配置了什么就匹配什么；未配置时关键字不生效（不再回退实体 keyword=true 候选集）。
+     */
+    @Test
+    void keywordMatchesOnlyConfiguredFields() {
+        configs.put(RESOURCE, configWithQueryJson("[{\"field\":\"keyword\",\"label\":\"关键字\","
+            + "\"type\":\"input\",\"keywordFields\":[\"status\"]}]"));
+        GenericListPageQuery query = new GenericListPageQuery();
+        query.setKeyword("张");
+        AtomicReference<QueryWrapper<TestRow>> wrapperRef = new AtomicReference<>();
+        doAnswer(invocation -> {
+            wrapperRef.set(invocation.getArgument(1));
+            Page<TestRow> page = invocation.getArgument(0);
+            page.setRecords(List.of());
+            return page;
+        }).when(mapper).selectPage(any(Page.class), any(QueryWrapper.class));
+
+        service.page(RESOURCE, query);
+
+        String sql = wrapperRef.get().getSqlSegment();
+        // TestRow 的 name 标了 keyword=true，但配置只声明了 status——只匹配配置声明的字段
+        assertThat(sql).contains("status LIKE");
+        assertThat(sql).doesNotContain("name LIKE");
+
+        // 未配置 keywordFields：keyword 静默不生效（显式优先）
+        configs.put(RESOURCE, configWithQueryJson("[{\"field\":\"keyword\",\"label\":\"关键字\",\"type\":\"input\"}]"));
+        service.page(RESOURCE, query);
+        assertThat(wrapperRef.get().getSqlSegment()).doesNotContain("LIKE");
+
+        // 配置声明了不存在的字段：中文 400 并列出可选值
+        configs.put(RESOURCE, configWithQueryJson("[{\"field\":\"keyword\",\"label\":\"关键字\","
+            + "\"type\":\"input\",\"keywordFields\":[\"nope\"]}]"));
+        assertThatThrownBy(() -> service.page(RESOURCE, query))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("不支持的关键字匹配字段：nope");
+    }
+
+    /** 带 query_json 的测试配置：第 11 参是查询条件配置（关键字匹配字段从这里读） */
+    private static ListConfigView configWithQueryJson(String queryJson) {
+        return new ListConfigView(1L, RESOURCE, "测试列表", null,
+            "/system/lists/" + RESOURCE + "/page", TABLE, null, null,
+            10, "[]", queryJson, null, null, "{\"paged\":true}", null, null, "active", null);
+    }
+
     @Test
     void conditionsCannotQueryExcludedColumns() {
         configs.put(RESOURCE, config(RESOURCE, "{\"paged\":true}",

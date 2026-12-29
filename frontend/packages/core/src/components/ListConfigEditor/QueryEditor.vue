@@ -100,7 +100,7 @@
             filterable
             allow-create
             default-first-option
-            placeholder="留空=后端声明的全部候选字段；输入字段名后回车"
+            placeholder="留空=该页关键字不生效；输入字段名后回车"
             @update:model-value="(value: string[]) => (row.keywordFields = value)"
           >
             <el-option
