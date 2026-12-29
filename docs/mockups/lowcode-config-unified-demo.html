@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>低代码配置 · 列表+表单统一维护 Demo</title>
+    <style>
+      :root {
+        --page-bg: #f8fafc;
+        --card-bg: #ffffff;
+        --tint-bg: rgba(45, 108, 223, 0.06);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #5b6b80;
+        --text-faint: #64748b;
+        --tint-ink: #1d4ed8;
+        --border: rgba(15, 23, 42, 0.1);
+        --line: #e2e8f0;
+        --table-border: #eef2f7;
+        --table-head-bg: #f1f5f9;
+        --table-head-ink: #475569;
+        --el-color-primary: #2d6cdf;
+        --el-color-primary-light-9: #eaf0fc;
+        --el-color-success: #1f9d63;
+        --el-color-success-bg: #e8f7ef;
+        --el-color-warning: #b26a00;
+        --el-color-warning-bg: #fdf3e2;
+        --el-color-danger: #d64545;
+        --radius-card: 14px;
+        --radius-block: 10px;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--page-bg);
+        color: var(--text-primary);
+        font: 13px/1.5 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+
+      /* ================= 演示控制条 ================= */
+      .demo-bar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 24px;
+        flex-wrap: wrap;
+        padding: 10px 18px;
+        background: #fff;
+        border-bottom: 1px solid var(--border);
+      }
+      .demo-title h1 { margin: 0; font-size: 15px; font-weight: 600; }
+      .demo-title p { margin: 2px 0 0; font-size: 12px; color: var(--text-faint); }
+      .demo-controls { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; }
+      .ctl-group {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .ctl-group > span {
+        padding: 0 8px;
+        font-size: 12px;
+        color: var(--text-faint);
+        background: var(--page-bg);
+        border-right: 1px solid var(--line);
+        line-height: 26px;
+      }
+      .ctl-group button {
+        height: 26px;
+        padding: 0 10px;
+        border: 0;
+        border-right: 1px solid var(--line);
+        background: #fff;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .ctl-group button:last-child { border-right: 0; }
+      .ctl-group button:hover { background: var(--page-bg); }
+      .ctl-group button.is-on {
+        background: var(--el-color-primary);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      /* ================= 骨架 ================= */
+      .workspace {
+        flex: 1 1 0;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 12px;
+        padding: 12px 16px 16px;
+      }
+      .panel {
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      /* ---------- 左树 ---------- */
+      .tree-panel { padding: 14px 12px 10px; }
+      .tree-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        flex-shrink: 0;
+      }
+      .tree-head .panel-title { font-size: 13px; font-weight: 600; }
+      .tree-search { margin-bottom: 8px; flex-shrink: 0; }
+      .tree-search input {
+        width: 100%;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font: inherit;
+        color: var(--text-primary);
+      }
+      .tree-search input:focus { outline: 1px solid var(--el-color-primary); }
+      .tree-legend {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 6px;
+        font-size: 11px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+      .legend-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; vertical-align: middle; }
+      .legend-dot.dot-list { background: var(--el-color-primary); }
+      .legend-dot.dot-form { background: var(--el-color-success); }
+
+      .tree-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding-bottom: 8px; }
+      .tree-group { margin-bottom: 2px; }
+      .tree-group-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        cursor: pointer;
+      }
+      .tree-group-label .arrow { transition: transform .15s; font-size: 10px; color: var(--text-faint); }
+      .tree-group.open .arrow { transform: rotate(90deg); }
+      .tree-group-body { display: none; }
+      .tree-group.open .tree-group-body { display: block; }
+      .tree-node {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 6px 22px;
+        border-radius: 7px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .tree-node:hover { background: var(--page-bg); }
+      .tree-node.is-active {
+        background: var(--tint-bg);
+        color: var(--tint-ink);
+        font-weight: 600;
+      }
+      .tree-node.is-empty .node-name { color: var(--text-faint); }
+      .node-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .node-badges { display: inline-flex; gap: 4px; flex-shrink: 0; }
+      .badge {
+        font-size: 10px;
+        line-height: 16px;
+        padding: 0 6px;
+        border-radius: 8px;
+        white-space: nowrap;
+      }
+      .badge.b-list-on { background: var(--el-color-primary-light-9); color: var(--tint-ink); }
+      .badge.b-list-off { background: #f1f5f9; color: var(--text-faint); }
+      .badge.b-form-on { background: var(--el-color-success-bg); color: var(--el-color-success); }
+      .badge.b-form-off { background: #f1f5f9; color: var(--text-faint); }
+      .tree-node.synthetic { padding-left: 8px; }
+      .tree-node.synthetic .node-name { font-weight: 600; }
+      .tree-node.synthetic.is-empty { opacity: .7; }
+
+      /* ---------- 右侧详情 ---------- */
+      .main-panel { padding: 0; }
+      .detail-scroll {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: auto;
+        padding: 16px 18px 20px;
+      }
+      .scope-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+      }
+      .scope-title { font-size: 16px; font-weight: 600; }
+      .scope-sub { font-size: 12px; color: var(--text-muted); }
+      .scope-actions { margin-left: auto; display: inline-flex; gap: 8px; }
+      .btn {
+        height: 28px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: #fff;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+      }
+      .btn:hover { border-color: var(--el-color-primary); color: var(--tint-ink); }
+      .btn.primary { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; font-weight: 600; }
+      .btn.primary:hover { opacity: .92; color: #fff; }
+      .btn.danger { color: var(--el-color-danger); }
+      .btn.danger:hover { border-color: var(--el-color-danger); }
+      .btn.sm { height: 24px; padding: 0 9px; font-size: 11px; }
+
+      .card {
+        margin-top: 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-block);
+        overflow: hidden;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        background: var(--table-head-bg);
+        border-bottom: 1px solid var(--line);
+      }
+      .card-head .t { font-size: 13px; font-weight: 600; }
+      .card-head .sub { font-size: 12px; color: var(--text-faint); }
+      .card-head .ops { margin-left: auto; display: inline-flex; gap: 6px; }
+      .card-body { padding: 12px 14px; }
+
+      /* 列表配置摘要：字段网格 */
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 10px 18px;
+      }
+      .summary-item { display: flex; gap: 8px; font-size: 12px; align-items: baseline; }
+      .summary-item .k { color: var(--text-faint); flex-shrink: 0; width: 72px; text-align: right; }
+      .summary-item .v { color: var(--text-primary); min-width: 0; word-break: break-all; }
+      .summary-item .v code { color: var(--tint-ink); font-size: 12px; }
+      .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+      .chip {
+        font-size: 11px;
+        line-height: 20px;
+        padding: 0 8px;
+        border-radius: 10px;
+        background: var(--page-bg);
+        border: 1px solid var(--line);
+        color: var(--text-secondary);
+      }
+      .chip b { color: var(--tint-ink); }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+      }
+      .status-pill .sw {
+        width: 26px; height: 14px;
+        border-radius: 7px;
+        background: var(--el-color-success);
+        position: relative;
+        flex-shrink: 0;
+      }
+      .status-pill .sw::after {
+        content: '';
+        position: absolute;
+        top: 2px; right: 2px;
+        width: 10px; height: 10px;
+        border-radius: 50%;
+        background: #fff;
+      }
+      .status-pill.off .sw { background: #cbd5e1; }
+      .status-pill.off .sw::after { right: auto; left: 2px; }
+
+      /* 表单分组表 */
+      .form-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .form-table th {
+        text-align: left;
+        padding: 7px 10px;
+        background: var(--table-head-bg);
+        color: var(--table-head-ink);
+        font-weight: 600;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .form-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--table-border);
+        vertical-align: middle;
+      }
+      .form-table tr:last-child td { border-bottom: 0; }
+      .form-table tr:hover td { background: var(--page-bg); }
+      .form-key { color: var(--tint-ink); font-size: 12px; }
+      .muted { color: var(--text-faint); }
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        line-height: 18px;
+        padding: 0 7px;
+        border-radius: 9px;
+        white-space: nowrap;
+      }
+      .tag.mode-create { background: #e8f7ef; color: #1f9d63; }
+      .tag.mode-edit { background: #eaf0fc; color: #1d4ed8; }
+      .tag.mode-view { background: #f3e8ff; color: #7c3aed; }
+      .tag.mode-action { background: #fdf3e2; color: #b26a00; }
+      .tag.mode-dialog { background: #f1f5f9; color: #475569; }
+      .tag.warn { background: var(--el-color-warning-bg); color: var(--el-color-warning); }
+
+      .empty-block {
+        padding: 26px 0;
+        text-align: center;
+        color: var(--text-faint);
+        font-size: 12px;
+      }
+      .empty-block .big { font-size: 26px; margin-bottom: 6px; }
+
+      /* 未关联页：双卡 */
+      .split-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+      .split-cards .card { margin-top: 0; }
+      @media (max-width: 1100px) { .split-cards { grid-template-columns: 1fr; } }
+
+      /* 方案 B：平铺大表 */
+      .flat-toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 12px 18px 0;
+      }
+      .flat-toolbar input, .flat-toolbar select {
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font: inherit;
+        font-size: 12px;
+        color: var(--text-primary);
+      }
+      .flat-table-wrap { padding: 12px 18px 18px; overflow: auto; flex: 1 1 0; min-height: 0; }
+      .flat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .flat-table th {
+        text-align: left;
+        padding: 8px 10px;
+        background: var(--table-head-bg);
+        color: var(--table-head-ink);
+        border-bottom: 1px solid var(--line);
+        font-weight: 600;
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+      }
+      .flat-table td { padding: 8px 10px; border-bottom: 1px solid var(--table-border); }
+      .flat-table tr:hover td { background: var(--page-bg); }
+      .flat-table tr.row-menu td {
+        background: var(--tint-bg);
+        color: var(--tint-ink);
+        font-weight: 600;
+        font-size: 12px;
+        padding: 5px 10px;
+      }
+      .tag.type-list { background: var(--el-color-primary-light-9); color: var(--tint-ink); }
+      .tag.type-form { background: var(--el-color-success-bg); color: var(--el-color-success); }
+
+      .note { margin-top: 6px; font-size: 12px; color: var(--text-faint); }
+      .note b { color: var(--text-secondary); }
+
+      /* toast */
+      .toast {
+        position: fixed;
+        bottom: 26px;
+        left: 50%;
+        transform: translateX(-50%) translateY(20px);
+        background: rgba(15, 23, 42, .92);
+        color: #fff;
+        font-size: 12px;
+        padding: 8px 16px;
+        border-radius: 8px;
+        opacity: 0;
+        pointer-events: none;
+        transition: all .2s;
+        z-index: 99;
+      }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+  </head>
+  <body>
+    <!-- ===== 演示控制条 ===== -->
+    <header class="demo-bar">
+      <div class="demo-title">
+        <h1>低代码配置 · 列表 + 表单统一维护</h1>
+        <p>以「页面」为中心：一个菜单页 = 1 份列表配置 + 0~N 张表单，一处看完、维护完</p>
+      </div>
+      <div class="demo-controls">
+        <div class="ctl-group">
+          <span>视图</span>
+          <button id="btnViewA" class="is-on">A · 页面详情</button>
+        </div>
+        <div class="ctl-group">
+          <span>对照</span>
+          <button id="btnViewB">B · 平铺大表</button>
+        </div>
+        <div class="demo-tip">提示：按钮只做视觉演示，点了弹 toast，不保存任何东西</div>
+      </div>
+    </header>
+
+    <!-- ===== 主体 ===== -->
+    <main class="workspace" id="workspace">
+      <!-- 左树：菜单结构，节点上同时挂「列表/表单」两个标记 -->
+      <aside class="panel tree-panel" id="treePanel">
+        <div class="tree-head">
+          <span class="panel-title">菜单结构</span>
+          <span class="muted" style="font-size:11px">6 个页面</span>
+        </div>
+        <div class="tree-search"><input id="treeSearch" placeholder="搜索菜单名称" /></div>
+        <div class="tree-legend">
+          <span><i class="legend-dot dot-list"></i>列表配置</span>
+          <span><i class="legend-dot dot-form"></i>表单</span>
+        </div>
+        <div class="tree-scroll" id="treeScroll"></div>
+      </aside>
+
+      <!-- 右侧：方案 A 页面详情 -->
+      <section class="panel main-panel" id="viewA">
+        <div class="detail-scroll" id="detailScroll"></div>
+      </section>
+
+      <!-- 右侧：方案 B 平铺大表 -->
+      <section class="panel main-panel" id="viewB" style="display:none">
+        <div class="flat-toolbar">
+          <input placeholder="搜索编码 / 名称 / 表单键" style="width:220px" />
+          <select>
+            <option>全部类型</option>
+            <option>列表配置</option>
+            <option>表单</option>
+          </select>
+          <select>
+            <option>全部菜单</option>
+            <option>字典管理</option>
+            <option>用户管理</option>
+            <option>机构管理</option>
+          </select>
+          <button class="btn primary sm">新增列表配置</button>
+          <button class="btn primary sm">新增表单</button>
+        </div>
+        <div class="flat-table-wrap">
+          <table class="flat-table" id="flatTable"></table>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+      /* ================= mock 数据 =================
+       * key = 菜单页编码。列表配置每页至多 1 份（resourceCode 即页面资源）；
+       * 表单 0~N 张，resourceCode 指回列表资源，mode 决定用途。
+       */
+      const MENUS = [
+        {
+          group: '系统管理',
+          pages: [
+            {
+              code: 'system-dict', name: '字典管理',
+              list: { resourceCode: 'system-dict', resourceName: '字典管理', endpoint: '/system/dicts/page', queryTable: 'sys_dict', columns: 7, actions: ['新增', '编辑', '删除', '启用/停用'], status: 'active', crud: 'crud_json 驱动', forms: 2 },
+              forms: [
+                { formKey: 'system-dict-create', formName: '字典新增', mode: 'create', fields: 5, status: 'active', usedBy: '工具栏·新增' },
+                { formKey: 'system-dict-edit', formName: '字典编辑', mode: 'edit', fields: 5, status: 'active', usedBy: '行内·编辑' },
+              ],
+            },
+            {
+              code: 'system-users', name: '用户管理',
+              list: { resourceCode: 'system-users', resourceName: '用户管理', endpoint: '/system/users/page', queryTable: 'sys_user', columns: 9, actions: ['新增', '编辑', '启停', '重置密码', '删除'], status: 'active', crud: 'crud_json 驱动', forms: 2 },
+              forms: [
+                { formKey: 'system-users-create', formName: '用户新增', mode: 'create', fields: 8, status: 'active', usedBy: '工具栏·新增' },
+                { formKey: 'system-users-detail', formName: '用户详情', mode: 'view', fields: 8, status: 'active', usedBy: '行内·详情' },
+              ],
+            },
+          ],
+        },
+        {
+          group: '组织机构',
+          pages: [
+            {
+              code: 'org-institution', name: '机构管理',
+              list: { resourceCode: 'org-institution', resourceName: '机构管理', endpoint: '/tenant/institutions/page', queryTable: 'sys_institution', columns: 6, actions: ['新增', '编辑', '启停'], status: 'active', crud: 'crud_json 驱动', forms: 3 },
+              forms: [
+                { formKey: 'org-inst-create', formName: '机构新增', mode: 'create', fields: 7, status: 'active', usedBy: '工具栏·新增' },
+                { formKey: 'org-inst-edit', formName: '机构编辑', mode: 'edit', fields: 7, status: 'active', usedBy: '行内·编辑' },
+                { formKey: 'org-inst-audit', formName: '机构审核意见', mode: 'action', fields: 3, status: 'disabled', usedBy: '—' },
+              ],
+            },
+            {
+              code: 'org-campus', name: '校区管理',
+              // 有列表配置但还没有任何表单
+              list: { resourceCode: 'org-campus', resourceName: '校区管理', endpoint: '/tenant/campuses/page', queryTable: 'sys_campus', columns: 8, actions: ['新增', '编辑', '删除'], status: 'active', crud: '宿主代码接管', forms: 0 },
+              forms: [],
+            },
+          ],
+        },
+        {
+          group: '教学管理',
+          pages: [
+            {
+              code: 'edu-class', name: '班级管理',
+              // 页面还没接入可配置列表，但已有跨资源表单挂在上面
+              list: null,
+              forms: [
+                { formKey: 'edu-class-transfer', formName: '班级转班', mode: 'action', fields: 4, status: 'active', usedBy: '班级管理·工具栏', crossResource: true },
+              ],
+            },
+          ],
+        },
+      ];
+
+      // 孤儿数据：未挂菜单
+      const UNLINKED = {
+        lists: [
+          { resourceCode: 'demo-legacy-list', resourceName: '旧版演示列表', menuCode: null, status: 'disabled' },
+        ],
+        forms: [
+          { formKey: 'legacy-orphan-form', formName: '历史遗留表单', mode: 'dialog', fields: 2, status: 'disabled' },
+        ],
+      };
+
+      /* ================= 工具 ================= */
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+      }
+      function esc(s) {
+        return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      }
+      const MODE_LABEL = { create: '新增', edit: '编辑', view: '详情', action: '动作', dialog: '弹窗' };
+
+      /* ================= 左树渲染 ================= */
+      const allPages = [];
+      MENUS.forEach((g) => g.pages.forEach((p) => allPages.push({ ...p, group: g.group })));
+
+      const treeScroll = document.getElementById('treeScroll');
+      let activeKey = 'system-dict';
+
+      function renderTree(filter) {
+        filter = (filter || '').trim();
+        let html = '';
+        MENUS.forEach((g, gi) => {
+          const pages = g.pages.filter((p) => !filter || p.name.includes(filter));
+          if (!pages.length) return;
+          html += `
+            <div class="tree-group open" data-gi="${gi}">
+              <div class="tree-group-label"><span class="arrow">▶</span>${esc(g.group)}</div>
+              <div class="tree-group-body">`;
+          pages.forEach((p) => {
+            const listOn = !!p.list;
+            const formN = p.forms.length;
+            const active = p.code === activeKey ? ' is-active' : '';
+            const emptyCls = !listOn && !formN ? ' is-empty' : '';
+            html += `
+              <div class="tree-node${active}${emptyCls}" data-key="${esc(p.code)}">
+                <span class="node-name">${esc(p.name)}</span>
+                <span class="node-badges">
+                  <span class="badge ${listOn ? 'b-list-on' : 'b-list-off'}">${listOn ? '列表' : '无列表'}</span>
+                  <span class="badge ${formN ? 'b-form-on' : 'b-form-off'}">${formN ? formN + ' 张' : '无表单'}</span>
+                </span>
+              </div>`;
+          });
+          html += `</div></div>`;
+        });
+        // 合成节点：未关联
+        html += `
+          <div class="tree-group open">
+            <div class="tree-group-label"><span class="arrow">▶</span>未关联菜单</div>
+            <div class="tree-group-body">
+              <div class="tree-node synthetic is-empty" data-key="@@unlinked">
+                <span class="node-name">未关联菜单的配置</span>
+                <span class="node-badges">
+                  <span class="badge b-list-on">${UNLINKED.lists.length} 条</span>
+                  <span class="badge b-form-on">${UNLINKED.forms.length} 张</span>
+                </span>
+              </div>
+            </div>
+          </div>`;
+        treeScroll.innerHTML = html;
+        treeScroll.querySelectorAll('.tree-group-label').forEach((el) => {
+          el.addEventListener('click', () => el.parentElement.classList.toggle('open'));
+        });
+        treeScroll.querySelectorAll('.tree-node').forEach((el) => {
+          el.addEventListener('click', () => {
+            activeKey = el.dataset.key;
+            renderTree(document.getElementById('treeSearch').value);
+            renderDetail();
+          });
+        });
+      }
+
+      document.getElementById('treeSearch').addEventListener('input', (e) => {
+        renderTree(e.target.value);
+      });
+
+      /* ================= 方案 A：页面详情 ================= */
+      const detailScroll = document.getElementById('detailScroll');
+
+      function formRows(forms) {
+        if (!forms.length) {
+          return `<tr><td colspan="6"><div class="empty-block">该页面还没有表单</div></td></tr>`;
+        }
+        return forms.map((f) => `
+          <tr>
+            <td><span class="form-key">${esc(f.formKey)}</span></td>
+            <td>${esc(f.formName)}</td>
+            <td><span class="tag mode-${esc(f.mode)}">${MODE_LABEL[f.mode]}</span></td>
+            <td>${f.fields}</td>
+            <td>${esc(f.usedBy)}</td>
+            <td>
+              <span class="status-pill ${f.status === 'active' ? '' : 'off'}"><span class="sw"></span>${f.status === 'active' ? '启用' : '停用'}</span>
+            </td>
+            <td>
+              <button class="btn sm" data-op="表单预览">预览</button>
+              <button class="btn sm" data-op="表单编辑">编辑</button>
+              <button class="btn sm" data-op="表单使用处">使用处</button>
+              <button class="btn sm danger" data-op="表单删除">删除</button>
+            </td>
+          </tr>`).join('');
+      }
+
+      function renderDetail() {
+        if (activeKey === '@@unlinked') {
+          detailScroll.innerHTML = `
+            <div class="scope-bar">
+              <span class="scope-title">未关联菜单的配置</span>
+              <span class="scope-sub">两边都存在挂不上菜单的数据：列表 ${UNLINKED.lists.length} 条、表单 ${UNLINKED.forms.length} 张</span>
+            </div>
+            <div class="split-cards">
+              <div class="card">
+                <div class="card-head"><span class="t">列表配置</span><span class="sub">未挂菜单 / 菜单已删除</span></div>
+                <table class="form-table">
+                  <thead><tr><th>资源编码</th><th>名称</th><th>状态</th><th></th></tr></thead>
+                  <tbody>
+                    ${UNLINKED.lists.map((l) => `
+                      <tr>
+                        <td><span class="form-key">${esc(l.resourceCode)}</span></td>
+                        <td>${esc(l.resourceName)}</td>
+                        <td><span class="tag warn">停用</span></td>
+                        <td><button class="btn sm" data-op="列表编辑">编辑</button></td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div class="card">
+                <div class="card-head"><span class="t">表单</span><span class="sub">无 resourceCode 可反查</span></div>
+                <table class="form-table">
+                  <thead><tr><th>表单键</th><th>名称</th><th>模式</th><th>状态</th><th></th></tr></thead>
+                  <tbody>
+                    ${UNLINKED.forms.map((f) => `
+                      <tr>
+                        <td><span class="form-key">${esc(f.formKey)}</span></td>
+                        <td>${esc(f.formName)}</td>
+                        <td><span class="tag mode-dialog">弹窗</span></td>
+                        <td><span class="tag warn">停用</span></td>
+                        <td><button class="btn sm" data-op="表单编辑">编辑</button></td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note">合并后两边的「未关联」入口统一收进这一个合成节点，不再各看各的。</p>`;
+          bindOps();
+          return;
+        }
+
+        const page = allPages.find((p) => p.code === activeKey);
+        if (!page) return;
+        const listCard = page.list ? `
+          <div class="card">
+            <div class="card-head">
+              <span class="t">列表配置</span>
+              <span class="sub">${esc(page.list.resourceCode)} · ${esc(page.list.crud)}</span>
+              <span class="ops">
+                <span class="status-pill ${page.list.status === 'active' ? '' : 'off'}"><span class="sw"></span>${page.list.status === 'active' ? '启用' : '停用'}</span>
+                <button class="btn sm" data-op="列表编辑">编辑</button>
+                <button class="btn sm" data-op="列表引用">被引用处</button>
+              </span>
+            </div>
+            <div class="card-body">
+              <div class="summary-grid">
+                <div class="summary-item"><span class="k">资源编码</span><span class="v"><code>${esc(page.list.resourceCode)}</code></span></div>
+                <div class="summary-item"><span class="k">接口</span><span class="v"><code>${esc(page.list.endpoint)}</code></span></div>
+                <div class="summary-item"><span class="k">查询表</span><span class="v">${esc(page.list.queryTable)}</span></div>
+                <div class="summary-item"><span class="k">列 / 动作</span><span class="v">${page.list.columns} 列 · ${page.list.actions.length} 个动作</span></div>
+              </div>
+              <p class="note">点「编辑」进入现有 ListConfigEditor；摘要只做一眼判断，不重复做编辑器。</p>
+            </div>
+          </div>` : `
+          <div class="card">
+            <div class="card-head"><span class="t">列表配置</span><span class="sub">该页面尚未接入可配置列表</span></div>
+            <div class="card-body"><div class="empty-block">没有列表配置 —— 页面由宿主组件实现<div style="margin-top:10px"><button class="btn primary sm" data-op="为页面新建列表配置">为页面新建列表配置</button></div></div></div>
+          </div>`;
+
+        const modeOrder = ['create', 'edit', 'view', 'action', 'dialog'];
+        const sortedForms = [...page.forms].sort((a, b) => modeOrder.indexOf(a.mode) - modeOrder.indexOf(b.mode));
+        const formCard = `
+          <div class="card">
+            <div class="card-head">
+              <span class="t">表单</span>
+              <span class="sub">${page.forms.length ? page.forms.length + ' 张，按模式排列' : '尚未配置'}</span>
+              <span class="ops"><button class="btn primary sm" data-op="给页面加表单">新增表单</button></span>
+            </div>
+            <table class="form-table">
+              <thead><tr><th>表单键</th><th>名称</th><th>模式</th><th>字段</th><th>被引用</th><th>状态</th><th style="width:190px"></th></tr></thead>
+              <tbody>${formRows(sortedForms)}</tbody>
+            </table>
+          </div>
+          <p class="note">「被引用」列直接显示引用它的列表动作（工具栏·新增 / 行内·编辑…），不用再开「使用处」弹窗反查。</p>`;
+
+        detailScroll.innerHTML = `
+          <div class="scope-bar">
+            <span class="scope-title">${esc(page.name)}</span>
+            <span class="scope-sub">${esc(page.group)} · ${page.list ? '1 份列表配置' : '无列表配置'} · ${page.forms.length} 张表单</span>
+            <span class="scope-actions">
+              <button class="btn" data-op="打开页面">打开页面</button>
+              <button class="btn" data-op="查看页面 JSON">查看合并 JSON</button>
+            </span>
+          </div>
+          ${listCard}
+          ${formCard}`;
+        bindOps();
+      }
+
+      function bindOps() {
+        detailScroll.querySelectorAll('[data-op]').forEach((el) => {
+          el.addEventListener('click', () => toast('演示：' + el.dataset.op + '（实际会打开对应编辑器/弹窗）'));
+        });
+      }
+
+      /* ================= 方案 B：平铺大表 ================= */
+      const flatTable = document.getElementById('flatTable');
+
+      function renderFlat() {
+        let html = `
+          <thead><tr>
+            <th style="width:60px">类型</th><th>编码 / 键</th><th>名称</th><th style="width:70px">模式</th>
+            <th style="width:80px">字段/列</th><th>被引用</th><th style="width:90px">状态</th><th style="width:170px">操作</th>
+          </tr></thead><tbody>`;
+        MENUS.forEach((g) => {
+          g.pages.forEach((p) => {
+            html += `<tr class="row-menu"><td colspan="8">${esc(g.group)} / ${esc(p.name)}</td></tr>`;
+            if (p.list) {
+              html += `
+                <tr>
+                  <td><span class="tag type-list">列表</span></td>
+                  <td><span class="form-key">${esc(p.list.resourceCode)}</span></td>
+                  <td>${esc(p.list.resourceName)}</td>
+                  <td>—</td>
+                  <td>${p.list.columns} 列</td>
+                  <td class="muted">—</td>
+                  <td>${p.list.status === 'active' ? '启用' : '<span class="tag warn">停用</span>'}</td>
+                  <td><button class="btn sm" data-op="列表编辑">编辑</button></td>
+                </tr>`;
+            } else {
+              html += `<tr><td colspan="8" class="muted" style="text-align:center">（无列表配置）</td></tr>`;
+            }
+            p.forms.forEach((f) => {
+              html += `
+                <tr>
+                  <td><span class="tag type-form">表单</span></td>
+                  <td><span class="form-key">${esc(f.formKey)}</span></td>
+                  <td>${esc(f.formName)}</td>
+                  <td><span class="tag mode-${esc(f.mode)}">${MODE_LABEL[f.mode]}</span></td>
+                  <td>${f.fields} 字段</td>
+                  <td>${esc(f.usedBy)}</td>
+                  <td>${f.status === 'active' ? '启用' : '<span class="tag warn">停用</span>'}</td>
+                  <td>
+                    <button class="btn sm" data-op="表单编辑">编辑</button>
+                    <button class="btn sm" data-op="表单使用处">使用处</button>
+                  </td>
+                </tr>`;
+            });
+            if (!p.forms.length) {
+              html += `<tr><td colspan="8" class="muted" style="text-align:center">（无表单）</td></tr>`;
+            }
+          });
+        });
+        html += '</tbody>';
+        flatTable.innerHTML = html;
+        flatTable.querySelectorAll('[data-op]').forEach((el) => {
+          el.addEventListener('click', () => toast('演示：' + el.dataset.op));
+        });
+      }
+
+      /* ================= 视图切换 ================= */
+      document.getElementById('btnViewA').addEventListener('click', () => switchView('A'));
+      document.getElementById('btnViewB').addEventListener('click', () => switchView('B'));
+      function switchView(v) {
+        document.getElementById('btnViewA').classList.toggle('is-on', v === 'A');
+        document.getElementById('btnViewB').classList.toggle('is-on', v === 'B');
+        document.getElementById('viewA').style.display = v === 'A' ? '' : 'none';
+        document.getElementById('viewB').style.display = v === 'B' ? '' : 'none';
+        toast(v === 'A' ? '方案 A：按页面详情维护（推荐）' : '方案 B：平铺大表对照');
+      }
+
+      /* ================= 初始化 ================= */
+      renderTree('');
+      renderDetail();
+      renderFlat();
+    </script>
+  </body>
+</html>

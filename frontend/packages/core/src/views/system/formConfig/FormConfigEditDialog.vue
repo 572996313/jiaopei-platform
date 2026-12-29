@@ -158,6 +158,8 @@ import {
 const props = defineProps<{
   mode: 'create' | 'edit' | 'copy'
   sourceRow: FormConfigSummary | null
+  /** 新增时预填的资源编码（从页面配置页点「新增表单」进来，落在当前页面资源上，可改） */
+  presetResourceCode?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -243,6 +245,14 @@ const rules: FormRules = {
 // 弹窗由父级 v-if 挂载，这里按 props 初始化一次草稿
 if (props.mode === 'create') {
   Object.assign(form, emptyForm('edit'))
+  // 从页面配置页带资源进来：预填资源编码并同步表单键前缀，仍可手改
+  const preset = props.presetResourceCode?.trim()
+  if (preset) {
+    form.resourceCode = preset
+    if (!form.formKey && /^[a-z0-9][a-z0-9-]*$/.test(preset)) {
+      form.formKey = `${preset}:`
+    }
+  }
 } else if (props.sourceRow) {
   const row = props.sourceRow
   Object.assign(form, {

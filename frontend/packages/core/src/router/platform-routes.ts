@@ -132,6 +132,13 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/FormConfigManagementView.vue'),
   },
   {
+    // 低代码「页面配置」统一维护页：以页面为中心，一处查看并维护页面的列表配置与表单。
+    // 两个旧页（list-configs / form-configs）保留，迁移 V237/V204 只补入口不撤旧页。
+    path: 'system/lowcode-pages',
+    name: 'system-lowcode-pages',
+    component: () => import('@cornerstone/core/views/system/lowcode/LowcodeConfigView.vue'),
+  },
+  {
     path: 'system/workbenches',
     name: 'system-workbenches',
     component: () => import('@cornerstone/core/views/system/WorkbenchManagementView.vue'),
