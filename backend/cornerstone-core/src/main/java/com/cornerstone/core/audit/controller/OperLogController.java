@@ -36,7 +36,9 @@ public class OperLogController {
             + "loginProvider/method/success(eq)、durationMs(gte、lte)、createdAt(gte、lte，格式 yyyy-MM-dd HH:mm:ss)；"
             + "排序走 sortField/sortOrder，默认按 createdAt 倒序；"
             + "聚合走 aggregates(JSON 数组字符串，如 [{\"field\":\"durationMs\",\"op\":\"avg\"}]，"
-            + "op 支持 sum/avg，按当前筛选条件统计全部记录、与页码无关)")
+            + "op 支持 sum/avg，按当前筛选条件统计全部记录、与页码无关)。"
+            + "未指定时间范围时默认只查最近 N 个月(系统参数 audit.partition.query_window_months，默认 6，"
+            + "0=查全史)，显式给出 createdAt 条件则以所选为准")
     @GetMapping
     public ApiResponse<PageResult<OperLogView>> page(@Validated @ParameterObject OperLogPageQuery query) {
         return ApiResponse.success("操作日志已加载", operLogQueryService.page(query));

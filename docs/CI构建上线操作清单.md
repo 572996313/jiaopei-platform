@@ -499,6 +499,8 @@ docker exec jiaopei-prod-backend md5sum /app/app.jar   # 内容应该变回旧�
 | `backend: unhealthy` | jar 起不来 | `docker compose logs backend \| tail -50` |
 | 页面 502 | nginx 连不上 backend | backend 是否 healthy；`SERVER_PORT: 8080` 是否被删 |
 
+**迁移半实施的续跑**：Flyway 迁移脚本里多条 ALTER 不在一个事务里（如 audit-migration `V4` 给 `oper_log` 改复合主键 + 建分区，`PARTITION BY` 会整表重建，生产日志量大时安排低峰发布）。第一步成功、第二步失败时 Flyway 会留 `flyway_schema_history` 失败记录，按脚本尾部注释从中间那条续跑：先 `DELETE FROM flyway_schema_history WHERE success = 0;`，再把没执行的那几条 ALTER 手工补上，重启后 Flyway 从头重放该脚本会因结构已改而报错——所以失败记录必须先删、续跑只在库上手工执行。
+
 ### 10.3 需要彻底重来
 
 ```bash
