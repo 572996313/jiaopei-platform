@@ -57,6 +57,8 @@ class CornerstoneBaselineGuardTest {
         "/cornerstone/migration/V179__create_job_template_tables.sql";
     private static final String DATA_SCOPE_RESOURCE_SCRIPT =
         "/cornerstone/migration/V182__create_data_scope_resource_tables.sql";
+    private static final String UPGRADE_ARCHIVE_SCRIPT =
+        "/cornerstone/migration/V206__seed_upgrade_migration_archive_page.sql";
     private static final String SEED_SCRIPT = "/cornerstone/migration/V101__cornerstone_core_seed.sql";
     private static final String AUDIT_SCRIPT = "/cornerstone/audit-migration/V100__cornerstone_oper_log.sql";
 
@@ -64,7 +66,7 @@ class CornerstoneBaselineGuardTest {
     private static final List<String> SCHEMA_SCRIPTS = List.of(SCHEMA_SCRIPT, INVITATION_SCRIPT, CODE_RULE_SCRIPT,
         ROLE_DATA_SCOPE_SCRIPT, FILE_SCRIPT, AUTH_PROVIDER_SCRIPT, DEPARTMENT_SCRIPT,
         ROLE_DATA_SCOPE_SCHEME_SCRIPT, FORM_CONFIG_SCRIPT, DYNAMIC_TABLE_SCRIPT, WORKBENCH_SCRIPT,
-        FEATURE_SCRIPT, JOB_TEMPLATE_SCRIPT, DATA_SCOPE_RESOURCE_SCRIPT);
+        FEATURE_SCRIPT, JOB_TEMPLATE_SCRIPT, DATA_SCOPE_RESOURCE_SCRIPT, UPGRADE_ARCHIVE_SCRIPT);
 
     @Test
     void flywayLocationsMustBindTheYamlListForm() {

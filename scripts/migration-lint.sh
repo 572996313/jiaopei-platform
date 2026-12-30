@@ -77,7 +77,7 @@ for f in "${files[@]}"; do
         [ -n "${is_seed[$tbl]:-}" ] || continue
         case "$low" in
           insert\ ignore*) ;;                            # INSERT IGNORE 按主键缺了才插，合规
-          *where\ not\ exists*) ;;                       # 有守卫，合规
+          *not\ exists*) ;;                              # NOT EXISTS 判重（WHERE/AND 前缀都认），合规
           *) err_list="${err_list}INSERT 无守卫 → $tbl：${stmt:0:110}\n"; errors=$((errors+1)) ;;
         esac ;;
       update*)
@@ -93,8 +93,9 @@ for f in "${files[@]}"; do
   [ -z "$err_list" ] || { echo "❌ $rel：种子表写入不合规（升级会覆盖/复活项目定制）："; printf '%b' "$err_list" | sed 's/^/    /'; }
   [ -z "$fix_list" ] || { echo "❌ $rel：种子表 UPDATE（一律禁止，纠正走人工核对清单）："; printf '%b' "$fix_list" | sed 's/^/    /'; }
 
-  # 破坏性 DDL 提醒（不阻断）
-  destructive=$(echo "$stmts" | grep -iE 'DROP[[:space:]]+(TABLE|COLUMN)|MODIFY[[:space:]]+COLUMN|CHANGE[[:space:]]+COLUMN' || true)
+  # 破坏性 DDL 提醒（不阻断）：只认以 DROP/ALTER 开头的语句，避免建表注释里的词样误报
+  destructive=$(echo "$stmts" | grep -iE '^(DROP|ALTER)[[:space:]]' \
+    | grep -iE 'DROP[[:space:]]+(TABLE|COLUMN)|MODIFY[[:space:]]+COLUMN|CHANGE[[:space:]]+COLUMN' || true)
   if [ -n "$destructive" ]; then
     echo "⚠️  $rel：含破坏性 DDL——按约定单独成文件、头部注释标注、升级前逐项目评估："
     echo "$destructive" | cut -c1-110 | sed 's/^/    /'
