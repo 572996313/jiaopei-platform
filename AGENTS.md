@@ -395,6 +395,36 @@ pnpm dev:h5            # H5 调试
 9. **生成列的写法**：`GENERATED ALWAYS AS` 之前**不能**出现可空声明（`VARCHAR(64) NULL GENERATED …` 直接 1064，省略即默认 NULL），`COLLATE` 写在数据类型后面；表达式里被拼进的列必须全 `NOT NULL`，否则 `CONCAT_WS` 会跳过 NULL 参数、把不同的行拼成同一个键（V72 的键取值范围就是按这两条定的）。
 10. **JSON 列改动自查两条**（V229→V230→V231 连环静默无效教训）：① `JSON_SEARCH(..., 'one', X, NULL, '$[*].prop')` 命中返回的是**键路径**（`"$[4].prop"`）不是元素路径——直接拼 `'.type'` 会得到不存在的 `"$[4].prop.type"`；元素路径用 `LEFT(路径, CHAR_LENGTH(路径) - 5)` 剥掉 `'.prop'` 尾巴。② **新增键一律 `JSON_SET`**——`JSON_REPLACE` 只替换已存在的路径，对不存在的路径静默忽略，整条 UPDATE 0 行生效且不报错、Flyway 照记 success（V230 的 `optionsLoader` 新键就是这么丢的）。写完必须 `SELECT` 回读改动后的值确认真的变了，不能以 Flyway 成功为准。
 
+## 产品 → 项目升级口径（必填，2026-12-30 落地）
+
+背景：产品（本仓库）功能要迁移到各项目库，而项目上客户改过大量配置（种子表数据）、甚至动过表结构。升级风险的根因是**产品资产与项目定制没有所有权边界**，本节定最小纪律与配套工具；工具目前落地两个（lint + 影响清单），schema 自动 diff 是下一步。
+
+### 种子表纪律（新迁移硬性要求）
+
+- **种子表清单**在 `scripts/lib/seed-tables.sh` 维护：`sys_menu`/`sys_feature`/`sys_feature_api`/角色与授权/字典/`sys_list_config`/`sys_form_config`/工作台/`sys_system_config`/数据源/动态表/码规则/数据范围绑定/岗位模板——这些表上的行承载项目定制，客户随时可能就地改。新增种子性质的表（低代码登记类等）要同步登记进清单，两个消费方（lint 与影响清单）共用。
+- 产品迁移对种子表**只许缺了才插，不许覆盖**：写法 `INSERT ... SELECT ... WHERE NOT EXISTS`（按业务唯一键判重，样板 core V193）或 `INSERT IGNORE`（按主键判重，样板 app V236）；**一律不许 `UPDATE`/`REPLACE INTO`/`ON DUPLICATE KEY UPDATE`**。产品自己配置种错了要纠正，不写迁移，走升级时的人工核对清单——迁移脚本里的 UPDATE 在项目上会把客户改好的配置原样冲掉。
+- 新功能**默认关闭上线**：菜单 `visible=0`、功能不绑角色（`sys_feature` 机制直接支撑），客户验收后再开。升级 ≠ 上线，这让"升级影响了项目"的最坏情况从"功能坏了"收窄为"功能没开"。
+- 新增迁移原则上 **additive**（加表/加列/加索引）；改列/删列的破坏性迁移单独成文件、头部注释标注，升级前逐项目评估、必要时摘出分批执行。
+- **门禁**：提交前 `bash scripts/migration-lint.sh <新迁移文件>`。规则：种子表 INSERT 无守卫（阻断）、种子表 UPDATE/REPLACE（阻断）、建表缺 COLLATE（阻断）、破坏性 DDL（提醒）。默认窗口从 V241(app)/V206(core) 起算——种子纪律落定之前的存量迁移不按门禁论（`--all` 全量扫描结果是现状报告：存量里大量种子表 UPDATE，正是这个纪律要终结的行为）。
+
+### 升级前影响清单（每个项目升级必跑）
+
+`bash scripts/upgrade-plan.sh <项目当前版本> [目标版本] [app|core]`（项目当前版本取项目库 `flyway_schema_history` 的最大 success 版本；目标版本默认本仓库该轨道最新）。输出区间内每条迁移的分类：`[SEED]` 种子补缺（守卫保证不覆盖，但项目删过/改名过的行会被重新插回，人工确认）、`[FIX]` 种子改写（逐条人工核对项目上改过的配置）、`[BREAK]` 破坏性 DDL（必要时单独摘出）、`[DDL]`/`[DML]` 一般安全。**重点核对 [SEED]/[FIX]/[BREAK] 三类。**
+
+### 升级 SOP（顺序固定）
+
+1. **项目库全量备份**。回滚 = 恢复备份 + 回滚代码包（Flyway 社区版没有 down，要有心理预期）。
+2. `upgrade-plan.sh` 出影响清单，[SEED]/[FIX]/[BREAK] 逐条人工过；项目动过表结构的，先拿迁移涉及的表核对偏差。
+3. 干净库把区间迁移回放一遍（按「迁移脚本生产兼容检查」第 7 条的真 Flyway 回放），再升级项目库。
+4. 新功能默认关闭状态下升级，客户验收后再开。
+5. 偏差登记：每个项目一份 `docs/upgrades/<项目名>.md` 手工台账（改过哪些表/配置、加过哪些功能）。台账会漏记，但比没有强；schema 自动 diff 工具落地后可以补上"没记到的偏差"。
+
+### 边界（第一版明确不做）
+
+- **配置数据自动合并**永远不做——合并决策永远人工，工具只负责把冲突摆出来。
+- 不做项目库直连探测、自动升级执行器——第一版只做"人拿着报告做决定"。
+- 若项目 fork 过前后端源码（而非只改配置与数据），升级问题升格为 fork 合并，另行走收编扩展点或强制跟版的策略，本节口径不适用。
+
 ## 底座边界（Cornerstone 阶段二B 起为物理 Maven 隔离，详见 `docs/底座分离与Cornerstone重构计划.md`）
 
 - 底座包 = `com.cornerstone.core.` 下的 `auth` / `system` / `common` / `config` / `tenant`（机构=多租户概念，阶段二A已从 organization 迁回）/ `audit`，业务包 = `com.cornerstone.module.organization`（校区/教室/学期/时间段）/ `com.cornerstone.module.education`（教师/学员/班级/排课等）。判定标准：**换一个行业后这段代码还有没有用**，没用就不许进底座。
