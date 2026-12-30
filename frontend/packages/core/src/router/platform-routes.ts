@@ -219,6 +219,18 @@ export const platformChildRoutes: RouteRecordRaw[] = [
     component: () => import('@cornerstone/core/views/system/PermissionInsightView.vue'),
   },
   {
+    // 升级治理二期：项目台账——登记要升级的项目、当前迁移版本与项目偏差台账。
+    path: 'system/upgrade-projects',
+    name: 'system-upgrade-projects',
+    component: () => import('@cornerstone/core/views/system/UpgradeProjectManagementView.vue'),
+  },
+  {
+    // 升级治理二期：升级工单——按版本区间从迁移档案生成核对清单、逐条签核并顺位推进状态机。
+    path: 'system/upgrade-orders',
+    name: 'system-upgrade-orders',
+    component: () => import('@cornerstone/core/views/system/UpgradeOrderManagementView.vue'),
+  },
+  {
     // 菜单驱动的兜底路由：静态路由按路径打分优先命中，走不到静态路由的地址落到这里。
     // MenuDrivenPage 用当前用户已授权的菜单树按 path 找节点，再按 component 注册键渲染。
     // 操作日志 / 系统参数（V164）、文件管理（V167）、组织架构（V165）、部门管理（V166）

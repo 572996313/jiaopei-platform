@@ -397,7 +397,7 @@ pnpm dev:h5            # H5 调试
 
 ## 产品 → 项目升级口径（必填，2026-12-30 落地）
 
-背景：产品（本仓库）功能要迁移到各项目库，而项目上客户改过大量配置（种子表数据）、甚至动过表结构。升级风险的根因是**产品资产与项目定制没有所有权边界**，本节定最小纪律与配套工具。工具分两层：**脚本管 CI 门禁**（lint + 影响清单），**系统管档案与监督**（升级治理一期已落地：「迁移档案」页 `/system/upgrade-migrations`，启动扫描器自动登记两轨迁移的分类与违规标注，蓝图见 `docs/升级治理蓝图-产品到项目迁移纪律系统化.md`）；schema 自动 diff 是下一步。
+背景：产品（本仓库）功能要迁移到各项目库，而项目上客户改过大量配置（种子表数据）、甚至动过表结构。升级风险的根因是**产品资产与项目定制没有所有权边界**，本节定最小纪律与配套工具。工具分两层：**脚本管 CI 门禁**（lint + 影响清单），**系统管档案与监督**（升级治理一期已落地：「迁移档案」页 `/system/upgrade-migrations`，启动扫描器自动登记两轨迁移的分类与违规标注；二期已落地：「项目台账」页 `/system/upgrade-projects` 登记项目当前版本与偏差台账、「升级工单」页 `/system/upgrade-orders` 按版本区间从迁移档案生成核对清单、逐条签核并顺位推进状态机，验收通过回写项目版本；蓝图见 `docs/升级治理蓝图-产品到项目迁移纪律系统化.md`）；schema 自动 diff 是下一步。
 
 ### 种子表纪律（新迁移硬性要求）
 
@@ -417,7 +417,7 @@ pnpm dev:h5            # H5 调试
 2. `upgrade-plan.sh` 出影响清单，[SEED]/[FIX]/[BREAK] 逐条人工过；项目动过表结构的，先拿迁移涉及的表核对偏差。
 3. 干净库把区间迁移回放一遍（按「迁移脚本生产兼容检查」第 7 条的真 Flyway 回放），再升级项目库。
 4. 新功能默认关闭状态下升级，客户验收后再开。
-5. 偏差登记：每个项目一份 `docs/upgrades/<项目名>.md` 手工台账（改过哪些表/配置、加过哪些功能）。台账会漏记，但比没有强；schema 自动 diff 工具落地后可以补上"没记到的偏差"。
+5. 偏差登记：系统「项目台账 → 偏差登记」维护每个项目改过哪些表/配置/代码（`sys_upgrade_project_deviation`，升级工单核对清单时逐条对照）；可辅以 `docs/upgrades/<项目名>.md` 手工台账。台账会漏记，但比没有强；schema 自动 diff 工具落地后可以补上"没记到的偏差"。
 
 ### 边界（第一版明确不做）
 
@@ -618,7 +618,7 @@ ALTER TABLE `jp_xxx` DROP INDEX `uk_jp_xxx_code`;
 1. **禁止"摆设状态"**：不再新增 规划中/草稿/归档/暂停/已关闭/停办/空闲/占用/维护中 之类的实体状态档——实体不用了就是停用，新建即启用。V207 已把 campus（planning/suspended/closed）、class（planning/inactive/closed）、term（draft/archived）、classroom（idle/occupied/maintenance）与 9 张 inactive 表全部归一为 active/disabled，列默认值统一 `active`。
 2. **删除不走状态列**：`deleted`（BaseEntity `@TableLogic`）负责删除；**页面下线也不许用状态列当墓碑**——历史迁移曾给 sys_menu 写 `status='inactive'` 作下线标记，V207 起下线= `deleted=1`，status 归 disabled，全库不再存在 inactive 值。
 3. **是否入字典的判据（V64 裁决成文）**：看**是否存在代码分支依赖该值的具体取值**——依赖（启停、课次状态、名册在班等）在代码里白名单校验、不入字典；纯展示标签（教师/学员状态）入字典让运维扩值。
-4. **保留的工作流/事实状态**（不是摆设状态，各自成域、不在 CommonStatus 管辖内）：公告 `draft/published/recalled`、变更通知 `pending/resolved`、课次 `lesson_status`、考勤 `attendance_status`、名册 `active/quit/graduated/reserved`、学员 `student_status`、教师 `teacher_status`、消息双轨（系统 active/resolved/expired + 人工 open/in_progress/done/closed）、台账 `active=在收/settled=已结清`、排课批次 `completed/rolled_back`、用户域 `user_status`（含 pending_activation）。
+4. **保留的工作流/事实状态**（不是摆设状态，各自成域、不在 CommonStatus 管辖内）：公告 `draft/published/recalled`、变更通知 `pending/resolved`、课次 `lesson_status`、考勤 `attendance_status`、名册 `active/quit/graduated/reserved`、学员 `student_status`、教师 `teacher_status`、消息双轨（系统 active/resolved/expired + 人工 open/in_progress/done/closed）、台账 `active=在收/settled=已结清`、排课批次 `completed/rolled_back`、升级工单 `CHECKLIST_PENDING/CHECKLIST_DONE/REPLAY_VERIFIED/EXECUTED/ACCEPTED/CANCELLED`、用户域 `user_status`（含 pending_activation）。
 5. **布尔开关 vs 状态列的边界**：只有一个"是否"语义且无扩展可能（如编码规则是否启用自动取号、消息源是否订阅）用 `enabled TINYINT(1)`；需要展示标签、未来可能扩档的用 `status` 列。
 6. **前端同色**：启停列的标签与颜色跟 `common_status` 字典走（active=启用/success，disabled=停用/info）。状态列一律 `type=dict dictType=common_status`，不再注册状态类 renderer（原 `campusStatus`/`termStatus`/`classroomStatus`/`classStatus`/`courseStatus`/`classTypeStatus`/`timeSlotStatus` 七个状态渲染器已随 V219 退役）；`buildToggleStatusHandler` 启停动作也只认 active/disabled。
 7. **配置 JSON 里的状态选项**（sys_list_config 的 query_json/form_json、sys_form_config 的 config_json）只写 `active/disabled` 两档选项，默认值显式 `active`；历史 inactive/planning 等已由 V207 精确替换，新种子不许再出现旧值。
