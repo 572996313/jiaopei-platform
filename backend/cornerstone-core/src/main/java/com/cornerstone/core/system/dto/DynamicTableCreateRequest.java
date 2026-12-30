@@ -22,6 +22,12 @@ public record DynamicTableCreateRequest(
         requiredMode = Schema.RequiredMode.REQUIRED)
     String physicalTable,
 
+    @Schema(description = "对象类型；缺省 TABLE。VIEW_READONLY 表示登记的是只读视图："
+        + "只作为通用列表的零代码查询通道，要求带出 id 稳定键列，"
+        + "不做 13 系统列校验，动态数据接口对它一律拒绝",
+        allowableValues = {"TABLE", "VIEW_READONLY"})
+    String tableKind,
+
     @NotBlank(message = "显示名称不能为空")
     @Size(max = 128, message = "显示名称长度不能超过128个字符")
     @Schema(description = "显示名称，如 客户跟进", requiredMode = Schema.RequiredMode.REQUIRED)

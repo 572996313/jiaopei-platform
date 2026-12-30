@@ -26,7 +26,16 @@ public interface DynamicSchemaService {
      */
     List<DynamicColumnView> columns(String physicalTable);
 
-    /** 列出当前库里可登记的物理表，并标记是否已登记。 */
+    /**
+     * 读取只读视图的列清单：不做 13 系统列/主键校验，只要求视图存在、
+     * 列名是普通标识符、带出 id 稳定键列（通用列表翻页稳定性依赖它）。
+     *
+     * @throws com.cornerstone.core.common.exception.BusinessException 视图不存在、
+     *         列名非法或缺 id 列
+     */
+    List<DynamicColumnView> viewColumns(String physicalTable);
+
+    /** 列出当前库里可登记的物理表与视图，并标记是否已登记、是否是视图。 */
     List<DynamicTableAvailableView> listTables(Set<String> registeredPhysicalTables);
 
     /** 登记变更后清掉该物理表的缓存。 */

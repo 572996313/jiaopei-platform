@@ -42,10 +42,13 @@ import org.springframework.util.StringUtils;
  * 通用单表列表查询：分页走 /page，全量数组走 /list，查询语义全部来自
  * {@code sys_list_config}（query_table / data_scope_resource_key / query_meta_json）。
  *
- * <p>能力边界由实体 {@code QueryDefinition.open} 决定：客户端字段名只当白名单键，
- * 列名永远由实体元数据推导；固定过滤、数据范围与前置校验 hook 先于客户端 conditions
- * 生效，conditions 只能收窄。关键字匹配字段由列表配置显式声明（配置即事实源，
- * 代码只做明确禁止），复杂联表/聚合语义不强行配置化，继续留在业务接口里。</p>
+ * <p>能力边界由查询定义决定，两条取数通道同构：已注册实体走 {@code QueryDefinition.open}
+ * + Mapper；sys_dynamic_table 登记的只读视图走 {@code QueryDefinition.fromSchema}
+ * + {@link SchemaListGateway}（零代码，无需实体）。客户端字段名只当白名单键，
+ * 列名永远由实体元数据或 INFORMATION_SCHEMA 登记事实推导；固定过滤、数据范围与
+ * 前置校验 hook 先于客户端 conditions 生效，conditions 只能收窄。关键字匹配字段由
+ * 列表配置显式声明（配置即事实源，代码只做明确禁止），复杂联表/聚合语义不强行
+ * 配置化——连表语义由视图承载，继续留在业务接口里。</p>
  */
 @Service
 public class GenericListService {
@@ -116,9 +119,20 @@ public class GenericListService {
         // conditions + 排序（客户端白名单 / 配置默认序 / 主键稳定列）一次应用
         resource.definition().apply(wrapper, effective);
         Page<Object> page = effective.toPage();
-        resource.mapper().selectPage(page, wrapper);
+        if (resource.hasGateway()) {
+            // schema 通道：网关执行带别名清单的裸 SELECT；分页拦截器对同一 Page 实例
+            // 填充 records（行是驼峰键的 Map）与 total，PageResult 口径与实体通道一致
+            resource.gateway().selectPage(castPage(page), wrapper);
+        } else {
+            resource.mapper().selectPage(page, wrapper);
+        }
         Map<String, Object> aggregates = aggregates(resource, params);
         return PageResult.of(page, page.getRecords(), aggregates);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Page<Map<String, Object>> castPage(Page<Object> page) {
+        return (Page<Map<String, Object>>) (Page<?>) page;
     }
 
     public List<Object> list(String resourceCode, GenericListConditionQuery query) {
@@ -141,6 +155,9 @@ public class GenericListService {
             return List.of();
         }
         resource.definition().apply(wrapper, effective);
+        if (resource.hasGateway()) {
+            return new java.util.ArrayList<>(resource.gateway().selectList(wrapper));
+        }
         return resource.mapper().selectList(wrapper);
     }
 
@@ -375,7 +392,11 @@ public class GenericListService {
         SensitiveDisplayContext.setOverrides(
             parseSensitiveDisplayOverrides(config.columnsJson(), objectMapper));
         ListQueryEntityRegistry.Entry entry = entityRegistry.require(config.queryTable().trim());
-        QueryDefinition<Object> definition = QueryDefinition.open(entry.entityType());
+        // 双通道：实体走 QueryDefinition.open；只读视图（零代码）走 fromSchema，
+        // 查询能力（白名单/条件/排序/关键字）两条通道同构，下游无感知
+        QueryDefinition<Object> definition = entry.gateway() != null
+            ? QueryDefinition.fromSchema(entry.table(), entry.schemaColumns())
+            : QueryDefinition.open(entry.entityType());
         ListQueryMeta meta = ListQueryMeta.parse(config.queryMetaJson(), objectMapper);
         if (!meta.defaultSorts().isEmpty()) {
             QueryDefinition.SortKey[] keys = meta.defaultSorts().stream()
@@ -383,7 +404,8 @@ public class GenericListService {
                 .toArray(QueryDefinition.SortKey[]::new);
             definition = definition.defaultSorts(keys);
         }
-        return new Resource(config, meta, definition, entry.mapper(), parsePaged(config.pageJson()),
+        return new Resource(config, meta, definition, entry.mapper(), entry.gateway(),
+            parsePaged(config.pageJson()),
             parseConfiguredKeywordFields(config.queryJson(), objectMapper));
     }
 
@@ -508,14 +530,32 @@ public class GenericListService {
         }
         QueryConditionSupport.apply(wrapper, params.query().getConditions(),
             resource.definition().conditionSpecs());
-        resource.definition().applyAggregates(wrapper, specs);
-        List<Map<String, Object>> rows = resource.mapper().selectMaps(wrapper);
+        List<Map<String, Object>> rows;
+        if (resource.hasGateway()) {
+            // schema 通道：SELECT 片段由服务端按白名单聚合规格生成，走网关裸 SELECT
+            rows = resource.gateway().selectAggregates(wrapper, aggregateFragment(specs));
+        } else {
+            resource.definition().applyAggregates(wrapper, specs);
+            rows = resource.mapper().selectMaps(wrapper);
+        }
         Map<String, Object> row = rows.isEmpty() || rows.get(0) == null ? Map.of() : rows.get(0);
         Map<String, Object> result = new LinkedHashMap<>();
         for (QueryDefinition.AggregateSpec spec : specs) {
             result.put(spec.field(), row.get(spec.alias()));
         }
         return result;
+    }
+
+    /**
+     * 把已校验的聚合规格拼成 SELECT 片段（{@code SUM(col) AS agg_0, …}），
+     * 与 {@link QueryDefinition#applyAggregates} 同一拼装口径——op 与别名已在
+     * parseAggregates 收敛为白名单词表与服务端别名，列名来自查询定义元数据。
+     */
+    private static String aggregateFragment(List<QueryDefinition.AggregateSpec> specs) {
+        return specs.stream()
+            .map(spec -> spec.op().toUpperCase(java.util.Locale.ROOT)
+                + "(" + spec.column() + ") AS " + spec.alias())
+            .collect(java.util.stream.Collectors.joining(", "));
     }
 
     /**
@@ -564,8 +604,14 @@ public class GenericListService {
                             ListQueryMeta meta,
                             QueryDefinition<Object> definition,
                             BaseMapper<Object> mapper,
+                            SchemaListGateway gateway,
                             boolean paged,
                             List<String> configuredKeywordFields) {
+
+        /** 取数通道互斥：实体通道 mapper 非空，schema 通道 gateway 非空 */
+        boolean hasGateway() {
+            return gateway != null;
+        }
     }
 
     private record QueryParams(ListQuery query,

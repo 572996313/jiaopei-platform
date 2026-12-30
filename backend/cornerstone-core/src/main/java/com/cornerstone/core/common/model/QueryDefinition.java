@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.regex.Pattern;
 
 /**
  * 由实体字段上的 {@link QueryField} 注解推导出的分页查询定义。
@@ -106,6 +107,8 @@ public final class QueryDefinition<T> {
     private static final int MAX_AGGREGATE_JSON_LENGTH = 2048;
 
     private final Class<T> entityType;
+    /** schema 驱动模式（{@link #fromSchema}）下的查询表名；实体模式下不参与，错误文案用它兜底 */
+    private final String tableName;
     /** 全部持久化属性 → 列名（含未注解字段，供守卫/默认排序取列名） */
     private final Map<String, String> allColumns;
     /** 前端字段名 → 元数据（conditions 协议用） */
@@ -121,6 +124,7 @@ public final class QueryDefinition<T> {
     private String stableColumn;
 
     private QueryDefinition(Class<T> entityType,
+                            String tableName,
                             Map<String, String> allColumns,
                             Map<String, FieldMeta> byRequestName,
                             Map<String, FieldSpec<T>> conditionSpecs,
@@ -129,6 +133,7 @@ public final class QueryDefinition<T> {
                             String idColumn,
                             List<SortKey> defaultSorts) {
         this.entityType = entityType;
+        this.tableName = tableName;
         this.allColumns = Collections.unmodifiableMap(allColumns);
         this.byRequestName = Collections.unmodifiableMap(byRequestName);
         this.conditionSpecs = Collections.unmodifiableMap(conditionSpecs);
@@ -141,6 +146,7 @@ public final class QueryDefinition<T> {
 
     private QueryDefinition(QueryDefinition<T> source) {
         this.entityType = source.entityType;
+        this.tableName = source.tableName;
         this.allColumns = source.allColumns;
         this.byRequestName = source.byRequestName;
         this.conditionSpecs = source.conditionSpecs;
@@ -181,6 +187,171 @@ public final class QueryDefinition<T> {
     }
 
     /**
+     * schema 驱动定义：没有实体类时，从数据库元数据事实（INFORMATION_SCHEMA 列清单）
+     * 推导出与 {@link #open} 同构的整表开放定义，供零代码通用列表使用。
+     *
+     * <p>推导规则与 {@code open} 对齐：列名转驼峰做前端字段名；类型按 MySQL 列类型映射
+     * 值类型与默认操作符；固定排除机构/审计/逻辑删除列与敏感命名；无法识别的列类型
+     * 静默跳过。唯一强校验是稳定键：没有 id 列直接 400——视图没有主键，COUNT + LIMIT
+     * 翻页没有稳定键就会重复/丢行（连表视图编写铁律 3）。</p>
+     *
+     * <p>列名只来自登记事实（调用方从 INFORMATION_SCHEMA 读出），校验过普通标识符后
+     * 才进白名单；客户端传入的字段名仍只作为白名单的键，绝不拼进 SQL。</p>
+     *
+     * @param tableName 查询表名（视图名），用于错误文案与登记校验
+     * @param columns   数据库元数据列清单，列顺序即白名单顺序
+     */
+    public static QueryDefinition<Object> fromSchema(String tableName, List<SchemaColumn> columns) {
+        String table = tableName == null ? "" : tableName.trim();
+        if (table.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "查询表名不能为空");
+        }
+        if (columns == null || columns.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "查询表 " + table + " 没有任何字段：请确认视图已创建且当前账号可读");
+        }
+        Map<String, String> allColumns = new LinkedHashMap<>();
+        String idColumn = null;
+        String idProperty = null;
+        for (SchemaColumn schemaColumn : columns) {
+            String column = schemaColumn == null || schemaColumn.column() == null
+                ? "" : schemaColumn.column().trim();
+            if (column.isEmpty()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "查询表 " + table + " 存在空列名，元数据异常");
+            }
+            if (!SCHEMA_IDENTIFIER.matcher(column).matches()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "查询表 " + table + " 列名只能包含字母、数字和下划线：" + column);
+            }
+            String property = underlineToCamel(column);
+            if (allColumns.putIfAbsent(property, column) != null) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "查询表 " + table + " 列名转驼峰后重复：" + column);
+            }
+            if (idColumn == null && "id".equalsIgnoreCase(column)) {
+                idColumn = column;
+                idProperty = property;
+            }
+        }
+        if (idColumn == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "查询表 " + table + " 缺少稳定键列 id：视图必须带出 id 列，"
+                    + "COUNT + LIMIT 翻页没有稳定键会重复/丢行");
+        }
+
+        Map<String, FieldMeta> byRequestName = new LinkedHashMap<>();
+        Map<String, FieldSpec<Object>> conditionSpecs = new LinkedHashMap<>();
+        Map<String, String> sortableColumns = new LinkedHashMap<>();
+        for (SchemaColumn schemaColumn : columns) {
+            String column = schemaColumn.column().trim();
+            String property = underlineToCamel(column);
+            // 主键与机构/审计/删除列固定不开放（同 open()），但保留在 allColumns 里
+            // 供 ORG_SCOPE、守卫等取列名；敏感命名兜底排除
+            if (property.equals(idProperty) || OPEN_EXCLUDED_PROPERTIES.contains(property)) {
+                continue;
+            }
+            String lower = property.toLowerCase(Locale.ROOT);
+            boolean sensitive = false;
+            for (String keyword : OPEN_SENSITIVE_KEYWORDS) {
+                if (lower.contains(keyword) || column.toLowerCase(Locale.ROOT).contains(keyword)) {
+                    sensitive = true;
+                    break;
+                }
+            }
+            if (sensitive) {
+                continue;
+            }
+            ValueType valueType = schemaValueType(schemaColumn.dataType(), schemaColumn.columnType());
+            if (valueType == null) {
+                continue;
+            }
+            Set<String> operators = defaultOperators(valueType);
+            conditionSpecs.put(property,
+                FieldSpec.column(column, valueType, operators.toArray(String[]::new)));
+            sortableColumns.put(property, column);
+        }
+        // 与 open() 同一兜底：默认按创建时间倒序，没有 createdAt 的视图退回主键倒序
+        List<SortKey> defaultSorts = new ArrayList<>();
+        if (conditionSpecs.containsKey("createdAt")) {
+            defaultSorts.add(new SortKey("createdAt", false));
+        } else {
+            defaultSorts.add(new SortKey(idProperty, false));
+        }
+        return new QueryDefinition<>(null, table, allColumns, byRequestName, conditionSpecs,
+            sortableColumns, Map.of(), idColumn, List.copyOf(defaultSorts));
+    }
+
+    /**
+     * schema 驱动定义的一列元数据事实，来自 INFORMATION_SCHEMA（列名/数据类型/完整列类型）。
+     * 与 {@link com.cornerstone.core.system.dto.DynamicColumnView} 解耦：
+     * common 层不反向依赖 system 层 DTO。
+     */
+    public record SchemaColumn(String column, String dataType, String columnType) {
+    }
+
+    /** schema 列名/查询表名的安全边界：普通标识符，杜绝反引号、空白、注释符混进 SQL */
+    private static final Pattern SCHEMA_IDENTIFIER = Pattern.compile("^[A-Za-z0-9_]+$");
+
+    /** schema 驱动的表名登记校验：只接受普通标识符（与 registry/网关的兜底一致） */
+    public static boolean isSchemaIdentifier(String name) {
+        return name != null && SCHEMA_IDENTIFIER.matcher(name).matches();
+    }
+
+    /**
+     * 列类型 → 查询值类型；无法识别返回 null（该列不开放，同 open() 静默跳过）。
+     *
+     * <p>同时接受两套词表：INFORMATION_SCHEMA 原始类型（varchar/bigint/tinyint…）
+     * 与动态引擎的归一化类型（text/number/date/datetime/boolean，见
+     * {@code DynamicSchemaServiceImpl.dataTypeOf}）——registry 从 viewColumns 的
+     * DTO 拿到的就是归一化口径。归一化的 number 是 int/decimal 合并，取
+     * BIG_DECIMAL 作为值类型的超集（整数用 BigDecimal 比较语义无损）。</p>
+     */
+    private static ValueType schemaValueType(String dataType, String columnType) {
+        String type = dataType == null ? "" : dataType.toLowerCase(Locale.ROOT);
+        String raw = columnType == null ? "" : columnType.toLowerCase(Locale.ROOT);
+        return switch (type) {
+            case "tinyint" -> raw.startsWith("tinyint(1)") ? ValueType.BOOLEAN : ValueType.LONG;
+            case "smallint", "mediumint", "int", "integer", "bigint", "bit" -> ValueType.LONG;
+            case "decimal", "numeric", "float", "double", "real", "number" -> ValueType.BIG_DECIMAL;
+            case "date" -> ValueType.LOCAL_DATE;
+            case "datetime", "timestamp" -> ValueType.LOCAL_DATE_TIME;
+            case "time" -> ValueType.LOCAL_TIME;
+            case "varchar", "char", "tinytext", "mediumtext", "longtext",
+                 "enum", "set", "json", "text" -> ValueType.STRING;
+            case "boolean" -> ValueType.BOOLEAN;
+            default -> null;
+        };
+    }
+
+    /**
+     * 下划线转驼峰：institution_id → institutionId。与 {@link #camelToUnderline} 互为逆运算；
+     * 非 snake 字符统一小写化（规范要求视图列全小写蛇形，这里只是兜底）。
+     * public 供 schema 取数网关生成同口径的列别名，保证行键与白名单字段名一致。
+     */
+    public static String underlineToCamel(String name) {
+        if (name == null || name.isEmpty()) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder(name.length());
+        boolean upperNext = false;
+        for (int index = 0; index < name.length(); index++) {
+            char current = name.charAt(index);
+            if (current == '_') {
+                upperNext = true;
+                continue;
+            }
+            if (upperNext) {
+                builder.append(Character.toUpperCase(current));
+                upperNext = false;
+            } else {
+                builder.append(Character.toLowerCase(current));
+            }
+        }
+        return builder.toString();
+    }
+
+    /**
      * 显式声明客户端的默认序，优先级高于实体上的 {@link QueryField#defaultSort()} 与框架回退。
      * 属性名取 Java 字段名；一般不需要再调用——注解或框架回退已经覆盖了绝大多数场景。
      *
@@ -202,13 +373,13 @@ public final class QueryDefinition<T> {
      */
     public QueryDefinition<T> defaultSorts(SortKey... keys) {
         if (keys == null || keys.length == 0) {
-            throw new IllegalStateException("实体 " + entityType.getSimpleName()
+            throw new IllegalStateException(displayName()
                 + " 的默认排序不能为空，至少声明一列");
         }
         List<SortKey> resolved = new ArrayList<>(keys.length);
         for (SortKey key : keys) {
             if (key == null) {
-                throw new IllegalStateException("实体 " + entityType.getSimpleName()
+                throw new IllegalStateException(displayName()
                     + " 的默认排序不能包含空项");
             }
             // 提前解析一次列名：属性写错时在声明处就失败，而不是等到第一次查询
@@ -568,7 +739,7 @@ public final class QueryDefinition<T> {
         }
         if (column == null) {
             throw new IllegalStateException(
-                "实体 " + entityType.getSimpleName() + " 未声明字段：" + propertyOrName);
+                displayName() + " 未声明字段：" + propertyOrName);
         }
         return column;
     }
@@ -598,9 +769,14 @@ public final class QueryDefinition<T> {
         String column = allColumns.get(property);
         if (column == null) {
             throw new IllegalStateException(
-                "实体 " + entityType.getSimpleName() + " 未声明字段：" + property);
+                displayName() + " 未声明字段：" + property);
         }
         return column;
+    }
+
+    /** 错误文案里的主体名：实体模式带实体类名，schema 模式带查询表名 */
+    private String displayName() {
+        return entityType != null ? "实体 " + entityType.getSimpleName() : "查询表 " + tableName;
     }
 
     private static <T> QueryDefinition<T> build(Class<T> entityType, boolean open) {
@@ -727,7 +903,7 @@ public final class QueryDefinition<T> {
                 defaultSorts.add(new SortKey("id", false));
             }
         }
-        return new QueryDefinition<>(entityType, allColumns, byRequestName, conditionSpecs,
+        return new QueryDefinition<>(entityType, null, allColumns, byRequestName, conditionSpecs,
             sortableColumns, keywordTargets, idColumn, List.copyOf(defaultSorts));
     }
 

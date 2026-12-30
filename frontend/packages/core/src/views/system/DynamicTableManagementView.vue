@@ -46,13 +46,21 @@
             />
             <el-table-column
               prop="physicalTable"
-              label="物理表"
+              label="物理表 / 视图"
               min-width="170"
               show-overflow-tooltip
               sortable
             >
               <template #default="{ row }">
                 <code class="dynamic-code">{{ row.physicalTable }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="对象类型" width="100">
+              <template #default="{ row }">
+                <el-tag v-if="row.tableKind === 'VIEW_READONLY'" type="warning" size="small"
+                  >只读视图</el-tag
+                >
+                <el-tag v-else type="info" size="small">物理表</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="字段数" width="80" align="right">
@@ -131,7 +139,7 @@
       />
       <el-alert
         v-if="dialogMode === 'create'"
-        title="登记只建立映射，不会创建或修改物理表；物理表必须已具备 13 个系统列。表编码与物理表名登记后不可修改。"
+        :title="kindHint"
         type="info"
         show-icon
         :closable="false"
@@ -146,14 +154,26 @@
         scroll-to-error
         @submit.prevent
       >
-        <el-form-item label="物理表" prop="physicalTable">
+        <el-form-item label="对象类型" prop="tableKind">
+          <el-radio-group
+            v-model="form.tableKind"
+            :disabled="dialogMode === 'edit'"
+            @change="handleKindChange"
+          >
+            <el-radio value="TABLE">物理表（动态数据接口读写）</el-radio>
+            <el-radio value="VIEW_READONLY">只读视图（通用列表零代码查询）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="form.tableKind === 'VIEW_READONLY' ? '视图' : '物理表'" prop="physicalTable">
           <el-select
             v-model="form.physicalTable"
             :disabled="dialogMode === 'edit'"
             filterable
             clearable
             :loading="availableLoading"
-            placeholder="选择当前库中已建好、且带 13 个系统列的物理表"
+            :placeholder="form.tableKind === 'VIEW_READONLY'
+              ? '选择当前库中已建好的视图（须带出 id 稳定键列）'
+              : '选择当前库中已建好、且带 13 个系统列的物理表'"
             class="dynamic-select"
             @change="handlePhysicalTableChange"
           >
@@ -288,6 +308,29 @@
         </p>
       </div>
       <div class="guide-section">
+        <h4 class="guide-title">只读视图是什么、什么时候登记?</h4>
+        <ul class="guide-list">
+          <li>
+            视图 = 把多表连接写成一条 <code>CREATE VIEW</code> SQL（由会写 SQL 的人准备好），
+            登记成 VIEW_READONLY 后，它就成了一张「只读的表」，可配置列表页直接使用，
+            <strong>不需要写任何 Java 代码</strong>。
+          </li>
+          <li>
+            编写铁律：每张参与表过滤 <code>deleted = 0</code>；带出
+            <code>institution_id</code>（机构收窄用）；带出稳定的 <code>id</code> 列
+            （翻页稳定）；可空维表用 <code>LEFT JOIN</code>。
+          </li>
+          <li>
+            视图登记后<strong>不能</strong>在通用数据接口里增删改（接口会直接拒绝）；
+            写操作永远走原始单表的既有页面。
+          </li>
+          <li>
+            下一步：到「列表配置」新建资源，<code>query_table</code> 填视图名，
+            接口路径填 <code>/system/lists/{资源编码}/page</code>，列/筛选/菜单与单表零区别。
+          </li>
+        </ul>
+      </div>
+      <div class="guide-section">
         <h4 class="guide-title">下一步怎么做?</h4>
         <p class="guide-text">
           登记后到「列表配置」新建一条配置，<code>crud_json</code> 的 <code>api.base</code> 填
@@ -303,7 +346,7 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import TableFillBox from '@cornerstone/core/components/TableFillBox.vue'
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { formatDateTime } from '@cornerstone/core/components/ConfigurableList/renderers'
 import {
@@ -357,6 +400,7 @@ const guideVisible = ref(false)
 
 const form = reactive({
   tableCode: '',
+  tableKind: 'TABLE',
   physicalTable: '',
   tableName: '',
   remark: '',
@@ -364,8 +408,16 @@ const form = reactive({
 
 const selectableTables = ref<DynamicTableAvailable[]>([])
 
+/** 登记提示随对象类型切换：物理表看 13 系统列，视图看稳定键铁律 */
+const kindHint = computed(() =>
+  form.tableKind === 'VIEW_READONLY'
+    ? '登记只建立映射，不会创建或修改视图；视图须带出 id 稳定键列（翻页稳定）与 institution_id（机构收窄用）。表编码与视图名登记后不可修改。'
+    : '登记只建立映射，不会创建或修改物理表；物理表必须已具备 13 个系统列。表编码与物理表名登记后不可修改。'
+)
+
 function availableLabel(item: DynamicTableAvailable) {
-  return item.tableComment ? `${item.tableName} · ${item.tableComment}` : item.tableName
+  const name = item.tableComment ? `${item.tableName} · ${item.tableComment}` : item.tableName
+  return item.view ? `${name}（视图）` : name
 }
 
 const formRules: FormRules = {
@@ -409,17 +461,28 @@ async function loadAvailableTables() {
 }
 
 function refreshSelectableTables() {
-  // 已登记的表不再出现在新增下拉里；编辑态要保留当前物理表用于回显
+  // 已登记的表不再出现在新增下拉里；编辑态要保留当前物理表用于回显；
+  // 对象类型过滤：物理表登记只看 BASE TABLE，视图登记只看 VIEW
   const current = form.physicalTable
+  const wantView = form.tableKind === 'VIEW_READONLY'
   selectableTables.value = availableTables.value.filter(
-    (item) => !item.registered || item.tableName === current
+    (item) =>
+      (!item.registered || item.tableName === current) && (wantView ? item.view : !item.view)
   )
+}
+
+/** 切换对象类型时清掉已选对象，避免物理表名残留在视图登记里 */
+function handleKindChange() {
+  form.physicalTable = ''
+  selectableTables.value = []
+  void loadAvailableTables().then(refreshSelectableTables)
 }
 
 /* ---------------- 打开 / 关闭 ---------------- */
 
 function resetForm() {
   form.tableCode = ''
+  form.tableKind = 'TABLE'
   form.physicalTable = ''
   form.tableName = ''
   form.remark = ''
@@ -439,16 +502,24 @@ function openEditDialog(row: DynamicTableSummary) {
   dialogMode.value = 'edit'
   selectedRecord.value = row
   form.tableCode = row.tableCode
+  form.tableKind = row.tableKind === 'VIEW_READONLY' ? 'VIEW_READONLY' : 'TABLE'
   form.physicalTable = row.physicalTable
   form.tableName = row.tableName
   form.remark = row.remark || ''
   formError.value = ''
-  selectableTables.value = [{ tableName: row.physicalTable, tableComment: null, registered: true }]
+  selectableTables.value = [
+    {
+      tableName: row.physicalTable,
+      tableComment: null,
+      registered: true,
+      view: row.tableKind === 'VIEW_READONLY',
+    },
+  ]
   dialogVisible.value = true
   void nextTick(() => formRef.value?.clearValidate())
 }
 
-/** 选中物理表后带出显示名称与表编码建议值，仍允许手动改 */
+/** 选中物理表/视图后带出显示名称与表编码建议值，仍允许手动改 */
 function handlePhysicalTableChange(value: string) {
   if (!value || dialogMode.value === 'edit') {
     return
@@ -478,6 +549,7 @@ async function submitForm() {
         tableCode: form.tableCode.trim(),
         physicalTable: form.physicalTable,
         tableName: form.tableName.trim(),
+        tableKind: form.tableKind,
         remark: trimToUndefined(form.remark),
       })
       ElMessage.success('动态表已登记')

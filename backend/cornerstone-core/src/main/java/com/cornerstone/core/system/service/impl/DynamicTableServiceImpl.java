@@ -69,7 +69,9 @@ public class DynamicTableServiceImpl implements DynamicTableService {
     @Override
     public List<DynamicColumnView> columns(Long id) {
         DynamicTableEntity entity = require(id);
-        return dynamicSchemaService.schema(entity.getPhysicalTable()).columns();
+        return viewReadonly(entity)
+            ? dynamicSchemaService.viewColumns(entity.getPhysicalTable())
+            : dynamicSchemaService.schema(entity.getPhysicalTable()).columns();
     }
 
     @Override
@@ -77,6 +79,7 @@ public class DynamicTableServiceImpl implements DynamicTableService {
     public DynamicTableView create(DynamicTableCreateRequest request) {
         String tableCode = request.tableCode().trim();
         String physicalTable = request.physicalTable().trim();
+        String tableKind = parseTableKind(request.tableKind());
 
         if (dynamicTableMapper.selectCount(new LambdaQueryWrapper<DynamicTableEntity>()
             .eq(DynamicTableEntity::getTableCode, tableCode)) > 0) {
@@ -87,12 +90,18 @@ public class DynamicTableServiceImpl implements DynamicTableService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "物理表已登记：" + physicalTable);
         }
 
-        // 登记前先跑一遍结构校验：表不存在、缺必备列、事件时间列不可空都直接拒绝
-        dynamicSchemaService.schema(physicalTable);
+        // 登记前先跑一遍结构校验：物理表要 13 个系统列齐全、事件时间列可空；
+        // 只读视图只要求存在、列名合法、带出 id 稳定键列
+        if (DynamicTableEntity.KIND_VIEW_READONLY.equals(tableKind)) {
+            dynamicSchemaService.viewColumns(physicalTable);
+        } else {
+            dynamicSchemaService.schema(physicalTable);
+        }
 
         DynamicTableEntity entity = new DynamicTableEntity();
         entity.setTableCode(tableCode);
         entity.setPhysicalTable(physicalTable);
+        entity.setTableKind(tableKind);
         entity.setTableName(request.tableName().trim());
         entity.setStatus(CommonStatus.ACTIVE);
         entity.setRemark(request.remark());
@@ -101,6 +110,24 @@ public class DynamicTableServiceImpl implements DynamicTableService {
         entity.setUpdatedBy(userId);
         dynamicTableMapper.insert(entity);
         return toView(entity);
+    }
+
+    /** 登记请求的对象类型：缺省物理表；给了值但不在词表里直接 400 */
+    private static String parseTableKind(String tableKind) {
+        if (tableKind == null || tableKind.isBlank()) {
+            return DynamicTableEntity.KIND_TABLE;
+        }
+        String kind = tableKind.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!DynamicTableEntity.KIND_TABLE.equals(kind)
+            && !DynamicTableEntity.KIND_VIEW_READONLY.equals(kind)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "不支持的对象类型：" + tableKind + "，可选值 TABLE（物理表）、VIEW_READONLY（只读视图）");
+        }
+        return kind;
+    }
+
+    private static boolean viewReadonly(DynamicTableEntity entity) {
+        return DynamicTableEntity.KIND_VIEW_READONLY.equals(entity.getTableKind());
     }
 
     @Override
@@ -158,9 +185,11 @@ public class DynamicTableServiceImpl implements DynamicTableService {
         Integer columnCount = null;
         String schemaError = null;
         try {
-            columnCount = dynamicSchemaService.schema(entity.getPhysicalTable()).columns().size();
+            columnCount = (viewReadonly(entity)
+                ? dynamicSchemaService.viewColumns(entity.getPhysicalTable())
+                : dynamicSchemaService.schema(entity.getPhysicalTable()).columns()).size();
         } catch (BusinessException ex) {
-            // 登记后物理表被改坏/删掉时，列表仍要能打开并显示原因，不能让整页 500
+            // 登记后表/视图被改坏/删掉时，列表仍要能打开并显示原因，不能让整页 500
             schemaError = ex.getMessage();
         }
         return new DynamicTableView(
@@ -168,6 +197,7 @@ public class DynamicTableServiceImpl implements DynamicTableService {
             entity.getTableCode(),
             entity.getPhysicalTable(),
             entity.getTableName(),
+            entity.getTableKind() == null ? DynamicTableEntity.KIND_TABLE : entity.getTableKind(),
             entity.getStatus(),
             entity.getRemark(),
             columnCount,

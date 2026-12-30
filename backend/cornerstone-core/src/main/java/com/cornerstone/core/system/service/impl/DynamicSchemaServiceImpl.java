@@ -69,9 +69,9 @@ public class DynamicSchemaServiceImpl implements DynamicSchemaService {
         """;
 
     private static final String TABLES_SQL = """
-        SELECT TABLE_NAME, TABLE_COMMENT
+        SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT
         FROM INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE IN ('BASE TABLE', 'VIEW')
           AND TABLE_NAME NOT LIKE 'flyway\\_%'
         ORDER BY TABLE_NAME
         """;
@@ -128,6 +128,34 @@ public class DynamicSchemaServiceImpl implements DynamicSchemaService {
     }
 
     @Override
+    public List<DynamicColumnView> viewColumns(String physicalTable) {
+        String view = requireIdentifier(physicalTable, "视图名");
+        List<DynamicColumnView> columns = jdbcTemplate.query(
+            COLUMNS_SQL, (rs, rowNum) -> toColumn(rs), view);
+        if (columns == null || columns.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "视图不存在或没有任何字段：" + view);
+        }
+        boolean hasId = false;
+        for (DynamicColumnView column : columns) {
+            if (!IDENTIFIER.matcher(column.columnName()).matches()) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "视图列名只能包含字母、数字和下划线：" + column.columnName());
+            }
+            if ("id".equalsIgnoreCase(column.columnName())) {
+                hasId = true;
+            }
+        }
+        // 通用列表翻页的稳定键铁律：视图没有主键，必须显式带出 id 列兜底
+        if (!hasId) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "视图缺少稳定键列 id：" + view + "。只读视图必须带出 id 列，"
+                    + "COUNT + LIMIT 翻页没有稳定键会重复/丢行");
+        }
+        return List.copyOf(columns);
+    }
+
+    @Override
     public List<DynamicTableAvailableView> listTables(Set<String> registeredPhysicalTables) {
         Set<String> registered = new LinkedHashSet<>();
         if (registeredPhysicalTables != null) {
@@ -142,7 +170,8 @@ public class DynamicSchemaServiceImpl implements DynamicSchemaService {
             return new DynamicTableAvailableView(
                 tableName,
                 nullToEmpty(rs.getString("TABLE_COMMENT")),
-                registered.contains(tableName.toLowerCase(Locale.ROOT)));
+                registered.contains(tableName.toLowerCase(Locale.ROOT)),
+                "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE")));
         });
     }
 

@@ -278,6 +278,29 @@ class DynamicDataServiceImplTest {
             true);
     }
 
+    @Test
+    void 只读视图登记拒绝动态数据接口() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        DynamicTableMapper mapper = mock(DynamicTableMapper.class);
+        DynamicTableEntity viewTable = new DynamicTableEntity();
+        viewTable.setTableCode("demo-roster");
+        viewTable.setPhysicalTable("v_class_roster");
+        viewTable.setTableKind(DynamicTableEntity.KIND_VIEW_READONLY);
+        viewTable.setTableName("班级名册");
+        viewTable.setStatus("active");
+        when(mapper.selectOne(any())).thenReturn(viewTable);
+        DynamicDataServiceImpl service = new DynamicDataServiceImpl(jdbcTemplate, mapper,
+            mock(DynamicSchemaService.class), new DataScopeResourceRegistry(List.of()),
+            new DataScopeApplier(new DataScopeResourceRegistry(List.of()), List.of()));
+
+        // 读写都拦：给正确通道指引，而不是让 13 系统列校验的报错误导客户
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.page("demo-roster", Map.of()));
+        assertTrue(exception.getMessage().contains("只读视图"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("通用列表"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("v_class_roster"), exception.getMessage());
+    }
+
     private static DynamicColumnView column(String name, String dataType,
                                             boolean nullable, boolean primaryKey) {
         boolean reserved = RESERVED.contains(name);

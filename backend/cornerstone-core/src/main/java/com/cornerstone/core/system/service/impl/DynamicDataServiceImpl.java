@@ -288,6 +288,14 @@ public class DynamicDataServiceImpl implements DynamicDataService {
         if (!CommonStatus.ACTIVE.equals(table.getStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "动态表已停用：" + code);
         }
+        // 只读视图登记不是动态数据接口的对象：读写都拦（视图带 JOIN 时写入要么报错要么
+        // 部分列可穿透），给出正确通道指引，别让客户误用窄通道
+        if (DynamicTableEntity.KIND_VIEW_READONLY.equals(table.getTableKind())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                "「" + table.getTableName() + "」登记的是只读视图，动态数据接口不提供视图读写："
+                    + "请在列表配置中把 query_table 指向 " + table.getPhysicalTable()
+                    + "，走通用列表接口 /system/lists/{资源编码}/page");
+        }
         DynamicSchema schema = dynamicSchemaService.schema(table.getPhysicalTable());
         return new TableContext(table, schema);
     }

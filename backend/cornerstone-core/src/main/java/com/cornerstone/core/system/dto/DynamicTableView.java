@@ -9,6 +9,7 @@ public record DynamicTableView(
     @Schema(description = "表编码") String tableCode,
     @Schema(description = "物理表名") String physicalTable,
     @Schema(description = "显示名称") String tableName,
+    @Schema(description = "对象类型 TABLE/VIEW_READONLY") String tableKind,
     @Schema(description = "状态 active/disabled") String status,
     @Schema(description = "备注") String remark,
     @Schema(description = "字段数量；物理表结构异常时为 null") Integer columnCount,

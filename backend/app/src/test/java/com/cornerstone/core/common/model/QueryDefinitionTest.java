@@ -874,4 +874,121 @@ class QueryDefinitionTest {
         assertTrue(wrapper.getParamNameValuePairs().values().contains("%8000%"));
         assertFalse(wrapper.getParamNameValuePairs().values().contains("8000"));
     }
+
+    // ---------------------------------------------------------- schema 驱动定义
+
+    /** 模拟 v_class_roster 教学样板的 INFORMATION_SCHEMA 列清单 */
+    private static List<QueryDefinition.SchemaColumn> rosterColumns() {
+        return List.of(
+            new QueryDefinition.SchemaColumn("id", "bigint", "bigint(20)"),
+            new QueryDefinition.SchemaColumn("institution_id", "bigint", "bigint(20)"),
+            new QueryDefinition.SchemaColumn("student_no", "varchar", "varchar(32)"),
+            new QueryDefinition.SchemaColumn("student_name", "varchar", "varchar(64)"),
+            new QueryDefinition.SchemaColumn("campus_name", "varchar", "varchar(64)"),
+            new QueryDefinition.SchemaColumn("status", "varchar", "varchar(16)"),
+            new QueryDefinition.SchemaColumn("channel", "varchar", "varchar(16)"),
+            new QueryDefinition.SchemaColumn("joined_at", "date", "date"),
+            new QueryDefinition.SchemaColumn("left_at", "date", "date"),
+            new QueryDefinition.SchemaColumn("created_at", "datetime", "datetime"),
+            new QueryDefinition.SchemaColumn("enabled_flag", "tinyint", "tinyint(1)"),
+            new QueryDefinition.SchemaColumn("amount", "decimal", "decimal(10,2)"),
+            new QueryDefinition.SchemaColumn("payload", "binary", "binary(16)"),
+            new QueryDefinition.SchemaColumn("password_hash", "varchar", "varchar(128)"),
+            new QueryDefinition.SchemaColumn("deleted", "tinyint", "tinyint(1)"),
+            new QueryDefinition.SchemaColumn("created_by", "bigint", "bigint(20)"));
+    }
+
+    @Test
+    void schema推导与整表开放同构的查询能力() {
+        QueryDefinition<Object> definition = QueryDefinition.fromSchema("v_class_roster", rosterColumns());
+
+        // 机构收窄列：不进客户端白名单，但守卫/ORG_SCOPE 能取到列名
+        assertEquals("institution_id", definition.column("institutionId"));
+        // 列名转驼峰进白名单；主键/审计/删除/敏感命名固定不开放
+        assertTrue(definition.conditionSpecs().containsKey("studentName"));
+        assertTrue(definition.conditionSpecs().containsKey("joinedAt"));
+        assertTrue(definition.sortableColumns().containsKey("campusName"));
+        assertFalse(definition.conditionSpecs().containsKey("id"));
+        assertFalse(definition.conditionSpecs().containsKey("deleted"));
+        assertFalse(definition.conditionSpecs().containsKey("createdBy"));
+        assertFalse(definition.conditionSpecs().containsKey("passwordHash"));
+        // 无法映射的类型静默跳过（binary）
+        assertFalse(definition.conditionSpecs().containsKey("payload"));
+
+        // 类型映射：varchar→STRING（含 contains）、date→LOCAL_DATE、datetime→LOCAL_DATE_TIME、
+        // tinyint(1)→BOOLEAN、decimal→BIG_DECIMAL
+        assertEquals(ValueType.STRING, definition.conditionSpecs().get("studentName").valueType());
+        assertEquals(ValueType.LOCAL_DATE, definition.conditionSpecs().get("joinedAt").valueType());
+        assertEquals(ValueType.LOCAL_DATE_TIME, definition.conditionSpecs().get("createdAt").valueType());
+        assertEquals(ValueType.BOOLEAN, definition.conditionSpecs().get("enabledFlag").valueType());
+        assertEquals(ValueType.BIG_DECIMAL, definition.conditionSpecs().get("amount").valueType());
+
+        // 条件与排序在 wrapper 上照常工作
+        QueryWrapper<Object> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query("""
+            [
+              {"field":"studentName","op":"contains","value":"廖"},
+              {"field":"joinedAt","op":"gte","value":"2026-01-01"}
+            ]
+            """));
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("student_name LIKE"), sql);
+        assertTrue(sql.contains("joined_at >="), sql);
+
+        // 配置默认序（含末位压 id 兜底）在 allColumns 里可解析
+        QueryDefinition<Object> sorted = definition.defaultSorts(
+            new QueryDefinition.SortKey("joinedAt", false), new QueryDefinition.SortKey("id", false));
+        QueryWrapper<Object> sortWrapper = sorted.newWrapper();
+        sorted.apply(sortWrapper, query(null));
+        assertTrue(sortWrapper.getSqlSegment().contains("joined_at DESC"), sortWrapper.getSqlSegment());
+
+        // 配置驱动的关键字在视图列上照常工作
+        QueryWrapper<Object> keywordWrapper = definition.newWrapper();
+        assertTrue(definition.applyConfiguredKeyword(
+            keywordWrapper, "廖", List.of("studentNo", "studentName")));
+        String keywordSql = keywordWrapper.getSqlSegment();
+        assertTrue(keywordSql.contains("student_no LIKE"), keywordSql);
+        assertTrue(keywordSql.contains("student_name LIKE"), keywordSql);
+    }
+
+    @Test
+    void schema无创建时间列默认按主键倒序() {
+        QueryDefinition<Object> definition = QueryDefinition.fromSchema("v_plain", List.of(
+            new QueryDefinition.SchemaColumn("id", "bigint", "bigint(20)"),
+            new QueryDefinition.SchemaColumn("name", "varchar", "varchar(64)")));
+        QueryWrapper<Object> wrapper = definition.newWrapper();
+        definition.apply(wrapper, query(null));
+        assertTrue(wrapper.getSqlSegment().contains("id DESC"), wrapper.getSqlSegment());
+    }
+
+    @Test
+    void schema缺id稳定键列直接400() {
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> QueryDefinition.fromSchema("v_no_id", List.of(
+                new QueryDefinition.SchemaColumn("student_no", "varchar", "varchar(32)"))));
+        assertTrue(exception.getMessage().contains("稳定键列 id"), exception.getMessage());
+        assertTrue(exception.getResultCode() == ResultCode.BAD_REQUEST, exception.getMessage());
+    }
+
+    @Test
+    void schema非法列名与空清单400() {
+        BusinessException badColumn = assertThrows(BusinessException.class,
+            () -> QueryDefinition.fromSchema("v_bad", List.of(
+                new QueryDefinition.SchemaColumn("stu`drop", "varchar", "varchar(32)"))));
+        assertTrue(badColumn.getMessage().contains("字母、数字和下划线"), badColumn.getMessage());
+
+        BusinessException empty = assertThrows(BusinessException.class,
+            () -> QueryDefinition.fromSchema("v_empty", List.of()));
+        assertTrue(empty.getMessage().contains("没有任何字段"), empty.getMessage());
+    }
+
+    @Test
+    void 下划线转驼峰与标识符校验() {
+        assertEquals("institutionId", QueryDefinition.underlineToCamel("institution_id"));
+        assertEquals("id", QueryDefinition.underlineToCamel("id"));
+        assertEquals("", QueryDefinition.underlineToCamel(""));
+        assertTrue(QueryDefinition.isSchemaIdentifier("v_class_roster"));
+        assertFalse(QueryDefinition.isSchemaIdentifier("v-1;drop"));
+        assertFalse(QueryDefinition.isSchemaIdentifier(null));
+    }
 }

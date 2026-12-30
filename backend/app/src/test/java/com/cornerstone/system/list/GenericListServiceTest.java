@@ -278,7 +278,7 @@ class GenericListServiceTest {
         service = serviceWithGuards(empty);
         TestRowMapper freshMapper = mock(TestRowMapper.class);
         service = new GenericListService(listConfigService,
-            new ListQueryEntityRegistry(List.<BaseMapper<?>>of(freshMapper)),
+            new ListQueryEntityRegistry(List.<BaseMapper<?>>of(freshMapper), null, null, null),
             dataScopeApplier, List.of(empty), new ObjectMapper(), null, List.of(), null);
 
         PageResult<Object> result = service.page("blocked", new GenericListPageQuery());
@@ -359,9 +359,83 @@ class GenericListServiceTest {
 
     private GenericListService serviceWithGuards(ListQueryGuard... guards) {
         ListQueryEntityRegistry registry =
-            new ListQueryEntityRegistry(List.<BaseMapper<?>>of(mapper));
+            new ListQueryEntityRegistry(List.<BaseMapper<?>>of(mapper), null, null, null);
         return new GenericListService(listConfigService, registry, dataScopeApplier,
             List.of(guards), new ObjectMapper(), null, List.of(), null);
+    }
+
+    /**
+     * schema 通道端到端：registry 命中只读视图登记 → fromSchema 推导能力 →
+     * 网关执行裸 SELECT。行为与实体通道一致（ORG_SCOPE、conditions、默认序）。
+     */
+    @Test
+    void schemaChannelServesReadonlyViewThroughGateway() {
+        configs.put("view-resource", config("view-resource", "{\"paged\":true}",
+            "{\"fixedFilters\":[{\"type\":\"ORG_SCOPE\",\"subject\":\"名册\"}],"
+                + "\"defaultSorts\":[{\"field\":\"joinedAt\",\"order\":\"desc\"},{\"field\":\"id\",\"order\":\"desc\"}]}",
+            "v_demo_roster"));
+
+        com.cornerstone.core.system.mapper.DynamicTableMapper dynamicTableMapper =
+            mock(com.cornerstone.core.system.mapper.DynamicTableMapper.class);
+        com.cornerstone.core.system.mapper.SchemaListQueryMapper schemaQueryMapper =
+            mock(com.cornerstone.core.system.mapper.SchemaListQueryMapper.class);
+        com.cornerstone.core.system.service.DynamicSchemaService schemaService =
+            mock(com.cornerstone.core.system.service.DynamicSchemaService.class);
+
+        com.cornerstone.core.system.domain.entity.DynamicTableEntity registration =
+            new com.cornerstone.core.system.domain.entity.DynamicTableEntity();
+        registration.setTableCode("demo-roster");
+        registration.setPhysicalTable("v_demo_roster");
+        registration.setTableKind("VIEW_READONLY");
+        registration.setStatus("active");
+        when(dynamicTableMapper.selectOne(any())).thenReturn(registration);
+        when(schemaService.viewColumns("v_demo_roster")).thenReturn(List.of(
+            new com.cornerstone.core.system.dto.DynamicColumnView("id", "id", "名册行ID",
+                "number", "bigint(20)", false, true, false, false, null, null, null,
+                true, true, false, true, true, false),
+            new com.cornerstone.core.system.dto.DynamicColumnView("institution_id",
+                "institutionId", "机构ID", "number", "bigint(20)", false, false, false, false,
+                null, null, null, false, true, false, true, true, true),
+            new com.cornerstone.core.system.dto.DynamicColumnView("student_name",
+                "studentName", "学员姓名", "text", "varchar(64)", true, false, false, false,
+                null, null, null, false, true, true, true, true, true),
+            new com.cornerstone.core.system.dto.DynamicColumnView(
+                "joined_at", "joinedAt", "入班日期", "date", "date", true, false, false, false,
+                null, null, null, false, true, false, true, true, true)));
+        doAnswer(invocation -> {
+            Page<TestRow> page = invocation.getArgument(0);
+            @SuppressWarnings("unchecked")
+            List<TestRow> records = (List<TestRow>) (List<?>) List.of(Map.of("id", 1L,
+                "studentName", "廖一"));
+            page.setRecords(records);
+            page.setTotal(1);
+            return page;
+        }).when(schemaQueryMapper).selectSchemaPage(any(Page.class), anyString(), anyString(),
+            any(QueryWrapper.class));
+
+        ListQueryEntityRegistry registry = new ListQueryEntityRegistry(
+            List.<BaseMapper<?>>of(), dynamicTableMapper, schemaQueryMapper, schemaService);
+        service = new GenericListService(listConfigService, registry, dataScopeApplier,
+            List.of(), new ObjectMapper(), null, List.of(), null);
+
+        GenericListPageQuery query = new GenericListPageQuery();
+        query.setInstitutionId("100");
+        query.setConditions("[{\"field\":\"studentName\",\"op\":\"contains\",\"value\":\"廖\"}]");
+        PageResult<Object> result = service.page("view-resource", query);
+
+        assertThat(result.records()).hasSize(1);
+        assertThat(result.total()).isEqualTo(1);
+        org.mockito.ArgumentCaptor<QueryWrapper<Object>> viewWrapper =
+            org.mockito.ArgumentCaptor.forClass((Class) QueryWrapper.class);
+        verify(schemaQueryMapper).selectSchemaPage(any(Page.class),
+            eq("v_demo_roster"), anyString(), viewWrapper.capture());
+        String sql = viewWrapper.getValue().getSqlSegment();
+        // ORG_SCOPE 收窄与 conditions 都套在视图外层，列名来自 INFORMATION_SCHEMA 事实
+        assertThat(sql).contains("institution_id =");
+        assertThat(sql).contains("student_name LIKE");
+        assertThat(sql).contains("joined_at DESC");
+        assertThat(viewWrapper.getValue().getParamNameValuePairs().values())
+            .contains(100L, "%廖%");
     }
 
     private static ListConfigView config(String resourceCode, String pageJson, String queryMetaJson) {

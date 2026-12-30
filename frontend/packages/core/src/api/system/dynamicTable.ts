@@ -1,16 +1,18 @@
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
 
-/** 动态单表登记（sys_dynamic_table）：物理表登记后，通用单表接口才可按 tableCode 访问 */
+/** 动态单表登记（sys_dynamic_table）：物理表/只读视图登记后才能进对应通用通道 */
 export interface DynamicTableSummary {
   id: string
   tableCode: string
   physicalTable: string
   tableName: string
+  /** 对象类型：TABLE=物理表（动态数据接口），VIEW_READONLY=只读视图（通用列表零代码查询） */
+  tableKind?: string | null
   status: string
   remark?: string | null
-  /** 物理表字段数；结构异常时为 null */
+  /** 表/视图字段数；结构异常时为 null */
   columnCount?: number | null
-  /** 物理表结构校验错误；正常时为 null */
+  /** 表/视图结构校验错误；正常时为 null */
   schemaError?: string | null
   createdAt?: string | null
   updatedAt?: string | null
@@ -20,6 +22,8 @@ export interface DynamicTableAvailable {
   tableName: string
   tableComment?: string | null
   registered: boolean
+  /** 是否是视图：true 只能按只读视图登记（VIEW_READONLY） */
+  view?: boolean
 }
 
 export interface DynamicTableColumn {
@@ -47,6 +51,8 @@ export interface DynamicTableCreatePayload {
   tableCode: string
   physicalTable: string
   tableName: string
+  /** 对象类型；缺省 TABLE */
+  tableKind?: string
   remark?: string
 }
 
