@@ -23,12 +23,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 迁移档案页功能引导（升级治理一期）：给「迁移档案」页补页面查看功能并授平台管理员，
- * 接口绑定交给 {@code GenericListBindingBootstrap}（{@code @Order(110)}）——
+ * 迁移档案页功能引导（升级治理一期）：给「迁移档案」页补页面功能、菜单入口授权
+ * 并授平台管理员，接口绑定交给 {@code GenericListBindingBootstrap}（{@code @Order(110)}）——
  * 本引导器必须跑在它之前（{@code @Order(105)}），功能行先落库，资源绑定才会按
  * 「页面下全部功能」初始化。与 {@code MiniappUserFeatureRegistrar} 同套路：
  * 存量库 {@code FeatureBootstrap}（{@code @Order(100)}）不会整库重播种，新页面的
  * 功能要在这里幂等补齐。
+ *
+ * <p>菜单入口授权（sys_role_menu）与功能授权（sys_role_feature）都要补：
+ * 侧边栏入口由角色菜单授权驱动，只授功能不授菜单时页面存在但侧边栏看不到，
+ * 首次落地时漏的就是这一半。</p>
  *
  * <p>「新功能默认关闭上线」口径：菜单可见但只授平台管理员，普通角色看不到入口；
  * 项目侧要开放时在「角色管理」里勾页面即可（页面 = 入口 + 默认全功能）。</p>
@@ -111,7 +115,11 @@ public class UpgradeArchiveFeatureRegistrar implements ApplicationRunner {
         return created;
     }
 
-    /** 平台管理员与已持有该页菜单的角色补授功能（幂等：按角色×功能判存在）。 */
+    /**
+     * 平台管理员补「菜单入口 + 功能」两条授权（幂等：按角色×菜单 / 角色×功能判存在）。
+     * 已持有该页菜单的其他角色也补齐功能，但菜单入口只补给平台管理员——页面入口
+     * 授权是管理员在「角色管理」里的决策，引导器不替管理员扩散。
+     */
     private int ensureGrants(SystemMenuEntity page, Long featureId) {
         Set<Long> roleIds = new LinkedHashSet<>();
         RoleEntity platformAdmin = roleMapper.selectOne(new LambdaQueryWrapper<RoleEntity>()
@@ -119,7 +127,7 @@ public class UpgradeArchiveFeatureRegistrar implements ApplicationRunner {
         if (platformAdmin != null) {
             roleIds.add(platformAdmin.getId());
         }
-        // 菜单授权行意味着角色已经能看到该页，功能默认跟着给齐
+        // 已有该页菜单授权的角色：功能默认跟着给齐（菜单 = 入口 + 默认全功能）
         for (SystemRoleMenuEntity grant : roleMenuMapper.selectList(
                 new LambdaQueryWrapper<SystemRoleMenuEntity>()
                     .eq(SystemRoleMenuEntity::getMenuId, page.getId()))) {
@@ -131,15 +139,29 @@ public class UpgradeArchiveFeatureRegistrar implements ApplicationRunner {
                 new LambdaQueryWrapper<SystemRoleFeatureEntity>()
                     .eq(SystemRoleFeatureEntity::getRoleId, roleId)
                     .eq(SystemRoleFeatureEntity::getFeatureId, featureId));
-            if (count > 0) {
-                continue;
+            if (count == 0) {
+                SystemRoleFeatureEntity grant = new SystemRoleFeatureEntity();
+                grant.setRoleId(roleId);
+                grant.setFeatureId(featureId);
+                grant.setDeleted(Boolean.FALSE);
+                roleFeatureMapper.insert(grant);
+                inserted++;
             }
-            SystemRoleFeatureEntity grant = new SystemRoleFeatureEntity();
-            grant.setRoleId(roleId);
-            grant.setFeatureId(featureId);
-            grant.setDeleted(Boolean.FALSE);
-            roleFeatureMapper.insert(grant);
-            inserted++;
+        }
+        // 菜单入口授权：只补平台管理员（角色菜单授权是管理员的决策面，不自动扩散）
+        if (platformAdmin != null) {
+            Long menuCount = roleMenuMapper.selectCount(
+                new LambdaQueryWrapper<SystemRoleMenuEntity>()
+                    .eq(SystemRoleMenuEntity::getRoleId, platformAdmin.getId())
+                    .eq(SystemRoleMenuEntity::getMenuId, page.getId()));
+            if (menuCount == 0) {
+                SystemRoleMenuEntity grant = new SystemRoleMenuEntity();
+                grant.setRoleId(platformAdmin.getId());
+                grant.setMenuId(page.getId());
+                grant.setDeleted(Boolean.FALSE);
+                roleMenuMapper.insert(grant);
+                inserted++;
+            }
         }
         return inserted;
     }
