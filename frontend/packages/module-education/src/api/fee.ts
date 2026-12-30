@@ -249,8 +249,12 @@ const ATTENDANCE_BASE = '/education/fee-attendance'
 
 // ------------------------------------------------------------------ 收费项目
 
+/**
+ * 收费项目下拉数据源。V238 起旧 GET /education/fee-items 下线，
+ * 全量数组统一走通用列表接口（education-fee-items，机构 ORG_SCOPE + status 被动等值）。
+ */
 export function fetchFeeItems(params?: { institutionId?: string; status?: string }) {
-  return requestGet<FeeItemRecord[]>(ITEM_BASE, params)
+  return requestGet<FeeItemRecord[]>('/system/lists/education-fee-items/list', params)
 }
 
 export function createFeeItem(payload: FeeItemPayload) {

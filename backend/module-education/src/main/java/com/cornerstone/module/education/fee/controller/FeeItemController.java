@@ -2,9 +2,7 @@ package com.cornerstone.module.education.fee.controller;
 
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
-import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.fee.domain.entity.FeeItemEntity;
 import com.cornerstone.module.education.fee.dto.FeeItemCreateRequest;
 import com.cornerstone.module.education.fee.dto.FeeItemUpdateRequest;
@@ -12,15 +10,12 @@ import com.cornerstone.module.education.fee.service.FeeItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,18 +28,6 @@ public class FeeItemController {
 
     public FeeItemController(FeeItemService feeItemService) {
         this.feeItemService = feeItemService;
-    }
-
-    @Operation(summary = "获取收费项目列表",
-        description = "按启停状态筛选；排序号决定收费出勤表中项目行的顺序。"
-            + "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
-            + "不传排序时按排序号升序")
-    @GetMapping
-    public ApiResponse<List<FeeItemEntity>> list(@RequestParam(required = false) String institutionId,
-                                                 @RequestParam(required = false) String status,
-                                                 ConditionQuery query) {
-        return ApiResponse.success("收费项目列表已加载", feeItemService.listItems(
-            ExternalIdParser.parseOptional(institutionId, "institutionId"), status, query));
     }
 
     @Operation(summary = "创建收费项目", description = "编码留空时按编号规则生成；计费方式决定逐月发生额怎么算")

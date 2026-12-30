@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,7 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.cornerstone.core.auth.security.RestAccessDeniedHandler;
 import com.cornerstone.core.auth.security.RestAuthenticationEntryPoint;
 import com.cornerstone.core.auth.security.StubAuthenticationFilter;
-import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ApiResponseAdvice;
 import com.cornerstone.core.common.web.GlobalExceptionHandler;
 import com.cornerstone.core.common.web.TraceIdFilter;
@@ -68,7 +66,6 @@ import com.cornerstone.module.organization.dto.ClassroomUpdateRequest;
 import com.cornerstone.module.organization.dto.TermCreateRequest;
 import com.cornerstone.module.organization.dto.TermUpdateRequest;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
-import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.ClassroomService;
 import com.cornerstone.module.organization.service.TermService;
@@ -76,7 +73,6 @@ import com.cornerstone.module.organization.service.TimeSlotService;
 import com.cornerstone.support.WebMvcSecurityTestConfig;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -168,17 +164,12 @@ class SecondThirdMainlineApiCompatibilityWebTest {
     private StudentParentService studentParentService;
     @BeforeEach
     void allowStubUser() {
-        given(classroomService.listClassrooms(any(), any(), any())).willReturn(List.of());
-        given(termService.listTerms(any(), any())).willReturn(List.of());
         given(timeSlotService.listTimeSlots(any(), any(), any(), any())).willReturn(List.of());
-        given(timeSlotService.pageTimeSlots(any(), any())).willReturn(
-            new com.cornerstone.core.common.api.PageResult<>(List.of(), 0, 1, 20));
         given(teacherService.listTeachers(any(), any())).willReturn(List.of());
         given(studentService.listStudents(any(), any())).willReturn(List.of());
         given(teachingClassService.listClasses(any(), any(), any())).willReturn(List.of());
         given(courseCategoryService.listCategories(any())).willReturn(List.of());
         given(courseService.listCourses(any(), any())).willReturn(List.of());
-        given(classTypeService.listClassTypes(any(), any())).willReturn(List.of());
         given(classTeacherService.listClassTeachers(any(), any())).willReturn(List.of());
         given(classChangeNoticeService.listNotices(any(), any(), any())).willReturn(List.of());
         given(studentParentService.listStudentParents(any(), any())).willReturn(List.of());
@@ -186,20 +177,7 @@ class SecondThirdMainlineApiCompatibilityWebTest {
 
     @Test
     void secondMainlineListEndpointsAcceptBusinessStyleIds() throws Exception {
-        mockMvc.perform(get("/api/organizations/classrooms")
-                .param("campusId", "CMP-001")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.success").value(true));
-        // 机构一律取登录态（第一个 1L），不接受请求参数：教室表没有机构列，服务端按本校区的 id 集合收窄
-        verify(classroomService).listClassrooms(eq(1L), eq(1L), any(ConditionQuery.class));
-
-        mockMvc.perform(get("/api/organizations/terms")
-                .param("institutionId", "INST-001")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-        verify(termService).listTerms(eq(1L), any(ConditionQuery.class));
-
+        // 教室/学期列表已切通用列表（V238 删旧接口），这里只保留节次全量列表与写接口
         mockMvc.perform(get("/api/organizations/time-slots")
                 .param("institutionId", "INST-001")
                 .header("Authorization", "Bearer stub-access-token"))
@@ -214,71 +192,6 @@ class SecondThirdMainlineApiCompatibilityWebTest {
     }
 
     /** 查询区筛选走通用 conditions 协议：原样透传给服务层，机构/校区仍按登录态与入参解析 */
-    @Test
-    void timeSlotListPassesQueryFilters() throws Exception {
-        String conditions = "[{\"field\":\"templateId\",\"op\":\"isNull\"},"
-            + "{\"field\":\"weekday\",\"op\":\"eq\",\"value\":\"3\"}]";
-        mockMvc.perform(get("/api/organizations/time-slots")
-                .param("conditions", conditions)
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-        verify(timeSlotService).listTimeSlots(1L, null, null, conditions);
-    }
-
-    /** 全量数组接口同样接收服务端排序参数：单列 sortField/sortOrder 与多列 sorts 都透传到服务层 */
-    @Test
-    void fullListEndpointsPassSortParamsToService() throws Exception {
-        mockMvc.perform(get("/api/organizations/classrooms")
-                .param("sortField", "classroomName")
-                .param("sortOrder", "desc")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-        ArgumentCaptor<ConditionQuery> classroomQuery = ArgumentCaptor.forClass(ConditionQuery.class);
-        verify(classroomService).listClassrooms(eq(1L), any(), classroomQuery.capture());
-        assertEquals("classroomName", classroomQuery.getValue().getSortField());
-        assertEquals("desc", classroomQuery.getValue().getSortOrder());
-
-        String sorts = "[{\"field\":\"startDate\",\"order\":\"asc\"}]";
-        mockMvc.perform(get("/api/organizations/terms")
-                .param("institutionId", "INST-001")
-                .param("sorts", sorts)
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-        ArgumentCaptor<ConditionQuery> termQuery = ArgumentCaptor.forClass(ConditionQuery.class);
-        verify(termService).listTerms(eq(1L), termQuery.capture());
-        assertEquals(sorts, termQuery.getValue().getSorts());
-    }
-
-    /** 列表页改分页后：/page 接分页参数与同一套 conditions，机构/校区仍走范围参数 */
-    @Test
-    void timeSlotPageAcceptsPagingAndConditions() throws Exception {
-        String conditions = """
-            [{"field":"weekday","op":"eq","value":"3"},
-             {"field":"status","op":"eq","value":"active"}]
-            """;
-
-        mockMvc.perform(get("/api/organizations/time-slots/page")
-                .param("page", "2")
-                .param("pageSize", "20")
-                .param("institutionId", "1")
-                .param("campusId", "2")
-                .param("sortField", "startTime")
-                .param("sortOrder", "desc")
-                .param("conditions", conditions)
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-
-        ArgumentCaptor<TimeSlotPageQuery> captor = ArgumentCaptor.forClass(TimeSlotPageQuery.class);
-        verify(timeSlotService).pageTimeSlots(eq(1L), captor.capture());
-        TimeSlotPageQuery query = captor.getValue();
-        assertEquals(2, query.getPage());
-        assertEquals(20, query.getPageSize());
-        assertEquals(1L, query.getInstitutionId());
-        assertEquals(2L, query.getCampusId());
-        assertEquals("startTime", query.getSortField());
-        assertEquals("desc", query.getSortOrder());
-        assertEquals(conditions, query.getConditions());
-    }
 
     @Test
     void thirdMainlineListEndpointsAcceptBusinessStyleIds() throws Exception {
@@ -315,12 +228,6 @@ class SecondThirdMainlineApiCompatibilityWebTest {
                 .header("Authorization", "Bearer stub-access-token"))
             .andExpect(status().isOk());
         verify(courseService).listCourses(1L, 1L);
-
-        mockMvc.perform(get("/api/education/class-types")
-                .param("institutionId", "INST-001")
-                .header("Authorization", "Bearer stub-access-token"))
-            .andExpect(status().isOk());
-        verify(classTypeService).listClassTypes(eq(1L), any(ConditionQuery.class));
 
         mockMvc.perform(get("/api/education/class-teachers")
                 .param("classId", "CLS-001")

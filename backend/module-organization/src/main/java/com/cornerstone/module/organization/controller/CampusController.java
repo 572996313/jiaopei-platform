@@ -1,27 +1,21 @@
 package com.cornerstone.module.organization.controller;
 
-import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.module.organization.dto.CampusCreateRequest;
 import com.cornerstone.module.organization.dto.CampusUpdateRequest;
 import com.cornerstone.module.organization.service.CampusService;
-import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -34,16 +28,6 @@ public class CampusController {
 
     public CampusController(CampusService campusService) {
         this.campusService = campusService;
-    }
-
-    @Operation(summary = "获取校区列表",
-        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
-            + "不传排序时按排序号、校区编码升序")
-    @GetMapping
-    @DataScope(resources = OrganizationDataScopeResources.CAMPUS)
-    public ApiResponse<List<CampusEntity>> list(@RequestParam(required = false) Long institutionId,
-                                                ConditionQuery query) {
-        return ApiResponse.success("校区列表已加载", campusService.listCampuses(institutionId, query));
     }
 
     @Operation(summary = "创建校区")

@@ -194,23 +194,32 @@ export interface TimeSlotUpdatePayload {
   remark?: string
 }
 
+/**
+ * 校区下拉数据源。V238 起旧 GET /organizations/campuses 下线，
+ * 全量数组统一走通用列表接口（resource_code=organization-campuses，机构维度 ORG_SCOPE）。
+ */
 export function fetchCampuses(institutionId?: string | null) {
   return requestGet<CampusSummary[]>(
-    '/organizations/campuses',
+    '/system/lists/organization-campuses/list',
     institutionId ? { institutionId } : undefined
   )
 }
 
+/** 学期下拉数据源。V238 起走通用列表接口（organization-terms，institutionId 被动等值）。 */
 export function fetchTerms(institutionId?: string | null) {
   return requestGet<TermSummary[]>(
-    '/organizations/terms',
+    '/system/lists/organization-terms/list',
     institutionId ? { institutionId } : undefined
   )
 }
 
+/**
+ * 教室下拉数据源。V238 起走通用列表接口（organization-classrooms）：
+ * 传 campusId 只回该校区（服务端校验归属），不传回本机构全部校区汇总。
+ */
 export function fetchClassrooms(campusId?: string | null) {
   return requestGet<ClassroomSummary[]>(
-    '/organizations/classrooms',
+    '/system/lists/organization-classrooms/list',
     campusId ? { campusId } : undefined
   )
 }

@@ -55,9 +55,14 @@ export interface StudentCreatePayload {
 
 export type StudentUpdatePayload = Omit<StudentCreatePayload, 'institutionId'>
 
+/**
+ * 学员列表（企业端档案页）。V239 起旧 /education/students/page 下线，
+ * 走通用列表接口（education-students）：page/pageSize/institutionId/status 平铺，
+ * keyword 由配置的 keywordFields（学号/姓名）承接。
+ */
 export function fetchStudentPage(params: StudentPageParams) {
   return requestGet<PageResult<StudentRecord>>(
-    '/education/students/page',
+    '/system/lists/education-students/page',
     params as unknown as Record<string, unknown>,
   )
 }
@@ -309,8 +314,9 @@ export function fetchCourses(params?: { institutionId?: string | null }) {
   return requestGet<CourseOptionRecord[]>('/education/courses', params)
 }
 
+/** 班型下拉。V238 起旧 GET /education/class-types 下线，走通用列表接口（education-class-types）。 */
 export function fetchClassTypes(params?: { institutionId?: string | null }) {
-  return requestGet<ClassTypeOptionRecord[]>('/education/class-types', params)
+  return requestGet<ClassTypeOptionRecord[]>('/system/lists/education-class-types/list', params)
 }
 
 export function fetchTeachers(params?: { institutionId?: string | null; campusId?: string | null }) {

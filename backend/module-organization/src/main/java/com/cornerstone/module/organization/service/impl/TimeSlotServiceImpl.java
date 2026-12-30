@@ -2,9 +2,7 @@ package com.cornerstone.module.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport;
@@ -14,7 +12,6 @@ import com.cornerstone.module.organization.domain.entity.CampusEntity;
 import com.cornerstone.core.tenant.domain.InstitutionEntity;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
-import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.support.DictValueValidator;
 import com.cornerstone.module.organization.mapper.CampusMapper;
@@ -79,19 +76,8 @@ public class TimeSlotServiceImpl implements TimeSlotService {
         return timeSlotMapper.selectList(wrapper);
     }
 
-    @Override
-    public PageResult<TimeSlotEntity> pageTimeSlots(Long operatorInstitutionId, TimeSlotPageQuery query) {
-        QueryWrapper<TimeSlotEntity> wrapper =
-            scopedWrapper(operatorInstitutionId, query.getInstitutionId(), query.getCampusId());
-        // conditions + 客户端排序 + 默认序（星期 → 排序号 → 开始时间，主键兜底）一次应用
-        QUERY.apply(wrapper, query);
-        Page<TimeSlotEntity> page = timeSlotMapper.selectPage(
-            query.toPage(), wrapper);
-        return PageResult.of(page, page.getRecords());
-    }
-
     /**
-     * 列表分页与全量数组共用的范围收窄：机构强制隔离 + 校区归属校验 + 受限角色校区范围。
+     * 全量数组接口的范围收窄：机构强制隔离 + 校区归属校验 + 受限角色校区范围。
      * 之后才能叠加客户端 conditions，保证任何筛选都只收窄、不放宽。
      */
     private QueryWrapper<TimeSlotEntity> scopedWrapper(Long operatorInstitutionId, Long institutionId,

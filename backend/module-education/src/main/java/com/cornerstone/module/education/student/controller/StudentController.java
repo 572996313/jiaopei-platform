@@ -2,20 +2,17 @@ package com.cornerstone.module.education.student.controller;
 
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.domain.entity.StudentEntity;
 import com.cornerstone.module.education.student.dto.StudentCreateRequest;
 import com.cornerstone.module.education.student.dto.StudentOptionView;
-import com.cornerstone.module.education.student.dto.StudentPageQuery;
 import com.cornerstone.module.education.student.dto.StudentUpdateRequest;
 import com.cornerstone.module.education.student.service.StudentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,12 +55,6 @@ public class StudentController {
             keyword,
             ids
         ));
-    }
-
-    @Operation(summary = "学员分页列表", description = "按机构筛选,关键字模糊匹配学号/姓名,分页返回")
-    @GetMapping("/page")
-    public ApiResponse<PageResult<StudentEntity>> page(@Valid @ParameterObject StudentPageQuery query) {
-        return ApiResponse.success("学员分页列表已加载", studentService.pageStudents(query));
     }
 
     @Operation(summary = "创建学员")

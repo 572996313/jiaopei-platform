@@ -1,17 +1,12 @@
 package com.cornerstone.module.education.course.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.status.CommonStatus;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
-import com.cornerstone.module.education.course.dto.CoursePageQuery;
 import com.cornerstone.module.education.course.dto.CourseUpdateRequest;
 import com.cornerstone.module.education.course.service.CourseService;
 import com.cornerstone.module.education.domain.entity.CourseCategoryEntity;
@@ -28,17 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CourseServiceImpl implements CourseService {
-
-    /**
-     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link CourseEntity} 的注解，
-     * 默认序保持「机构 → 分类 → 编码」，并压主键保证翻页稳定。
-     */
-    private static final QueryDefinition<CourseEntity> QUERY =
-        QueryDefinition.of(CourseEntity.class)
-            .defaultSorts(
-                new QueryDefinition.SortKey("institutionId", true),
-                new QueryDefinition.SortKey("categoryId", true),
-                new QueryDefinition.SortKey("courseCode", true));
 
     private final CourseMapper courseMapper;
     private final CourseCategoryMapper courseCategoryMapper;
@@ -69,30 +53,7 @@ public class CourseServiceImpl implements CourseService {
         return courseMapper.selectList(wrapper);
     }
 
-    @Override
-    public PageResult<CourseEntity> pageCourses(CoursePageQuery query) {
-        QueryWrapper<CourseEntity> wrapper = QUERY.newWrapper();
-        // 机构范围来自具名参数（不是可查字段），未传时不做收窄，与迁移前一致
-        if (query.getInstitutionId() != null) {
-            wrapper.eq(QUERY.column("institutionId"), query.getInstitutionId());
-        }
-        if (query.getCategoryId() != null) {
-            wrapper.eq(QUERY.column("categoryId"), query.getCategoryId());
-        }
-        // 关键字候选集由实体注解声明（courseCode/courseName/subjectName），客户端只能收窄
-        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
-        String status = CommonStatus.normalize(query.getStatus());
-        if (status != null && !status.isBlank()) {
-            wrapper.eq(QUERY.column("status"), status);
-        }
-        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
-        QUERY.apply(wrapper, query);
-        Page<CourseEntity> page = courseMapper.selectPage(
-            query.toPage(), wrapper);
-        return PageResult.of(page, page.getRecords());
-    }
-
-    /** 列表与分页共用默认排序 */
+    /** 课程下拉与班级建档共用的默认排序 */
     private void applyDefaultOrder(LambdaQueryWrapper<CourseEntity> wrapper) {
         wrapper.orderByAsc(CourseEntity::getInstitutionId)
             .orderByAsc(CourseEntity::getCategoryId)

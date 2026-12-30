@@ -1,7 +1,6 @@
 package com.cornerstone.core.system;
 
 import com.cornerstone.support.DataScopeTestSupport;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.cornerstone.core.auth.scope.DataScopeApplier;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.system.code.CodePattern;
 import com.cornerstone.core.system.code.CodeRuleSpec;
@@ -247,8 +245,7 @@ class CodeRuleWiringTest {
 
     private CampusServiceImpl campus(CodeRuleService codeRuleService) {
         when(institutionMapper.selectById(1L)).thenReturn(new InstitutionEntity());
-        return new CampusServiceImpl(campusMapper, institutionMapper, organizationDict, codeRuleService,
-            mock(DataScopeApplier.class));
+        return new CampusServiceImpl(campusMapper, institutionMapper, organizationDict, codeRuleService);
     }
 
     private StudentServiceImpl student(CodeRuleService codeRuleService) {

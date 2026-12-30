@@ -4,12 +4,10 @@ import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.auth.context.AuthContext;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.TimeSlotEntity;
 import com.cornerstone.module.organization.dto.TimeSlotCreateRequest;
-import com.cornerstone.module.organization.dto.TimeSlotPageQuery;
 import com.cornerstone.module.organization.dto.TimeSlotUpdateRequest;
 import com.cornerstone.module.organization.service.TimeSlotService;
 import com.cornerstone.module.organization.service.support.OrganizationDataScopeResources;
@@ -17,7 +15,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,16 +55,6 @@ public class TimeSlotController {
                 ExternalIdParser.parseOptional(institutionId, "institutionId"),
                 ExternalIdParser.parseOptional(campusId, "campusId"),
                 query.getConditions()));
-    }
-
-    @Operation(summary = "时间段分页列表",
-        description = "列表页使用的分页接口:范围与 conditions 筛选口径同全量列表,另支持按白名单字段排序"
-            + "(sortField/sortOrder 或 sorts);不传排序时按星期、排序号、开始时间升序")
-    @GetMapping("/page")
-    @DataScope(resources = OrganizationDataScopeResources.TIME_SLOT)
-    public ApiResponse<PageResult<TimeSlotEntity>> page(@Valid @ParameterObject TimeSlotPageQuery query) {
-        return ApiResponse.success("时间段分页列表已加载",
-            timeSlotService.pageTimeSlots(AuthContext.requireUser().orgId(), query));
     }
 
     @Operation(summary = "创建时间段")

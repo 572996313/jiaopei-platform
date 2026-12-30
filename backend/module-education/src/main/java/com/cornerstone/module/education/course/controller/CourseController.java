@@ -2,11 +2,9 @@ package com.cornerstone.module.education.course.controller;
 
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.course.dto.CourseCreateRequest;
-import com.cornerstone.module.education.course.dto.CoursePageQuery;
 import com.cornerstone.module.education.course.dto.CourseUpdateRequest;
 import com.cornerstone.module.education.course.service.CourseService;
 import com.cornerstone.module.education.domain.entity.CourseEntity;
@@ -14,7 +12,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,12 +42,6 @@ public class CourseController {
             ExternalIdParser.parseOptional(institutionId, "institutionId"),
             ExternalIdParser.parseOptional(categoryId, "categoryId")
         ));
-    }
-
-    @Operation(summary = "课程分页列表", description = "按机构/分类筛选,关键字模糊匹配课程名称/编号/学科,分页返回")
-    @GetMapping("/page")
-    public ApiResponse<PageResult<CourseEntity>> page(@Valid @ParameterObject CoursePageQuery query) {
-        return ApiResponse.success("课程分页列表已加载", courseService.pageCourses(query));
     }
 
     @Operation(summary = "创建课程")

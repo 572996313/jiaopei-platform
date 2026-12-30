@@ -60,8 +60,11 @@ public final class EducationCampusScopeSupport {
         wrapper.exists(condition.existsSql("jp_student.id"));
     }
 
-    /** 学员列表（字符串列名版）：供注解驱动的 QueryDefinition 使用。 */
-    public static void applyStudentVisible(QueryWrapper<StudentEntity> wrapper) {
+    /**
+     * 学员列表（字符串列名版，wrapper 泛型不限）：供注解驱动的 QueryDefinition 与
+     * 通用列表前置校验 hook 使用；这里只追加 EXISTS 条件，不依赖实体泛型。
+     */
+    public static void applyStudentVisible(QueryWrapper<?> wrapper) {
         ScopeCondition condition = scopeCondition();
         if (condition == null) {
             return;

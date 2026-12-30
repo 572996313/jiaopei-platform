@@ -1,5 +1,4 @@
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
-import type { PageParams, PageResult } from '@cornerstone/core/api/common'
 
 /**
  * 教务 · 课程与班型 的接口与类型（由 api/education.ts 按功能域拆出）。
@@ -137,8 +136,9 @@ export function batchDeleteCourses(ids: string[]) {
   return requestPost<null>('/education/courses/batch-delete', { ids })
 }
 
+/** 班型下拉数据源。V238 起走通用列表接口（education-class-types，institutionId 被动等值）。 */
 export function fetchClassTypes(params?: { institutionId?: string | null }) {
-  return requestGet<ClassTypeRecord[]>('/education/class-types', params ?? undefined)
+  return requestGet<ClassTypeRecord[]>('/system/lists/education-class-types/list', params ?? undefined)
 }
 
 export function createClassType(payload: ClassTypeCreatePayload) {
@@ -155,15 +155,4 @@ export function deleteClassType(id: string) {
 
 export function batchDeleteClassTypes(ids: string[]) {
   return requestPost<null>('/education/class-types/batch-delete', { ids })
-}
-
-export interface CoursePageParams extends PageParams {
-  institutionId?: string | null
-  categoryId?: string | null
-  keyword?: string | null
-  status?: string | null
-}
-
-export function fetchCoursePage(params: CoursePageParams) {
-  return requestGet<PageResult<CourseRecord>>('/education/courses/page', { ...params })
 }

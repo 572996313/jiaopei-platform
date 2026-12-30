@@ -3,7 +3,6 @@ package com.cornerstone.module.education.teacher.controller;
 import com.cornerstone.core.auth.annotation.DataScope;
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
 import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.education.domain.entity.TeacherEntity;
@@ -63,13 +62,6 @@ public class TeacherController {
             ExternalIdParser.parseOptional(institutionId, "institutionId"),
             ExternalIdParser.parseOptional(campusId, "campusId")
         ));
-    }
-
-    @Operation(summary = "教师分页列表", description = "按机构/校区筛选,关键字模糊匹配姓名/工号/手机号,分页返回")
-    @GetMapping("/page")
-    @DataScope(resources = EducationDataScopeResources.TEACHER)
-    public ApiResponse<PageResult<TeacherEntity>> page(@Valid @ParameterObject TeacherPageQuery query) {
-        return ApiResponse.success("教师分页列表已加载", teacherService.pageTeachers(query));
     }
 
     @Operation(summary = "创建教师")

@@ -159,6 +159,13 @@ export interface StudentPageParams extends PageParams {
   status?: string | null
 }
 
+/**
+ * 学员总数等轻量分页取数（工作台卡片用）。
+ * V239 起学员分页由通用列表接口承接（resource_code=education-students），
+ * 权限仍按学员档案页的页面功能绑定判定，与旧 /education/students/page 同粒度。
+ */
 export function fetchStudentPage(params: StudentPageParams) {
-  return requestGet<PageResult<StudentSummary>>('/education/students/page', { ...params })
+  return requestGet<PageResult<StudentSummary>>('/system/lists/education-students/page', {
+    ...params,
+  })
 }

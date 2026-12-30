@@ -3,11 +3,9 @@ package com.cornerstone.module.education.teacher.service.impl;
 import com.alibaba.excel.EasyExcel;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cornerstone.core.auth.domain.UserAccountEntity;
 import com.cornerstone.core.auth.mapper.UserAccountMapper;
 import com.cornerstone.core.auth.scope.DataScopeApplier;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
 import com.cornerstone.core.common.model.QueryConditionSupport;
@@ -56,11 +54,12 @@ public class TeacherServiceImpl implements TeacherService {
     private static final String DEFAULT_EMPLOYMENT_TYPE = "full_time";
 
     /**
-     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link TeacherEntity} 的注解，
-     * 默认序保持「机构 → 校区 → 编码」，并压主键保证翻页稳定。
+     * 导出查询能力：可查/可排字段与关键字候选集全部来自 {@link TeacherEntity} 的注解，
+     * 默认序保持「机构 → 校区 → 编码」，并压主键保证顺序稳定。
      *
      * <p>机构/校区范围不在这里声明：它们由 {@link InstitutionScopeGuard} 与
-     * {@link CampusScopeGuard} 在 Service 里先行应用，客户端无权指定。</p>
+     * {@link CampusScopeGuard} 在 Service 里先行应用，客户端无权指定。
+     * 教师档案列表页已切通用列表接口，本定义只服务导出。</p>
      */
     private static final QueryDefinition<TeacherEntity> QUERY =
         QueryDefinition.of(TeacherEntity.class)
@@ -109,17 +108,7 @@ public class TeacherServiceImpl implements TeacherService {
         return teacherMapper.selectList(wrapper);
     }
 
-    @Override
-    public PageResult<TeacherEntity> pageTeachers(TeacherPageQuery query) {
-        QueryWrapper<TeacherEntity> wrapper = buildWrapper(query);
-        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
-        QUERY.apply(wrapper, query);
-        Page<TeacherEntity> page = teacherMapper.selectPage(
-            query.toPage(), wrapper);
-        return PageResult.of(page, page.getRecords());
-    }
-
-    /** 导出与分页共用默认排序 */
+    /** 导出专用默认排序，与档案页不点表头时的阅读顺序一致 */
     private void applyDefaultOrder(QueryWrapper<TeacherEntity> wrapper) {
         wrapper.orderByAsc(QUERY.column("institutionId"))
             .orderByAsc(QUERY.column("campusId"))
@@ -163,9 +152,8 @@ public class TeacherServiceImpl implements TeacherService {
     }
 
     /**
-     * 分页与导出共用同一套强制范围与具名筛选；客户端 conditions 不在这里应用，
-     * 由调用方决定是走分页（{@link QueryDefinition#apply}，含排序与默认序）
-     * 还是导出（只追加条件，不分页）。
+     * 导出与列表同一套强制范围与具名筛选；客户端 conditions 由调用方按需追加
+     * （导出走 {@link #filteredWrapper}，列表页已由通用列表接口承接）。
      */
     private QueryWrapper<TeacherEntity> buildWrapper(TeacherPageQuery query) {
         Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "教师");

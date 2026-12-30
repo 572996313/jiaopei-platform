@@ -2,7 +2,8 @@
   <!--
     节次明细：配置化列表（resource_code=organization-time-slots）。
     数据量会持续增长，列表走服务端分页（page_json.paged=true，
-    接口 GET /organizations/time-slots/page 返回分页结果），表头排序也由服务端按白名单执行，
+    接口 GET /system/lists/organization-time-slots/page 返回分页结果，V239 起），
+    表头排序也由服务端按白名单执行，
     未点表头时后端按「星期 → 排序号 → 开始时间」升序。
     全量数组接口 GET /organizations/time-slots 仍保留给时段模板页还原网格，本页不再调用。
     「适用校区」是范围列、不在排序白名单里，配置里已把该列 sortable 关掉（V200）。

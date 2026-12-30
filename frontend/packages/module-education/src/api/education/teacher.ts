@@ -1,5 +1,5 @@
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
-import type { PageParams, PageResult } from '@cornerstone/core/api/common'
+import type { PageParams } from '@cornerstone/core/api/common'
 
 /**
  * 教务 · 教师 的接口与类型（由 api/education.ts 按功能域拆出）。
@@ -84,13 +84,13 @@ export function batchDeleteTeachers(ids: string[]) {
   return requestPost<null>('/education/teachers/batch-delete', { ids })
 }
 
+/**
+ * 导出查询参数（GET /education/teachers/export 仍在）。列表分页已由通用列表接口承接
+ * （V239），这里不再提供 fetchTeacherPage。
+ */
 export interface TeacherPageParams extends PageParams {
   institutionId?: string | null
   campusId?: string | null
   keyword?: string | null
   status?: string | null
-}
-
-export function fetchTeacherPage(params: TeacherPageParams) {
-  return requestGet<PageResult<TeacherSummary>>('/education/teachers/page', { ...params })
 }

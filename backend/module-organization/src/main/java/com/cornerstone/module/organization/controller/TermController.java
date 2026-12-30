@@ -2,9 +2,7 @@ package com.cornerstone.module.organization.controller;
 
 import com.cornerstone.core.system.feature.FeatureApi;
 import com.cornerstone.core.common.api.ApiResponse;
-import com.cornerstone.core.common.model.ConditionQuery;
 import com.cornerstone.core.common.web.BatchDeleteRequest;
-import com.cornerstone.core.common.web.ExternalIdParser;
 import com.cornerstone.module.organization.domain.entity.TermEntity;
 import com.cornerstone.module.organization.dto.TermCreateRequest;
 import com.cornerstone.module.organization.dto.TermUpdateRequest;
@@ -12,15 +10,12 @@ import com.cornerstone.module.organization.service.TermService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,16 +28,6 @@ public class TermController {
 
     public TermController(TermService termService) {
         this.termService = termService;
-    }
-
-    @Operation(summary = "获取学期列表",
-        description = "全量数组接口，支持 conditions 筛选与服务端排序(sortField/sortOrder 或 sorts)；"
-            + "不传排序时按学年倒序、开学日期升序")
-    @GetMapping
-    public ApiResponse<List<TermEntity>> list(@RequestParam(required = false) String institutionId,
-                                              ConditionQuery query) {
-        return ApiResponse.success("学期列表已加载",
-            termService.listTerms(ExternalIdParser.parseOptional(institutionId, "institutionId"), query));
     }
 
     @Operation(summary = "创建学期")

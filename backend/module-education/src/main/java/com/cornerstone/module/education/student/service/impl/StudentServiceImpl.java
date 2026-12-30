@@ -1,12 +1,8 @@
 package com.cornerstone.module.education.student.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.cornerstone.core.common.api.PageResult;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.common.security.DataMasking;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
@@ -16,7 +12,6 @@ import com.cornerstone.module.education.mapper.StudentMapper;
 import com.cornerstone.module.education.mapper.TeachingClassMapper;
 import com.cornerstone.module.education.student.dto.StudentCreateRequest;
 import com.cornerstone.module.education.student.dto.StudentOptionView;
-import com.cornerstone.module.education.student.dto.StudentPageQuery;
 import com.cornerstone.module.education.student.dto.StudentUpdateRequest;
 import com.cornerstone.module.education.student.service.StudentService;
 import com.cornerstone.module.education.support.DictValueValidator;
@@ -44,19 +39,6 @@ public class StudentServiceImpl implements StudentService {
 
     /** 按 id 批量回查名称的上限：表格一屏几十行,200 条足够覆盖且不会把响应撑大 */
     private static final int STUDENT_LABEL_LIMIT = 200;
-
-    /**
-     * 分页查询能力：可查/可排字段与关键字候选集全部来自 {@link StudentEntity} 的注解，
-     * 默认序保持「机构 → 学号」，并压主键保证翻页稳定。
-     *
-     * <p>机构范围与校区可见性不在这里声明：由 {@link InstitutionScopeGuard} 与
-     * {@link EducationCampusScopeSupport#applyStudentVisible(QueryWrapper)} 先行应用。</p>
-     */
-    private static final QueryDefinition<StudentEntity> QUERY =
-        QueryDefinition.of(StudentEntity.class)
-            .defaultSorts(
-                new QueryDefinition.SortKey("institutionId", true),
-                new QueryDefinition.SortKey("studentNo", true));
 
     private final StudentMapper studentMapper;
     private final InstitutionMapper institutionMapper;
@@ -124,29 +106,7 @@ public class StudentServiceImpl implements StudentService {
             .toList();
     }
 
-    @Override
-    public PageResult<StudentEntity> pageStudents(StudentPageQuery query) {
-        Long resolvedInstitutionId = InstitutionScopeGuard.resolveForQuery(query.getInstitutionId(), "学员");
-        QueryWrapper<StudentEntity> wrapper = QUERY.newWrapper();
-        if (resolvedInstitutionId != null) {
-            wrapper.eq(QUERY.column("institutionId"), resolvedInstitutionId);
-        }
-        // 学员没有 campus_id，可见性经班级名册子查询收窄；必须先于客户端条件应用
-        EducationCampusScopeSupport.applyStudentVisible(wrapper);
-        // 关键字候选集由实体注解声明（学号/姓名），客户端只能收窄
-        QUERY.applyKeyword(wrapper, query.getKeyword(), query.getKeywordFields());
-        String status = normalize(query.getStatus());
-        if (status != null && !status.isBlank()) {
-            wrapper.eq(QUERY.column("status"), status);
-        }
-        // 最后一步：客户端 conditions + 排序 + 默认序（含主键兜底）
-        QUERY.apply(wrapper, query);
-        Page<StudentEntity> page = studentMapper.selectPage(
-            query.toPage(), wrapper);
-        return PageResult.of(page, page.getRecords());
-    }
-
-    /** 列表与下拉共用默认排序（分页走 QUERY 的默认序） */
+    /** 列表与下拉共用默认排序 */
     private void applyDefaultOrder(LambdaQueryWrapper<StudentEntity> wrapper) {
         wrapper.orderByAsc(StudentEntity::getInstitutionId)
             .orderByAsc(StudentEntity::getStudentNo);

@@ -59,12 +59,14 @@ export interface DictOptionGroup {
   items: DictOptionItem[]
 }
 
+/** 学期下拉。V238 起旧 GET /organizations/terms 下线，走通用列表接口（organization-terms）。 */
 export function fetchTerms() {
-  return requestGet<TermRecord[]>('/organizations/terms')
+  return requestGet<TermRecord[]>('/system/lists/organization-terms/list')
 }
 
+/** 校区下拉。V238 起走通用列表接口（organization-campuses，机构维度 ORG_SCOPE）。 */
 export function fetchCampuses() {
-  return requestGet<CampusRecord[]>('/organizations/campuses')
+  return requestGet<CampusRecord[]>('/system/lists/organization-campuses/list')
 }
 
 export function fetchClassOptions(params?: { keyword?: string; termId?: string; ids?: string }) {
@@ -102,8 +104,9 @@ export interface FeeItemPayload {
   remark?: string
 }
 
+/** 收费项目下拉。V238 起旧 GET /education/fee-items 下线，走通用列表接口（education-fee-items）。 */
 export function fetchFeeItems(params?: { status?: string }) {
-  return requestGet<FeeItemRecord[]>('/education/fee-items', params)
+  return requestGet<FeeItemRecord[]>('/system/lists/education-fee-items/list', params)
 }
 
 export function createFeeItem(payload: FeeItemPayload) {

@@ -1,11 +1,8 @@
 package com.cornerstone.module.education.fee.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cornerstone.core.common.api.ResultCode;
 import com.cornerstone.core.common.exception.BusinessException;
-import com.cornerstone.core.common.model.ConditionQuery;
-import com.cornerstone.core.common.model.QueryDefinition;
 import com.cornerstone.core.system.service.CodeRuleService;
 import com.cornerstone.core.tenant.mapper.InstitutionMapper;
 import com.cornerstone.module.education.fee.domain.entity.FeeItemEntity;
@@ -32,14 +29,6 @@ public class FeeItemServiceImpl implements FeeItemService {
     private static final Set<String> BILLING_MODES = Set.of("monthly", "daily");
     private static final Set<String> STATUSES = Set.of("active", "disabled");
 
-    /**
-     * 整表开放查询定义：持久化列自动可查可排，机构等范围列不开放。
-     * 默认序与列表不点表头时一致：排序号升序，主键作稳定兜底。
-     */
-    private static final QueryDefinition<FeeItemEntity> QUERY =
-        QueryDefinition.open(FeeItemEntity.class)
-            .defaultSorts(new QueryDefinition.SortKey("sortNo", true));
-
     private final FeeItemMapper feeItemMapper;
     private final FeePriceMapper feePriceMapper;
     private final FeeLedgerItemMapper feeLedgerItemMapper;
@@ -54,22 +43,6 @@ public class FeeItemServiceImpl implements FeeItemService {
         this.feeLedgerItemMapper = feeLedgerItemMapper;
         this.institutionMapper = institutionMapper;
         this.codeRuleService = codeRuleService;
-    }
-
-    @Override
-    public List<FeeItemEntity> listItems(Long institutionId, String status, ConditionQuery query) {
-        Long resolved = InstitutionScopeGuard.resolveForQuery(institutionId, "收费项目");
-        QueryWrapper<FeeItemEntity> wrapper = QUERY.newWrapper();
-        if (resolved != null) {
-            wrapper.eq(QUERY.column("institutionId"), resolved);
-        }
-        String normalizedStatus = normalize(status);
-        if (normalizedStatus != null && !normalizedStatus.isBlank()) {
-            wrapper.eq(QUERY.column("status"), normalizedStatus);
-        }
-        // conditions 只能收窄；客户端排序按开放白名单校验，未传时落到默认序
-        QUERY.apply(wrapper, query == null ? new ConditionQuery() : query);
-        return feeItemMapper.selectList(wrapper);
     }
 
     @Override

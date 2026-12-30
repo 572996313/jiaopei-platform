@@ -8,7 +8,8 @@ import com.cornerstone.module.education.mapper.StudentMapper;
 import org.springframework.stereotype.Component;
 
 /**
- * 学员档案页的可见行数估算：与 {@code StudentServiceImpl#pageStudents} 的守卫口径一致
+ * 学员档案页的可见行数估算：与学员通用列表的前置校验 hook
+ * {@code StudentVisibleListQueryGuard}（STUDENT_VISIBLE_GUARD）同口径
  * （机构 + 经名册 EXISTS 的校区 ∩ 班级）。
  */
 @Component("studentPageRowCounter")
