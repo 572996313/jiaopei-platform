@@ -30,6 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # ---------- 迁移门禁 ----------
+      - name: 迁移脚本门禁（migration-lint.sh）
+        run: bash scripts/migration-lint.sh
+
       # ---------- 后端 ----------
       - uses: actions/setup-java@v4
         with:

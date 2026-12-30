@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 迁移脚本静态规则引擎（「产品 → 项目升级口径」的系统侧实现）。
@@ -13,6 +14,12 @@ import java.util.Set;
  * 两处改口径必须同步：种子表清单、守卫判据（NOT EXISTS 判重 / INSERT IGNORE）、
  * 破坏性 DDL 词表（只认 DROP/ALTER 动词语句，建表注释里的词样不算）、建表缺 COLLATE。</p>
  *
+ * <p>三期起规则与种子表清单可数据化：{@link #analyze(String, RuleConfig)} 接受库里的
+ * 启用规则集合与种子表清单（扫描器从 {@code sys_upgrade_rule} / {@code sys_upgrade_seed_table}
+ * 读取）；无参 {@link #analyze(String)} 用内置默认配置（全部规则启用 + {@link #SEED_TABLES}），
+ * 供表不存在或单测使用。规则键常量见 {@code RULE_*}，与种子迁移里的 {@code sys_upgrade_rule.rule_key}
+ * 一一对应，改键名要同步迁移。</p>
+ *
  * <p>只做静态分析，不执行任何语句；精度按行剥注释 + 分号断句，与脚本同档，
  * 字符串字面量里恰好出现 {@code --} 或分号的极端情况允许误判——档案是核对清单的
  * 生成依据，宁可多标一条人工核对，不可漏标。</p>
@@ -20,9 +27,10 @@ import java.util.Set;
 public final class MigrationLintRules {
 
     /**
-     * 种子表清单：这些表上的行承载项目定制（菜单/功能/角色/字典/列表与表单配置/工作台/
-     * 系统参数/数据源/动态表/码规则/数据范围绑定/岗位模板），产品迁移只许缺了才插。
-     * 与 {@code scripts/lib/seed-tables.sh} 同步维护，改一边必须改另一边。
+     * 种子表清单（内置默认值）：这些表上的行承载项目定制（菜单/功能/角色/字典/列表与表单配置/工作台/
+     * 系统参数/数据源/动态表/码规则/数据范围绑定/岗位模板/升级治理规则与种子表清单），
+     * 产品迁移只许缺了才插。与 {@code scripts/lib/seed-tables.sh} 同步维护，改一边必须改另一边；
+     * 运行期扫描器优先读 {@code sys_upgrade_seed_table}（空表才回退本常量）。
      */
     public static final Set<String> SEED_TABLES = Set.of(
         "sys_menu", "sys_feature", "sys_feature_api",
@@ -32,7 +40,22 @@ public final class MigrationLintRules {
         "sys_workbench", "sys_workbench_card", "sys_workbench_role_rel", "sys_workbench_user_pref",
         "sys_system_config", "sys_data_source", "sys_dynamic_table", "sys_code_rule",
         "sys_data_scope_resource", "sys_data_scope_resource_binding",
-        "sys_job_template", "sys_job_template_item", "sys_job_template_scope");
+        "sys_job_template", "sys_job_template_item", "sys_job_template_scope",
+        "sys_upgrade_rule", "sys_upgrade_seed_table");
+
+    /** 规则键：种子表 INSERT 必须带守卫（block，计违规） */
+    public static final String RULE_SEED_INSERT_GUARD = "seed.insert.guard-required";
+    /** 规则键：种子表禁止 UPDATE/REPLACE（block，计违规） */
+    public static final String RULE_SEED_UPDATE_FORBIDDEN = "seed.update.forbidden";
+    /** 规则键：建表必须显式写 COLLATE（block，计违规） */
+    public static final String RULE_DDL_COLLATE_REQUIRED = "ddl.collate-required";
+    /** 规则键：破坏性 DDL 提醒（warn，不计违规，控制破坏性标记） */
+    public static final String RULE_DDL_DESTRUCTIVE_WARN = "ddl.destructive-warning";
+
+    /** 内置默认启用规则集合（表不存在/规则表为空时回退） */
+    public static final Set<String> DEFAULT_ENABLED_RULES = Set.of(
+        RULE_SEED_INSERT_GUARD, RULE_SEED_UPDATE_FORBIDDEN,
+        RULE_DDL_COLLATE_REQUIRED, RULE_DDL_DESTRUCTIVE_WARN);
 
     /** 主分类：涉及种子写 / 种子改写 / 两者 / 破坏性 DDL / 普通 DDL / 纯数据迁移 */
     public static final String CATEGORY_SEED = "SEED";
@@ -60,11 +83,42 @@ public final class MigrationLintRules {
                          int violations, String violationDetail, boolean destructive) {
     }
 
+    /**
+     * 规则运行配置：种子表清单 + 启用规则键集合（数据化口径，来自 {@code sys_upgrade_rule}
+     * 与 {@code sys_upgrade_seed_table}）。null 字段回退内置默认值；种子表名统一归一为小写。
+     */
+    public record RuleConfig(Set<String> seedTables, Set<String> enabledRuleKeys) {
+
+        public RuleConfig {
+            seedTables = seedTables == null || seedTables.isEmpty() ? SEED_TABLES
+                : seedTables.stream()
+                    .filter(table -> table != null && !table.isBlank())
+                    .map(table -> table.trim().toLowerCase(Locale.ROOT))
+                    .collect(Collectors.toUnmodifiableSet());
+            enabledRuleKeys = enabledRuleKeys == null ? DEFAULT_ENABLED_RULES : Set.copyOf(enabledRuleKeys);
+        }
+
+        /** 内置默认配置：全部内置规则启用 + 内置种子表清单。 */
+        public static RuleConfig defaults() {
+            return new RuleConfig(SEED_TABLES, DEFAULT_ENABLED_RULES);
+        }
+
+        public boolean ruleEnabled(String ruleKey) {
+            return enabledRuleKeys.contains(ruleKey);
+        }
+    }
+
     private MigrationLintRules() {
     }
 
-    /** 分析一个迁移脚本内容。空脚本归 DML（无 DDL 无种子操作）。 */
+    /** 用内置默认配置分析（表不存在/单测口径）。 */
     public static Result analyze(String sql) {
+        return analyze(sql, RuleConfig.defaults());
+    }
+
+    /** 按给定规则配置分析一个迁移脚本内容。空脚本归 DML（无 DDL 无种子操作）。 */
+    public static Result analyze(String sql, RuleConfig config) {
+        RuleConfig effective = config == null ? RuleConfig.defaults() : config;
         List<String> seedInserts = new ArrayList<>();
         List<String> seedUpdates = new ArrayList<>();
         List<String> violations = new ArrayList<>();
@@ -77,7 +131,7 @@ public final class MigrationLintRules {
         for (String stmt : splitStatements(sql)) {
             String verb = verbOf(stmt);
             String table = targetTable(stmt, verb);
-            boolean seed = table != null && SEED_TABLES.contains(table.toLowerCase(Locale.ROOT));
+            boolean seed = table != null && effective.seedTables().contains(table.toLowerCase(Locale.ROOT));
             switch (verb) {
                 case "insert" -> {
                     if (seed) {
@@ -85,7 +139,9 @@ public final class MigrationLintRules {
                         seedInserts.add(stmt);
                         if (!isGuarded(stmt)) {
                             unguardedInsert = true;
-                            violations.add("INSERT 无守卫 → " + table + "：" + abbreviate(stmt));
+                            if (effective.ruleEnabled(RULE_SEED_INSERT_GUARD)) {
+                                violations.add("INSERT 无守卫 → " + table + "：" + abbreviate(stmt));
+                            }
                         }
                     } else {
                         hasOtherDml = true;
@@ -95,7 +151,9 @@ public final class MigrationLintRules {
                     if (seed) {
                         seedTables.add(table);
                         seedUpdates.add(stmt);
-                        violations.add("REPLACE INTO 种子表 → " + table + "：" + abbreviate(stmt));
+                        if (effective.ruleEnabled(RULE_SEED_UPDATE_FORBIDDEN)) {
+                            violations.add("REPLACE INTO 种子表 → " + table + "：" + abbreviate(stmt));
+                        }
                     } else {
                         hasOtherDml = true;
                     }
@@ -104,7 +162,9 @@ public final class MigrationLintRules {
                     if (seed) {
                         seedTables.add(table);
                         seedUpdates.add(stmt);
-                        violations.add("UPDATE 种子表 → " + table + "：" + abbreviate(stmt));
+                        if (effective.ruleEnabled(RULE_SEED_UPDATE_FORBIDDEN)) {
+                            violations.add("UPDATE 种子表 → " + table + "：" + abbreviate(stmt));
+                        }
                     } else {
                         hasOtherDml = true;
                     }
@@ -112,13 +172,13 @@ public final class MigrationLintRules {
                 case "create" -> {
                     if (stmt.toLowerCase(Locale.ROOT).contains("create table")) {
                         hasAddDdl = true;
-                        if (!mentionsCollate(stmt)) {
+                        if (!mentionsCollate(stmt) && effective.ruleEnabled(RULE_DDL_COLLATE_REQUIRED)) {
                             violations.add("CREATE TABLE 未写 COLLATE：" + abbreviate(stmt));
                         }
                     }
                 }
                 case "alter", "drop" -> {
-                    if (isDestructive(stmt)) {
+                    if (isDestructive(stmt) && effective.ruleEnabled(RULE_DDL_DESTRUCTIVE_WARN)) {
                         destructive = true;
                     } else {
                         hasAddDdl = true;

@@ -16,7 +16,8 @@
 #   bash scripts/migration-lint.sh --all             # 全量历史扫描（存量迁移大量 UPDATE 是
 #                                                    # 项目分发出现前的产物，只当现状报告看）
 #
-# 种子表清单在 scripts/lib/seed-tables.sh 维护。
+# 种子表清单在 scripts/lib/seed-tables.sh 维护（CI 门禁读这份脚本清单；升级治理三期起
+# 系统侧扫描器优先读库里的 sys_upgrade_seed_table，新增种子表两处要同步）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

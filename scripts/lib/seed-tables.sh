@@ -28,4 +28,6 @@ SEED_TABLES=(
   sys_job_template
   sys_job_template_item
   sys_job_template_scope
+  sys_upgrade_rule
+  sys_upgrade_seed_table
 )

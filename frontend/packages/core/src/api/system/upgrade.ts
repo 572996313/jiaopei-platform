@@ -1,8 +1,8 @@
 import { requestDelete, requestGet, requestPost, requestPut } from '@cornerstone/core/api/request'
 
 /**
- * 升级治理二期接口：项目台账、项目偏差登记、升级工单（状态机 + 核对清单签核）。
- * 大 ID 统一归一为字符串（雪花 ID 跨端精度规范）。
+ * 升级治理接口：二期项目台账、项目偏差登记、升级工单（状态机 + 核对清单签核）；
+ * 三期监督看板、巡检、检查规则与种子表清单维护。大 ID 统一归一为字符串（雪花 ID 跨端精度规范）。
  */
 
 export interface UpgradeProject {
@@ -237,4 +237,226 @@ export function cancelUpgradeOrder(orderId: string) {
   return requestPost<UpgradeOrderDetail>(`/system/upgrade-orders/${orderId}/cancel`, {}).then(
     normalizeDetail
   )
+}
+
+// ---------------------------------------------------------------- 监督看板与巡检（三期）
+
+export type UpgradeFindingLevel = 'WARN' | 'INFO'
+
+export interface UpgradeFinding {
+  code: string
+  level: UpgradeFindingLevel
+  title: string
+  detail: string
+  projectId?: string | null
+  orderId?: string | null
+}
+
+export interface UpgradeProjectLag {
+  projectId: string
+  projectCode: string
+  projectName: string
+  appVersion: number
+  coreVersion: number
+  appLagCount: number
+  coreLagCount: number
+  lastUpgradeAt?: string | null
+}
+
+export interface UpgradeOpenOrder {
+  orderId: string
+  projectId: string
+  projectName: string
+  status: UpgradeOrderStatus
+  targetAppVersion: number
+  targetCoreVersion: number
+  itemTotal: number
+  itemPending: number
+  itemRisky: number
+  ageDays: number
+  overdue: boolean
+  createdAt?: string | null
+}
+
+export interface UpgradeViolationMigration {
+  archiveId: string
+  track: string
+  version: number
+  fileName: string
+  title?: string | null
+  category?: string | null
+  violations: number
+  violationDetail?: string | null
+  destructive: boolean
+}
+
+export interface UpgradeInspection {
+  id: string
+  runAt?: string | null
+  triggerType: 'MANUAL' | 'SCHEDULED' | string
+  findingCount: number
+  warnCount: number
+  summary?: string | null
+  findings: UpgradeFinding[]
+}
+
+export interface UpgradeDashboard {
+  archiveTotal: number
+  archiveViolationCount: number
+  archiveDestructiveCount: number
+  latestAppVersion: number
+  latestCoreVersion: number
+  projectTotal: number
+  activeProjectCount: number
+  laggingProjectCount: number
+  openOrderCount: number
+  overdueOrderCount: number
+  ruleTotal: number
+  ruleDisabledCount: number
+  seedTableCount: number
+  latestInspection?: UpgradeInspection | null
+  findings: UpgradeFinding[]
+  laggingProjects: UpgradeProjectLag[]
+  openOrders: UpgradeOpenOrder[]
+  violationMigrations: UpgradeViolationMigration[]
+}
+
+function normalizeFinding(finding: UpgradeFinding): UpgradeFinding {
+  return {
+    ...finding,
+    projectId: finding.projectId == null ? null : String(finding.projectId),
+    orderId: finding.orderId == null ? null : String(finding.orderId),
+  }
+}
+
+function normalizeInspection(inspection: UpgradeInspection): UpgradeInspection {
+  return {
+    ...inspection,
+    id: String(inspection.id),
+    findingCount: inspection.findingCount ?? 0,
+    warnCount: inspection.warnCount ?? 0,
+    findings: (inspection.findings || []).map(normalizeFinding),
+  }
+}
+
+function normalizeDashboard(dashboard: UpgradeDashboard): UpgradeDashboard {
+  return {
+    ...dashboard,
+    latestInspection: dashboard.latestInspection
+      ? normalizeInspection(dashboard.latestInspection)
+      : null,
+    findings: (dashboard.findings || []).map(normalizeFinding),
+    laggingProjects: (dashboard.laggingProjects || []).map((row) => ({
+      ...row,
+      projectId: String(row.projectId),
+    })),
+    openOrders: (dashboard.openOrders || []).map((row) => ({
+      ...row,
+      orderId: String(row.orderId),
+      projectId: String(row.projectId),
+      itemTotal: row.itemTotal ?? 0,
+      itemPending: row.itemPending ?? 0,
+      itemRisky: row.itemRisky ?? 0,
+      ageDays: row.ageDays ?? 0,
+      overdue: row.overdue === true,
+    })),
+    violationMigrations: (dashboard.violationMigrations || []).map((row) => ({
+      ...row,
+      archiveId: String(row.archiveId),
+      violations: row.violations ?? 0,
+      destructive: row.destructive === true,
+    })),
+  }
+}
+
+export function fetchUpgradeDashboard() {
+  return requestGet<UpgradeDashboard>('/system/upgrade-dashboard').then(normalizeDashboard)
+}
+
+export function runUpgradeInspection() {
+  return requestPost<UpgradeInspection>('/system/upgrade-dashboard/inspections', {}).then(
+    normalizeInspection
+  )
+}
+
+export function fetchUpgradeInspections(limit = 20) {
+  return requestGet<UpgradeInspection[]>('/system/upgrade-dashboard/inspections', { limit }).then(
+    (items) => (items || []).map(normalizeInspection)
+  )
+}
+
+// ---------------------------------------------------------------- 检查规则与种子表清单（三期）
+
+export type UpgradeRuleSeverity = 'BLOCK' | 'WARN'
+
+export interface UpgradeRule {
+  id: string
+  ruleKey: string
+  ruleName: string
+  description?: string | null
+  severity: UpgradeRuleSeverity
+  enabled: boolean
+  sortNo: number
+  remark?: string | null
+  updatedAt?: string | null
+}
+
+export interface UpgradeRuleSavePayload {
+  ruleName: string
+  description?: string
+  severity?: UpgradeRuleSeverity
+  enabled?: boolean
+  sortNo?: number
+  remark?: string
+}
+
+export interface UpgradeSeedTable {
+  id: string
+  tableName: string
+  description?: string | null
+  createdAt?: string | null
+}
+
+export interface UpgradeSeedTableSavePayload {
+  tableName: string
+  description?: string
+}
+
+function normalizeRule(rule: UpgradeRule): UpgradeRule {
+  return {
+    ...rule,
+    id: String(rule.id),
+    enabled: rule.enabled === true,
+    sortNo: rule.sortNo ?? 0,
+  }
+}
+
+function normalizeSeedTable(row: UpgradeSeedTable): UpgradeSeedTable {
+  return { ...row, id: String(row.id) }
+}
+
+export function fetchUpgradeRules() {
+  return requestGet<UpgradeRule[]>('/system/upgrade-rules').then((items) =>
+    (items || []).map(normalizeRule)
+  )
+}
+
+export function updateUpgradeRule(id: string, payload: UpgradeRuleSavePayload) {
+  return requestPut<UpgradeRule>(`/system/upgrade-rules/${id}`, payload).then(normalizeRule)
+}
+
+export function fetchUpgradeSeedTables() {
+  return requestGet<UpgradeSeedTable[]>('/system/upgrade-rules/seed-tables').then((items) =>
+    (items || []).map(normalizeSeedTable)
+  )
+}
+
+export function createUpgradeSeedTable(payload: UpgradeSeedTableSavePayload) {
+  return requestPost<UpgradeSeedTable>('/system/upgrade-rules/seed-tables', payload).then(
+    normalizeSeedTable
+  )
+}
+
+export function deleteUpgradeSeedTable(id: string) {
+  return requestDelete<void>(`/system/upgrade-rules/seed-tables/${id}`)
 }

@@ -8,6 +8,14 @@ on:
     branches: [master]
 
 jobs:
+  migration-lint:
+    name: 迁移脚本门禁（migration-lint.sh）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run migration lint
+        run: bash scripts/migration-lint.sh
+
   backend:
     name: 后端测试（Maven / JDK 21）
     runs-on: ubuntu-latest

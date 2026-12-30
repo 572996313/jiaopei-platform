@@ -397,15 +397,16 @@ pnpm dev:h5            # H5 调试
 
 ## 产品 → 项目升级口径（必填，2026-12-30 落地）
 
-背景：产品（本仓库）功能要迁移到各项目库，而项目上客户改过大量配置（种子表数据）、甚至动过表结构。升级风险的根因是**产品资产与项目定制没有所有权边界**，本节定最小纪律与配套工具。工具分两层：**脚本管 CI 门禁**（lint + 影响清单），**系统管档案与监督**（升级治理一期已落地：「迁移档案」页 `/system/upgrade-migrations`，启动扫描器自动登记两轨迁移的分类与违规标注；二期已落地：「项目台账」页 `/system/upgrade-projects` 登记项目当前版本与偏差台账、「升级工单」页 `/system/upgrade-orders` 按版本区间从迁移档案生成核对清单、逐条签核并顺位推进状态机，验收通过回写项目版本；蓝图见 `docs/升级治理蓝图-产品到项目迁移纪律系统化.md`）；schema 自动 diff 是下一步。
+背景：产品（本仓库）功能要迁移到各项目库，而项目上客户改过大量配置（种子表数据）、甚至动过表结构。升级风险的根因是**产品资产与项目定制没有所有权边界**，本节定最小纪律与配套工具。工具分两层：**脚本管 CI 门禁**（lint + 影响清单），**系统管档案与监督**（升级治理一期已落地：「迁移档案」页 `/system/upgrade-migrations`，启动扫描器自动登记两轨迁移的分类与违规标注；二期已落地：「项目台账」页 `/system/upgrade-projects` 登记项目当前版本与偏差台账、「升级工单」页 `/system/upgrade-orders` 按版本区间从迁移档案生成核对清单、逐条签核并顺位推进状态机，验收通过回写项目版本；三期已落地：「监督看板」页 `/system/upgrade-dashboard` 实时对账 + 每日 08:00 定时/手动巡检快照、「规则维护」页 `/system/upgrade-rules` 维护检查规则启停与种子表清单，扫描器读库里的启用规则；CI 接入 `migration-lint.sh` 门禁；蓝图见 `docs/升级治理蓝图-产品到项目迁移纪律系统化.md`）；schema 自动 diff 是下一步。
 
 ### 种子表纪律（新迁移硬性要求）
 
-- **种子表清单**在 `scripts/lib/seed-tables.sh` 维护：`sys_menu`/`sys_feature`/`sys_feature_api`/角色与授权/字典/`sys_list_config`/`sys_form_config`/工作台/`sys_system_config`/数据源/动态表/码规则/数据范围绑定/岗位模板——这些表上的行承载项目定制，客户随时可能就地改。新增种子性质的表（低代码登记类等）要同步登记进清单，两个消费方（lint 与影响清单）共用。
+- **种子表清单**在 `scripts/lib/seed-tables.sh` 维护（CI 门禁读这份脚本清单；三期起系统侧扫描器优先读库表 `sys_upgrade_seed_table`，空表/表不存在才回退 `MigrationLintRules.SEED_TABLES` 内置常量，**新增种子表两处要同步**；规则维护页可增删清单，删除走物理删除）：`sys_menu`/`sys_feature`/`sys_feature_api`/角色与授权/字典/`sys_list_config`/`sys_form_config`/工作台/`sys_system_config`/数据源/动态表/码规则/数据范围绑定/岗位模板/`sys_upgrade_rule`/`sys_upgrade_seed_table`——这些表上的行承载项目定制，客户随时可能就地改。新增种子性质的表（低代码登记类等）要同步登记进清单，两个消费方（lint 与影响清单）共用。
 - 产品迁移对种子表**只许缺了才插，不许覆盖**：写法 `INSERT ... SELECT ... WHERE NOT EXISTS`（按业务唯一键判重，样板 core V193）或 `INSERT IGNORE`（按主键判重，样板 app V236）；**一律不许 `UPDATE`/`REPLACE INTO`/`ON DUPLICATE KEY UPDATE`**。产品自己配置种错了要纠正，不写迁移，走升级时的人工核对清单——迁移脚本里的 UPDATE 在项目上会把客户改好的配置原样冲掉。
 - 新功能**默认关闭上线**：真页面用「菜单 `visible=1` + 功能只授平台管理员」（`visible=0` 是系统能力页这类纯授权宿主的口径，真页面要路由可达不能用）；纯能力类不配 path/component 走 `visible=0`。客户角色要开放时在「角色管理」勾页面。升级 ≠ 上线，这让"升级影响了项目"的最坏情况从"功能坏了"收窄为"功能没开"。
 - 新增迁移原则上 **additive**（加表/加列/加索引）；改列/删列的破坏性迁移单独成文件、头部注释标注，升级前逐项目评估、必要时摘出分批执行。
-- **门禁**：提交前 `bash scripts/migration-lint.sh <新迁移文件>`。规则：种子表 INSERT 无守卫（阻断）、种子表 UPDATE/REPLACE（阻断）、建表缺 COLLATE（阻断）、破坏性 DDL（提醒）。默认窗口从 V241(app)/V206(core) 起算——种子纪律落定之前的存量迁移不按门禁论（`--all` 全量扫描结果是现状报告：存量里大量种子表 UPDATE，正是这个纪律要终结的行为）。
+- **门禁**：提交前 `bash scripts/migration-lint.sh <新迁移文件>`。规则：种子表 INSERT 无守卫（阻断）、种子表 UPDATE/REPLACE（阻断）、建表缺 COLLATE（阻断）、破坏性 DDL（提醒）。默认窗口从 V241(app)/V206(core) 起算——种子纪律落定之前的存量迁移不按门禁论（`--all` 全量扫描结果是现状报告：存量里大量种子表 UPDATE，正是这个纪律要终结的行为）。CI 已接入：`.github/workflows/ci.yml` 的 `migration-lint` job、`build-release.yml` 打包前一步、本地 `scripts/ci-check.sh migration-lint` 三步跑同一脚本。
+- **规则与巡检（三期）**：`sys_upgrade_rule` 四条内置规则键（`seed.insert.guard-required` / `seed.update.forbidden` / `ddl.collate-required` / `ddl.destructive-warning`）与 `MigrationLintRules` 检查实现一一对应，页面只改启停/名称/说明/严重度/排序/备注，不可新增或改键；停用规则后扫描器**下次启动重扫迁移档案**时跳过该检查（`sys_upgrade_rule`/`sys_upgrade_seed_table` 为空或表不可用时回退内置口径，扫描器不因规则表挡启动）。监督看板实时对账（违规/破坏性迁移、启用项目版本滞后、未闭环工单滞留 >14 天为超期、有风险清单、停用规则）；巡检只落 `sys_upgrade_inspection` 快照（手动按钮 + 每日 08:00 `UpgradeInspectionJob`），不改业务数据。
 
 ### 升级前影响清单（每个项目升级必跑）
 
