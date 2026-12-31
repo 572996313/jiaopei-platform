@@ -58,6 +58,14 @@ public class InstitutionController {
         return ApiResponse.success("组织架构已加载", institutionService.listInstitutionTree(keyword));
     }
 
+    @Operation(summary = "获取组织详情",
+        description = "编辑弹窗回填用；平台管理员可查任意节点，其他账号只能查自己所在节点及其子树")
+    @GetMapping("/{id}")
+    @FeatureApi({"system_department", "system_organization"})
+    public ApiResponse<InstitutionEntity> detail(@PathVariable Long id) {
+        return ApiResponse.success("组织详情已加载", institutionService.getInstitution(id));
+    }
+
     @Operation(summary = "创建机构")
     @PostMapping
     @FeatureApi({"system_department_manage", "system_organization_manage"})

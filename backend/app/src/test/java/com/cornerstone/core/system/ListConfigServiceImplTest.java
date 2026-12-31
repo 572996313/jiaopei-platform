@@ -170,6 +170,34 @@ class ListConfigServiceImplTest {
     }
 
     @Test
+    void createConfigRejectsUnsafeActionDetailApi() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"config-edit\",\"label\":\"编辑\",\"position\":\"row\","
+                    + "\"actionType\":\"edit\",\"detail\":{\"api\":\"../system/config/{id}\"}}]")));
+        assertTrue(exception.getMessage().contains("detail.api"),
+            "报错应指出 detail.api 不是站内相对路径,实际:" + exception.getMessage());
+    }
+
+    @Test
+    void createConfigRejectsMissingActionDetailApi() {
+        ListConfigServiceImpl service = new ListConfigServiceImpl(
+            mock(ListConfigMapper.class), mock(SystemMenuMapper.class),
+            mock(SystemFeatureMapper.class), new ObjectMapper());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+            () -> service.createConfig(actionRequest(
+                "[{\"action\":\"config-edit\",\"label\":\"编辑\",\"position\":\"row\","
+                    + "\"actionType\":\"edit\",\"detail\":{}}]")));
+        assertTrue(exception.getMessage().contains("detail.api"),
+            "报错应指出 detail.api 必填,实际:" + exception.getMessage());
+    }
+
+    @Test
     void createConfigRejectsUnsupportedStatusMethod() {
         ListConfigServiceImpl service = new ListConfigServiceImpl(
             mock(ListConfigMapper.class), mock(SystemMenuMapper.class),

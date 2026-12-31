@@ -501,6 +501,17 @@
                     必须是站内相对路径；行内动作可用 {id} 或 {字段名} 占位。
                   </span>
                 </label>
+                <label v-if="effectiveType(inspectorRow) === 'edit'" class="action-fld full-span">
+                  <span class="action-fld-label">详情接口 detail.api</span>
+                  <el-input
+                    v-model="inspectorRow.detailApi"
+                    size="small"
+                    placeholder="留空不查详情、直接用列表行回填；如 /organizations/institutions/{id}"
+                  />
+                  <span class="field-hint">
+                    打开编辑弹窗前先 GET 详情并与选中行合并回填（详情覆盖行）；支持 {id} 占位。
+                  </span>
+                </label>
                 <label class="action-fld">
                   <span class="action-fld-label">请求方法 submitMethod</span>
                   <el-select
@@ -1614,6 +1625,9 @@ function advancedCount(row: ActionRow) {
   const countSubmit = () => {
     let total = 0
     if (row.submitApi?.trim()) {
+      total++
+    }
+    if (row.detailApi?.trim()) {
       total++
     }
     if (row.submitMethod?.trim()) {

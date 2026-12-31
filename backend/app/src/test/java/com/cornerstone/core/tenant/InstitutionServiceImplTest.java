@@ -94,6 +94,47 @@ class InstitutionServiceImplTest {
     }
 
     @Test
+    void getInstitutionReturnsAnyNodeForPlatformAdmin() {
+        login(1L, Set.of("PLATFORM_ADMIN"));
+        InstitutionEntity target = institution(20L, 10L, "/10/20/", 2, 0);
+        when(institutionMapper.selectById(20L)).thenReturn(target);
+
+        InstitutionEntity detail = service.getInstitution(20L);
+
+        assertEquals(20L, detail.getId());
+    }
+
+    @Test
+    void getInstitutionAllowsOwnSubtreeForNormalAccount() {
+        login(10L, Set.of("INSTITUTION_ADMIN"));
+        InstitutionEntity self = institution(10L, null, "/10/", 1, 0);
+        InstitutionEntity child = institution(20L, 10L, "/10/20/", 2, 0);
+        when(institutionMapper.selectById(10L)).thenReturn(self);
+        when(institutionMapper.selectById(20L)).thenReturn(child);
+
+        assertEquals(20L, service.getInstitution(20L).getId());
+    }
+
+    @Test
+    void getInstitutionRejectsOtherSubtreeForNormalAccount() {
+        login(10L, Set.of("INSTITUTION_ADMIN"));
+        InstitutionEntity self = institution(10L, null, "/10/", 1, 0);
+        InstitutionEntity other = institution(30L, 99L, "/99/30/", 2, 0);
+        when(institutionMapper.selectById(10L)).thenReturn(self);
+        when(institutionMapper.selectById(30L)).thenReturn(other);
+
+        assertThrows(BusinessException.class, () -> service.getInstitution(30L));
+    }
+
+    @Test
+    void getInstitutionThrowsWhenMissing() {
+        login(1L, Set.of("PLATFORM_ADMIN"));
+        when(institutionMapper.selectById(404L)).thenReturn(null);
+
+        assertThrows(BusinessException.class, () -> service.getInstitution(404L));
+    }
+
+    @Test
     void listInstitutionOptionsScopesToLoginInstitution() {
         login(7L, Set.of("INSTITUTION_ADMIN"));
         when(institutionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());

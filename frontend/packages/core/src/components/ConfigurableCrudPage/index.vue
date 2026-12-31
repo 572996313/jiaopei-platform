@@ -394,6 +394,27 @@ function actionSubmitPath(action: CrudActionConfigExt | null): string | null {
   return path
 }
 
+/** 动作级详情接口;未配置 detail.api 返回 null,回落到宿主 loadEditRow / 列表行 */
+function actionDetailLoader(
+  action: CrudActionConfigExt | null
+): ((row: Record<string, any>) => Promise<Record<string, any>>) | null {
+  const raw = action?.detail?.api?.trim()
+  if (!raw) {
+    return null
+  }
+  const path = safePath(raw)
+  if (!path) {
+    console.warn(
+      `[ConfigurableCrudPage] 动作 "${action?.action}" 的 detail.api 不是合法的站内路径,已忽略`
+    )
+    return null
+  }
+  return (row) => {
+    const id = String(row?.[effectiveRowKey.value] ?? '')
+    return requestGet<Record<string, any>>(path.replace('{id}', encodeURIComponent(id)))
+  }
+}
+
 /** 按动作级 method 发请求;缺省方法由调用方按动作类型给出 */
 function requestByMethod(
   method: string | undefined,
@@ -534,52 +555,80 @@ const modal = useCrudModal(() => ({
 /** 解构为顶层 ref,模板可直接使用并自动解包 */
 const { dialogVisible, mode, submitting, formError } = modal
 
+/** 防止详情/明文回查未返回时重复点击「编辑」发出多组请求 */
+let editOpening = false
+
 /**
- * 打开编辑弹窗前，把列表里被脱敏的敏感列换成明文回填。
+ * 打开编辑弹窗前，先把列表里被脱敏的敏感列换成明文回填。
  * 有查看明文权限时，编辑框拿到的是真实手机号；没有权限或查看失败时保留掩码，
  * 后端更新接口会忽略掩码文本，不会把 138****5678 写回库。
+ *
+ * 若该按钮动作配置了 detail.api（或宿主提供了 loadEditRow），先在行数据上合并详情再回填
+ * （详情覆盖行）；详情只按按钮声明，不配的按钮直接用列表行回填、不发额外请求。
+ * 详情失败时回退列表行数据，不阻塞编辑。
  */
 async function openEditWithReveal(row: Record<string, any>) {
-  let target = row
-  const canReveal =
-    authStore.hasFeature('sensitive-reveal') ||
-    (authStore.currentUser?.roles ?? []).includes('PLATFORM_ADMIN')
-  const maskedFields = (config.value?.list.columns ?? [])
-    .filter((column) => column.sensitiveDisplay === 'MASK' && column.prop)
-    .map((column) => String(column.prop))
-  const id = String(row?.[effectiveRowKey.value] ?? '')
-  if (canReveal && maskedFields.length > 0 && id) {
-    const patch: Record<string, any> = {}
-    await Promise.all(
-      maskedFields.map(async (field) => {
-        const raw = row?.[field]
-        if (raw === null || raw === undefined || raw === '') {
-          return
-        }
-        try {
-          const result = await requestPost<{ field: string; value: string | null }>(
-            `/system/lists/${encodeURIComponent(props.resourceCode)}/reveal`,
-            {
-              id,
-              field,
-              institutionId: row?.institutionId != null ? String(row.institutionId) : undefined,
-              status: row?.status ?? undefined,
-              params: activeCrud.value?.fixedParams ?? {},
-            }
-          )
-          if (result && typeof result.value === 'string') {
-            patch[field] = result.value
-          }
-        } catch {
-          // 查看失败时保留掩码值，提交时由后端忽略掩码文本
-        }
-      })
-    )
-    if (Object.keys(patch).length > 0) {
-      target = { ...row, ...patch }
-    }
+  if (editOpening) {
+    return
   }
-  await modal.openEdit(target)
+  editOpening = true
+  try {
+    let target = row
+    const rowId = String(row?.[effectiveRowKey.value] ?? '')
+    const loadEditRow = actionDetailLoader(activeOperation.value) ?? activeCrud.value?.loadEditRow
+    if (loadEditRow && rowId) {
+      try {
+        const detail = await loadEditRow(row)
+        if (detail && typeof detail === 'object') {
+          target = { ...row, ...detail }
+        }
+      } catch (error) {
+        console.warn('[ConfigurableCrudPage] 编辑详情加载失败，回退列表行数据', error)
+      }
+    }
+    const canReveal =
+      authStore.hasFeature('sensitive-reveal') ||
+      (authStore.currentUser?.roles ?? []).includes('PLATFORM_ADMIN')
+    const maskedFields = (config.value?.list.columns ?? [])
+      .filter((column) => column.sensitiveDisplay === 'MASK' && column.prop)
+      .map((column) => String(column.prop))
+    const id = String(target?.[effectiveRowKey.value] ?? '')
+    if (canReveal && maskedFields.length > 0 && id) {
+      const patch: Record<string, any> = {}
+      await Promise.all(
+        maskedFields.map(async (field) => {
+          const raw = target?.[field]
+          if (raw === null || raw === undefined || raw === '') {
+            return
+          }
+          try {
+            const result = await requestPost<{ field: string; value: string | null }>(
+              `/system/lists/${encodeURIComponent(props.resourceCode)}/reveal`,
+              {
+                id,
+                field,
+                institutionId:
+                  target?.institutionId != null ? String(target.institutionId) : undefined,
+                status: target?.status ?? undefined,
+                params: activeCrud.value?.fixedParams ?? {},
+              }
+            )
+            if (result && typeof result.value === 'string') {
+              patch[field] = result.value
+            }
+          } catch {
+            // 查看失败时保留掩码值，提交时由后端忽略掩码文本
+          }
+        })
+      )
+      if (Object.keys(patch).length > 0) {
+        target = { ...target, ...patch }
+      }
+    }
+    await modal.openEdit(target)
+  } finally {
+    editOpening = false
+  }
 }
 
 function cancel() {

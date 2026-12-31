@@ -191,6 +191,22 @@
 > 路径只接受站内相对路径：含 `://`、`..`、`?`、`#` 或反斜杠的配置会被前端拒绝；
 > 后端保存时也会校验 `api.base` 等 path 的形态。`fields` 里的字段不存在时不会凭空虚造，
 > 只是不提交。
+>
+> **编辑回填来源**：默认用列表行数据回填（零请求）。通用列表的实体通道返回整行实体，
+> 表单字段只要是实体字段就在行里，**不需要**配详情接口。只有列表行是窄视图/联表视图、
+> 或列表刻意不返回大字段时才配详情接口：**按按钮声明**在 `actions_json[].detail.api`
+> ——哪个按钮打开弹窗就由哪个按钮负责取详情；同一页面有的按钮读列表行、有的按钮查详情，
+> 互不影响。**不做资源级默认**（`crud_json.api.detail` 已废弃）：配了默认会让想走列表行的
+> 按钮被迫发详情请求。详情接口也**不要**放表单配置：dialog 表单的 `submit` 本就禁止写 `api`
+> （保存时后端拒绝），表单只管字段/布局/提交字段策略，且同一 formKey 可被多个按钮/页面复用。
+> 不要做「行里缺字段才查详情」的自动判断：
+> 后端 `default-property-inclusion: non_null` 会让值为 `null` 的字段在 JSON 里整个消失，
+> 前端无法区分「接口没返回」与「值为 null」。宿主不走 crud_json 时可用
+> `CrudPageOptions.loadEditRow` 提供同语义钩子；详情请求失败会回退列表行数据继续打开弹窗。
+>
+> **写侧防冲写**：编辑表单字段必须是更新 DTO 可写字段的子集；更新 DTO 里存在、表单却没暴露的
+> 字段会在保存时被覆盖成 `null`（如组织架构的 `shortName`）。缺字段时 `buildInitial` 不要硬补
+> 空串，靠 `payload.update.fields` 白名单与后端忽略 null 语义兜底。
 
 启停示例（配置后 `toggle-status` 不再需要宿主手写 `toggleStatusApi`）：
 
@@ -276,6 +292,7 @@
 | `formKey` | `create` / `edit` / `form` | 该按钮打开哪张表单。`create/edit` 必须是 `mode=dialog`；`form` 必须是其他模式。留空时 `create/edit` 回落到 `dialog_json.formKey` |
 | `dialog` | `create` / `edit` | 动作级弹窗外壳覆盖：`title` / `width` / `submitText` / `cancelText` / `successMessage` / `reloadAfterSubmit` |
 | `submit` | `create` / `edit` / `delete` / `batch-delete` / `download` / `request` | 动作级提交覆盖：`api` / `method` / `payload` / `idsField` / `fileName` / `reloadAfterSubmit` |
+| `detail` | `edit` | 动作级详情接口：`api`（完整站内相对路径，支持 `{id}` 占位）。打开编辑弹窗前先 GET 详情与选中行合并回填（详情覆盖行）；留空不查详情，直接用列表行回填 |
 | `confirmTitle` / `confirmMessage` | `delete` / `batch-delete` / `request` | 确认框标题与正文；正文支持 `{name}` / `{Resource}`。`request` 两项都留空则直接执行 |
 | `successMessage` | `request` | 成功提示模板，支持 `{result}`（响应 data）/ `{name}` / `{Resource}` |
 
@@ -301,6 +318,17 @@
 - `fileName` 仅 `download` 使用，支持 `{name}`；留空取 `page_json.displayField` 对应行字段，再退化为行展示名。
 - `reloadAfterSubmit` 仅 `request` 使用，缺省 `true`。
 
+`detail` 结构（仅 `edit` 使用，只支持 GET）：
+
+```json
+{
+  "detail": { "api": "/organizations/institutions/{id}" }
+}
+```
+
+- `detail.api` 必填，必须是完整站内相对路径（以 `/` 开头，不能含 `://`、`..`、`?`、`#`），支持 `{id}` 占位（选中行主键）。
+- 详情请求失败时记日志并回退列表行数据继续打开弹窗，不阻塞编辑。
+
 解析优先级（显式配置优先，避免“配了不生效”）：
 
 1. 表单：`action.formKey` → `dialog_json.formKey` → 旧 `form_json`（本版本兜底）。
@@ -308,7 +336,9 @@
 3. 提交接口：`action.submit.*` → 宿主 `CrudPageOptions` → `crud_json` 的 REST 默认约定。
    动作一旦显式配置 `submit.api`，该按钮不再走宿主/资源默认接口；宿主仍保留
    `beforeSubmit` / `buildInitial` / `onOpenReset` 等钩子。
-4. 提交体（字段裁剪/trim/空串转 null）：`action.submit.payload`（旧 JSON 兼容）→
+4. 详情接口（编辑回填）：`action.detail.api` → 宿主 `CrudPageOptions.loadEditRow` →
+   都不配则直接用列表行数据回填（零请求）。详情只按按钮声明，没有资源级默认。
+5. 提交体（字段裁剪/trim/空串转 null）：`action.submit.payload`（旧 JSON 兼容）→
    宿主 `buildCreatePayload` / `buildUpdatePayload`（业务组装优先）→
    dialog 表单 `submit.payload` → `crud_json.payload` → 原样提交表单值。
 
@@ -417,8 +447,8 @@
   `ListConfigUpdateRequest` 均已加 `pageJson` / `dialogJson` / `crudJson` 字段。
 - Service:`ListConfigServiceImpl` 在 create/update 时对三者做「JSON 对象」轻校验
   (空值跳过)，校验 `dialog_json.formKey`（若存在必须是非空字符串），并校验
-  `actions_json[]` 的 `actionType` / `formKey` / `dialog` / `submit` 结构
-  （`actionType` 词表、`submit.api` 站内相对路径、`method` 词表、`payload` 字段数组）
+  `actions_json[]` 的 `actionType` / `formKey` / `dialog` / `submit` / `detail` 结构
+  （`actionType` 词表、`submit.api` 站内相对路径、`detail.api` 必填且站内相对路径、`method` 词表、`payload` 字段数组）
   与 `visibleWhen / disabledWhen / skipWhen` 的行规则结构
   (操作符、`eq/ne` 的 value、`in/notIn` 的数组)，然后赋值、`toView` 透传。
   `actions_json` 中未知的高级键不会被重建丢弃，原样保存。
@@ -426,12 +456,12 @@
   `actions_json[].formKey` 与 `dialog_json.formKey`，被列表弹窗引用的表单不允许删除。
 - 列表配置接口(`GET /api/system/list-configs/code/{resourceCode}`)原样返回
   `pageJson` / `dialogJson` / `crudJson`,`actions_json` 数组元素额外支持
-  `actionType` / `formKey` / `dialog` / `submit` / `visibleWhen` /
+  `actionType` / `formKey` / `dialog` / `submit` / `detail` / `visibleWhen` /
   `disabledWhen` / `skipWhen` / `skippedLabel`。
 - 管理页:编辑弹窗按「表格列 / 查询条件 / 页面设置 / 操作 / JSON 编辑」组织。
   「表格列」是左列清单 + 右属性面板,常用属性直接可见,不再使用展开行;
   「页面设置」维护 `page_json` 的分页、多选、查询协议、默认排序与文案;
-  「操作」每个动作一张卡片,卡片内直接维护按钮、`formKey`、动作级弹窗外壳与提交接口。
+  「操作」每个动作一张卡片,卡片内直接维护按钮、`formKey`、动作级弹窗外壳、提交接口与（`edit`）详情接口 `detail.api`。
   「操作」最下方的「高级：页面默认值」维护动作未覆盖时的 `dialog_json` 默认值与
   `crud_json` 的 api 路径；启停接口 `crud_json.api.status` 放在「启用/停用」卡片里维护。
   提交字段策略改在「表单配置 → 提交字段」维护（dialog 表单的 `submit.payload`），

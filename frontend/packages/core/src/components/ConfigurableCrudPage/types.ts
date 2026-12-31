@@ -223,6 +223,16 @@ export interface ActionSubmitConfig {
   reloadAfterSubmit?: boolean
 }
 
+/**
+ * 动作级详情配置:该按钮打开编辑弹窗前先按这个接口取详情(GET),与选中行合并回填。
+ * 详情按按钮声明,不做资源级默认:同一页面有的按钮读列表行、有的按钮查详情,互不影响。
+ * 未配置时回落到宿主 loadEditRow;宿主也没配则直接用列表行数据回填。
+ */
+export interface ActionDetailConfig {
+  /** 完整站内相对路径,如 /system/users/{id};支持 {id} 占位(选中行主键) */
+  api: string
+}
+
 /** 动作配置:列表按钮配置原样 + 阶段 A 扩展 actionType */
 export interface CrudActionConfigExt extends ListActionConfig {
   /** 内置动作类型,缺省 custom;引擎按类型给默认 handler,宿主可覆写 */
@@ -240,6 +250,8 @@ export interface CrudActionConfigExt extends ListActionConfig {
   dialog?: ActionDialogConfig
   /** create/edit/delete/batch-delete 的动作级提交覆盖 */
   submit?: ActionSubmitConfig
+  /** edit 的动作级详情接口:打开弹窗前取详情回填;不配则走宿主 loadEditRow / 列表行 */
+  detail?: ActionDetailConfig
   /** delete/batch-delete/request 的确认框标题,缺省「删除确认」/「批量删除确认」/「操作确认」 */
   confirmTitle?: string
   /**
@@ -368,6 +380,12 @@ export interface CrudPageOptions {
   rowKey?: string
   /** 打开弹窗后、表单渲染前,宿主重置表单与联动缓存(create: row=null;edit: row=选中行) */
   onOpenReset?: (mode: FormMode, row: Record<string, any> | null) => void | Promise<void>
+  /**
+   * 编辑弹窗回填前的详情补全钩子(可选)。返回的字段覆盖选中行上的同名字段;
+   * 不提供时直接用选中行回填(零请求)。按钮动作配了 detail.api 时以动作为准。
+   * 加载失败会回退列表行数据继续打开弹窗,不阻塞编辑。
+   */
+  loadEditRow?: (row: Record<string, any>) => Promise<Record<string, any> | null | undefined>
   /** 提交前自检(如“至少勾选一个权限码”),返回非空字符串则中止并展示 */
   beforeSubmit?: (form: Record<string, any>, mode: FormMode) => string | null
   /** 组装弹窗回填初值(create 也走此函数,宿主给默认值);缺省原样返回选中行/null */

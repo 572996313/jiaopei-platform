@@ -981,6 +981,7 @@ public class ListConfigServiceImpl implements ListConfigService {
             }
             validateActionDialog(action.get("dialog"), where + " 的 dialog");
             validateActionSubmit(action.get("submit"), where + " 的 submit");
+            validateActionDetail(action.get("detail"), where + " 的 detail");
             validateRowRule(action.get("visibleWhen"), where + " 的 visibleWhen");
             validateRowRule(action.get("disabledWhen"), where + " 的 disabledWhen");
             validateRowRule(action.get("skipWhen"), where + " 的 skipWhen");
@@ -1085,6 +1086,22 @@ public class ListConfigServiceImpl implements ListConfigService {
                 where + ".reloadAfterSubmit 必须是布尔值 true/false");
         }
         validatePayloadRule(submit.get("payload"), where + ".payload");
+    }
+
+    /**
+     * 校验动作级详情配置 detail:整体为对象,api 必填且必须是站内相对路径。
+     * 仅用于编辑弹窗打开前取详情回填;详情按按钮声明,未配置时回落到宿主 loadEditRow / 列表行。
+     */
+    private void validateActionDetail(Object raw, String where) {
+        if (raw == null) {
+            return;
+        }
+        Map<String, Object> detail = requireObject(raw, where);
+        Object api = detail.get("api");
+        if (!(api instanceof String path) || path.isBlank()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, where + ".api 必须是非空字符串");
+        }
+        validateApiPath(path, where + ".api");
     }
 
     /**

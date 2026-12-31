@@ -81,6 +81,23 @@ class InstitutionControllerWebTest {
     }
 
     @Test
+    void detailReturnsEntityWithStubToken() throws Exception {
+        InstitutionEntity entity = new InstitutionEntity();
+        entity.setId(10L);
+        entity.setOrgCode("ORG010");
+        entity.setOrgName("详情机构");
+        entity.setShortName("详机");
+        given(institutionService.getInstitution(10L)).willReturn(entity);
+
+        mockMvc.perform(get("/api/organizations/institutions/10")
+                .header("Authorization", "Bearer stub-access-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data.orgName").value("详情机构"))
+            .andExpect(jsonPath("$.data.shortName").value("详机"));
+    }
+
+    @Test
     void treePassesKeywordToService() throws Exception {
         given(institutionService.listInstitutionTree("测试")).willReturn(List.of());
 

@@ -104,6 +104,32 @@ public class InstitutionServiceImpl implements InstitutionService {
     }
 
     @Override
+    public InstitutionEntity getInstitution(Long institutionId) {
+        if (institutionId == null) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "组织 ID 不能为空");
+        }
+        InstitutionEntity institution = institutionMapper.selectById(institutionId);
+        if (institution == null || Boolean.TRUE.equals(institution.getDeleted())) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "组织不存在：" + institutionId);
+        }
+        AuthenticatedUser user = AuthContext.currentUser().orElse(null);
+        if (user != null && !isPlatformAdmin(user)) {
+            if (user.orgId() == null) {
+                throw new BusinessException(ResultCode.FORBIDDEN, "无权查看该组织");
+            }
+            InstitutionEntity self = institutionMapper.selectById(user.orgId());
+            String selfPath = self == null ? null : self.getOrgPath();
+            String targetPath = institution.getOrgPath();
+            boolean inSubtree = selfPath != null && !selfPath.isBlank()
+                && targetPath != null && targetPath.startsWith(selfPath);
+            if (!inSubtree && !Objects.equals(institution.getId(), user.orgId())) {
+                throw new BusinessException(ResultCode.FORBIDDEN, "无权查看该组织");
+            }
+        }
+        return institution;
+    }
+
+    @Override
     public List<InstitutionTreeNodeView> listInstitutionTree(String keyword) {
         LambdaQueryWrapper<InstitutionEntity> wrapper = new LambdaQueryWrapper<InstitutionEntity>()
             .orderByAsc(InstitutionEntity::getOrgLevel)

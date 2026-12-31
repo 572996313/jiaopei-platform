@@ -245,5 +245,6 @@ export function buildConfigCrud(page: CrudPageConfig): CrudPageOptions | undefin
   if (crud.payload?.update) {
     options.buildUpdatePayload = (form) => buildPayloadByRule(form, crud.payload!.update!)
   }
+
   return options
 }

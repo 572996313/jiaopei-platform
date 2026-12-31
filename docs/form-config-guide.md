@@ -13,7 +13,7 @@
 | | 列表配置 `sys_list_config` | 表单配置 `sys_form_config` |
 |---|---|---|
 | 归属 | 一条列表配置 | 独立一张表，按 `formKey` 全局唯一 |
-| 负责 | 表格列 / 查询条件 / 页面设置 / 操作页按钮（用哪张表单、提交接口） | 表单字段、布局、校验、数据源、提交 |
+| 负责 | 表格列 / 查询条件 / 页面设置 / 操作页按钮（用哪张表单、详情接口、提交接口） | 表单字段、布局、校验、数据源、提交 |
 | 新增/编辑弹窗 | 动作级 `actions_json[].formKey` 或页面默认 `dialog_json.formKey` 指向一张 `mode=dialog` 表单 | `mode=dialog`：字段与布局，可选提交字段策略 |
 | 详情 / 审批 / 业务动作 | 按钮 `actionType=form` + `formKey` | `view` / `action` / `create` / `edit` 等模式 |
 
@@ -65,7 +65,7 @@
 | `create` | 新增表单，提交分支 `submit.create` | 需要 |
 | `edit` | 编辑表单，提交分支 `submit.update` | 需要 |
 | `action` | 业务动作，提交分支 `submit.action` | 需要 |
-| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`）；可选 `submit.payload` 声明提交字段策略 | 不需要提交分支；接口仍由列表页动作级 `submit` / `crud_json` / 宿主负责 |
+| `dialog` | 仅供列表「新增/编辑」弹窗引用，字段与布局（`fields` / `layout`）；可选 `submit.payload` 声明提交字段策略 | 不需要提交分支；接口仍由列表页动作级 `submit` / `detail` / `crud_json` / 宿主负责 |
 
 `dialog` 模式不能通过按钮 `actionType=form` 直接打开；运行时若发现模式不符会给出中文提示。
 `dialog` 表单可在「列表配置 → 操作」的新增/编辑卡片里分别选择，

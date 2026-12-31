@@ -119,6 +119,8 @@ export interface ActionRow {
   dialogReloadAfterSubmit?: boolean
   /** create/edit/delete/batch-delete 的动作级提交覆盖:留空走资源默认接口 */
   submitApi?: string
+  /** edit 的动作级详情接口(GET):留空不查详情，用列表行回填(宿主 loadEditRow 兜底) */
+  detailApi?: string
   submitMethod?: string
   submitFields?: string[]
   submitTrim?: string[]
@@ -775,6 +777,7 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
       const dialog = isRecord(obj.dialog) ? obj.dialog : {}
       const submit = isRecord(obj.submit) ? obj.submit : {}
       const submitPayload = isRecord(submit.payload) ? submit.payload : {}
+      const detail = isRecord(obj.detail) ? obj.detail : {}
       return {
         action: obj.action ? String(obj.action) : '',
         label: obj.label ? String(obj.label) : '',
@@ -796,6 +799,7 @@ export function parseActions(json: string | null | undefined): ActionRow[] {
         dialogSuccessMessage: readString(dialog, 'successMessage'),
         dialogReloadAfterSubmit: readBool(dialog, 'reloadAfterSubmit'),
         submitApi: readString(submit, 'api'),
+        detailApi: readString(detail, 'api'),
         submitMethod: readString(submit, 'method'),
         submitFields: readStringArray(submitPayload, 'fields'),
         submitTrim: readStringArray(submitPayload, 'trim'),
@@ -886,6 +890,9 @@ export function actionsToJson(rows: ActionRow[]): string | null {
         }
         if (Object.keys(submit).length) {
           item.submit = submit
+        }
+        if (row.detailApi && row.detailApi.trim()) {
+          item.detail = { api: row.detailApi.trim() }
         }
         if (row.visibleWhen) {
           item.visibleWhen = row.visibleWhen

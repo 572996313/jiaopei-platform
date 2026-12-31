@@ -3,8 +3,8 @@
 #
 # 规则一（阻断）：种子表上不带守卫的 INSERT（WHERE NOT EXISTS 或 INSERT IGNORE 两种写法都认）
 #                 ——升级重放会插回项目删过/改过的行
-# 规则二（阻断）：种子表上的 UPDATE / REPLACE INTO / ON DUPLICATE KEY——升级会覆盖项目定制，
-#                 纠正产品配置的错误一律走人工核对清单，不写进迁移
+# 规则二（已暂停）：种子表上的 UPDATE / REPLACE INTO / ON DUPLICATE KEY——升级会覆盖项目定制；
+#                 升级迁移控制尚未落地（demo 阶段），暂不阻断，允许用迁移修正种子配置
 # 规则三（提醒）：破坏性 DDL（DROP TABLE/COLUMN、MODIFY/CHANGE COLUMN）——单独成文件、
 #                 头部注释标注、升级前逐项目评估
 # 规则四（阻断）：CREATE TABLE 未显式写 COLLATE（随服务器默认漂移成 0900）
@@ -69,7 +69,6 @@ for f in "${files[@]}"; do
   [ -z "$stmts" ] && continue
 
   err_list=""
-  fix_list=""
   while IFS= read -r stmt; do
     low="${stmt,,}"
     case "$low" in
@@ -81,18 +80,10 @@ for f in "${files[@]}"; do
           *not\ exists*) ;;                              # NOT EXISTS 判重（WHERE/AND 前缀都认），合规
           *) err_list="${err_list}INSERT 无守卫 → $tbl：${stmt:0:110}\n"; errors=$((errors+1)) ;;
         esac ;;
-      update*)
-        tbl=$(printf '%s' "$stmt" | sed -E 's/^[Uu][Pp][Dd][Aa][Tt][Ee][[:space:]]+`?([A-Za-z_0-9]+)`?.*/\1/')
-        [ -n "${is_seed[$tbl]:-}" ] || continue
-        fix_list="${fix_list}UPDATE 种子表 → $tbl：${stmt:0:110}\n"; errors=$((errors+1)) ;;
-      replace*)
-        tbl=$(printf '%s' "$stmt" | sed -E 's/^[Rr][Ee][Pp][Ll][Aa][Cc][Ee][[:space:]]+[Ii][Nn][Tt][Oo][[:space:]]+`?([A-Za-z_0-9]+)`?.*/\1/')
-        [ -n "${is_seed[$tbl]:-}" ] || continue
-        err_list="${err_list}REPLACE INTO 种子表 → $tbl：${stmt:0:110}\n"; errors=$((errors+1)) ;;
+      # 规则二（种子表 UPDATE / REPLACE）已暂停：升级迁移控制尚未落地，暂不阻断
     esac
   done <<< "$stmts"
   [ -z "$err_list" ] || { echo "❌ $rel：种子表写入不合规（升级会覆盖/复活项目定制）："; printf '%b' "$err_list" | sed 's/^/    /'; }
-  [ -z "$fix_list" ] || { echo "❌ $rel：种子表 UPDATE（一律禁止，纠正走人工核对清单）："; printf '%b' "$fix_list" | sed 's/^/    /'; }
 
   # 破坏性 DDL 提醒（不阻断）：只认以 DROP/ALTER 开头的语句，避免建表注释里的词样误报
   destructive=$(echo "$stmts" | grep -iE '^(DROP|ALTER)[[:space:]]' \

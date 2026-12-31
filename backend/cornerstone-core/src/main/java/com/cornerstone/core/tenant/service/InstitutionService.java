@@ -31,6 +31,12 @@ public interface InstitutionService {
         return listInstitutionTree(null);
     }
 
+    /**
+     * 组织详情（编辑弹窗回填用）：平台管理员可查任意节点；
+     * 其他账号只能查自己所在节点及其子树，口径与 {@link #listInstitutionTree(String)} 一致。
+     */
+    InstitutionEntity getInstitution(Long institutionId);
+
     InstitutionEntity createInstitution(InstitutionCreateRequest request);
 
     /** 组织架构页的节点编辑：改资料、换上级（移动子树）、调排序。 */
